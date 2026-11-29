@@ -107,8 +107,9 @@ async def id_and_idle_status(dut):
     assert ident == isa.HOST_ID, f"ID {ident:#04x}"
     assert st == isa.ST_TX_EMPTY, f"status {st:#04x}"
     assert head == 0
-    ident, st, _ = await host.xfer(isa.CMD_STATUS, eng=1)   # no such engine: reads 0
-    assert ident == isa.HOST_ID and st == 0
+    for eng in range(1, 4):                                 # all four engines exist and idle alike
+        ident, st, head = await host.xfer(isa.CMD_STATUS, eng=eng)
+        assert ident == isa.HOST_ID and st == isa.ST_TX_EMPTY and head == 0
 
 
 @cocotb.test()
