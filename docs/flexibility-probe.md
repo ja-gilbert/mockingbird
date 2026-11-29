@@ -37,12 +37,12 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 
 ## Results
 
-| # | Protocol and setting | Verdict | Evidence |
-|---|---|---|---|
-| 1 | UART, 9600 to 230400 baud | Fits | program and paced test |
+| # | Protocol and setting | Verdict | Evidence | v1 plan |
+|---|---|---|---|---|
+| 1 | UART, 9600 to 230400 baud | Fits | program and paced test | - |
 | 2 | UART, 460800 and 921600 baud | Fits after the delay fields are retimed | paced test at 921600 |
-| 3 | SPI controller, modes 0 to 3 | Fits | four programs, paced loopback test per mode |
-| 4 | I2C controller write, 100 and 400 kHz | Fits | bus-timing test against the specification minimums |
+| 3 | SPI controller, modes 0 to 3 | Fits | four programs, paced loopback test per mode | - |
+| 4 | I2C controller write, 100 and 400 kHz | Fits | bus-timing test against the specification minimums | - |
 | 5 | I2C read with repeated START | Does not fit in one program | paper |
 | 6 | SPI target | Fits awkwardly | paper |
 | 7 | JTAG | Fits, as a host-driven bit pump | program and paced test |
@@ -52,7 +52,7 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 11 | CAN | Does not fit as a bus node | paper |
 | 12 | Low-speed USB | Does not fit | paper |
 | 13 | 10 Mbit Ethernet | Does not fit | paper |
-| 14 | WS2812 LEDs | Fits | program written by hand; paced tests in `tests/test_ws2812*.py`; chip-level test |
+| 14 | WS2812 LEDs | Fits | program written by hand; paced tests in `tests/test_ws2812*.py`; chip-level test | - |
 | 15 | 1-Wire | Expected to fit, tight on program memory | paper |
 
 What each row needs from the chip:
