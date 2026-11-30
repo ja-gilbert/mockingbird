@@ -18,9 +18,11 @@ REG = {"X": 0, "Y": 1, "ISR": 2, "OSR": 3, "NULL": 4, "PC": 5}
 MOVOP = {"": 0, "~": 1, "::": 2}
 
 # Config registers, host CFG command reg field
-CFG = {"CLKDIV": 0, "CTRL": 1, "START": 2, "SHIFT": 3, "JMPPIN": 4, "PTR": 5}
+CFG = {"CLKDIV": 0, "CTRL": 1, "START": 2, "SHIFT": 3, "JMPPIN": 4, "PTR": 5, "LINK": 6}
 CTRL_RUN = 1
 CTRL_CLR = 2
+CTRL_CLR_OVF = 4        # clears RX_OVF only: program and FIFOs carry on
+LINK_EN = 4             # LINK register: bit 2 enable, bits 1:0 source engine
 SHIFT_OUT_RIGHT = 1
 SHIFT_IN_RIGHT = 2
 
