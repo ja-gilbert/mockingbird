@@ -37,23 +37,26 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 
 ## Results
 
-| # | Protocol and setting | Verdict | Evidence | v1 plan |
+| # | Protocol and setting | Verdict | Evidence | v1 |
 |---|---|---|---|---|
 | 1 | UART, 9600 to 230400 baud | Fits | program and paced test | - |
-| 2 | UART, 460800 and 921600 baud | Fits after the delay fields are retimed | paced test at 921600 |
+| 2 | UART, 460800 and 921600 baud | Fits after the delay fields are retimed | paced test at 921600 | prove |
 | 3 | SPI controller, modes 0 to 3 | Fits | four programs, paced loopback test per mode | - |
 | 4 | I2C controller write, 100 and 400 kHz | Fits | bus-timing test against the specification minimums | - |
-| 5 | I2C read with repeated START | Does not fit in one program | paper |
-| 6 | SPI target | Fits awkwardly | paper |
-| 7 | JTAG | Fits, as a host-driven bit pump | program and paced test |
-| 8 | SWD | Fits awkwardly, as a host-driven bit pump | paper |
-| 9 | PS/2, device to host | Fits, without the parity check | program and paced test |
-| 10 | PS/2, host to device | Expected to fit | paper |
-| 11 | CAN | Does not fit as a bus node | paper |
-| 12 | Low-speed USB | Does not fit | paper |
-| 13 | 10 Mbit Ethernet | Does not fit | paper |
+| 5 | I2C read with repeated START | Does not fit in one program | paper | prove |
+| 6 | SPI target | Fits awkwardly | paper | prove |
+| 7 | JTAG | Fits, as a host-driven bit pump | program and paced test | leave |
+| 8 | SWD | Fits awkwardly, as a host-driven bit pump | paper | leave |
+| 9 | PS/2, device to host | Fits, without the parity check | program and paced test | leave |
+| 10 | PS/2, host to device | Expected to fit | paper | leave |
+| 11 | CAN | Does not fit as a bus node | paper | leave |
+| 12 | Low-speed USB | Does not fit | paper | leave |
+| 13 | 10 Mbit Ethernet | Does not fit | paper | leave |
 | 14 | WS2812 LEDs | Fits | program written by hand; paced tests in `tests/test_ws2812*.py`; chip-level test | - |
-| 15 | 1-Wire | Expected to fit, tight on program memory | paper |
+| 15 | 1-Wire | Expected to fit, tight on program memory | paper | prove |
+
+The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "leave" means the row 
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`
 
 What each row needs from the chip:
 
