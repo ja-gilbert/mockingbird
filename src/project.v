@@ -9,7 +9,7 @@
 // program memory and FIFOs, the engine(s) and the shared pin register file.
 // Spec: docs/isa-v0.md. The engine itself is src/engine.v.
 module tt_um_ja_gilbert_mockingbird #(
-    parameter NENGINES = 1
+    parameter NENGINES = 4
 ) (
     input  wire [7:0] ui_in,    // Dedicated inputs
     output wire [7:0] uo_out,   // Dedicated outputs

@@ -107,8 +107,9 @@ async def id_and_idle_status(dut):
     assert ident == isa.HOST_ID, f"ID {ident:#04x}"
     assert st == isa.ST_TX_EMPTY, f"status {st:#04x}"
     assert head == 0
-    ident, st, _ = await host.xfer(isa.CMD_STATUS, eng=1)   # no such engine: reads 0
-    assert ident == isa.HOST_ID and st == 0
+    for eng in range(1, 4):                                 # all four engines exist and idle alike
+        ident, st, head = await host.xfer(isa.CMD_STATUS, eng=eng)
+        assert ident == isa.HOST_ID and st == isa.ST_TX_EMPTY and head == 0
 
 
 @cocotb.test()
@@ -391,3 +392,170 @@ async def ws2812_frames_match_model(dut):
             chip.clock()
     on_chip, in_model = frames_of(trace), frames_of(chip.pin_trace(din))
     assert len(on_chip) == len(frames) and on_chip == in_model
+
+    
+# ---- four engines
+
+def alone(prog, pushes, n, wires=None, **cfg):
+    """The model running this one program on engine 0 with nothing else loaded:
+    FIFO filled while stopped, then n clocks. -> the Chip, for its traces."""
+    chip = model.Chip()
+    chip.load(prog, **cfg)
+    e = chip.engines[0]
+    e.host_cfg(isa.CFG["CTRL"], isa.CTRL_CLR)
+    for b in pushes:
+        e.push(b)
+    e.host_cfg(isa.CFG["CTRL"], isa.CTRL_RUN)
+    for _ in range(n):
+        if wires:
+            wires(chip)
+        chip.clock()
+    return chip
+
+
+ECHO = """
+loop: PULL
+      MOV  ISR, OSR
+      PUSH
+      JMP  loop
+"""
+
+
+@cocotb.test()
+async def engines_are_addressed_separately(dut):
+    """Host commands reach the engine they name and no other. Stopped: pushes
+    fill one TX FIFO and a clear empties one. Then all four engines get the same
+    echo program, and one word is patched on engines 1 and 3 only, so that those
+    two return each byte inverted. Every engine gives back its own bytes its own
+    way, so program words, config, pushes and pops are all per engine."""
+    host = await reset(dut)
+    for eng in range(4):
+        for i in range(eng + 1):                                # engine k gets k + 1 bytes
+            assert await host.push(i, eng=eng)
+    assert [await host.status(eng) for eng in range(4)] == [0, 0, 0, isa.ST_TX_FULL]
+    await host.cfg("CTRL", isa.CTRL_CLR, eng=1)
+    assert [await host.status(eng) for eng in range(4)] == [0, isa.ST_TX_EMPTY, 0, isa.ST_TX_FULL]
+
+    echo = asm.assemble(ECHO)
+    inverted = asm.assemble(ECHO.replace("OSR", "~OSR")).words[1]
+    for eng in range(4):
+        await host.load(echo, eng=eng, CLKDIV=1)
+    for eng in range(4):
+        await host.cfg("PTR", 1, eng=eng)                       # every write pointer on the MOV
+    for eng in (1, 3):
+        await host.xfer(isa.CMD_PROG, eng, 0, inverted)         # must change this engine only
+    for eng in range(4):
+        await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=eng)
+    for eng in range(4):
+        for i in range(3):
+            assert await host.push(0x10 * eng + i, eng=eng)
+    for eng in range(4):
+        flip = 0xFF if eng % 2 else 0x00
+        got = [await host.pop(eng) for _ in range(4)]
+        assert got == [(0x10 * eng + i) ^ flip for i in range(3)] + [None], (eng, got)
+
+
+@cocotb.test()
+async def higher_engine_wins_a_pin_conflict(dut):
+    """Three engines write the same output on every clock: engine 0 writes 1,
+    engine 1 writes 0, engine 2 writes 1. The pin always shows the value from
+    the highest-numbered engine that is running, as the spec says."""
+    pin, n = 5, 40
+    host = await reset(dut)
+    for eng, level in enumerate((1, 0, 1)):
+        prog = asm.assemble(f"SETP PIN {pin}, {level}\n" * isa.DEPTH)   # no JMP: writes every tick
+        await host.load(prog, eng=eng, CLKDIV=1)
+
+    async def levels_after(eng, ctrl):
+        await host.cfg("CTRL", ctrl, eng=eng)
+        seen = []
+        await sample(dut, pin, n, seen)
+        return set(seen)
+
+    assert await levels_after(0, isa.CTRL_RUN) == {1}
+    assert await levels_after(1, isa.CTRL_RUN) == {0}           # engine 1 outranks engine 0
+    assert await levels_after(2, isa.CTRL_RUN) == {1}           # engine 2 outranks both
+    assert await levels_after(2, 0) == {0}                      # engine 2 stopped: engine 1 decides
+    assert await levels_after(1, 0) == {1}
+
+
+@cocotb.test()
+async def four_protocols_run_at_once(dut):
+    """UART transmit, UART receive, an SPI controller and an I2C controller, one
+    per engine, all busy at the same time. The UART bytes cross from engine 0 to
+    engine 1 over a wire, SPI loops MOSI back to MISO and I2C writes to a target
+    that stretches the clock. Independent decoders read all three buses, the
+    three frames overlap in time, and every engine keeps, clock for clock, the
+    timing the model gives that program running alone."""
+    udiv, sdiv, idiv, n = 8, 40, 10, 6000
+    uart_data, spi_data, i2c_frame = (0x5A, 0xA3, 0x00, 0xFF), (0xC3, 0x3C), (0xA0, 0x5C)
+    host = await reset(dut)
+    tx, rx, sp, ic = (asm.assemble((PROGS / f"{name}.s").read_text())
+                      for name in ("uart_tx", "uart_rx", "spi_master", "i2c_master"))
+    sda, scl = ic.pins["SDA"] - 8, ic.pins["SCL"] - 8           # uio bit numbers
+    dut.uio_in.value = (1 << sda) | (1 << scl)                  # I2C pull-ups
+    host.pin(rx.pins["RX"], 1)                                  # the UART line idles high
+    for eng, (prog, div) in enumerate(((tx, udiv), (rx, udiv), (sp, sdiv), (ic, idiv))):
+        await host.load(prog, eng=eng, CLKDIV=div)
+        await host.cfg("CTRL", isa.CTRL_CLR, eng=eng)
+    for b in (len(spi_data) - 1, *spi_data):
+        assert await host.push(b, eng=2)
+    for b in (len(i2c_frame) - 1, *i2c_frame):
+        assert await host.push(b, eng=3)
+    await host.cfg("CTRL", isa.CTRL_RUN, eng=0)                 # TX goes high and waits for a byte
+    target = i2c.Target(0x50, stretch=60)
+    bus, outs = i2c.Bus(target), []
+
+    async def bench():      # the wires between pins, and every output sampled once per clock
+        for _ in range(n):
+            await FallingEdge(dut.clk)
+            out = int(dut.uo_out.value)
+            outs.append(out)
+            host.pin(rx.pins["RX"], (out >> tx.pins["TX"]) & 1)         # UART TX -> UART RX
+            host.pin(sp.pins["MISO"], (out >> sp.pins["MOSI"]) & 1)     # SPI MOSI -> MISO
+            low = int(dut.uio_oe.value) & ~int(dut.uio_out.value)
+            s, c = bus.clock((low >> sda) & 1, (low >> scl) & 1)
+            dut.uio_in.value = (s << sda) | (c << scl)
+
+    wires = cocotb.start_soon(bench())
+    for eng in (1, 2, 3):
+        await host.cfg("CTRL", isa.CTRL_RUN, eng=eng)
+    for b in uart_data:                                         # pushed while the other three run
+        assert await host.push(b, eng=0)
+    await wires
+
+    def line(idx):
+        return [(o >> idx) & 1 for o in outs]
+    tx_line, sck = line(tx.pins["TX"]), line(sp.pins["SCK"])
+    busy = [[i for i, v in enumerate(trace) if v == active]
+            for trace, active in ((tx_line, 0), (sck, 1), (bus.scl, 0))]
+    assert max(b[0] for b in busy) < min(b[-1] for b in busy)   # the three frames overlap in time
+
+    assert uart.decode(tx_line, 8 * udiv) == list(uart_data)
+    assert [await host.pop(1) for _ in range(5)] == [*uart_data, None]
+    mosi = line(sp.pins["MOSI"])
+    assert spi.decode(line(sp.pins["CS"]), sck, mosi, mosi) == [(list(spi_data),) * 2]
+    assert [await host.pop(2) for _ in range(3)] == [*spi_data, None]
+    assert i2c.decode(bus.sda, bus.scl) == [[(0xA0, True), (0x5C, True)]]
+    assert target.data == [0x5C] and await host.pop(3) is None
+    assert not any([await host.status(eng) & isa.ST_RX_OVF for eng in range(4)])
+
+    ref = alone(tx, uart_data, n, CLKDIV=udiv)
+    assert runs_after_idle(tx_line, 1) == runs_after_idle(ref.pin_trace(tx.pins["TX"]), 1)
+
+    def loop(chip):
+        chip.set_input(sp.pins["MISO"], (chip.pins.out >> sp.pins["MOSI"]) & 1)
+    ref = alone(sp, (len(spi_data) - 1, *spi_data), n, loop, CLKDIV=sdiv)
+    mask, idle = sum(1 << sp.pins[k] for k in ("CS", "SCK", "MOSI")), 1 << sp.pins["CS"]
+    assert (runs_after_idle([o & mask for o in outs], idle)
+            == runs_after_idle([o & mask for o, _ in ref.trace], idle))
+
+    ref_bus = i2c.Bus(i2c.Target(0x50, stretch=60))
+
+    def pulled(chip):
+        low = chip.pins.driving_low()
+        s, c = ref_bus.clock((low >> sda) & 1, (low >> scl) & 1)
+        chip.set_input(sda + 8, s)
+        chip.set_input(scl + 8, c)
+    alone(ic, (len(i2c_frame) - 1, *i2c_frame), n, pulled, CLKDIV=idiv)
+    assert i2c_runs(bus) == i2c_runs(ref_bus)
