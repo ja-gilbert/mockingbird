@@ -1,10 +1,12 @@
 # AI Use Log
 
 ## 11-10-2026
+
 Claude Code drafted an initial CLAUDE.md, currently it has not been committed
 into this repository.
 
 ## 11-20-2026
+
 Claude Code (Claude Fable 5.1) acted as hardware architect for ISA v0. I set
 the constraints (Tiny Tapeout 8x4 tile, PIO-style engine, UART, SPI and I2C
 as targets, I write the engine myself). Claude recommended the six design
@@ -14,6 +16,7 @@ in writing before the freeze. Claude also sketched the UART TX/RX, SPI
 master and I2C master programs to show the ISA covers them.
 
 ## 11-21-2026
+
 Claude wrote directly, with me reviewing the diffs: mockingbird/ (isa.py,
 asm.py, model.py, uart.py), programs/*.s, src/host_port.v, src/fifo8.v,
 src/project.v, test/test.py, test/test_engine.py, tests/*.py and the
@@ -24,6 +27,7 @@ STALLED meaning); Claude proposed the resolutions, I accepted them, and
 they are logged in docs/decisions.md.
 
 ## 11-22-2026
+
 Claude wrote the code for src/engine.v in five passes with a short lesson
 per pass; I wrote each pass in, linted it and reviewed it against the spec.
 Claude test-ran pass 5 in a scratch copy before I typed it, and fixed three
@@ -32,40 +36,85 @@ timing and one wrong expectation in test/test_engine.py, the pin sampler in
 test/test.py). All 15 engine tests, 3 chip tests and 23 model tests pass.
 
 Also on the 22nd, after the engine passed, Claude wrote the verification
-for the remaining protocols: independent SPI and I2C decoders 
+for the remaining protocols: independent SPI and I2C decoders
 (mockingbird/spi.py, mockingbird/i2c.py), a simulated I2C device with
 clock stretching, the decoder tests in tests/test_decoders.py, and four
 chip-level tests in test/test.py (UART RX, SPI loopback, I2C write with
 ACK and stretching, I2C NACK). Claude also added the Python and engine
-tests to the CI workflow and wrote the first draft of docs/info.md. I 
+tests to the CI workflow and wrote the first draft of docs/info.md. I
 reviewed the diff. Totals now: 27 Python tests, 15 engine tests, 7 chip
 tests, all passing.
 
 ## 11-23-2026
+
 A separate Claude review session found a bug in programs/uart_rx.s, which
-Claude had written: a blocking PUSH froze the receiver when the RX FIFO 
-was full, so it lost its place in the stream and returned garbage bytes 
+Claude had written: a blocking PUSH froze the receiver when the RX FIFO
+was full, so it lost its place in the stream and returned garbage bytes
 with no overflow flag. I brought the finding to the implementation session.
-Claude confirmed it in the model (garbage in 256 of 320 trial timings), and 
-wrote one model test and chip-level test that fail on the old program, and 
+Claude confirmed it in the model (garbage in 256 of 320 trial timings), and
+wrote one model test and chip-level test that fail on the old program, and
 changed the PUSH to non-blocking. 28 Python tests, 15 engine tests and 8 chip
 tests pass.
 
 Claude proposed a roadmap after version 0: a flexibility probe in the Python
 model, then version 1 decisions, build, verification, potential FPGA prototype
-and write-up. A second Claude session reviewed the proposal against the 
+and write-up. A second Claude session reviewed the proposal against the
 competition page and made two changes: build the gap list from the page's
 own protocol list, and judge each row against the whole chip, including the
 host port's byte rate and the 4-byte FIFOs, with tests paced at one byte per
-196 clocks. Claude then wrote the paced host model, the SPI mode, JTAG and 
-PS/2 programs, the WS2812 decoder and test, the probe tests and 
+196 clocks. Claude then wrote the paced host model, the SPI mode, JTAG and
+PS/2 programs, the WS2812 decoder and test, the probe tests and
 docs/flexibility-probe.md. I am going to write programs/ws2812.s myself
 from Claude's brief.
 
 ## 11-25-2026
+
 I wrote programs/ws2812.s myself from a brief by Claude: 8 words. My first version used CLKDIV 5 and passed the tests with zero margin on the four low times. Claude reviewed it without changing anything, it confirmed my timing in the model and on the RTL, showed that the zero margin was forced at that tick, and gave the best possible margin for each CLKDIV. Then, I retimed the program to CLKDIV 2 with delays 9, 9, and 8, which I worked out myself. Claude's second review confirmed the 80 ns worst-case margin in the model and on the RTL through the host port, measured that the engine consumes one byte per 486 clocks and tolerates a byte up to 4 clocks late, and ran the full regression suite. Claude then updated row 14 and the gap list in
 docs/flexibility-probe.md with these results.
 
 After I committed the WS2812 program, Claude wrote four robustness tests for it, which I reviewed before pushing: a 50 ns margin floor under normal host feeding,a 180-byte frame with a full FIFO and refused pushes, the
 starvation limit at 490 and 491 clocks per byte, and a chip-level test through the host port that also runs on the gate-level netlist. To support them Claude added a margin measurement to the WS2812 decoder and an optional
 frame length to the paced host model. The program, the instruction set and the RTL were not changed. Totals: 55 Python tests, 15 engine tests, 9 chip tests.
+
+## 11-29-2026
+
+Version 1 decisions and the four-engine change, in a Claude chat session
+(Claude Fable 5.2). Claude's Research feature ran twice.
+
+Claude checked the repository before I started. It cloned main, ran the 55
+Python, 15 engine and 9 chip tests and the lint, and compared my plan with
+the competition page. Claude recommended the marks in the new v1 column of
+docs/flexibility-probe.md (four prove, seven leave, none needing a chip
+change) and wrote the column and its legend. I pasted them in.
+
+Claude recommended four engines and I accepted. The evidence was Claude's,
+from scratch copies that are not in this repository: RTL simulations with
+two and four engines, Yosys synthesis against the IHP cell library for
+area, a synthesis of the engine alone and a WS2812 margin search to judge
+a time-sliced design, and a research report on prior art and other public
+entries.
+
+My part of the change: I edited NENGINES from 1 to 4 in src/project.v,
+pasted Claude's edit to the id_and_idle_status test and pushed; the CI
+test run passed. Claude then wrote three chip-level tests for four engines
+(host addressing, the pin conflict rule, four protocols at once) and
+checked them in its scratch copies against ten deliberate RTL bugs and on
+a gate-level netlist it synthesized. I pasted them in and ran them.
+
+The four-engine hardening run (gds run 23) passed. Claude read its timing
+and area figures out of the run's GDS_logs artifact, which I downloaded
+and gave it.
+
+Claude also wrote two things that are not in this repository. One is a
+host-driven I2C read program, 31 words, which showed that row 5 of the
+probe fits without a larger memory. The other is a prototype of the bridge
+between engines, 26 lines in src/project.v with three tests, which priced
+it. I will write the I2C read program from a brief, and the bridge RTL
+against Claude's failing tests. A second research report covered design
+rules for the bridge and which protocols could be added later as
+programs. Claude recommended the three bridge rules and the RX_OVF fix
+and I accepted them.
+
+Claude drafted today's two entries in docs/decisions.md and this entry, which I edited.
+
+Totals: 55 Python tests, 15 engine tests, 12 chip tests, all passing.

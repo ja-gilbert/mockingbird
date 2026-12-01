@@ -59,4 +59,71 @@ updating the engine with the changes from the contract and failing tests,
 deeper verification, potential FPGA prototype, and a final write-up.
 
 ## 11-25-2026 (timing margin rule)
-- **Protocol programs must keep at least 50 ns inside every datasheet window** when the host keeps up. The first WS2812 version met every window with zero margin and passed the decoder, so the decoder alone is not enough. Starvation limits are tested separately and are allowed to sit on a limit. 
+- **Protocol programs must keep at least 50 ns inside every datasheet window** 
+when the host keeps up. The first WS2812 version met every window with zero 
+margin and passed the decoder, so the decoder alone is not enough. Starvation
+ limits are tested separately and are allowed to sit on a limit. 
+
+## 11-29-2026 (version 1 decisions)
+- **Four engines.** NENGINES goes from 1 to 4. Each engine keeps its own
+  32-word memory, FIFOs and config. Four is what it takes to run UART
+  transmit, UART receive, SPI and I2C at the same time, it is the most the
+  host frame's 2-bit engine field can address, and the RTL change was one
+  parameter. Before the run, Claude's synthesis against the IHP cell
+  library estimated about 26% of the core for four engines. The hardened
+  figures are in the next entry.
+- **A time-sliced datapath rejected.** One copy of the execute logic could
+  serve the four engines in turn. The logic that could be shared is 866
+  cells, about 14% of one engine; the rest is program memory, FIFOs and
+  config that every engine needs anyway, so sharing saves under 3 points
+  of core area. It would make the fastest tick 80 ns instead of 20 ns. In
+  the model the best worst-case WS2812 margin then drops from 80 ns to
+  20 ns, under the 50 ns rule, and 921600 baud misses tolerance (+4.3% or
+  -3.1%).
+- **No instruction-set change, and DEPTH stays 32.** The probe's rows are
+  now marked in docs/flexibility-probe.md: four to prove with programs on
+  the chip as it is (UART at 460800 and 921600, I2C read with repeated
+  START, SPI target, 1-Wire) and seven left as recorded. No row needs a
+  chip change. The I2C read was the row expected to need a larger memory.
+  A host-driven version, where the host sends START, STOP and shift
+  commands, assembled to 31 words and ran in the model in a scratch test
+  by Claude. I will write that program myself from a brief. CAN as a bus
+  node, low-speed USB and 10 Mbit Ethernet each need several chip changes
+  at once and stay out.
+- **A bridge between engines, to be built.** A new config register links
+  an engine's TX FIFO to another engine's RX FIFO, so bytes cross between
+  engines without the host. Three rules. If two engines link to the same
+  source, the higher-numbered engine gets every byte and nothing is
+  copied to both, the same way the higher-numbered engine wins a pin. The
+  host is refused on a linked FIFO: a linked TX FIFO reads full and a
+  linked RX FIFO reads empty. Frame boundaries are the programs' job (a
+  count byte or command bytes), with no extra hardware. Claude's scratch
+  prototype was 26 lines in src/project.v, with the engine, host port,
+  FIFO and instruction set untouched, and about a quarter of one percent
+  of the core.
+- **RX_OVF gets its own clear, to be built with the bridge.** Today the
+  flag clears only with a full engine clear, which restarts the program
+  and empties both FIFOs (gap H in the probe). The mechanism goes in the
+  version 1 spec.
+- **Order of work:** merge four engines, then the bridge and the RX_OVF
+  fix, then the four proves starting with the I2C read, then the bridge
+  demos (UART to SPI, UART to I2C and back with no host, SPI controller
+  to SPI target on one chip), then the version 1 spec, deeper verification
+  and the write-up.
+
+## 11-29-2026 (four-engine hardening run)
+
+- **Four engines confirmed at 50 MHz.** The 8x4 hardening run with
+  NENGINES = 4 (gds run 23) has no setup or hold violations in the fast,
+  typical and slow corners. Worst setup slack is 7.12 ns in the slow
+  corner, 11.81 ns typical and 14.04 ns fast, against a 20 ns clock. Worst
+  hold slack is 0.10 ns in the fast corner, 0.29 ns typical and 0.62 ns
+  slow. DRC and LVS are clean, there are no antenna, max-slew or max-cap
+  violations, precheck passes all ten checks, and the nine chip tests pass
+  on the gate-level netlist.
+- **Area.** Standard cells fill 31.2% of the core in the final layout:
+  21,387 cells, 2,854 of them flip-flops. The Tiny Tapeout run summary
+  reports 27.64%. The flow added about 3,000 delay cells after the clock
+  tree to fix hold times, which is about 4 points of that area.
+- **Run time.** A full run now takes about two and a half hours: 1 h 39 m
+  for the layout and 51 m for precheck, 45 m of that in one DRC step.
