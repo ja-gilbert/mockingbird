@@ -164,3 +164,7 @@ wrote docs/isa-v1.md from the contract, which I reviewed, and corrected three
 small errors in this entry.
 
 Totals: 61 Python tests, 15 engine tests, 19 chip tests, all passing.
+
+## 12-01-2026
+
+The hardening run for the bridge passed and I merged the pull request. Claude downloaded the run's stats, precheck report and gate-level results itself, compared the timing and area figures with the four-engine run, and drafted today's entry in docs/decisions.md.
