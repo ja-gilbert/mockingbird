@@ -2,128 +2,156 @@
 
 ## 11-20-2026 (ISA v0 freeze)
 
-- **Private 32x16 program memory per engine.** Engines never contend for
-  fetch, and a second engine costs only its own memory. Alternative: one
-  shared memory with a wider PC. Rejected because small duplicated blocks
-  suit the 8x4 tile and every target program fits (I2C master is 31 words).
-- **Page-relative JMP with a 5-bit target.** Covers all 32 words in v0, and
-  a larger memory in v1 needs no new encoding.
+- **Private 32x16 program memory per engine.** Engines never contend for fetch,
+  and a second engine costs only its own memory. Alternative: one shared memory
+  with a wider PC. Rejected because small duplicated blocks suit the 8x4 tile
+  and every target program fits (I2C master is 31 words).
+- **Page-relative JMP with a 5-bit target.** Covers all 32 words in v0, and a
+  larger memory in v1 needs no new encoding.
 - **Latch-time FIFO acceptance in the host port.** The status byte returned
   during a PUSH or POP frame is latched one clock after the 8th bit, and the
-  same latched flags decide whether that command is applied. The host knows
-  from the reply whether its byte went in or came out, no second round trip.
-- **No autopull, side-set or fractional divider in v0.** Each is deferred
-  until a protocol needs it; see "Deferred to v1" in docs/isa-v0.md.
+  same latched flags decide whether that command is applied. The host knows from
+  the reply whether its byte went in or came out, no second round trip.
+- **No autopull, side-set or fractional divider in v0.** Each is deferred until
+  a protocol needs it; see "Deferred to v1" in docs/isa-v0.md.
 
 ## 11-21-2026 (clarifications; spec, model and top updated)
 
-- Pin writes register at the clock edge that completes the instruction;
-  the write strobes are combinational during the tick cycle.
-- The divider counter is held at zero while RUN = 0, so the first tick
-  comes exactly CLKDIV clocks after RUN rises. Everything else holds.
-- MOV with dst 5..7, src 5..7 or op 3 is a NOP: pc + 1, delay applied.
-  dst 4 (NULL) is a defined discard. Opcodes 9..15 are NOPs too.
-- SPI host timing: CS stays low at least 4 core clocks after the 24th SCK
-  rise; MOSI is stable one clock either side of each SCK rise.
-- PROG is ignored, and PTR unchanged, while that engine's RUN = 1.
-  CFG is accepted at any time.
-- STALLED is the result of the last execution attempt. It holds while
-  RUN = 0 and clears on CLR or reset.
+- Pin writes register at the clock edge that completes the instruction; the
+  write strobes are combinational during the tick cycle.
+- The divider counter is held at zero while RUN = 0, so the first tick comes
+  exactly CLKDIV clocks after RUN rises. Everything else holds.
+- MOV with dst 5..7, src 5..7 or op 3 is a NOP: pc + 1, delay applied. dst 4
+  (NULL) is a defined discard. Opcodes 9..15 are NOPs too.
+- SPI host timing: CS stays low at least 4 core clocks after the 24th SCK rise;
+  MOSI is stable one clock either side of each SCK rise.
+- PROG is ignored, and PTR unchanged, while that engine's RUN = 1. CFG is
+  accepted at any time.
+- STALLED is the result of the last execution attempt. It holds while RUN = 0
+  and clears on CLR or reset.
 
 ## 11-22-2026 (checkpoint)
 
-- **Checkpoint met four days early; staying with the custom engine.** Two
-  UART bytes pushed through the SPI host port leave TX with the reference
-  model's exact bit timing and decode correctly (uart_tx_bytes_match_model).
-  The RISC-V fallback should not be needed.
-  
+- **Checkpoint met four days early; staying with the custom engine.** Two UART
+  bytes pushed through the SPI host port leave TX with the reference model's
+  exact bit timing and decode correctly (uart_tx_bytes_match_model). The RISC-V
+  fallback should not be needed.
+
 ## 11-22-2026 (first hardening run)
 
-- **50 MHz confirmed.** The first 8x4 hardening run (one engine) has no
-  setup or hold violations in the fast, typical and slow corners, passes
-  DRC and LVS, and the gate-level test passes. The 25 MHz fallback is not
-  needed. The design uses about 7% of the core area, so more engines fit.
+- **50 MHz confirmed.** The first 8x4 hardening run (one engine) has no setup or
+  hold violations in the fast, typical and slow corners, passes DRC and LVS, and
+  the gate-level test passes. The 25 MHz fallback is not needed. The design uses
+  about 7% of the core area, so more engines fit.
 
 ## 11-23-2026 (roadmap after version 0)
-- **Flexibility probe before any version 1 design.** The chip has been 
-tested against the competition page's own protocol list, in the Python model
-only, and the result has also been recorded by Claude in 
-docs/flexibility-probe.md. Each row is judged against the whole chip (4-byte
-FIFOs, one byte per 196-clock host frame), not only the instruction set, and 
-probe tests pace the host at that rate. Nothing under src/ changes during the
-probe. The gap list is going to drive my version 1 decisions.
-- **WS2812 program written by me** from a brief, I'm going to write this one 
-end-to-end to learn the instruction set as a programmer.
-- **Order after the probe:** version 1 decisions, version 1 build with me 
-updating the engine with the changes from the contract and failing tests, 
-deeper verification, potential FPGA prototype, and a final write-up.
+
+- **Flexibility probe before any version 1 design.** The chip has been tested
+  against the competition page's own protocol list, in the Python model only,
+  and the result has also been recorded by Claude in docs/flexibility-probe.md.
+  Each row is judged against the whole chip (4-byte FIFOs, one byte per
+  196-clock host frame), not only the instruction set, and probe tests pace the
+  host at that rate. Nothing under src/ changes during the probe. The gap list
+  is going to drive my version 1 decisions.
+- **WS2812 program written by me** from a brief, I'm going to write this one
+  end-to-end to learn the instruction set as a programmer.
+- **Order after the probe:** version 1 decisions, version 1 build with me
+  updating the engine with the changes from the contract and failing tests,
+  deeper verification, potential FPGA prototype, and a final write-up.
 
 ## 11-25-2026 (timing margin rule)
-- **Protocol programs must keep at least 50 ns inside every datasheet window** 
-when the host keeps up. The first WS2812 version met every window with zero 
-margin and passed the decoder, so the decoder alone is not enough. Starvation
- limits are tested separately and are allowed to sit on a limit. 
+
+- **Protocol programs must keep at least 50 ns inside every datasheet window**
+  when the host keeps up. The first WS2812 version met every window with zero
+  margin and passed the decoder, so the decoder alone is not enough. Starvation
+  limits are tested separately and are allowed to sit on a limit.
 
 ## 11-29-2026 (version 1 decisions)
-- **Four engines.** NENGINES goes from 1 to 4. Each engine keeps its own
-  32-word memory, FIFOs and config. Four is what it takes to run UART
-  transmit, UART receive, SPI and I2C at the same time, it is the most the
-  host frame's 2-bit engine field can address, and the RTL change was one
-  parameter. Before the run, Claude's synthesis against the IHP cell
-  library estimated about 26% of the core for four engines. The hardened
-  figures are in the next entry.
-- **A time-sliced datapath rejected.** One copy of the execute logic could
-  serve the four engines in turn. The logic that could be shared is 866
-  cells, about 14% of one engine; the rest is program memory, FIFOs and
-  config that every engine needs anyway, so sharing saves under 3 points
-  of core area. It would make the fastest tick 80 ns instead of 20 ns. In
-  the model the best worst-case WS2812 margin then drops from 80 ns to
-  20 ns, under the 50 ns rule, and 921600 baud misses tolerance (+4.3% or
-  -3.1%).
-- **No instruction-set change, and DEPTH stays 32.** The probe's rows are
-  now marked in docs/flexibility-probe.md: four to prove with programs on
-  the chip as it is (UART at 460800 and 921600, I2C read with repeated
-  START, SPI target, 1-Wire) and seven left as recorded. No row needs a
-  chip change. The I2C read was the row expected to need a larger memory.
-  A host-driven version, where the host sends START, STOP and shift
-  commands, assembled to 31 words and ran in the model in a scratch test
-  by Claude. I will write that program myself from a brief. CAN as a bus
-  node, low-speed USB and 10 Mbit Ethernet each need several chip changes
-  at once and stay out.
-- **A bridge between engines, to be built.** A new config register links
-  an engine's TX FIFO to another engine's RX FIFO, so bytes cross between
-  engines without the host. Three rules. If two engines link to the same
-  source, the higher-numbered engine gets every byte and nothing is
-  copied to both, the same way the higher-numbered engine wins a pin. The
-  host is refused on a linked FIFO: a linked TX FIFO reads full and a
-  linked RX FIFO reads empty. Frame boundaries are the programs' job (a
-  count byte or command bytes), with no extra hardware. Claude's scratch
-  prototype was 26 lines in src/project.v, with the engine, host port,
-  FIFO and instruction set untouched, and about a quarter of one percent
-  of the core.
-- **RX_OVF gets its own clear, to be built with the bridge.** Today the
-  flag clears only with a full engine clear, which restarts the program
-  and empties both FIFOs (gap H in the probe). The mechanism goes in the
-  version 1 spec.
-- **Order of work:** merge four engines, then the bridge and the RX_OVF
-  fix, then the four proves starting with the I2C read, then the bridge
-  demos (UART to SPI, UART to I2C and back with no host, SPI controller
-  to SPI target on one chip), then the version 1 spec, deeper verification
-  and the write-up.
+
+- **Four engines.** NENGINES goes from 1 to 4. Each engine keeps its own 32-word
+  memory, FIFOs and config. Four is what it takes to run UART transmit, UART
+  receive, SPI and I2C at the same time, it is the most the host frame's 2-bit
+  engine field can address, and the RTL change was one parameter. Before the
+  run, Claude's synthesis against the IHP cell library estimated about 26% of
+  the core for four engines. The hardened figures are in the next entry.
+- **A time-sliced datapath rejected.** One copy of the execute logic could serve
+  the four engines in turn. The logic that could be shared is 866 cells, about
+  14% of one engine; the rest is program memory, FIFOs and config that every
+  engine needs anyway, so sharing saves under 3 points of core area. It would
+  make the fastest tick 80 ns instead of 20 ns. In the model the best worst-case
+  WS2812 margin then drops from 80 ns to 20 ns, under the 50 ns rule, and 921600
+  baud misses tolerance (+4.3% or -3.1%).
+- **No instruction-set change, and DEPTH stays 32.** The probe's rows are now
+  marked in docs/flexibility-probe.md: four to prove with programs on the chip
+  as it is (UART at 460800 and 921600, I2C read with repeated START, SPI target,
+  1-Wire) and seven left as recorded. No row needs a chip change. The I2C read
+  was the row expected to need a larger memory. A host-driven version, where the
+  host sends START, STOP and shift commands, assembled to 31 words and ran in
+  the model in a scratch test by Claude. I will write that program myself from a
+  brief. CAN as a bus node, low-speed USB and 10 Mbit Ethernet each need several
+  chip changes at once and stay out.
+- **A bridge between engines, to be built.** A new config register links an
+  engine's TX FIFO to another engine's RX FIFO, so bytes cross between engines
+  without the host. Three rules. If two engines link to the same source, the
+  higher-numbered engine gets every byte and nothing is copied to both, the same
+  way the higher-numbered engine wins a pin. The host is refused on a linked
+  FIFO: a linked TX FIFO reads full and a linked RX FIFO reads empty. Frame
+  boundaries are the programs' job (a count byte or command bytes), with no
+  extra hardware. Claude's scratch prototype was 26 lines in src/project.v, with
+  the engine, host port, FIFO and instruction set untouched, and about a quarter
+  of one percent of the core.
+- **RX_OVF gets its own clear, to be built with the bridge.** Today the flag
+  clears only with a full engine clear, which restarts the program and empties
+  both FIFOs (gap H in the probe). The mechanism goes in the version 1 spec.
+- **Order of work:** merge four engines, then the bridge and the RX_OVF fix,
+  then the four proves starting with the I2C read, then the bridge demos (UART
+  to SPI, UART to I2C and back with no host, SPI controller to SPI target on one
+  chip), then the version 1 spec, deeper verification and the write-up.
 
 ## 11-29-2026 (four-engine hardening run)
 
-- **Four engines confirmed at 50 MHz.** The 8x4 hardening run with
-  NENGINES = 4 (gds run 23) has no setup or hold violations in the fast,
-  typical and slow corners. Worst setup slack is 7.12 ns in the slow
-  corner, 11.81 ns typical and 14.04 ns fast, against a 20 ns clock. Worst
-  hold slack is 0.10 ns in the fast corner, 0.29 ns typical and 0.62 ns
-  slow. DRC and LVS are clean, there are no antenna, max-slew or max-cap
-  violations, precheck passes all ten checks, and the nine chip tests pass
-  on the gate-level netlist.
-- **Area.** Standard cells fill 31.2% of the core in the final layout:
-  21,387 cells, 2,854 of them flip-flops. The Tiny Tapeout run summary
-  reports 27.64%. The flow added about 3,000 delay cells after the clock
-  tree to fix hold times, which is about 4 points of that area.
-- **Run time.** A full run now takes about two and a half hours: 1 h 39 m
-  for the layout and 51 m for precheck, 45 m of that in one DRC step.
+- **Four engines confirmed at 50 MHz.** The 8x4 hardening run with NENGINES = 4
+  (gds run 23) has no setup or hold violations in the fast, typical and slow
+  corners. Worst setup slack is 7.12 ns in the slow corner, 11.81 ns typical and
+  14.04 ns fast, against a 20 ns clock. Worst hold slack is 0.10 ns in the fast
+  corner, 0.29 ns typical and 0.62 ns slow. DRC and LVS are clean, there are no
+  antenna, max-slew or max-cap violations, precheck passes all ten checks, and
+  the nine chip tests pass on the gate-level netlist.
+- **Area.** Standard cells fill 31.2% of the core in the final layout: 21,387
+  cells, 2,854 of them flip-flops. The Tiny Tapeout run summary reports 27.64%.
+  The flow added about 3,000 delay cells after the clock tree to fix hold times,
+  which is about 4 points of that area.
+- **Run time.** A full run now takes about two and a half hours: 1 h 39 m for
+  the layout and 51 m for precheck, 45 m of that in one DRC step.
+
+## 11-30-2026 (bridge and RX_OVF clear, built)
+
+- **LINK register.** Config register 6, one per engine, 3 bits: bit 2 enables
+  the link and bits 1:0 name the source engine. It is written to the destination
+  engine and feeds that engine's TX FIFO from the source engine's RX FIFO. It
+  resets to 0, can be written at any time, and is not changed by an engine CLR.
+  An engine may link to itself.
+- **One byte per clock.** On every clock each enabled link moves one byte if the
+  source RX FIFO is not empty and the destination TX FIFO is not full, judged on
+  the flags at the start of the clock. RUN plays no part.
+- **Shared source.** When several enabled links name the same source, only the
+  highest-numbered destination is served, also while its own TX FIFO is full. A
+  byte is never copied to two engines.
+- **The host is refused through the status byte.** An engine whose LINK is
+  enabled reads TX_FULL = 1. An engine whose RX FIFO is named by an enabled LINK
+  reads RX_VALID = 0 and an RX head of 0. TX_EMPTY, RX_FULL and RX_OVF keep
+  showing the real FIFO state. The host port already accepts a PUSH or POP from
+  those two bits, so src/host_port.v did not change, and the latched status is
+  still an exact acknowledgement.
+- **CLR needs no link logic.** The FIFO's flush wins over a push or pop in the
+  same clock. A byte that crosses a link in the clock of the destination's CLR
+  is flushed with that TX FIFO.
+- **RX_OVF clear is CTRL bit 2.** Writing 1 clears that engine's RX_OVF and
+  nothing else. RUN still comes from bit 0 of the same write. If the engine
+  drops a byte in the same clock as the clear, the flag stays set. Claude
+  proposed bit 2 and I confirmed it: CTRL already holds CLR beside RUN, the
+  clear needs no new flop, and config register 7 stays free.
+- **Where it is written down.** docs/isa-v0.md stays frozen. The version 1 text
+  for LINK, CTRL bit 2 and the status rules is in docs/isa-v1.md.
+- **Cost.** About 45 lines in src/project.v. The engine, the host port and the
+  FIFO are unchanged. Area and timing come from the hardening run.

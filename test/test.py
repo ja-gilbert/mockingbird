@@ -559,3 +559,228 @@ async def four_protocols_run_at_once(dut):
         chip.set_input(scl + 8, c)
     alone(ic, (len(i2c_frame) - 1, *i2c_frame), n, pulled, CLKDIV=idiv)
     assert i2c_runs(bus) == i2c_runs(ref_bus)
+
+
+# ---- links between engines, and the RX_OVF clear
+
+@cocotb.test()
+async def link_carries_bytes_between_engines(dut):
+    """Engines 0 and 1 both echo. Engine 1's TX FIFO is linked to engine 0's RX
+    FIFO, so a byte pushed to engine 0 comes back from engine 1 with no host
+    command in between. The host is refused on both linked FIFOs, and when
+    nobody pops, every stage fills, the chain stops and no byte is lost."""
+    host = await reset(dut)
+    echo = asm.assemble(ECHO)
+    for eng in (0, 1):
+        await host.load(echo, eng=eng, CLKDIV=1)
+    await host.cfg("LINK", isa.LINK_EN | 0, eng=1)              # engine 1 TX <- engine 0 RX
+    for eng in (0, 1):
+        await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=eng)
+    st = await host.status(1)
+    assert st & isa.ST_TX_FULL and st & isa.ST_TX_EMPTY         # reads full to the host, yet is empty
+    assert not await host.push(0xEE, eng=1)                     # and it refuses the host's byte
+    sent = []
+    for b in range(1, 40):                                      # push until the whole chain is full
+        if not await host.push(b, eng=0):
+            break
+        sent.append(b)
+    assert len(sent) == 18, sent                                # 4 FIFOs of 4, one byte in each engine
+    _, st, head = await host.xfer(isa.CMD_POP, eng=0)           # engine 0's RX FIFO holds four bytes
+    assert not st & isa.ST_RX_VALID and head == 0               # a linked RX FIFO reads empty: refused
+    assert st & isa.ST_RX_FULL                                  # RX_FULL still shows the backlog
+    got = []
+    while (b := await host.pop(1)) is not None:
+        got.append(b)
+    assert got == sent, (sent, got)
+
+
+@cocotb.test()
+async def higher_engine_wins_a_shared_link_source(dut):
+    """Engines 1 and 2 both link to engine 0's RX FIFO. Engine 2, the higher
+    number, gets every byte, also while its own TX FIFO is full: nothing is
+    ever split between them or copied to both. When engine 2's link is
+    switched off, engine 1 takes over."""
+    host = await reset(dut)
+    echo = asm.assemble(ECHO)
+    for eng in range(3):
+        await host.load(echo, eng=eng, CLKDIV=1)
+    for eng in (1, 2):
+        await host.cfg("LINK", isa.LINK_EN | 0, eng=eng)
+    for eng in (0, 1):                                          # engine 2 stays stopped for now
+        await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=eng)
+    sent = []
+    for b in range(1, 40):                                      # until every stage is full
+        if not await host.push(b, eng=0):
+            break
+        sent.append(b)
+    assert len(sent) == 13, sent                                # 3 FIFOs of 4, one byte in engine 0
+    assert await host.pop(1) is None                            # nothing went to the lower engine
+    await host.cfg("CTRL", isa.CTRL_RUN, eng=2)                 # no CLR: its TX FIFO holds four bytes
+    got = []
+    while (b := await host.pop(2)) is not None:
+        got.append(b)
+    assert got == sent, (sent, got)
+    assert await host.pop(1) is None
+
+    await host.cfg("LINK", 0, eng=2)                            # engine 1's link is the only one left
+    assert not await host.status(2) & isa.ST_TX_FULL            # engine 2's TX FIFO is the host's again
+    for b in (0x71, 0x72):
+        assert await host.push(b, eng=0)
+    assert [await host.pop(1) for _ in range(3)] == [0x71, 0x72, None]
+    assert await host.pop(2) is None
+
+
+@cocotb.test()
+async def uart_bytes_cross_a_link_without_the_host(dut):
+    """uart_rx on engine 3, uart_tx on engine 0, linked: a higher engine feeds a
+    lower one. Frames arriving on the RX pin leave on the TX pin with no host
+    traffic at all, and the TX line keeps the model's timing clock for clock."""
+    div, data = 8, (0x5A, 0xA3, 0x00, 0xFF, 0x3C)
+    cpb = 8 * div
+    host = await reset(dut)
+    tx, rx = (asm.assemble((PROGS / f"{name}.s").read_text()) for name in ("uart_tx", "uart_rx"))
+    host.pin(rx.pins["RX"], 1)
+    await host.load(rx, eng=3, CLKDIV=div)
+    await host.load(tx, eng=0, CLKDIV=div)
+    await host.cfg("LINK", isa.LINK_EN | 3, eng=0)              # engine 0 TX <- engine 3 RX
+    for eng in (0, 3):
+        await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=eng)
+    wave = [1] * cpb                                            # every gap is a whole number of ticks
+    for b in data:
+        wave += uart.waveform(b, cpb, idle_after=2 * cpb)
+    wave += [1] * 12 * cpb
+    trace = []
+    for level in wave:
+        await FallingEdge(dut.clk)
+        trace.append((int(dut.uo_out.value) >> tx.pins["TX"]) & 1)
+        host.pin(rx.pins["RX"], level)
+    assert uart.decode(trace, cpb) == list(data)
+    assert not await host.status(3) & isa.ST_RX_OVF             # nothing was dropped on the way
+
+    chip = model.Chip(nengines=4)
+    chip.set_input(rx.pins["RX"], 1)
+    chip.clock(4)
+    chip.load(rx, eng=3, CLKDIV=div)
+    chip.load(tx, eng=0, CLKDIV=div)
+    chip.engines[0].host_cfg(isa.CFG["LINK"], isa.LINK_EN | 3)
+    chip.start(0)
+    chip.start(3)
+    t0 = len(chip.trace)
+    for level in wave:
+        chip.set_input(rx.pins["RX"], level)
+        chip.clock()
+    assert runs_after_idle(trace, 1) == runs_after_idle(chip.pin_trace(tx.pins["TX"])[t0:], 1)
+
+
+@cocotb.test()
+async def uart_to_spi_bridge(dut):
+    """uart_rx on engine 1 feeds spi_master on engine 2 through a link. The
+    bytes count - 1, 0xC3, 0x3C arrive as UART frames and leave as one SPI
+    frame, framed by the count byte, with no host traffic in between."""
+    div, n = 8, 4200
+    cpb = 8 * div
+    host = await reset(dut)
+    rx, sp = (asm.assemble((PROGS / f"{name}.s").read_text()) for name in ("uart_rx", "spi_master"))
+    host.pin(rx.pins["RX"], 1)
+    await host.load(rx, eng=1, CLKDIV=div)
+    await host.load(sp, eng=2, CLKDIV=4)
+    await host.cfg("LINK", isa.LINK_EN | 1, eng=2)              # engine 2 TX <- engine 1 RX
+    for eng in (2, 1):
+        await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=eng)
+    wave = [1] * cpb
+    for b in (1, 0xC3, 0x3C):
+        wave += uart.waveform(b, cpb, idle_after=cpb)
+    wave += [1] * (n - len(wave))
+    outs = []
+    for level in wave:
+        await FallingEdge(dut.clk)
+        out = int(dut.uo_out.value)
+        outs.append(out)
+        host.pin(rx.pins["RX"], level)
+        host.pin(sp.pins["MISO"], (out >> sp.pins["MOSI"]) & 1)
+
+    def line(name):
+        return [(o >> sp.pins[name]) & 1 for o in outs]
+    assert spi.decode(line("CS"), line("SCK"), line("MOSI"), line("MOSI")) == [([0xC3, 0x3C],) * 2]
+    assert [await host.pop(2) for _ in range(3)] == [0xC3, 0x3C, None]
+
+
+SELF_LINK = """
+.pin DONE 0
+.cfg CLKDIV 1
+       SET  X, 42
+       MOV  ISR, X
+       PUSH                    ; the byte goes into this engine's own RX FIFO
+       PULL                    ; and comes back through its TX FIFO, or this stalls for ever
+       MOV  Y, OSR
+       JMP  X!=Y, halt
+       SETP PIN DONE, 1        ; the same byte came back
+halt:  JMP  halt
+"""
+
+
+@cocotb.test()
+async def an_engine_can_link_to_itself(dut):
+    """Engine 2's TX FIFO is linked to its own RX FIFO. Its program pushes a
+    byte and pulls the same byte back with no host frame in between. Without
+    the link the PULL would stall for ever."""
+    host = await reset(dut)
+    prog = asm.assemble(SELF_LINK)
+    await host.load(prog, eng=2)
+    await host.cfg("LINK", isa.LINK_EN | 2, eng=2)
+    await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=2)
+    st = await host.status(2)                                   # no wait needed: a frame is ~200 clocks
+    assert not st & isa.ST_STALLED, f"status {st:#04x}"
+    assert (int(dut.uo_out.value) >> prog.pins["DONE"]) & 1
+
+
+@cocotb.test()
+async def rx_ovf_clears_without_clearing_the_engine(dut):
+    """Six UART frames arrive and nobody pops: four are kept, two are dropped
+    and RX_OVF is set. CTRL bit 2 clears the flag and nothing else: the engine
+    keeps running, the four bytes stay in the FIFO, and the next frame is
+    received as usual."""
+    div = 4
+    cpb = 8 * div
+    host = await reset(dut)
+    prog = asm.assemble((PROGS / "uart_rx.s").read_text())
+    rx = prog.pins["RX"]
+    host.pin(rx, 1)
+    await host.load(prog, CLKDIV=div)
+    await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR)
+
+    async def frames(*data):
+        wave = [1] * cpb + [s for b in data for s in uart.waveform(b, cpb)] + [1] * 2 * cpb
+        for level in wave:
+            await FallingEdge(dut.clk)
+            host.pin(rx, level)
+
+    await frames(0x41, 0x42, 0x43, 0x44, 0x45, 0x46)
+    st = await host.status()
+    assert st & isa.ST_RX_OVF and st & isa.ST_RX_FULL, f"status {st:#04x}"
+    await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR_OVF)
+    st = await host.status()
+    assert not st & isa.ST_RX_OVF, f"status {st:#04x}"
+    assert st & isa.ST_RUNNING and st & isa.ST_RX_FULL, f"status {st:#04x}"
+    assert [await host.pop() for _ in range(5)] == [0x41, 0x42, 0x43, 0x44, None]
+    await frames(0x47)
+    assert await host.pop() == 0x47
+    assert not await host.status() & isa.ST_RX_OVF
+
+
+@cocotb.test()
+async def a_drop_beats_the_rx_ovf_clear_in_the_same_clock(dut):
+    """32 PUSH NOBLOCK at CLKDIV 1: once the RX FIFO is full, a byte is dropped
+    on every clock. A CTRL write that stops the engine and clears RX_OVF lands
+    in a clock where the engine still runs and still drops a byte, so the flag
+    stays set: a drop is never lost to the clear. Once the engine has stopped,
+    the same write clears it."""
+    host = await reset(dut)
+    await host.load(asm.assemble("PUSH NOBLOCK\n" * isa.DEPTH), CLKDIV=1)
+    await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR)
+    assert await host.status() & isa.ST_RX_OVF
+    await host.cfg("CTRL", isa.CTRL_CLR_OVF)                    # RUN = 0: its last clock drops a byte
+    st = await host.status()
+    assert st & isa.ST_RX_OVF and not st & isa.ST_RUNNING, f"status {st:#04x}"
+    await host.cfg("CTRL", isa.CTRL_CLR_OVF)                    # stopped: nothing is dropped any more
+    assert not await host.status() & isa.ST_RX_OVF

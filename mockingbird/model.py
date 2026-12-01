@@ -51,6 +51,8 @@ class Engine:
         self.out_right = self.in_right = False
         self.jmppin = 0
         self.ptr = 0
+        self.link = 0                     # LINK register: bit 2 enable, bits 1:0 source engine
+        self.index, self.peers = 0, [self]  # set by Chip: this engine's number, all engines
         self.tx, self.rx = deque(), deque()
         self.clr()
 
@@ -77,6 +79,8 @@ class Engine:
             self.clkdiv = val
         elif reg == isa.CFG["CTRL"]:
             self.run = bool(val & isa.CTRL_RUN)
+            if val & isa.CTRL_CLR_OVF:
+                self.rx_ovf = False
             if val & isa.CTRL_CLR:
                 self.clr()
         elif reg == isa.CFG["START"]:
@@ -88,21 +92,31 @@ class Engine:
             self.jmppin = val & 15
         elif reg == isa.CFG["PTR"]:
             self.ptr = val & 31
+        elif reg == isa.CFG["LINK"]:
+            self.link = val & 7
+
+    def tx_linked(self):
+        """This engine's TX FIFO is fed by a link, so it is closed to the host."""
+        return bool(self.link & isa.LINK_EN)
+
+    def rx_linked(self):
+        """Some engine's LINK names this RX FIFO, so it is closed to the host."""
+        return any(p.link & isa.LINK_EN and (p.link & 3) == self.index for p in self.peers)
 
     def push(self, byte):
         """Host PUSH. Returns the acceptance the status byte would have reported."""
-        if len(self.tx) >= isa.FIFO_DEPTH:
+        if self.tx_linked() or len(self.tx) >= isa.FIFO_DEPTH:
             return False
         self.tx.append(byte & M8)
         return True
 
     def pop(self):
-        """Host POP. None when RX is empty (the pop is then ignored)."""
-        return self.rx.popleft() if self.rx else None
+        """Host POP. None when RX is empty or linked (the pop is then ignored)."""
+        return self.rx.popleft() if self.rx and not self.rx_linked() else None
 
     def status(self):
-        return ((bool(self.rx) and isa.ST_RX_VALID)
-                | ((len(self.tx) >= isa.FIFO_DEPTH) and isa.ST_TX_FULL)
+        return ((bool(self.rx) and not self.rx_linked() and isa.ST_RX_VALID)
+                | ((len(self.tx) >= isa.FIFO_DEPTH or self.tx_linked()) and isa.ST_TX_FULL)
                 | (self.run and isa.ST_RUNNING)
                 | (self.stalled and isa.ST_STALLED)
                 | ((not self.tx) and isa.ST_TX_EMPTY)
@@ -214,6 +228,8 @@ class Chip:
     def __init__(self, nengines=1):
         self.pins = Pins()
         self.engines = [Engine(self.pins) for _ in range(nengines)]
+        for i, e in enumerate(self.engines):
+            e.index, e.peers = i, self.engines
         self.trace = []  # (out, oe) after every clock
 
     def set_input(self, idx, val):
@@ -222,10 +238,25 @@ class Chip:
     def clock(self, n=1):
         for _ in range(n):
             inp = self.pins.s2
+            moves = self._link_moves()  # decided on the FIFO state before this clock
             for e in self.engines:      # ascending order: higher engine wins a pin
                 e.clock(inp)
+            for src, dst in moves:
+                dst.tx.append(src.rx.popleft())
             self.pins.sync()
             self.trace.append((self.pins.out, self.pins.oe))
+
+    def _link_moves(self):
+        """One byte per clock crosses each link whose source RX FIFO holds a byte
+        and whose own TX FIFO has room. When several engines name the same source,
+        only the highest-numbered one is served. -> [(source, destination)]"""
+        winner = {}
+        for dst in self.engines:        # ascending: a higher engine replaces a lower one
+            src = dst.link & 3
+            if dst.link & isa.LINK_EN and src < len(self.engines):
+                winner[src] = dst
+        return [(self.engines[s], dst) for s, dst in winner.items()
+                if self.engines[s].rx and len(dst.tx) < isa.FIFO_DEPTH]
 
     def load(self, prog, eng=0, **cfg):
         """Load an assembled Program and its .cfg values; cfg kwargs override."""
@@ -290,7 +321,9 @@ class Host:
             if self._op is None:
                 return              # nothing to do: the next frame can start at any clock
         if self._t == self.LATCH:
-            self._ok = len(self.e.tx) < isa.FIFO_DEPTH if self._op == "push" else bool(self.e.rx)
+            st = self.e.status()        # as the port does: a linked FIFO refuses the host
+            full, valid = st & isa.ST_TX_FULL, st & isa.ST_RX_VALID
+            self._ok = not full if self._op == "push" else bool(valid)
         if self._t == self.APPLY:
             if self._op == "pop":
                 if self._ok:

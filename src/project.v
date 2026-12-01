@@ -6,8 +6,10 @@
 `default_nettype none
 
 // Top level: input synchronizer, SPI host port, per-engine config, divider,
-// program memory and FIFOs, the engine(s) and the shared pin register file.
-// Spec: docs/isa-v0.md. The engine itself is src/engine.v.
+// program memory and FIFOs, the links between engines' FIFOs, the engine(s)
+// and the shared pin register file.
+// Spec: docs/isa-v0.md, with the version 1 changes in docs/isa-v1.md.
+// The engine itself is src/engine.v.
 module tt_um_ja_gilbert_mockingbird #(
     parameter NENGINES = 4
 ) (
@@ -59,19 +61,47 @@ module tt_um_ja_gilbert_mockingbird #(
     reg [4:0]  start  [0:NENGINES-1];
     reg [1:0]  shift  [0:NENGINES-1];
     reg [3:0]  jmppin [0:NENGINES-1];
+    reg [2:0]  link   [0:NENGINES-1];
     reg [4:0]  ptr    [0:NENGINES-1];
     reg        rx_ovf [0:NENGINES-1];
 
     wire [NENGINES-1:0]    tick, tx_empty, tx_full, rx_empty, rx_full;
     wire [NENGINES-1:0]    tx_pop, rx_push, rx_drop, stalled;
+    reg  [NENGINES-1:0]    link_move, link_pop, rx_linked;   // indexed by destination, source, source
     wire [8*NENGINES-1:0]  tx_rdata, rx_rdata, rx_wdata, status;
     wire [5*NENGINES-1:0]  pc;
     wire [16*NENGINES-1:0] instr, out_we, out_wdata, oe_we, oe_wdata;
+
+    // ---- engine-to-engine LINK routing
+    integer d;
+    always @(*) begin
+        link_move = {NENGINES{1'b0}};
+        link_pop = {NENGINES{1'b0}};
+        rx_linked = {NENGINES{1'b0}};
+
+        for (d = NENGINES-1; d >= 0; d = d - 1) begin
+            if (link[d][2] &&
+                ({30'd0, link[d][1:0]} < NENGINES) &&
+                !rx_linked[link[d][EB-1:0]]) begin
+
+                rx_linked[link[d][EB-1:0]] = 1'b1;
+
+                if (!rx_empty[link[d][EB-1:0]] &&
+                    !tx_full[d]) begin
+
+                    link_move[d] = 1'b1;
+                    link_pop[link[d][EB-1:0]] = 1'b1;
+
+                end
+            end
+        end
+    end
 
     genvar e;
     generate
         for (e = 0; e < NENGINES; e = e + 1) begin : g
             wire sel = cmd_valid && host_eng_ok && ({30'd0, eng} == e);
+            wire [EB-1:0] link_src = link[e][EB-1:0];
 
             // divider: a tick every CLKDIV clocks while running; 0 and 1 mean every clock
             reg  [15:0] divcnt;
@@ -94,14 +124,16 @@ module tt_um_ja_gilbert_mockingbird #(
 
             fifo8 txf (
                 .clk(clk), .rst_n(rst_n), .flush(clr[e]),
-                .push(sel && cmd == 3'd3 && accept_push), .wdata(data[7:0]),
+                .push((sel && cmd == 3'd3 && accept_push) || link_move[e]),
+                .wdata(link_move[e] ? rx_rdata[8*link_src +: 8] : data[7:0]),
                 .pop(tx_pop[e]), .rdata(tx_rdata[8*e +: 8]),
                 .empty(tx_empty[e]), .full(tx_full[e])
             );
             fifo8 rxf (
                 .clk(clk), .rst_n(rst_n), .flush(clr[e]),
                 .push(rx_push[e]), .wdata(rx_wdata[8*e +: 8]),
-                .pop(sel && cmd == 3'd4 && accept_pop), .rdata(rx_rdata[8*e +: 8]),
+                .pop((sel && cmd == 3'd4 && accept_pop) || link_pop[e]),
+                .rdata(rx_rdata[8*e +: 8]),
                 .empty(rx_empty[e]), .full(rx_full[e])
             );
             engine core (
@@ -116,7 +148,9 @@ module tt_um_ja_gilbert_mockingbird #(
                 .rx_drop(rx_drop[e]), .stalled(stalled[e])
             );
             assign status[8*e +: 8] = {1'b0, rx_ovf[e], rx_full[e], tx_empty[e],
-                                       stalled[e], run[e], tx_full[e], !rx_empty[e]};
+                                       stalled[e], run[e],
+                                       (tx_full[e] || link[e][2]),
+                                       (!rx_empty[e] && !rx_linked[e])};
         end
     endgenerate
 
@@ -131,6 +165,7 @@ module tt_um_ja_gilbert_mockingbird #(
                 start[i]  <= 5'd0;
                 shift[i]  <= 2'd0;
                 jmppin[i] <= 4'd0;
+                link[i]   <= 3'd0;
                 ptr[i]    <= 5'd0;
                 rx_ovf[i] <= 1'b0;
             end
@@ -146,11 +181,17 @@ module tt_um_ja_gilbert_mockingbird #(
                               ptr[eidx] <= ptr[eidx] + 5'd1;
                     3'd2: case (reg_addr)                        // CFG
                         3'd0: clkdiv[eidx] <= data;
-                        3'd1: begin run[eidx] <= data[0]; clr[eidx] <= data[1]; end
+                        3'd1: begin
+                            run[eidx] <= data[0];
+                            clr[eidx] <= data[1];
+                            if (data[2] && !rx_drop[eidx])
+                                rx_ovf[eidx] <= 1'b0;
+                        end
                         3'd2: start[eidx]  <= data[4:0];
                         3'd3: shift[eidx]  <= data[1:0];
                         3'd4: jmppin[eidx] <= data[3:0];
                         3'd5: ptr[eidx]    <= data[4:0];
+                        3'd6: link[eidx]   <= data[2:0];
                         default: ;
                     endcase
                     default: ;                                   // STATUS, PUSH, POP: FIFOs above
@@ -165,7 +206,7 @@ module tt_um_ja_gilbert_mockingbird #(
         rx_head_sel = 8'd0;
         if (host_eng_ok) begin
             status_sel  = status[8*eidx +: 8];
-            if (!rx_empty[eidx])                   // an empty FIFO's head reads 0, never X
+            if (status_sel[0])                   // head reads 0 when empty or linked, never X
                 rx_head_sel = rx_rdata[8*eidx +: 8];
         end
     end
