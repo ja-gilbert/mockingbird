@@ -167,6 +167,8 @@ Totals: 61 Python tests, 15 engine tests, 19 chip tests, all passing.
 
 ## 12-01-2026
 
+The hardening run for the bridge passed and I merged the pull request. Claude downloaded the run's stats, precheck report and gate-level results itself, compared the timing and area figures with the four-engine run, and drafted today's entry in docs/decisions.md.
+
 Probe row 5, the I2C read, in a Claude Code session (Claude Fable 5.2). I set
 the contract for the program: the three host commands, the pins and the timing
 to meet. The command set is the one Claude's scratch version of 11-29 used.

@@ -156,6 +156,25 @@
 - **Cost.** About 45 lines in src/project.v. The engine, the host port and the
   FIFO are unchanged. Area and timing come from the hardening run.
 
+## 12-01-2026 (bridge hardening run)
+
+- **The bridge holds 50 MHz.** The 8x4 hardening run for the bridge and the
+  RX_OVF clear (commit f14371c) has no setup or hold violations in the fast,
+  typical, and slow corners. Worst setup slack is 7.11 ns in the slow corner,
+  11.81 ns typical and 14.06 ns fast, against a 20 ns clock; the four-engine run
+  had 7.12, 11.81, and 14.04 ns. Worst hold slack is 0.12 ns in the fast corner,
+  0.32 ns typical and 0.66 ns slow. DRC and LVS are clean, there are no antenna,
+  max-slew or max-cap violations, precheck passes all ten checks, and the 19
+  chip tests pass on the gate-level netlist.
+- **Area.** The bridge costs about a third of one percent of the core, close to
+  the quarter of one percent the prototype predicted. Standard cells fill 31.5%
+  of the core in the final layout, up from 31.2%: 21,804 cells, 417 more than
+  before, and 2,866 flip-flops, 12 more, which are the four 3-bit LINK
+  registers. The Tiny Tapeout run summary reports 27.91%, up from 27.64%. Routed
+  wire length grew by 8%.
+- **Run time.** 2 h 23 m in all: 1 h 33 m for the layout, 50 m for precheck and
+  7 m for the gate-level test.
+
 ## 12-02-2026 (I2C read proved; I2C timing rules)
 
 - **The I2C read is a host-driven pump, and DEPTH stays 32.**
