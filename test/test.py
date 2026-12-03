@@ -343,6 +343,91 @@ async def i2c_write_nack_on_empty_bus(dut):
     assert i2c_runs(bus) == i2c_runs(ref)
 
 
+PUMP = PROGS / "i2c_pump.s"
+GIVE_UP = 16384     # ticks per command byte before a round is called stuck, as in tests/test_i2c_read.py
+
+
+@cocotb.test(skip=not PUMP.exists())
+async def i2c_read_with_repeated_start_matches_model(dut):
+    """programs/i2c_pump.s on the chip: a pointer write, a repeated START and two
+    bytes read from a target, ACK then NACK. The read takes 23 command bytes and
+    the TX FIFO holds four, so the host refills it in rounds with the engine
+    stopped, which holds the bus as it is. A round has no clock budget: it ends
+    when a status frame shows the engine waiting on an empty TX FIFO and the bus
+    did not move during that frame. The results, the decoded bus and the length
+    of every level on both lines match the model."""
+    div = 2
+    cmds = [9, 8, 0xA0, 1, 0x80, 8, 0x10, 1, 0x80,                         # START, address + write, pointer
+            9, 8, 0xA1, 1, 0x80, 8, 0xFF, 1, 0x00, 8, 0xFF, 1, 0x80, 0]    # again, address + read, two bytes, STOP
+    host = await reset(dut)
+    prog = asm.assemble(PUMP.read_text())
+    sda, scl = prog.pins["SDA"] - 8, prog.pins["SCL"] - 8       # uio bit numbers
+    dut.uio_in.value = (1 << sda) | (1 << scl)                  # pull-ups: the bus idles high
+    await host.load(prog, CLKDIV=div)
+    await host.cfg("CTRL", isa.CTRL_CLR)
+    chip = model.Chip()
+    chip.load(prog, CLKDIV=div)
+    e = chip.engines[0]
+    e.host_cfg(isa.CFG["CTRL"], isa.CTRL_CLR)
+    target = i2c.Target(0x50, read=[0xC5, 0x3A])
+    bus, ref = i2c.Bus(target), i2c.Bus(i2c.Target(0x50, read=[0xC5, 0x3A]))
+
+    async def wires():      # the bus on the chip's pads, for the whole test
+        while True:
+            await FallingEdge(dut.clk)
+            low = int(dut.uio_oe.value) & ~int(dut.uio_out.value)
+            s, c = bus.clock((low >> sda) & 1, (low >> scl) & 1)
+            dut.uio_in.value = (s << sda) | (c << scl)
+
+    def model_clock():
+        low = chip.pins.driving_low()
+        s, c = ref.clock((low >> sda) & 1, (low >> scl) & 1)
+        chip.set_input(sda + 8, s)
+        chip.set_input(scl + 8, c)
+        chip.clock()
+
+    def levels(b, t0, n):   # one round's run lengths, without the open-ended first and last
+        return model.runs(list(zip(b.sda[t0:t0 + n], b.scl[t0:t0 + n])))[1:-1]
+
+    running = cocotb.start_soon(wires())
+    got, want, on_chip, in_model = [], [], [], []
+    for k in range(0, len(cmds), isa.FIFO_DEPTH):
+        for byte in cmds[k:k + isa.FIFO_DEPTH]:                 # both engines are stopped here
+            assert await host.push(byte)
+            e.push(byte)
+        t0 = len(bus.sda)
+        await host.cfg("CTRL", isa.CTRL_RUN)
+        for _ in range(isa.FIFO_DEPTH * GIVE_UP * div // 408 + 1):      # a status frame is 408 clocks
+            mark = len(bus.sda)
+            st = await host.status()
+            if st & isa.ST_STALLED and st & isa.ST_TX_EMPTY and len(set(zip(bus.sda[mark:], bus.scl[mark:]))) == 1:
+                break
+        else:
+            assert False, f"round {k // isa.FIFO_DEPTH}: the engine never came back to wait for a command"
+        n = len(bus.sda) - t0
+        await host.cfg("CTRL", 0)
+        while (byte := await host.pop()) is not None:
+            got.append(byte)
+        on_chip += levels(bus, t0, n)
+
+        m0 = len(ref.sda)
+        model_clock()                                           # one stopped clock restarts the divider, as on the chip
+        e.host_cfg(isa.CFG["CTRL"], isa.CTRL_RUN)
+        for _ in range(n):
+            model_clock()
+        e.host_cfg(isa.CFG["CTRL"], 0)
+        while (byte := e.pop()) is not None:
+            want.append(byte)
+        in_model += levels(ref, m0, n + 1)
+    running.cancel()
+
+    assert got == want == [0xA0, 0, 0x10, 0, 0xA1, 0, 0xC5, 0, 0x3A, 1], (got, want)
+    assert target.data == [0x10]                                # the pointer byte reached the target
+    assert i2c.decode(bus.sda, bus.scl) == [[(0xA0, True), (0x10, True)],
+                                            [(0xA1, True), (0xC5, True), (0x3A, False)]]
+    assert on_chip == in_model, (on_chip, in_model)
+
+
 def frames_of(levels, reset=2500):
     """Split a per-clock WS2812 trace at its reset gaps (2500 clocks is 50 us):
     -> one run-length list per frame, without the idle time around it."""
