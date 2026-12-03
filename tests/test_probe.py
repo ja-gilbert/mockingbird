@@ -112,6 +112,8 @@ I2C_LIMITS_NS = {                                            # minimum times fro
     100_000: dict(low=4700, high=4000, hd_sta=4000, su_sto=4000, su_dat=250),
     400_000: dict(low=1300, high=600, hd_sta=600, su_sto=600, su_dat=100),
 }
+I2C_RISE_NS = {100_000: 1000, 400_000: 300}                  # longest rise time the specification allows
+I2C_MARGIN_NS = 50                                           # every time stays this far inside its limit (decisions, 11-25-2026)
 
 
 def edges(line, to):
@@ -135,11 +137,15 @@ def i2c_times(sda, scl):
     )
 
 
-@pytest.mark.parametrize("clock_hz,rate,clkdiv", [
-    # The SCL cycle is 12 ticks for a data bit and 11 for the ACK bit, so the divider
-    # is chosen for 11 ticks: the smallest CLKDIV that stays at or under the bus rate.
-    (50e6, 100_000, 46), (50e6, 400_000, 12), (60e6, 100_000, 55), (60e6, 400_000, 14),
-])
+I2C_DIVIDERS = [
+    # Every SCL cycle is 12 ticks, for a data bit and for the ACK bit. The divider is
+    # the smallest CLKDIV that keeps every time, the SCL period included, at least
+    # 50 ns inside its limit.
+    (50e6, 100_000, 42), (50e6, 400_000, 12), (60e6, 100_000, 51), (60e6, 400_000, 14),
+]
+
+
+@pytest.mark.parametrize("clock_hz,rate,clkdiv", I2C_DIVIDERS)
 def test_i2c_controller_meets_bus_timing(clock_hz, rate, clkdiv):
     chip, prog = load("i2c_master", CLKDIV=clkdiv)
     sda, scl = prog.pins["SDA"], prog.pins["SCL"]
@@ -159,8 +165,42 @@ def test_i2c_controller_meets_bus_timing(clock_hz, rate, clkdiv):
     assert i2c.decode(bus.sda, bus.scl) == [[(0xA0, True), (0x12, True), (0x34, True)]]
     t = i2c_times(bus.sda, bus.scl)
     for name, limit in I2C_LIMITS_NS[rate].items():
-        assert t[name] * 1e9 / clock_hz >= limit - 1e-6, (name, t[name])
-    assert clock_hz / t["period"] <= rate + 1e-6             # never faster than the mode allows
+        assert t[name] * 1e9 / clock_hz >= limit + I2C_MARGIN_NS - 1e-6, (name, t[name])
+    period_ns = t["period"] * 1e9 / clock_hz                 # the same margin on the SCL period: never as fast as the mode's rate
+    assert period_ns >= 1e9 / rate + I2C_MARGIN_NS - 1e-6, period_ns
+
+
+@pytest.mark.parametrize("clock_hz,rate,clkdiv", I2C_DIVIDERS)
+def test_i2c_controller_meets_bus_timing_with_a_slow_scl_rise(clock_hz, rate, clkdiv):
+    """A real pull-up takes time to bring SCL up, and SCL high and STOP set-up
+    count from the moment SCL gets there, not from the tick that released it.
+    One address byte and a STOP, at every rise time from none to the longest
+    the mode allows, one clock apart: the shortest that each time gets over all
+    of them is still 50 ns inside its minimum."""
+    worst = {}                                               # name -> (clocks, the rise time that gave them)
+    for rise in range(round(I2C_RISE_NS[rate] * clock_hz / 1e9) + 1):
+        chip, prog = load("i2c_master", CLKDIV=clkdiv)
+        sda, scl = prog.pins["SDA"], prog.pins["SCL"]
+        host = model.Host(chip)
+        host.send(0, 0xA0)                                   # count - 1, address 0x50 write
+        bus = i2c.Bus(i2c.Target(0x50), rise)
+
+        def wires(t):
+            low = chip.pins.driving_low()
+            s, c = bus.clock((low >> (sda - 8)) & 1, (low >> (scl - 8)) & 1)
+            chip.set_input(sda, s)
+            chip.set_input(scl, c)
+
+        run(chip, host, 200 * clkdiv + 12 * rise + 2000, wires)
+        assert i2c.decode(bus.sda, bus.scl) == [[(0xA0, True)]], rise
+        for name, clocks in i2c_times(bus.sda, bus.scl).items():
+            worst[name] = min(worst.get(name, (clocks, rise)), (clocks, rise))
+    for name, limit in I2C_LIMITS_NS[rate].items():
+        clocks, rise = worst[name]
+        ns = clocks * 1e9 / clock_hz
+        assert ns >= limit + I2C_MARGIN_NS - 1e-6, (
+            f"{name} is {ns:.0f} ns ({clocks} clocks) when SCL takes {rise * 1e9 / clock_hz:.0f} ns to rise,"
+            f" the minimum is {limit} ns plus {I2C_MARGIN_NS} ns of margin")
 
 
 # ---- JTAG: a host-driven bit pump
