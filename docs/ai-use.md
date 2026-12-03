@@ -167,7 +167,10 @@ Totals: 61 Python tests, 15 engine tests, 19 chip tests, all passing.
 
 ## 12-01-2026
 
-The hardening run for the bridge passed and I merged the pull request. Claude downloaded the run's stats, precheck report and gate-level results itself, compared the timing and area figures with the four-engine run, and drafted today's entry in docs/decisions.md.
+The hardening run for the bridge passed and I merged the pull request. Claude
+downloaded the run's stats, precheck report and gate-level results itself,
+compared the timing and area figures with the four-engine run, and drafted
+today's entry in docs/decisions.md.
 
 Probe row 5, the I2C read, in a Claude Code session (Claude Fable 5.2). I set
 the contract for the program: the three host commands, the pins and the timing
@@ -182,8 +185,8 @@ is 31 words. I have not seen it and it is not in this repository.
 
 I wrote programs/i2c_pump.s myself from the brief: 31 words. Claude's review
 found one typo, a label in the wrong case that stopped the assembler, and I
-fixed it. I filled in the four CLKDIV values. Claude did not give them to me
-and confirmed afterwards that they matched its own count.
+fixed it. I filled in the four CLKDIV values. Claude did not give them to me and
+confirmed afterwards that they matched its own count.
 
 Claude's review then showed that START hold and STOP setup sat exactly on the
 4.0 us minimum, and that with a slow SCL rise STOP setup and repeated START
@@ -192,25 +195,24 @@ request Claude added a rise time to the simulated bus and a slow-rise test, and
 told me which two WAIT delays to lengthen and why.
 
 Claude found the same weakness in programs/i2c_master.s, which Claude had
-written. With my approval it lengthened two of that program's waits by one
-tick, changed its dividers in tests/test_probe.py and added a slow-rise test
-for it.
+written. With my approval it lengthened two of that program's waits by one tick,
+changed its dividers in tests/test_probe.py and added a slow-rise test for it.
 
 ## 12-02-2026
 
 I lengthened the two waits in programs/i2c_pump.s by one tick more than Claude
 had said was enough. While checking the margins Claude read the 11-25 entry in
 docs/decisions.md and reported that both I2C programs had times less than 50 ns
-inside their limits: START hold at 100 kHz and SCL low at 400 kHz in my
-program, and SCL low at 400 kHz and the SCL period at 60 MHz and 100 kHz in
+inside their limits: START hold at 100 kHz and SCL low at 400 kHz in my program,
+and SCL low at 400 kHz and the SCL period at 60 MHz and 100 kHz in
 programs/i2c_master.s. Those last ones came from the dividers Claude had chosen
 the day before as the smallest that passed. I decided that the 50 ns rule
 applies to I2C.
 
 Claude named the two instructions that set the short times in my program. I
 added one tick to each and worked out new dividers: 36, 10, 44 and 12. Claude
-changed the write program's dividers to 42, 12, 51 and 14, made the timing
-tests of both programs ask for the 50 ns, and checked my numbers with a second
+changed the write program's dividers to 42, 12, 51 and 14, made the timing tests
+of both programs ask for the 50 ns, and checked my numbers with a second
 measurement written separately from the tests, at every allowed SCL rise time
 and on the RTL.
 
