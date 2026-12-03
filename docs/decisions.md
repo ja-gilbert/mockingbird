@@ -155,3 +155,38 @@
   for LINK, CTRL bit 2 and the status rules is in docs/isa-v1.md.
 - **Cost.** About 45 lines in src/project.v. The engine, the host port and the
   FIFO are unchanged. Area and timing come from the hardening run.
+
+## 12-02-2026 (I2C read proved; I2C timing rules)
+
+- **The I2C read is a host-driven pump, and DEPTH stays 32.**
+  programs/i2c_pump.s takes three commands from the host: 9 is START, 0 is
+  STOP, and 1 to 8 shifts that many bits and returns what was on SDA. The host
+  builds every transaction from them, four pushes and two pops per byte on the
+  bus. It is 31 words with no chip change, which settles the row that the 11-29
+  entry expected to need a larger memory. The command set is the one Claude's
+  scratch version used. I wrote the program myself from Claude's brief.
+- **The 50 ns margin rule of 11-25 applies to I2C.** Every I2C time, the SCL
+  period included, stays at least 50 ns inside its specification limit. Until
+  now the I2C timing tests accepted a time exactly on its limit, so nothing
+  caught it when my pump, and the dividers Claude picked for the write program
+  on 12-01, left times with 0 to 20 ns to spare. The timing tests of both
+  programs now ask for the 50 ns.
+- **I2C timing must also hold with a slow SCL rise.** Every rise time up to the
+  specification's maximum counts: 1000 ns at 100 kHz and 300 ns at 400 kHz. A
+  program counts from the tick in which it saw SCL high, not from the rise, so
+  a time that starts at an SCL rise is only guaranteed to be one tick shorter
+  than its count, plus three clocks. My first pump version had STOP setup
+  exactly on 4.0 us with ideal edges and 3.26 us with a 740 ns rise. Both I2C
+  programs are now tested at every allowed rise time, one clock apart. Only the
+  rise of SCL is modelled; SDA and the falling edges stay ideal.
+- **Pump timing.** The SCL cycle is 14 ticks, 7 low and 7 high. CLKDIV 36 and
+  10 give 99.2 and 357.1 kHz at 50 MHz, and CLKDIV 44 and 12 give 97.4 and
+  357.1 kHz at 60 MHz. The smallest margin is 80 ns, on the SCL period at 50
+  MHz and 100 kHz. Claude named the instructions that set the short times. I
+  chose the delays and worked out the dividers.
+- **The write program follows the same rules.** programs/i2c_master.s has one
+  more tick on its ACK wait and on its STOP wait, so every SCL cycle is 12
+  ticks. Before that it failed at 100 kHz with an SCL rise between 600 and 860
+  ns. Its dividers are now 42 and 12 at 50 MHz (99.2 and 347.2 kHz) and 51 and
+  14 at 60 MHz (98.0 and 357.1 kHz), the smallest that keep 50 ns everywhere.
+  Claude made this change after I approved it.

@@ -42,8 +42,8 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 1 | UART, 9600 to 230400 baud | Fits | program and paced test | - |
 | 2 | UART, 460800 and 921600 baud | Fits after the delay fields are retimed | paced test at 921600 | prove |
 | 3 | SPI controller, modes 0 to 3 | Fits | four programs, paced loopback test per mode | - |
-| 4 | I2C controller write, 100 and 400 kHz | Fits | bus-timing test against the specification minimums | - |
-| 5 | I2C read with repeated START | Does not fit in one program | paper | prove |
+| 4 | I2C controller write, 100 and 400 kHz | Fits | bus-timing tests: every specification limit with 50 ns to spare, with ideal edges and with a slow SCL rise | - |
+| 5 | I2C read with repeated START | Fits, as a host-driven pump | program written by hand; paced tests in `tests/test_i2c_read.py`; chip-level test | proved |
 | 6 | SPI target | Fits awkwardly | paper | prove |
 | 7 | JTAG | Fits, as a host-driven bit pump | program and paced test | leave |
 | 8 | SWD | Fits awkwardly, as a host-driven bit pump | paper | leave |
@@ -55,7 +55,7 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 14 | WS2812 LEDs | Fits | program written by hand; paced tests in `tests/test_ws2812*.py`; chip-level test | - |
 | 15 | 1-Wire | Expected to fit, tight on program memory | paper | prove |
 
-The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "leave" means the row 
+The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
 stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`
 
 What each row needs from the chip:
@@ -65,8 +65,8 @@ What each row needs from the chip:
 | 1 | up to 23 k / 23 k | any length: the line idles | not tolerated: the sender does not wait. 4 bytes of slack, then drop with RX_OVF | yes, within 0.47 % | yes, within 1.36 % |
 | 2 | 46 k and 92 k each way | as row 1 | as row 1 | no at the shipped 8 ticks per bit (-3.1 %); yes at 9 ticks (+0.47 %) | yes at 8 ticks, but +1.73 % |
 | 3 | host-limited: 128 k each way | any length: the controller owns the clock | any length: a blocking PUSH pauses the clock | no fixed rate. SCK up to clock / 6 = 8.33 MHz | 10 MHz; 153 k each way |
-| 4 | 11 k at 100 kHz, 44 k at 400 kHz, TX only | any length: SCL is held low | not used | CLKDIV 46 gives 98.8 kHz, CLKDIV 12 gives 378.8 kHz | CLKDIV 55 gives 99.2 kHz, CLKDIV 14 gives 389.6 kHz |
-| 5 | as row 4, both ways | any length | any length | as row 4 | as row 4 |
+| 4 | 11 k at 100 kHz, 39 k at 400 kHz, TX only | any length: SCL is held low | not used | CLKDIV 42 gives 99.2 kHz, CLKDIV 12 gives 347.2 kHz | CLKDIV 51 gives 98.0 kHz, CLKDIV 14 gives 357.1 kHz |
+| 5 | 9.1 k at 100 kHz, 28 k at 400 kHz, either way, measured over a five-byte read | any length: SCL is held low, or the bus is idle | any length: a blocking PUSH waits with SCL low | CLKDIV 36 gives 99.2 kHz, CLKDIV 10 gives 357.1 kHz | CLKDIV 44 gives 97.4 kHz, CLKDIV 12 gives 357.1 kHz; 8.9 k and 31 k bytes per second |
 | 6 | SCK / 8 each way: 125 k at 1 MHz | not tolerated: the controller does not wait | not tolerated | no divider: it follows SCK. Sustained SCK up to about 1 MHz (host rate); bursts of 4 bytes faster | about 1.2 MHz sustained |
 | 7 | host-limited: 64 k each way (510 kbit/s) | any length: TCK stops | any length | no fixed rate. TCK up to 10 MHz | 12 MHz; 612 kbit/s |
 | 8 | as row 7 | any length | any length | no fixed rate | same |
@@ -100,22 +100,81 @@ host cannot: a byte out and a byte back cost two frames, 392 clocks, so a
 full-duplex transfer runs at 128 kB/s and the engine waits with SCK idle in
 between. The test measures that. A device with a clock timeout would object.
 
-**4, I2C controller write.** The SCL cycle is 12 ticks for a data bit and 11
-for the ACK bit, so the divider has to be chosen for 11. With CLKDIV 46 the
-fastest cycle is 98.8 kHz and with CLKDIV 12 it is 378.8 kHz. The test
-measures tLOW, tHIGH, START hold, STOP setup and data setup on the bus and
-compares each with the I2C specification minimum for that mode. All pass at
-both clocks. The first divider choice assumed 12 ticks everywhere and ran the
-ACK clock at 108 kHz; the test caught it. The bus in the model has ideal
-edges. A real rise time makes the bus slower, never faster, because the
-program waits to see SCL high.
+**4, I2C controller write.** Every SCL cycle is 12 ticks. With CLKDIV 42 the
+cycle is 99.2 kHz and with CLKDIV 12 it is 347.2 kHz. The tests measure
+tLOW, tHIGH, START hold, STOP setup, data setup and the SCL period on the
+bus, and ask each to be at least 50 ns inside the I2C specification limit
+for that mode. All pass at both clocks, and the smallest margin is 80 ns.
 
-**5, I2C read with repeated START.** The write program is 31 of 32 words. A
-read needs its own bit loop, an ACK it drives itself and a second START.
-That does not fit beside the write in one program. One thing might rescue
-it: pins keep their state while the engine is stopped and cleared, so the
-host could hold the bus, load a read program and continue. Loading 31 words
-takes about 6,100 clocks, 122 us, and I2C has no timeout. Not tried.
+Two earlier versions were wrong. The first divider choice assumed 12 ticks
+everywhere while the ACK clock was 11, and ran it at 108 kHz; the test
+caught it. Then, until 12-01-2026, the ACK clock and the STOP had no tick to
+spare. They passed with ideal edges, but an SCL rise of 600 to 860 ns took
+SCL high and STOP setup down to 3.74 us against a 4.0 us minimum. The
+program counts from the tick that sees SCL high, not from the rise, so a
+time that starts at an SCL rise can come out a tick short. One more tick on
+those two waits fixed it and made every cycle 12 ticks. A second test now
+repeats the measurement at every SCL rise time up to 1000 ns at 100 kHz and
+300 ns at 400 kHz. Until 12-02-2026 the tests also accepted a time exactly
+on its limit; they now ask for the 50 ns of the margin rule, and the
+dividers were chosen for that. Only the rise of SCL is modelled. SDA and
+every falling edge are ideal.
+
+**5, I2C read with repeated START.** Fits, as a host-driven pump. A whole
+read does not fit in one program, so `programs/i2c_pump.s` does not run one.
+It knows three host commands, START, STOP and "shift n bits", and the host
+builds the transaction from them: four pushes and two pops for every byte on
+the bus. The program was written by hand from `docs/i2c-read-brief.md`: 31
+of 32 words, with no change to the instruction set or the RTL. A START works
+from an idle bus and as a repeated START. Every command ends with SCL low,
+so the program can wait for the host, or for room in the RX FIFO, for any
+length of time without breaking the bus.
+
+*Timing.* The SCL cycle is 14 ticks, 7 low and 7 high.
+
+| Clock | Mode | CLKDIV | SCL | Smallest margin |
+|---|---|---|---|---|
+| 50 MHz | 100 kHz | 36 | 99.2 kHz | 80 ns, on the SCL period |
+| 50 MHz | 400 kHz | 10 | 357.1 kHz | 100 ns, on SCL low and on data setup |
+| 60 MHz | 100 kHz | 44 | 97.4 kHz | 267 ns, on the SCL period |
+| 60 MHz | 400 kHz | 12 | 357.1 kHz | 100 ns, on SCL low and on data setup |
+
+The margins are against the I2C specification limits and hold at every SCL
+rise time the specification allows. A time that starts at an SCL rise is
+only guaranteed to be one tick shorter than its count, plus three clocks,
+for the reason given under row 4. At 50 MHz and 100 kHz that leaves 4.38 us
+for SCL high and for STOP setup (minimum 4.0) and 5.10 us for repeated START
+setup (minimum 4.7).
+
+*Earlier versions.* The first version ran at CLKDIV 40, 11, 48 and 13 and
+passed every test with ideal edges, with START hold and STOP setup exactly
+on 4.0 us. With an SCL rise of 740 ns its STOP setup was 3.26 us and its
+repeated START setup 4.06 us. Longer waits after the two SCL rises fixed
+that. The 50 ns rule then asked for more on START hold and on SCL low. One
+more tick on each let the dividers come down, and the cycle went from 13
+ticks to 14. The current version is faster than the first in all four cases.
+
+*What the host must do.* It runs the transaction. It pushes the commands,
+pops one result for every shift, reads each ACK bit and sends the STOP
+itself after a NACK. Measured over the test's five-byte read, START to STOP,
+the bus carries 9.1 k bytes per second at 100 kHz and 28 k at 400 kHz. At
+100 kHz the host stays ahead and the pump never waits for it. At 400 kHz the
+host is the slower side: the pump spends 14 % of the read waiting in PULL
+with SCL low at 50 MHz, and 5 % at 60 MHz.
+
+*Still open.* Only the rise of SCL is modelled; SDA and every falling edge
+are ideal, and no real device has been read. A target that never releases
+SCL parks the pump in a WAIT until the host clears it (gap D).
+
+*Tests.* `tests/test_i2c_read.py` runs the read against a target that can be
+read, with the host paced, and checks it at the target, at the host and on
+the bus with the decoder. It measures the times of row 4 plus repeated START
+setup and bus free time, with ideal edges and at every allowed SCL rise
+time, and asks for the 50 ns on each. It also covers a target that stretches
+the clock before a data bit, a repeated START and a STOP, an address nobody
+answers, a slow host that pops late, START twice in a row and a CLR in the
+middle of a transaction. A chip-level test in `test/test.py` runs the same
+read on the RTL through the host port and matches the model clock for clock.
 
 **6, SPI target.** A program can wait for SCK edges, shift MOSI in and shift
 MISO out. Three limits. The controller never waits, so sustained traffic is
@@ -251,8 +310,8 @@ Ranked by how many rows each one blocks or hurts.
 |---|---|---|
 | A. Host throughput and FIFO depth | One byte per 196 clocks, one direction per frame, 4 bytes of buffer | blocks 13 and 12; caps 3, 6 and 7 well below what the pins can do; 14 needs 103 kB/s for a whole frame with 39 us of slack |
 | B. No operation on a data bit | OUT can only put OSR bits on pins or directions. No test, invert or XOR, so no line coding, stuffing, parity or CRC in the engine | 11, 12, 13; parity in 8 and 9 |
-| C. 32 words, no subroutines | The I2C write alone is 31 words | blocks 5; 15 is tight; 11 and 12 are far over |
-| D. WAIT watches one pin and never times out | A missing or misbehaving device parks the engine until the host clears it | 6, 9, 10, 15; a stuck clock stretch in 4 |
+| C. 32 words, no subroutines | The I2C write alone is 31 words, and so is the I2C pump | 5 fits only with the host running the transaction; 15 is tight; 11 and 12 are far over |
+| D. WAIT watches one pin and never times out | A missing or misbehaving device parks the engine until the host clears it | 6, 9, 10, 15; a stuck clock stretch in 4 and 5 |
 | E. One engine | UART transmit and receive cannot run together | every row; the page counts concurrency as a plus |
 | F. Bit rate is CLKDIV times ticks per bit | A new rate can mean editing the program's delay fields, not just CLKDIV | 2; 13 at 50 MHz; 14 at 60 MHz |
 | G. Reaction time of about four clocks | 2 synchronizer, 1 tick, 1 output register | 6, 12 |
@@ -275,12 +334,14 @@ symmetric, the SPI target is row 6, and an I2C target was not assessed.
 
 ## Limits of this probe
 
-- Model only, except row 14, which also has a chip-level test. The model
+- Model only, except rows 5 and 14, which also have a chip-level test. The model
   matches the RTL clock for clock in the engine unit
   tests, but pads are not modelled. Tiny Tapeout estimates about 10 ns round
   trip through pads and mux, unmeasured.
-- The I2C bus has ideal edges and the SPI and JTAG loopbacks have no wire
-  delay.
+- The I2C bus has ideal edges, with one exception: the timing tests of rows 4
+  and 5 also slow the rise of SCL, up to the longest rise time the
+  specification allows. SDA and every falling edge stay ideal. The SPI and
+  JTAG loopbacks have no wire delay.
 - Every 60 MHz figure assumes the design closes timing at 60 MHz. Only 50 MHz
   has been hardened.
 - Paper rows are estimates. A row is not settled until a program runs.
@@ -288,5 +349,5 @@ symmetric, the SPI target is row 6, and an I2C target was not assessed.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py -q
 ```
