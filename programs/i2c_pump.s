@@ -7,7 +7,8 @@
 .cfg SHIFT 0
 .cfg CLKDIV 36
 
-init:  SETP PIN SDA, 0
+init:  
+       SETP PIN SDA, 0
        SETP PIN SCL, 0
        SETP DIR SDA, 0
        SETP DIR SCL, 0
