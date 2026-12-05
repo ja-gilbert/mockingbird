@@ -303,3 +303,28 @@ review and what I had seen of its scratch programs, and, at my request, changed
 these two entries in four places from my answers.
 
 Totals: 105 Python tests, 15 engine tests, 21 chip tests, all passing.
+
+Later on, in a new Claude Code session, I asked for a second opinion on
+programs/spi_target.s from code this project did not write: a chip-level test
+with the controller from cocotbext-spi on the pins in place of
+mockingbird/spi.py. I set the rules. Expected values come from the test's own
+data and the brief, not from the model. The RTL, the programs, the simulated
+controller and the existing tests stay as they are. If the library disagrees
+with the existing tests, Claude would report it and adjust neither side.
+
+Claude wrote test/test_spi_cocotbext.py, with a small adapter between the
+library's single-bit signals and the testbench vectors, added the module to
+test/Makefile and pinned cocotbext-spi 0.6.2 in test/requirements.txt. The test
+passes on my program at half periods of 7 and 25 clocks. In a scratch copy that
+is not in this repository Claude ran it against ten broken versions of the
+program or of its claimed half period, three wrong controller settings and two
+correct variants with a slower tick. It fails on six of the ten and on two of
+the three settings, and passes both correct variants.
+
+On my program the library agrees with the existing tests on every byte. Claude
+reported two limits of the check, which are in docs/decisions.md. The library
+reads MISO at the rising edge itself, so the four broken versions that pass are
+the ones that only come too close to the edge. A controller set to mode 1 passes
+as well. Claude drafted that entry and these paragraphs, and I typed them in.
+
+Totals now: 105 Python tests, 15 engine tests, 25 chip tests, all passing.

@@ -294,3 +294,34 @@
   above 1 an edge can come on any clock of a tick, and a single alignment can
   pass by luck. The MISO and MOSI tests shift the bus by 0 to CLKDIV - 1 clocks
   and the worst case counts. This also came from the review.
+
+## 12-04-2026 (SPI target checked with a third-party controller)
+
+- **A second opinion from code this project did not write.** The brief, the
+  model tests and the chip test for programs/spi_target.s were all built around
+  the project's own simulated controller in mockingbird/spi.py, so they share
+  one understanding of SPI. test/test_spi_cocotbext.py runs the program on the
+  chip with SpiMaster from cocotbext-spi 0.6.2 on the pins instead, set up from
+  the brief: mode 0, most significant bit first, CS active low. The expected
+  bytes are a table in the test, and nothing is computed with mockingbird/spi.py
+  or the model. I asked for the check and set those rules. Claude wrote the
+  test.
+- **It agrees with the existing tests on every byte.** The bytes are right in
+  both directions at a half period of 7 clocks and at 25, in one frame of four
+  bytes and in two frames of two with CS high for one SCK period between them,
+  with a pause between bytes and with none. Versions of the program that use the
+  wrong edges, or put the first MISO bit out late, fail.
+- **It does not check the 50 ns margins.** SpiMaster reads MISO at the rising
+  edge itself and moves MOSI at the falling edge itself. A claimed half period
+  of 5 or 6 clocks passes it, and tests/test_spi_target.py rejects both. The
+  half period of 7 clocks and the two margin rules are still shown only by the
+  project's own controller and the model.
+- **It does not tell a mode 0 controller from a mode 1 controller.** With
+  SpiMaster set to mode 1 the bytes are still right, because bench edges are
+  ideal: MOSI moves exactly at the rising edge and the chip reads it just after,
+  and the chip keeps each MISO bit until four clocks after the falling edge. A
+  program written for mode 1 fails, so the program's own edges are checked.
+- **Not all of the path is third-party.** A small adapter maps the controller's
+  single-bit signals onto the testbench vectors, and the host port driver comes
+  from test/test.py. Neither decides when a bus edge happens or what a byte
+  should be.
