@@ -209,3 +209,88 @@
   ns. Its dividers are now 42 and 12 at 50 MHz (99.2 and 347.2 kHz) and 51 and
   14 at 60 MHz (98.0 and 357.1 kHz), the smallest that keep 50 ns everywhere.
   Claude made this change after I approved it.
+
+## 12-03-2026 (60 MHz trial run)
+
+- **One trial run, no commitment to switch.** I adopt 60 MHz only if the finer
+  timing buys something, because every program's timing constants would need
+  redoing.
+- **The hardening period is CLOCK_PERIOD in src/config.json, not clock_hz in
+  info.yaml.** clock_hz goes into the datasheet and is the clock the demo board
+  supplies. The trial is the branch trial/60mhz (commit e36e2e1) with
+  CLOCK_PERIOD at 16.66 ns instead of 20.
+- **The trial closed timing with the same layout.** No setup or hold violations
+  in the three corners. Worst setup slack is 4.26 ns in the slow corner, 8.74 ns
+  typical and 10.80 ns fast, against 7.60, 12.08 and 13.48 ns in main's run of
+  the same day at 20 ns. The longest path is 12.40 ns in both. Hold slack, cell
+  count and utilization are identical. DRC and LVS are clean, there are no
+  antenna violations, precheck passes and the 20 chip tests pass on the
+  gate-level netlist. Adopting 60 MHz would change what the timing check covers,
+  not the layout. Not decided, and the branch is not merged.
+- **The flow changed under main.** Between main's runs of 12-02 and 12-03, with
+  no change under src/, Tiny Tapeout's flow went from LibreLane 3.1.0.dev4 to
+  3.1.0.dev8 and to a newer IHP PDK. The same sources now give 22,689 cells
+  instead of 21,804, 31.6% of the core instead of 31.5%, and a worst slack of
+  7.60 ns for setup and 0.08 ns for hold instead of 7.11 and 0.12. The figures
+  in the 12-01 entry are from the older flow. The flow is not pinned, so the
+  final figures come from the last run.
+- **The demo board does not force the choice.** Its RP2350 makes 50 MHz the same
+  way as 60 MHz: an integer PLL from the 12 MHz crystal to 100 or 120 MHz,
+  divided by two. Tiny Tapeout has measured only 60 MHz. This is from reading
+  the firmware and the board files. No board was run.
+- **The design fits the iCE40UP5K, by a local estimate.** The FPGA workflow
+  failed in its toolchain download before it reached the design. The same
+  synthesis run locally gives 3,324 LUTs, 818 flip-flops and 4 block RAMs, 63 to
+  78% of the 5,280 logic cells. Place and route was not run.
+
+## 12-03-2026 (SPI target contract)
+
+- **What the program does.** programs/spi_target.s is an SPI target, mode 0,
+  most significant bit first, with CS, SCK and MOSI on inputs 2, 3 and 4 and
+  MISO on output 5, so that the outputs of programs/spi_master.s wire straight
+  across for the bridge demo. Each slot sends the oldest byte in the TX FIFO, or
+  a filler byte of my choice when nothing is queued. Every byte clocked in is
+  pushed as soon as its eighth bit is in, and is dropped with RX_OVF set when
+  the RX FIFO is full.
+- **Timing.** MISO changes only while SCK is low, and every bit is on MISO at
+  least 50 ns before the rising edge that reads it, by the rule of 11-25. I
+  state the shortest SCK half period at which that holds. It has to be 25 clocks
+  or fewer, which is 1 MHz at 50 MHz.
+- **CS is used once.** After a start the program waits for CS high and then low,
+  and from there it counts bytes. Two limits are accepted: a frame cut off in
+  the middle of a byte leaves the program out of step until the host sends CLR
+  and RUN, and MISO is always driven, so the bus cannot be shared. Ignoring CS
+  entirely would leave a program started in mid-traffic out of step. Recovering
+  from a cut-off frame would need a frame length from the host. Claude proposed
+  the contract and I approved it.
+
+## 12-04-2026 (SPI target proved; margin rule on MOSI)
+
+- **The SPI target fits: 14 words, no chip change, SCK down to a half period of
+  7 clocks.** That is 3.571 MHz at 50 MHz and 4.286 MHz at 60 MHz. The chip
+  answers an edge in four clocks and the 50 ns rule takes three more. MISO has
+  60 ns at 50 MHz and exactly 50 ns at 60 MHz. Sustained traffic stays limited
+  by the host port to 1 MHz, and faster traffic to the 4 bytes the FIFOs hold. I
+  wrote the program myself from Claude's brief. Row 6 of
+  docs/flexibility-probe.md has the details.
+- **The first version ran at 8 clocks.** It had a jump between the WAIT for the
+  falling edge and the OUT, one more clock on the stretch that sets the speed.
+  Claude's review pointed at it. I put a second OUT directly after the WAIT.
+- **The filler byte is 0x00.** PULL NOBLOCK on an empty TX FIFO copies X, and a
+  CLR leaves X at zero, so the program needs no instruction for it.
+- **The 50 ns margin rule applies to the MOSI read as well.** Every bit is read
+  from MOSI at least 50 ns before the falling edge that moves it on. Until today
+  the contract had a margin on MISO only, and a program that read MOSI on its
+  last valid clock passed every test. Claude pointed out the gap and I asked for
+  the check. My program reads MOSI 100 ns before the edge at 50 MHz and 83 ns at
+  60 MHz.
+- **How to count a program that follows an edge.** From an input edge to an
+  output: the ticks from the WAIT that sees the edge through the OUT, both
+  included, times CLKDIV, plus the synchronizer's two clocks. From an input edge
+  to reading another input: the ticks times CLKDIV and nothing more, because
+  both pass the synchronizer. Claude's brief first added the two clocks
+  everywhere, which was two clocks too strict. An independent review caught it.
+- **Timing tests try every alignment of the bus against the tick.** With CLKDIV
+  above 1 an edge can come on any clock of a tick, and a single alignment can
+  pass by luck. The MISO and MOSI tests shift the bus by 0 to CLKDIV - 1 clocks
+  and the worst case counts. This also came from the review.

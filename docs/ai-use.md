@@ -221,3 +221,85 @@ docs/flexibility-probe.md and the brief, and wrote today's entry in
 docs/decisions.md and these two entries, at my request.
 
 Totals: 86 Python tests, 15 engine tests, 20 chip tests, all passing.
+
+## 12-03-2026
+
+In a Claude Code session (Claude Fable 5.2). After I merged the I2C read I asked
+Claude to plan what is next. Claude re-read the competition page, compared it
+with the repository and proposed a plan to the deadline with four decisions for
+me: whether the chip stays frozen, a 60 MHz trial run, who writes what, and an
+FPGA prototype. Claude had recommended the freeze and the trial run. It had
+offered to write the UART retime and the 1-Wire program, and I kept writing all
+programs myself. Moving all final documentation behind the engineering was my
+change to its plan.
+
+Claude's plan named clock_hz in info.yaml as the setting for the trial. Before
+the run Claude found that the flow takes its period from CLOCK_PERIOD in
+src/config.json, confirmed that in the Tiny Tapeout tool source and told me. A
+run with only clock_hz changed would have repeated the 20 ns check and looked
+like a pass at 60 MHz. Claude changed the one number in src/config.json. I made
+the branch, committed, pushed and started the FPGA workflow.
+
+When the hardening run had finished, Claude downloaded its stats, compared them
+with main's run and reported the result. The FPGA job failed and I pasted its
+log. Claude traced the failure to a GitHub rate limit in the toolchain download,
+ran the same synthesis locally and reported the cell counts. At my request
+Claude checked whether the demo board can supply 50 MHz, by reading the board
+firmware, MicroPython, the Pico SDK and the board's KiCad files.
+
+Probe row 6, the SPI target. Claude proposed the contract for the program, with
+the alternatives for CS, and the plan for the brief and tests. I approved both.
+Claude wrote docs/spi-target-brief.md, a simulated SPI controller in
+mockingbird/spi.py, tests/test_spi_controller.py, tests/test_spi_target.py and
+one chip-level test in test/test.py. Claude checked the tests against its own
+scratch program, seven correct variants of it (two with a slower tick) and 30
+deliberately broken versions. The scratch program is 11 words. I have not seen
+any of them and they are not in this repository.
+
+Totals: 93 Python tests, 15 engine tests, 20 chip tests, all passing. Ten more
+Python tests and one chip test are skipped until my program exists.
+
+## 12-04-2026
+
+An independent review of the SPI target package found two flaws in Claude's
+work, and I brought them to the session. The review was done by a separate
+Claude session that I started for it. The counting rule in the brief added the
+synchronizer's two clocks to three rows where they cancel, so it was two clocks
+too strict. The MISO timing test tried only one alignment of the bus against the
+engine's tick, so a program with a slower tick could pass by luck. Claude
+reproduced both findings, reworded the brief and made the test try every
+alignment.
+
+Claude then pointed out a gap the review had not raised: the contract asked for
+50 ns on MISO and for nothing on the MOSI side. I asked for the check. Claude
+added the rule to the brief, an option in the simulated controller that takes
+each MOSI bit away early, and a test for it.
+
+I wrote programs/spi_target.s myself from the brief: 14 words. I counted the six
+stretches and a shortest half period of 8 clocks. Claude confirmed each count
+from a trace of the model, reproduced my test results and checked the boundary.
+I had also asked what could be improved. Claude found a SET X, 0 that a CLR
+makes redundant, showed that the jump between the WAIT for the falling edge and
+the OUT cost one clock of half period, and described the change: the OUT
+directly after the WAIT, and an OUT of its own for the first bit. I made that
+change, and the half period went from 8 clocks to 7. Claude confirmed the new
+counts in the model, at the boundary and on the RTL, and pointed out two
+comments that I then fixed.
+
+The review session read and ran Claude's scratch programs. The text I pasted
+from it names two of them and gives figures, among them that one holds a half
+period of 7 clocks. After my own version had passed at 8 clocks, one listing
+appeared in the review session and I skimmed it. I have not read the others.
+
+While drafting the log entries Claude noticed that main's hardening figures of
+12-03 differ from those of 12-01 with no source change, and traced the
+difference to a newer LibreLane and PDK in Tiny Tapeout's flow.
+
+Claude updated row 6, the gap list and the limits in docs/flexibility-probe.md,
+and drafted the 12-03 and 12-04 entries in docs/decisions.md and these two
+entries. I pasted them in and left its entry on the plan to the deadline out of
+the decision log. Claude then checked what I had pasted, asked me who did the
+review and what I had seen of its scratch programs, and, at my request, changed
+these two entries in four places from my answers.
+
+Totals: 105 Python tests, 15 engine tests, 21 chip tests, all passing.

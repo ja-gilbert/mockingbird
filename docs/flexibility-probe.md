@@ -44,7 +44,7 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 3 | SPI controller, modes 0 to 3 | Fits | four programs, paced loopback test per mode | - |
 | 4 | I2C controller write, 100 and 400 kHz | Fits | bus-timing tests: every specification limit with 50 ns to spare, with ideal edges and with a slow SCL rise | - |
 | 5 | I2C read with repeated START | Fits, as a host-driven pump | program written by hand; paced tests in `tests/test_i2c_read.py`; chip-level test | proved |
-| 6 | SPI target | Fits awkwardly | paper | prove |
+| 6 | SPI target | Fits, with CS used only to find the first frame | program written by hand; paced tests in `tests/test_spi_target.py`; chip-level test | proved |
 | 7 | JTAG | Fits, as a host-driven bit pump | program and paced test | leave |
 | 8 | SWD | Fits awkwardly, as a host-driven bit pump | paper | leave |
 | 9 | PS/2, device to host | Fits, without the parity check | program and paced test | leave |
@@ -67,7 +67,7 @@ What each row needs from the chip:
 | 3 | host-limited: 128 k each way | any length: the controller owns the clock | any length: a blocking PUSH pauses the clock | no fixed rate. SCK up to clock / 6 = 8.33 MHz | 10 MHz; 153 k each way |
 | 4 | 11 k at 100 kHz, 39 k at 400 kHz, TX only | any length: SCL is held low | not used | CLKDIV 42 gives 99.2 kHz, CLKDIV 12 gives 347.2 kHz | CLKDIV 51 gives 98.0 kHz, CLKDIV 14 gives 357.1 kHz |
 | 5 | 9.1 k at 100 kHz, 28 k at 400 kHz, either way, measured over a five-byte read | any length: SCL is held low, or the bus is idle | any length: a blocking PUSH waits with SCL low | CLKDIV 36 gives 99.2 kHz, CLKDIV 10 gives 357.1 kHz | CLKDIV 44 gives 97.4 kHz, CLKDIV 12 gives 357.1 kHz; 8.9 k and 31 k bytes per second |
-| 6 | SCK / 8 each way: 125 k at 1 MHz | not tolerated: the controller does not wait | not tolerated | no divider: it follows SCK. Sustained SCK up to about 1 MHz (host rate); bursts of 4 bytes faster | about 1.2 MHz sustained |
+| 6 | SCK / 8 each way: 125 k at 1 MHz sustained; 446 k in a burst of 4 bytes | the controller does not wait: the slot carries the filler byte, 0x00 | the controller does not wait: the byte is dropped with RX_OVF set | no divider: it follows SCK, down to a half period of 7 clocks. 3.57 MHz in bursts of 4 bytes; 1 MHz sustained (host rate) | 4.29 MHz in bursts of 4 bytes, with exactly 50 ns on MISO; 1.2 MHz sustained |
 | 7 | host-limited: 64 k each way (510 kbit/s) | any length: TCK stops | any length | no fixed rate. TCK up to 10 MHz | 12 MHz; 612 kbit/s |
 | 8 | as row 7 | any length | any length | no fixed rate | same |
 | 9 | 0 / up to 1.5 k | not used | 4 bytes of slack, then drop with RX_OVF. The program does not hold the device off | not needed: the device clocks | same |
@@ -176,14 +176,89 @@ answers, a slow host that pops late, START twice in a row and a CLR in the
 middle of a transaction. A chip-level test in `test/test.py` runs the same
 read on the RTL through the host port and matches the model clock for clock.
 
-**6, SPI target.** A program can wait for SCK edges, shift MOSI in and shift
-MISO out. Three limits. The controller never waits, so sustained traffic is
-capped by the host at about 128 kB/s each way, roughly 1 MHz SCK; faster
-bursts fit only while they are 4 bytes or less. The engine reacts to a
-falling SCK edge about four clocks later (2 synchronizer, 1 tick, 1 output
-register), which limits SCK to roughly 5 MHz before MISO misses its setup
-time. And WAIT watches one pin, so the program cannot notice the controller
-releasing CS in the middle of a byte.
+**6, SPI target.** Fits, with CS used only to find the first frame.
+`programs/spi_target.s` was written by hand from `docs/spi-target-brief.md`:
+14 words, mode 0, most significant bit first, with no change to the
+instruction set or the RTL. The controller owns CS and SCK and never waits,
+so the program has no pace of its own. It runs at CLKDIV 1 with no delays
+and follows the edges: it reads MOSI after each rising SCK edge and puts the
+next bit on MISO after each falling one. The work between bytes is done in
+the high time of a byte's last bit: push the byte that came in, fetch the
+next one to send, reload the bit counter. Both FIFO instructions are
+NOBLOCK, so the program never waits for the host.
+
+*Timing.* In clocks, counted as a controller sees it: from the clock in
+which an input changes to the first clock with the new level on MISO, or to
+the instruction that reads an input again.
+
+| Stretch | Clocks |
+|---|---|
+| SCK falling to the new bit on MISO, inside a byte | 4 |
+| SCK falling to the new bit on MISO, from the last bit of a byte to the first of the next | 4 |
+| CS falling to the first bit on MISO, in the first frame after a start | 6 |
+| SCK rising to MOSI read | 2 |
+| SCK rising to waiting for the falling edge, inside a byte | 3 |
+| SCK rising to waiting for the falling edge, after the last bit of a byte | 6 |
+
+Four clocks is the chip's reaction time (gap G), and the program adds
+nothing to it. The 50 ns margin rule takes three clocks at 50 MHz and at
+60 MHz, so the shortest SCK half period is 7 clocks.
+
+| Clock | SCK | MISO before the rising edge | MOSI read before the falling edge |
+|---|---|---|---|
+| 50 MHz | 3.571 MHz | 60 ns | 100 ns |
+| 60 MHz | 4.286 MHz | 50 ns | 83 ns |
+
+At a half period of 6 clocks the bytes are still right, but MISO has 40 ns
+at 50 MHz. At 5 the work after a byte's last bit no longer fits in the high
+time and the bytes are wrong.
+
+*Earlier versions.* The paper estimate in this note was a reaction of about
+four clocks and an SCK limit of roughly 5 MHz. The reaction is the four
+clocks estimated. The limit is lower because the estimate left MISO one
+clock, 20 ns, before the edge that reads it, and the margin rule asks for
+three. The first version of the program had one `OUT`, reached by a jump
+after the `WAIT` for the falling edge. The jump was a fifth clock on the
+stretch that sets the speed, so the half period was 8 clocks, 3.125 MHz at
+50 MHz. It also set X to zero, which a CLR has already done. The current
+version spends that word on a second `OUT` directly after the `WAIT`, and
+jumps afterwards.
+
+*What the host must do.* Keep the TX FIFO fed and the RX FIFO emptied at
+the controller's pace. With nothing queued, a slot carries the filler byte
+0x00, which is X as a CLR leaves it. With the RX FIFO full, the byte is
+dropped and RX_OVF is set, the transmit side carries on and the next byte
+is still received. Sustained traffic is limited by the host port and not by
+the program: a byte each way costs the host 392 clocks and a slot at 1 MHz
+takes 400, so 64 bytes each way pass at 1 MHz with no filler and no drop.
+Faster traffic lasts as long as the FIFOs do, 4 bytes each way. The program
+fetches the next byte during the last bit of the one before. A byte pushed
+into an empty FIFO between frames therefore goes out in the second slot of
+the next frame, after one filler. A byte pushed before the first frame goes
+out in its first slot.
+
+*Still open.* The program looks at CS once. After a start it waits for CS
+high and then low, and from there it counts SCK edges. A frame cut off in
+the middle of a byte leaves it out of step until the host sends CLR and RUN
+(gap D), and MISO is always driven, so the bus cannot be shared with a
+second target. The brief accepted both limits. At 60 MHz the MISO time is
+exactly the 50 ns of the rule. The bus has ideal edges and no wire or pad
+delay, and no real controller has clocked the program.
+
+*Tests.* `tests/test_spi_target.py` runs the program in the model on the
+wires of a simulated controller, `Controller` in `mockingbird/spi.py`, with
+the host paced. It checks four bytes each way at the host, at the controller
+and on the wires with the decoder, and frames of one and two bytes. At the
+half period of 7 clocks, with no gap between bytes, it measures the MISO
+time and asks for the 50 ns, and it has the controller take each MOSI bit
+away 50 ns before SCK falls. It also covers a clock that pauses for one
+clock up to 100 us, an empty TX FIFO, a full RX FIFO, a start in the middle
+of a frame, a frame cut off in the middle of a byte followed by CLR and RUN,
+and 64 bytes each way at 1 MHz. `tests/test_spi_controller.py` checks the
+controller and the timing measurement on hand-built waveforms. A chip-level
+test in `test/test.py` loads the program and moves the bytes through the
+host port, drives two frames at 1 MHz on the RTL's pins and matches MISO
+with the model on every clock.
 
 **7, JTAG.** `programs/jtag.s`, 10 words. OUT writes two pins at once, so
 each host byte carries four TDI and TMS pairs and each byte back carries
@@ -314,7 +389,7 @@ Ranked by how many rows each one blocks or hurts.
 | D. WAIT watches one pin and never times out | A missing or misbehaving device parks the engine until the host clears it | 6, 9, 10, 15; a stuck clock stretch in 4 and 5 |
 | E. One engine | UART transmit and receive cannot run together | every row; the page counts concurrency as a plus |
 | F. Bit rate is CLKDIV times ticks per bit | A new rate can mean editing the program's delay fields, not just CLKDIV | 2; 13 at 50 MHz; 14 at 60 MHz |
-| G. Reaction time of about four clocks | 2 synchronizer, 1 tick, 1 output register | 6, 12 |
+| G. Reaction time of four clocks | 2 synchronizer, 1 tick, 1 output register. Measured in row 6, where it sets the speed: with the three clocks of the 50 ns rule the shortest SCK half period is 7 clocks | 6, 12 |
 | H. RX_OVF clears only with a full engine clear | Found while fixing the UART receiver: clearing restarts the program and empties both FIFOs | 1, 2, 9 |
 | I. 8-bit data path | Frames that are not a multiple of 8 bits are packed and unpacked by the host | 7, 8, 9 |
 | J. Refilling OSR costs three ticks at every byte boundary | The jump, the PULL and the counter reload stretch the last low time of each byte. In row 14 that ruled out any tick above 100 ns and caps the margin at 80 ns. The spec's deferred autopull item names word count as its trigger; here the pressure is timing | 14 |
@@ -334,20 +409,21 @@ symmetric, the SPI target is row 6, and an I2C target was not assessed.
 
 ## Limits of this probe
 
-- Model only, except rows 5 and 14, which also have a chip-level test. The model
-  matches the RTL clock for clock in the engine unit
+- Model only, except rows 5, 6 and 14, which also have a chip-level test. The
+  model matches the RTL clock for clock in the engine unit
   tests, but pads are not modelled. Tiny Tapeout estimates about 10 ns round
   trip through pads and mux, unmeasured.
 - The I2C bus has ideal edges, with one exception: the timing tests of rows 4
   and 5 also slow the rise of SCL, up to the longest rise time the
   specification allows. SDA and every falling edge stay ideal. The SPI and
-  JTAG loopbacks have no wire delay.
-- Every 60 MHz figure assumes the design closes timing at 60 MHz. Only 50 MHz
-  has been hardened.
+  JTAG loopbacks and the SPI target's bus have no wire delay.
+- Every 60 MHz figure assumes the chip is clocked at 60 MHz. The design is
+  hardened for 50 MHz. A trial run of the same sources closed timing at 60 MHz
+  (`docs/decisions.md`, 12-03-2026), and 60 MHz has not been adopted.
 - Paper rows are estimates. A row is not settled until a program runs.
 
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_spi_*.py -q
 ```
