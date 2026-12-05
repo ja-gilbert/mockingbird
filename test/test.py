@@ -428,6 +428,70 @@ async def i2c_read_with_repeated_start_matches_model(dut):
     assert on_chip == in_model, (on_chip, in_model)
 
 
+TARGET = PROGS / "spi_target.s"
+
+
+@cocotb.test(skip=not TARGET.exists())
+async def spi_target_frames_match_model(dut):
+    """programs/spi_target.s on the chip, with a bench controller on its pins.
+    Four bytes wait in the TX FIFO when the engine starts. Two frames at 1 MHz
+    carry four bytes each way: the controller and an independent decoder read
+    the queued bytes off MISO, the host pops the bytes that came in, and MISO
+    has the model's level on every clock. The bus is idle before the first
+    frame and after the last for as long as every word of the program takes
+    at full delay, so the test does not depend on how fast the program starts
+    or finishes."""
+    sent, back = [0xC5, 0x3A, 0x96, 0x0F], [0x1E, 0xD2, 0x47, 0xA9]
+    host = await reset(dut)
+    prog = asm.assemble(TARGET.read_text())
+    pin = prog.pins
+    longest = 16 * isa.DEPTH * max(prog.cfg.get("CLKDIV", 1), 1)
+    ctl = spi.Controller(25).idle(longest).frame(sent[:1]).frame(sent[1:]).idle(longest)
+    wires = list(zip(ctl.cs, ctl.sck, ctl.mosi))
+
+    host.pin(pin["CS"], 1)                                      # no frame is under way when the engine starts
+    await host.load(prog)
+    await host.cfg("CTRL", isa.CTRL_CLR)
+    for byte in back:
+        assert await host.push(byte)
+    await host.cfg("CTRL", isa.CTRL_RUN)
+    miso = []
+    for levels in wires:
+        await FallingEdge(dut.clk)
+        miso.append((int(dut.uo_out.value) >> pin["MISO"]) & 1)
+        for name, level in zip(("CS", "SCK", "MOSI"), levels):
+            host.pin(pin[name], level)
+    got = [await host.pop() for _ in range(5)]
+    assert got == [*sent, None], got
+    assert not await host.status() & isa.ST_RX_OVF
+    assert ctl.read(miso) == [back[:1], back[1:]], ctl.read(miso)
+    assert spi.decode(ctl.cs, ctl.sck, ctl.mosi, miso) == [(sent[:1], back[:1]), (sent[1:], back[1:])]
+
+    chip = model.Chip()
+    chip.set_input(pin["CS"], 1)
+    chip.clock(4)
+    chip.load(prog)
+    e = chip.engines[0]
+    e.host_cfg(isa.CFG["CTRL"], isa.CTRL_CLR)
+    for byte in back:
+        e.push(byte)
+    e.host_cfg(isa.CFG["CTRL"], isa.CTRL_RUN)
+    # The engine's first clock with RUN set is the fifth after the last SCK edge
+    # of the host's frame: synchronizer, edge detect, command, RUN. cfg() returns
+    # 3 * SCK_HALF clocks after that edge and the first sample above is taken
+    # before the next one, so the model is this far along when the wires start.
+    chip.clock(3 * SCK_HALF - 4)
+    ref = []
+    for levels in wires:
+        for name, level in zip(("CS", "SCK", "MOSI"), levels):
+            chip.set_input(pin[name], level)
+        ref.append((chip.pins.out >> pin["MISO"]) & 1)
+        chip.clock()
+    differ = [t for t in range(len(wires)) if miso[t] != ref[t]]
+    assert not differ, f"MISO differs from the model on {len(differ)} clocks, first at clock {differ[0]}"
+    assert [e.pop() for _ in range(5)] == got
+
+
 def frames_of(levels, reset=2500):
     """Split a per-clock WS2812 trace at its reset gaps (2500 clocks is 50 us):
     -> one run-length list per frame, without the idle time around it."""
