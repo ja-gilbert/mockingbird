@@ -23,6 +23,10 @@ module tb ();
   wire [7:0] uio_out;
   wire [7:0] uio_oe;
 
+  // uo_out[0] as a one-bit net. cocotb's FallingEdge takes a one-bit signal only,
+  // and cocotbext-uart's UartSink in test_uart_cocotbext.py waits for one there.
+  wire uo_out0 = uo_out[0];
+
   // Replace tt_um_example with your module name:
   tt_um_ja_gilbert_mockingbird user_project (
       .ui_in  (ui_in),    // Dedicated inputs
