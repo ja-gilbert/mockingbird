@@ -111,7 +111,7 @@ async def spi_target_answers_cocotbext_controller(dut, half, word):
             read = b"".join(w.to_bytes(size, "big") for w in await master.read())
             await ClockCycles(dut.clk, longest)
             got = bytearray()
-            while (byte := await host.pop()) is not None:
+            while len(got) <= len(SENT) and (byte := await host.pop()) is not None:
                 got.append(byte)
             assert (read, got) == (BACK, SENT), (
                 f"{what}: the controller read {read.hex(' ')} on MISO and {BACK.hex(' ')} was queued;"
