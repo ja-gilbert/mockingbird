@@ -397,3 +397,31 @@ left over go out as a new frame. Neither is fixed in this commit.
 Claude drafted the entry in docs/decisions.md and this one, and I typed them in.
 
 Totals now: 105 Python tests, 15 engine tests, 40 chip tests, all passing.
+
+## 12-06-2026
+
+The second review of 12-05 ended with a prompt to bound the waits it had found
+in the older chip tests. I ran it in one Claude Code session. Only test/test.py
+and test/test_spi_cocotbext.py changed, and I ran every git command.
+
+Claude bounded the four loops in test/test.py that popped a FIFO until it was
+empty. Each now stops one byte past the most that may be there. It gave all 21
+tests in test/test.py and the one in test/test_spi_cocotbext.py a timeout of
+about three times the passing time, in whole milliseconds.
+
+Claude made three choices the prompt did not spell out. The I2C read loop had no
+check of its own, so it added an assertion after the loop that names the round
+and prints the popped bytes. cocotb cuts a list used as an assertion message to
+six items, which hid the extra byte, so it made five messages strings. And it
+set the I2C read test to 4 ms, not 3, because at 3 ms a bare timeout would
+replace the test's own message for a stuck round. I kept all three.
+
+In a scratch copy outside the repository it changed uart_rx.s so that it never
+stops pushing. The old tests hung in the overflow test. The new ones end in 48
+seconds with 6 failures, all assertions and none a timeout. With src/project.v
+changed in a scratch copy so that a pop never empties the RX FIFO, all four
+loops end on their bound.
+
+Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
+
+Totals unchanged: 105 Python tests, 15 engine tests, 40 chip tests, all passing.

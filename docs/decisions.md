@@ -399,3 +399,19 @@
   test/requirements.txt only, so sigrok-cli is not there and the eight tests
   show as skipped. The test workflow installs sigrok-cli with apt. The UART
   module adds 6.0 ms of simulated time to the gate-level run, about six minutes.
+
+## 12-06-2026 (every wait in the chip tests bounded)
+
+- **No wait without an upper bound in a chip test is now true of the whole chip
+  suite.** This closes the item left open on 12-05. The four pop-until-empty
+  loops in test/test.py stop one byte past the most that may be there, and every
+  test in test/test.py and test/test_spi_cocotbext.py has a timeout of about
+  three times its passing time. A receiver that never stops pushing fails six
+  tests in 48 seconds where the suite hung before.
+- **The I2C read test has a 4 ms timeout, not 3.** The test gives its own
+  message for a stuck round, and with the pump stuck in the last round that
+  message comes at 3.39 ms. A 3 ms limit would replace it with a bare timeout.
+- **A message that must show popped bytes is a string, not a list.** cocotb cuts
+  a list used as an assertion message to its first six items, so an extra byte
+  at the end was invisible. Other list messages in test/test.py, such as (rtl,
+  ref), are still cut. That is left as it is.
