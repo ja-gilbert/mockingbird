@@ -514,3 +514,31 @@
 - **Cost.** The Python suite went from 11.7 s to 19.6 s. The new chip tests add
   2.80 ms of simulated time and existing ones grew by 0.13 ms, to 21.50 ms in
   all.
+
+## 12-07-2026 (clock kept at 50 MHz)
+
+- **The clock stays at 50 MHz.** I had left this open since the trial/60mhz run
+  of 12-03, and decided it today after Claude laid out the tradeoffs.
+- **Both clocks close timing on the same layout.** Worst setup slack in the slow
+  corner is 7.60 ns of the 20 ns period at 50 MHz, and 4.26 ns of 16.66 ns at 60
+  MHz. Hold slack is 0.08 ns at both.
+- **For 60 MHz:** about 20 % more top speed (SPI controller SCK 10 MHz against
+  8.33 MHz, SPI target SCK 4.29 MHz against 3.57 MHz), and 460800 and 921600
+  baud with the 8-tick UART programs, though 1.73 % off.
+- **Against 60 MHz:** Tiny Tapeout has only estimates for the pads on this
+  process, about 10 ns round trip and no measured silicon. After that estimate
+  an SPI device has about 40 ns (modes 0 and 2) or 23 ns (modes 1 and 3) to
+  answer at the fastest divider, against 50 and 30 ns at 50 MHz. 230400 baud
+  lands 1.36 % slow, against 0.47 % fast at 50 MHz. Switching would change
+  CLKDIV in 6 of the 12 programs, retime the WS2812 program, and touch about 10
+  test files and the docs.
+- **No protocol I have built or planned, and none the competition page names,
+  needs 60 MHz.** CAN, low-speed USB and 10 Mbit Ethernet fit at neither clock.
+  So the extra speed buys nothing I can show, and 50 MHz keeps more margin for
+  pads nobody has measured yet.
+- **Everything verified so far was measured at 50 MHz and stays true:** the UART
+  receive window of 416 to 450 clocks per bit, the SPI device tests and the
+  gate-level run. The test benches already run at 20 ns, so no gate-level clock
+  change is needed.
+- **Gate level has now run in CI on the fixes of 12-06:** 46 tests, 38 passed,
+  and the 8 sigrok tests skipped, as expected there.

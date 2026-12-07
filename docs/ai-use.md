@@ -484,3 +484,13 @@ Claude listed the lines in docs/ that the changes make out of date, and drafted
 this entry and the one in docs/decisions.md. I typed them in.
 
 Totals now: 150 Python tests, 15 engine tests, 46 chip tests, all passing.
+
+## 12-07-2026
+
+I asked Claude for the tradeoffs between a 50 and a 60 MHz clock. It read the CI
+logs of the hardening runs, Tiny Tapeout's and IHP's pad documentation, the
+competition page and every program and planned protocol in the repo, and gave me
+pros and cons with a recommendation of 50 MHz. It changed no file. The slack
+figures are from my 12-03 runs; Claude confirmed from the logs that today's
+layout is the same. I made the decision. Claude drafted the entry in
+docs/decisions.md and this one, and I typed them in.
