@@ -79,7 +79,7 @@ TARGET_SAYS = [*"00111001", *"01010110", "9C", "6A",
 # I2C with a target at address 0x50. The decoder prints the bits of a byte last bit first, then the byte.
 WRITE = bytes([0xA0, 0x5C])                         # address 0x50 with the write bit, one data byte
 WRITE_SAYS = ["Start", *"00000101", "Write", "Address write: 50", "ACK", *"00111010", "Data write: 5C", "ACK", "Stop"]
-NACK_SAYS = ["Start", *"00000101", "Write", "Address write: 50", "NACK", "Stop"]
+NACK_SAYS = ["Start", *"00000101", "Write", "Address write: 50", "NACK", "Stop"]    # and nothing after: the data byte is not sent
 READ = [9, 8, 0xA0, 1, 0x80, 8, 0x10, 1, 0x80,                          # i2c_pump.s commands: START, address + write, pointer 0x10,
         9, 8, 0xA1, 1, 0x80, 8, 0xFF, 1, 0x00, 8, 0xFF, 1, 0x80, 0]     # START again, address + read, two bytes with ACK and NACK, STOP
 READ_FROM = [0xC5, 0x3A]                            # what the target sends
@@ -265,12 +265,14 @@ async def i2c_writes_are_decoded_by_sigrok(dut):
     acknowledges and then holds SCL low for 60 clocks: sigrok's i2c decoder
     must read a START, the address with the write bit, the data byte, both
     acknowledged, and a STOP; the target must have the data byte and the host
-    pops nothing. The second is the address alone on an empty bus: the decoder
-    must read it with a NACK and a STOP, and the host pops the 0xFF marker."""
+    pops nothing. The second is the same two bytes on an empty bus: the
+    decoder must read a START, the address with a NACK and a STOP and nothing
+    after that, because the program halts with the data byte unsent, and the
+    host pops the 0xFF marker once."""
     host, sda, scl = await i2c_chip(dut, "i2c_master.s")
     target = i2c.Target(WRITE[0] >> 1, stretch=60)
     for name, frame, device, says, marker in (("write", WRITE, target, WRITE_SAYS, b""),
-                                              ("nack", WRITE[:1], None, NACK_SAYS, b"\xff")):
+                                              ("nack", WRITE, None, NACK_SAYS, b"\xff")):
         await host.cfg("CTRL", isa.CTRL_CLR)
         for byte in (len(frame) - 1, *frame):                   # count - 1, then the bytes
             assert await host.push(byte)
