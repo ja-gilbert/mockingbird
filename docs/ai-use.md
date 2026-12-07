@@ -328,3 +328,100 @@ the ones that only come too close to the edge. A controller set to mode 1 passes
 as well. Claude drafted that entry and these paragraphs, and I typed them in.
 
 Totals now: 105 Python tests, 15 engine tests, 25 chip tests, all passing.
+
+## 12-05-2026
+
+An independent review session, not the session that wrote the test, found a loop
+without a bound in test/test_spi_cocotbext.py. It popped the RX FIFO until the
+FIFO was empty, so a program that never stops pushing would have hung the test,
+and CI's gate-level job has no time limit of its own.
+
+A planning session then wrote the prompt for the day's work. It tried
+cocotbext-uart and sigrok-cli in a scratch copy of its own, listed what it had
+found for Claude to confirm or correct, and was the first to see that
+programs/uart_rx.s loses bytes from a sender that runs a little fast.
+
+I set the rules. Only the files the prompt names change, and nothing under src/,
+programs/, mockingbird/, tests/ or docs/. Expected values come from tables in
+the tests and from the contract, not from our decoders or the model. Broken
+versions of a program exist only in a scratch copy outside this repository. If
+an outside tool disagrees with our tests, the model or the docs, Claude reports
+it and adjusts neither side. I run every git command.
+
+Claude did the work in one Claude Code session while I was away. It bounded the
+loop with one line and showed in the scratch copy that a broken program now
+fails the test in seconds where it hung before.
+
+Claude wrote test/test_uart_cocotbext.py: seven tests that run
+programs/uart_tx.s and programs/uart_rx.s on the chip against UartSink and
+UartSource from cocotbext-uart 0.1.4. It added a one-bit wire to test/tb.v, the
+one change I had allowed for the library, added the module to test/Makefile and
+pinned the library in test/requirements.txt. In the scratch copy it ran the
+tests against 44 broken versions of the two programs and 12 library settings.
+The tests fail on 32 of the 44, and Claude gave the reason for each of the 12
+that pass.
+
+Claude measured how far a sender's rate can move from the chip's before
+uart_rx.s loses bytes, in the model and on the RTL. It confirmed the planning
+session's numbers and its explanation, and corrected one point: 64 bytes hide a
+slip of one clock per frame, so the limit for an unending stream is lower than
+64 bytes show. The program is unchanged.
+
+Claude wrote test/test_sigrok.py: eight tests that record the pins of each bus
+into a small VCD file and have sigrok-cli decode it with sigrok's uart, spi and
+i2c decoders. Everything the decoders print is compared with tables in the test.
+It added the module to test/Makefile and sigrok-cli to the packages that
+.github/workflows/test.yaml installs. In the scratch copy it ran the tests
+against 79 changed programs, 31 decoder settings and 10 changes to the bench or
+the VCD file.
+
+On my programs as shipped, neither tool disagrees with our tests, the model or
+the docs. Claude reported the limits of both tools, and gaps in our own tests
+that the broken versions showed. The main ones are in docs/decisions.md, marked
+open. None of them is fixed in this commit.
+
+Partway through, WSL restarted and the scratch copy was lost. Claude's reading
+is that one of its own measurements ran the machine out of memory. The
+repository was not affected, and Claude repeated the lost runs.
+
+A second independent review session then checked the work before I committed it.
+It reran the three suites, rebuilt a sample of the broken versions (31 UART
+programs, 25 SPI and I2C programs, 3 decoder settings and the bench cases) and
+reproduced the four main findings. Everything it reran matched Claude's report,
+and its verdict was that the tests are fit to commit. It found two things the
+report did not have. Four more loops in test/test.py pop a FIFO until it is
+empty with no bound, and no test there or in test/test_spi_cocotbext.py has a
+timeout. And the I2C finding is worse than reported: after a NACK, the bytes
+left over go out as a new frame. Neither is fixed in this commit.
+
+Claude drafted the entry in docs/decisions.md and this one, and I typed them in.
+
+Totals now: 105 Python tests, 15 engine tests, 40 chip tests, all passing.
+
+## 12-06-2026
+
+The second review of 12-05 ended with a prompt to bound the waits it had found
+in the older chip tests. I ran it in one Claude Code session. Only test/test.py
+and test/test_spi_cocotbext.py changed, and I ran every git command.
+
+Claude bounded the four loops in test/test.py that popped a FIFO until it was
+empty. Each now stops one byte past the most that may be there. It gave all 21
+tests in test/test.py and the one in test/test_spi_cocotbext.py a timeout of
+about three times the passing time, in whole milliseconds.
+
+Claude made three choices the prompt did not spell out. The I2C read loop had no
+check of its own, so it added an assertion after the loop that names the round
+and prints the popped bytes. cocotb cuts a list used as an assertion message to
+six items, which hid the extra byte, so it made five messages strings. And it
+set the I2C read test to 4 ms, not 3, because at 3 ms a bare timeout would
+replace the test's own message for a stuck round. I kept all three.
+
+In a scratch copy outside the repository it changed uart_rx.s so that it never
+stops pushing. The old tests hung in the overflow test. The new ones end in 48
+seconds with 6 failures, all assertions and none a timeout. With src/project.v
+changed in a scratch copy so that a pop never empties the RX FIFO, all four
+loops end on their bound.
+
+Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
+
+Totals unchanged: 105 Python tests, 15 engine tests, 40 chip tests, all passing.

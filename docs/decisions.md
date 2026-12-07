@@ -325,3 +325,93 @@
   single-bit signals onto the testbench vectors, and the host port driver comes
   from test/test.py. Neither decides when a bus edge happens or what a byte
   should be.
+
+## 12-05-2026 (UART checked with cocotbext-uart; three buses decoded by sigrok)
+
+- **No wait without an upper bound in a chip test. Not yet true of
+  test/test.py.** CI's gate-level job has no time limit of its own, so that is
+  the rule. An independent review found a loop in test/test_spi_cocotbext.py
+  that popped the RX FIFO until it was empty. It now stops one byte past what
+  was sent, and a program that never stops pushing fails the test in seconds.
+  The two new test modules follow the rule. A second review found four more
+  pop-until-empty loops in test/test.py, and tests without a timeout there and
+  in test/test_spi_cocotbext.py. Open.
+- **A second opinion on the UART programs from cocotbext-uart 0.1.4.**
+  test/test_uart_cocotbext.py runs programs/uart_tx.s and programs/uart_rx.s on
+  the chip with UartSink and UartSource on the lines: each way alone at 115200
+  baud, both ways at once at 115200, 230400 and 9600, an overflow of the RX
+  FIFO, and a frame with a bad stop bit. The expected bytes are tables in the
+  test. The library runs at the nominal rate, 434 clocks per bit at 115200, and
+  the chip at its own 432. test/tb.v has a one-bit wire for output 0, because
+  the sink waits for a falling edge and cocotb gives one only on a one-bit
+  signal. The library is not patched. I asked for the check and set the rules.
+  Claude wrote the test.
+- **It agrees with our tests on every byte and checks less than the model.** The
+  sink reads each bit once, in the middle, and never looks at the start bit or
+  the stop bit. A stop bit of 5, 6 or 7 ticks and a start bit of 7 or 9 ticks
+  pass it, and tests/test_model.py rejects all five. Bit lengths are still shown
+  only by the model.
+- **The UART rate is checked to about 5 % and no closer. Open.** uart_tx.s with
+  CLKDIV 52 or 57 in place of 54, about 4 % fast and 5 % slow, passes every test
+  in the repository, the two outside tools included. So does uart_rx.s with
+  CLKDIV 52 or 55. Our own tests give both ends the same clocks per bit, so they
+  cannot see the rate at all.
+- **uart_rx.s takes an unending stream only from a sender at most 1.27 % faster
+  than the chip. Open.** The program is back at its WAIT 79 ticks after it saw a
+  start bit, and a frame at the chip's own rate is 80 ticks. With CLKDIV 54 a
+  back-to-back sender must take at least 4266 clocks per frame. At 4260 clocks
+  the first wrong byte comes after about 20 bytes, and at 4265 after more than
+  100, so a short test hides it. With one idle bit between bytes the sender may
+  be 4.35 % fast. A sender may be 5.26 % slow in both cases. The model and the
+  RTL agree at every one of these limits. The planning session saw the limit
+  first and Claude measured it. The program is unchanged.
+- **sigrok's decoders read all three buses off the chip's pins.**
+  test/test_sigrok.py records the pins of a bus once per clock into a VCD file
+  under test/output/ and runs sigrok-cli 0.7.2 on it, with the uart, spi and i2c
+  decoders of libsigrokdecode 0.5.3. It covers both UART lines at 115200 baud,
+  the SPI master in all four modes with MOSI wired to MISO, the SPI target with
+  the controller from cocotbext-spi, an I2C write to a target that stretches the
+  clock, the same address on an empty bus, and the I2C read with a repeated
+  START. Everything the decoders print is compared with tables in the test, and
+  stderr must be empty. The exit code is not used: a wrong channel name still
+  exits with 0. On the programs as shipped sigrok agrees with our decoders and
+  the model.
+- **sigrok checks values and framing, not timing.** It sees one level per clock,
+  through a VCD writer that is our own code. It has no rule for the length of a
+  bit, for a margin or for when a line may move. Its spi decoder uses only the
+  edge it samples at and does not look at the level SCK idles at, so the test
+  reads that level from the samples itself. Its i2c decoder has no warnings.
+  Timing stays with the model. The tables hold the wording of libsigrokdecode
+  0.5.3, so another version can fail them without a chip bug.
+- **No test tells when an SPI master program reads MISO. Open.** Every SPI
+  master test, ours and the new one, wires MOSI to MISO, and the mode 0 and mode
+  2 programs hold MOSI over both edges of SCK. So the mode 0 program passes as
+  mode 1, and the mode 2 program as mode 3, in all 105 Python tests and all 40
+  chip tests. A device that answers on MISO in the mode under test would tell
+  them apart. That is not built.
+- **i2c_master.s does not stop cleanly when a NACK leaves bytes of the frame
+  unsent. Open.** Claude's report found that after a NACK on a two-byte write
+  the program sends a stray START and holds the bus low. The second review found
+  it is worse: the bytes left over go out as a new frame, so a leftover byte is
+  sent as an address. The program's header says it halts with the bus free, and
+  it does not. The program is unchanged.
+- **The gate-level job skips the sigrok tests.** It installs
+  test/requirements.txt only, so sigrok-cli is not there and the eight tests
+  show as skipped. The test workflow installs sigrok-cli with apt. The UART
+  module adds 6.0 ms of simulated time to the gate-level run, about six minutes.
+
+## 12-06-2026 (every wait in the chip tests bounded)
+
+- **No wait without an upper bound in a chip test is now true of the whole chip
+  suite.** This closes the item left open on 12-05. The four pop-until-empty
+  loops in test/test.py stop one byte past the most that may be there, and every
+  test in test/test.py and test/test_spi_cocotbext.py has a timeout of about
+  three times its passing time. A receiver that never stops pushing fails six
+  tests in 48 seconds where the suite hung before.
+- **The I2C read test has a 4 ms timeout, not 3.** The test gives its own
+  message for a stuck round, and with the pump stuck in the last round that
+  message comes at 3.39 ms. A 3 ms limit would replace it with a bare timeout.
+- **A message that must show popped bytes is a string, not a list.** cocotb cuts
+  a list used as an assertion message to its first six items, so an extra byte
+  at the end was invisible. Other list messages in test/test.py, such as (rtl,
+  ref), are still cut. That is left as it is.

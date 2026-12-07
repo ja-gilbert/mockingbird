@@ -67,7 +67,7 @@ async def watch(dut, bit, levels):
         levels.append((int(dut.ui_in.value) >> bit) & 1)
 
 
-@cocotb.test(skip=not TARGET.exists())
+@cocotb.test(skip=not TARGET.exists(), timeout_time=2, timeout_unit="ms")
 @cocotb.parametrize(half=[HALF_PERIOD, SLOW], word=[8, 16])
 async def spi_target_answers_cocotbext_controller(dut, half, word):
     """programs/spi_target.s on the chip with cocotbext-spi's SpiMaster on its
@@ -111,7 +111,7 @@ async def spi_target_answers_cocotbext_controller(dut, half, word):
             read = b"".join(w.to_bytes(size, "big") for w in await master.read())
             await ClockCycles(dut.clk, longest)
             got = bytearray()
-            while (byte := await host.pop()) is not None:
+            while len(got) <= len(SENT) and (byte := await host.pop()) is not None:
                 got.append(byte)
             assert (read, got) == (BACK, SENT), (
                 f"{what}: the controller read {read.hex(' ')} on MISO and {BACK.hex(' ')} was queued;"
