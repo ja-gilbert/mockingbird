@@ -27,6 +27,11 @@ module tb ();
   // and cocotbext-uart's UartSink in test_uart_cocotbext.py waits for one there.
   wire uo_out0 = uo_out[0];
 
+  // uo_out[2] and uo_out[3] as one-bit nets: CS and SCK of the SPI master programs. The device models
+  // of cocotbext-spi in test_spi_master_cocotbext.py wait for edges on both.
+  wire uo_out2 = uo_out[2];
+  wire uo_out3 = uo_out[3];
+
   // Replace tt_um_example with your module name:
   tt_um_ja_gilbert_mockingbird user_project (
       .ui_in  (ui_in),    // Dedicated inputs

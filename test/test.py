@@ -344,6 +344,22 @@ async def i2c_write_nack_on_empty_bus(dut):
     assert i2c_runs(bus) == i2c_runs(ref)
 
 
+@cocotb.test(timeout_time=2, timeout_unit="ms")
+async def i2c_write_nack_with_a_byte_left_halts(dut):
+    """Nobody answers and the frame has a second byte. The engine reports 0xFF,
+    sends one STOP and halts with the bus free: no second START, and the byte
+    left over is never sent. STARTs and STOPs are counted here from the lines,
+    SDA moving while SCL is high and stays high, and not by the decoder."""
+    bus, ref, popped = await i2c_write(dut, (0xA0, 0x12), None, n=2400)
+    assert popped == 0xFF
+    moves = [bus.sda[i] for i in range(1, len(bus.sda))
+             if bus.scl[i] and bus.scl[i - 1] and bus.sda[i] != bus.sda[i - 1]]
+    assert (moves.count(0), moves.count(1)) == (1, 1), f"{moves.count(0)} STARTs and {moves.count(1)} STOPs on the bus"
+    assert (bus.sda[-1], bus.scl[-1]) == (1, 1), "the bus is not free at the end"
+    assert i2c.decode(bus.sda, bus.scl) == [[(0xA0, False)]]
+    assert i2c_runs(bus) == i2c_runs(ref)
+
+
 PUMP = PROGS / "i2c_pump.s"
 GIVE_UP = 16384     # ticks per command byte before a round is called stuck, as in tests/test_i2c_read.py
 

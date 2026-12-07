@@ -425,3 +425,62 @@ loops end on their bound.
 Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
 
 Totals unchanged: 105 Python tests, 15 engine tests, 40 chip tests, all passing.
+
+Later the same day, in a new Claude Code session, I had the four findings of
+12-05 fixed. The outside-checks session of 12-05 found them. A planning session
+then reproduced each one in a scratch copy of its own, read up on how far off
+rate a UART receiver should follow a sender, proposed the fixes and wrote the
+prompt. I chose among the options it gave me.
+
+I set the rules. The new tests come first and run on the unchanged program
+before it changes. Only the files the prompt names change, and nothing under
+src/, docs/ or .github/. Expected values are tables in the tests. Broken
+versions of a program exist only in a scratch copy outside this repository. I
+run every git command.
+
+Claude did the work in one session while I was away. It changed two programs,
+both of which Claude wrote on 11-21. In programs/uart_rx.s the PUSH now sits
+directly above the WAIT and the first delay is one tick shorter. In
+programs/i2c_master.s one new word halts the program behind the STOP when a NACK
+leaves bytes of the frame unsent. The new program text for both came from the
+planning session. Claude confirmed its tick counts and its reasoning about Y in
+a trace of the model before relying on them, and wrote both headers.
+
+Claude wrote 45 Python tests and 6 chip tests. tests/test_uart_tolerance.py pins
+the edges of the receiver's window and the rate as shipped. Seven tests in
+tests/test_model.py and one in test/test.py cover a write after a NACK.
+tests/test_spi_master_miso.py puts a simulated device of our own on the four SPI
+master programs and pins how long it may take to answer.
+test/test_spi_master_cocotbext.py runs the same four programs on the chip
+against the loopback and three device models from cocotbext-spi 0.6.2, and
+test/test_uart_cocotbext.py gained a sender 3 % off the chip's rate and a check
+of the bit length on TX. Claude also made decode() in mockingbird/i2c.py raise
+on a START with no STOP, added two one-bit wires to test/tb.v, and made the two
+edits to existing tests that the program changes force: the delay strings in
+tests/test_probe.py and the word count in tests/test_asm.py.
+
+Before each program change Claude ran the new tests on the old program. Of the
+21 Python tests for the UART receiver and the I2C write, 10 failed, and so did
+the chip tests for the sender off rate and for the NACK. The other 11 passed
+before the change and show nothing about the fix. The SPI master programs are
+unchanged, and their 28 new tests passed on them as shipped.
+
+In the scratch copy Claude ran both suites against 8 changed UART programs, 4
+changed I2C programs and 7 changed SPI master programs, and the four shipped SPI
+master programs against a device of every mode. Each of the 19 fails at least
+one test. Claude reported what the new tests and the outside devices still
+cannot see, and the main points are in docs/decisions.md.
+
+Every number of the planning session that Claude checked held, with three
+exceptions that change no result. The Python suite takes 11.7 s here, not 9. A
+device test costs 0.38 to 0.48 ms of simulated time, not 0.45. And the sender at
+117,647 baud has a bit of exactly 425 clocks at 50 MHz, not a fraction of a
+clock. Claude did not run the bit lengths between the edges at CLKDIV 54.
+Claude's own simulated SPI device was wrong on its first run: it took the time
+from reset to the program's first instruction for a frame. Claude fixed the test
+and left the programs alone.
+
+Claude listed the lines in docs/ that the changes make out of date, and drafted
+this entry and the one in docs/decisions.md. I typed them in.
+
+Totals now: 150 Python tests, 15 engine tests, 46 chip tests, all passing.

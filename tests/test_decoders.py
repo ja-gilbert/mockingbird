@@ -42,6 +42,16 @@ def test_i2c_decode_ack_nack_and_partial_byte():
         i2c.decode(sda[:16] + sda[-6:], scl[:16] + scl[-6:])     # STOP after three bits
 
 
+def test_i2c_decode_raises_on_a_start_left_open():
+    sda, scl = i2c_wave(0xA0, False)
+    with pytest.raises(ValueError):
+        i2c.decode(sda[:-2], scl[:-2])                           # the trace ends before SDA rises: no STOP
+    with pytest.raises(ValueError):
+        i2c.decode(sda + [0, 0], scl + [1, 1])                   # a whole transaction, then a second START and nothing more
+    with pytest.raises(ValueError):
+        i2c.decode(sda + [0, 0, 0, 0], scl + [1, 1, 0, 0])       # the same with SCL pulled low after it, as a controller leaves it
+
+
 def test_i2c_target_acks_only_its_address():
     for addr, acked in ((0x50, True), (0x51, False)):
         target = i2c.Target(addr)

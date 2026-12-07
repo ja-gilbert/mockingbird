@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from mockingbird import asm, i2c, isa, model, spi, uart
 
 PROGS = Path(__file__).resolve().parents[1] / "programs"
@@ -150,3 +152,109 @@ def test_i2c_write_acked_with_clock_stretching():
         assert i2c.decode(bus.sda, bus.scl) == [[(0xA0, True), (0x5C, True)]]
         longest_low = max(n for lvl, n in model.runs(bus.scl) if lvl == 0)
         assert (longest_low >= 60) == bool(stretch), longest_low    # the controller waited
+
+
+# ---- I2C write: what happens after a NACK (the header of programs/i2c_master.s)
+
+def i2c_marks(bus):
+    """-> (STARTs, STOPs) on a bus: SDA falling and SDA rising while SCL is high
+    and stays high. Counted here, without i2c.decode()."""
+    moves = [bus.sda[i] for i in range(1, len(bus.sda))
+             if bus.scl[i] and bus.scl[i - 1] and bus.sda[i] != bus.sda[i - 1]]
+    return moves.count(0), moves.count(1)
+
+
+def i2c_frame(chip, bus, frame, clocks=3000):
+    """Push one write frame, count - 1 and then the bytes, and run the bus. At
+    CLKDIV 2 a byte takes 216 clocks, so 3000 leave a three-byte frame more
+    than 2000 clocks in which nothing more may happen."""
+    for b in (len(frame) - 1, *frame):
+        assert chip.engines[0].push(b)
+    i2c_run(chip, bus, clocks)
+
+
+class AddressOnly(i2c.Target):
+    """A target that acknowledges its address and no data byte after it."""
+
+    def step(self, sda, scl):
+        pull_sda, pull_scl = super().step(sda, scl)
+        return pull_sda and self._nbytes == 1, pull_scl
+
+
+I2C_NACK_WITH_BYTES_LEFT = [
+    # target on the bus, frame, what the bus must show, bytes that stay in the TX FIFO
+    (None, (0xA0, 0x12), [(0xA0, False)], [0x12]),                      # empty bus, two-byte frame
+    (None, (0xA0, 0x12, 0x34), [(0xA0, False)], [0x12, 0x34]),          # empty bus, three-byte frame
+    (AddressOnly, (0xA0, 0x12, 0x34), [(0xA0, True), (0x12, False)], [0x34]),   # NACK on the second byte of three
+]
+
+
+@pytest.mark.parametrize("device,frame,seen,left", I2C_NACK_WITH_BYTES_LEFT)
+def test_i2c_write_halts_after_a_nack_with_bytes_left(device, frame, seen, left):
+    """A NACK before the last byte of a frame: one START, one STOP, the bus free
+    at the end, one 0xFF for the host, and the bytes not sent still in the TX
+    FIFO, where only a CLR removes them. Nothing of them goes out."""
+    chip = chip_with("i2c_master", CLKDIV=2)
+    e = chip.engines[0]
+    chip.start()
+    bus = i2c.Bus(device(0x50) if device else None)
+    i2c_frame(chip, bus, frame)
+    assert i2c_marks(bus) == (1, 1)
+    assert (bus.sda[-1], bus.scl[-1]) == (1, 1)
+    assert [e.pop(), e.pop()] == [0xFF, None]
+    assert list(e.tx) == left
+    assert i2c.decode(bus.sda, bus.scl) == [seen]
+
+
+def test_i2c_write_after_a_nack_and_clr_reaches_a_target():
+    chip = chip_with("i2c_master", CLKDIV=2)
+    e = chip.engines[0]
+    chip.start()
+    bus = i2c.Bus()
+    i2c_frame(chip, bus, (0xA0, 0x12, 0x34))            # empty bus: NACK with two bytes left
+    chip.start()                                        # the host's CLR, with RUN
+    assert not e.tx and e.pop() is None                 # the bytes left over and the marker are gone
+    bus.target = target = i2c.Target(0x50)              # now somebody answers
+    mark = len(bus.sda)
+    i2c_frame(chip, bus, (0xA0, 0x5C))
+    assert target.data == [0x5C] and e.pop() is None
+    assert i2c.decode(bus.sda[mark:], bus.scl[mark:]) == [[(0xA0, True), (0x5C, True)]]
+    assert i2c_marks(bus) == (2, 2) and (bus.sda[-1], bus.scl[-1]) == (1, 1)
+
+
+def test_i2c_write_three_acked_frames_in_a_row_without_clr():
+    chip = chip_with("i2c_master", CLKDIV=2)
+    e = chip.engines[0]
+    chip.start()
+    target = i2c.Target(0x50)
+    bus = i2c.Bus(target)
+    frames = [(0xA0, 0x5C), (0xA0, 0x12, 0x34), (0xA0,)]    # two bytes, three bytes, the address alone
+    for frame in frames:
+        i2c_frame(chip, bus, frame)
+    assert target.data == [0x5C, 0x12, 0x34] and e.pop() is None
+    assert i2c.decode(bus.sda, bus.scl) == [[(b, True) for b in frame] for frame in frames]
+    assert i2c_marks(bus) == (3, 3) and (bus.sda[-1], bus.scl[-1]) == (1, 1)
+
+
+I2C_NACK_ON_THE_LAST_BYTE = [
+    # target on the bus, frame, what the bus must show
+    (i2c.Target, (0xA2,), [(0xA2, False)]),                             # nobody at address 0x51: the only byte
+    (AddressOnly, (0xA0, 0x12), [(0xA0, True), (0x12, False)]),         # the second byte of two
+]
+
+
+@pytest.mark.parametrize("device,frame,seen", I2C_NACK_ON_THE_LAST_BYTE)
+def test_i2c_write_nack_on_the_last_byte_needs_no_clr(device, frame, seen):
+    """A NACK on the last byte of a frame leaves nothing in the TX FIFO, so the
+    program reports 0xFF, sends the STOP and takes the next frame with no CLR."""
+    chip = chip_with("i2c_master", CLKDIV=2)
+    e = chip.engines[0]
+    chip.start()
+    bus = i2c.Bus(device(0x50))
+    i2c_frame(chip, bus, frame)
+    assert [e.pop(), e.pop()] == [0xFF, None] and not e.tx
+    bus.target = target = i2c.Target(0x50)              # a target that takes data, for the next frame
+    i2c_frame(chip, bus, (0xA0, 0x5C))
+    assert target.data == [0x5C] and e.pop() is None
+    assert i2c.decode(bus.sda, bus.scl) == [seen, [(0xA0, True), (0x5C, True)]]
+    assert i2c_marks(bus) == (2, 2) and (bus.sda[-1], bus.scl[-1]) == (1, 1)

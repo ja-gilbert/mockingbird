@@ -415,3 +415,102 @@
   a list used as an assertion message to its first six items, so an extra byte
   at the end was invisible. Other list messages in test/test.py, such as (rtl,
   ref), are still cut. That is left as it is.
+
+## 12-06-2026 (the four findings of 12-05 fixed)
+
+- **uart_rx.s is back at its WAIT 77 ticks after it saw a start bit.** It was
+  79, and a frame is 80. The PUSH now sits directly above the WAIT, so one
+  instruction runs between the stop-bit check and the WAIT, not two, and the
+  first delay is one tick shorter. Counted from the tick at which the WAIT saw
+  the start bit: data bit k is read at tick 11 + 8k, the stop bit is checked at
+  tick 75 and the PUSH runs at tick 76. Before: 12 + 8k, 76 and 77. Still 9
+  words. The layout is the planning session's. Claude counted the ticks in the
+  listing and in a trace of the model.
+- **Back to back the receiver follows a sender 3.90 % fast to 4.00 % slow.**
+  Before: 1.27 % fast and 5.26 % slow. A sender whose bit is b clocks long is
+  received whole at every alignment when 10 b >= 77 CLKDIV and 9 b <= 75 CLKDIV.
+  With an idle bit between bytes the first rule is 9 b >= 68 CLKDIV, 5.88 %
+  fast. Claude measured it in the model with the host paced. At CLKDIV 8, all 8
+  alignments: whole at 62 to 66 clocks per bit, bytes lost at 61 and 67; with an
+  idle bit whole at 61 to 66, lost at 60 and 67. At CLKDIV 54, all 54
+  alignments: whole at 416, 417, 449 and 450, lost at 415 and 451; with an idle
+  bit whole at 408 and lost at 407. tests/test_uart_tolerance.py pins the eight
+  edges at CLKDIV 8 and the four back-to-back edges at CLKDIV 54. This closes
+  the 1.27 % item of 12-05.
+- **The first delay is [9], between two alternatives.** The planning session
+  gave [10] as 2.56 % fast and 5.26 % slow, and [8] as 5.26 % fast and 2.70 %
+  slow. [9] leaves nearly the same room on both sides. Claude did not measure
+  those two windows. It ran both versions against the new tests. [10] loses
+  bytes at 62 clocks per bit at CLKDIV 8, at 416 at CLKDIV 54, and on the chip
+  from a sender 3 % fast. [8] loses them at 66, at 450, and from a sender 3 %
+  slow.
+- **The UART rate is pinned.** uart_tx.s as shipped must put bits of exactly 432
+  clocks on TX, in the model and on the chip. Both programs must carry the same
+  CLKDIV, and a table says 115200 baud at 50 MHz within 0.5 %. CLKDIV 53 or 55
+  in either program now fails a test. For uart_rx.s only the model tests fail:
+  the chip tests pass, because the library's bit of 434 clocks is inside the
+  window either way. This closes the 5 % item of 12-05.
+- **On the chip the receiver is tested with a sender 3 % off.** UartSource from
+  cocotbext-uart 0.1.4 sends 24 bytes back to back with a bit of 1242 ns and 24
+  with a bit of 1319 ns to a chip at CLKDIV 8, whose bit is 1280 ns. The old
+  program lost bytes from the second byte of the fast stream on.
+- **Two rates measured in a scratch copy only, for the 50 or 60 MHz choice.**
+  400 bytes back to back, four alignments each. At 50 MHz and CLKDIV 54 with a
+  sender at 117,647 baud, exactly 425 clocks per bit: the old program went wrong
+  at byte 7 to 9 and the new one received all 400. At 60 MHz and CLKDIV 33 with
+  a sender at 230400 baud, 260.42 clocks per bit against the chip's 264: the old
+  program went wrong at byte 25 to 33 at every alignment and the new one
+  received all 400.
+- **i2c_master.s halts after a NACK that leaves bytes unsent. It is 32 of 32
+  words.** Behind the STOP it now has JMP !Y, frame and then a jump to itself. Y
+  counts the bytes of the frame not yet pulled, and JMP Y-- decrements only when
+  it jumps. So Y is 0 after a complete frame and after a NACK on the last byte,
+  and the program takes the next frame. After a NACK with bytes left it stays
+  behind the STOP with the bus free, 0xFF in the RX FIFO and the unsent bytes in
+  the TX FIFO, until the host issues CLR. Before, the next byte was taken as a
+  byte count: a two-byte frame on an empty bus gave a second START and held both
+  lines low, and a three-byte frame sent its third byte as an address.
+  Acknowledged frames keep every bus edge on the same clock as before, and three
+  in a row go out with no CLR. The change is the planning session's. Claude
+  checked the reasoning about Y against docs/isa-v0.md and a trace. The program
+  memory is now full. This closes the NACK item of 12-05.
+- **i2c.decode() raises on a START with no STOP after it.** It used to drop the
+  open transaction, which is why our own tests never showed the stray START. No
+  existing test relied on that.
+- **When an SPI master program reads MISO is now tested. The programs are
+  unchanged.** tests/test_spi_master_miso.py puts a simulated device of our own
+  on each program. It puts each MISO bit on the line T clocks after the edge
+  that moves SCK. The host reads right for every T up to 5 CLKDIV - 2 clocks in
+  modes 0 and 2 and up to 4 CLKDIV - 2 in modes 1 and 3, and wrong one clock
+  later: 3, 8 and 18 clocks, and 2, 6 and 14, at CLKDIV 1, 2 and 4. At 50 MHz
+  and the shipped CLKDIV 1 a device has 60 ns or 40 ns to answer, in the model,
+  before any pad or board delay. The same file requires SCK to stay at its
+  active level for exactly 3 ticks and idle for at least 3. The limits are the
+  planning session's. The tests pin every T up to each limit and the first one
+  past it.
+- **A second opinion on the SPI master programs from cocotbext-spi 0.6.2.**
+  test/test_spi_master_cocotbext.py runs each program on the chip at CLKDIV 1
+  and 4 against a device this project did not write: SpiSlaveLoopback for mode
+  0, and the package's models of the DRV8304, ADS8028 and ADXL345 for modes 1, 2
+  and 3. Each test reads a value the device holds and writes one that is read
+  back through the model's own accessor. The expected values come from the
+  models' source. test/tb.v has one-bit wires for outputs 2 and 3, because the
+  device waits for edges of CS and SCK. This closes the MISO item of 12-05.
+- **What the outside devices cannot see.** They answer on the SCK edge itself,
+  so they say nothing about how long a device may take, and a mode 0 program
+  that reads MISO one tick early passes them. They have no rule for set-up,
+  hold, the length of an SCK pulse or the gaps around CS. The loopback ignores
+  the level SCK idles at, so the mode 0 test reads that level from the pins with
+  our own code. At CLKDIV 4 the mode 0 program also reads a mode 1 device right,
+  and the mode 2 program a mode 3 device. Only CLKDIV 1 tells them apart. The
+  time from reset to a program's first instruction, when all outputs are 0 and
+  CS reads as selected, is not covered.
+- **Still not checked.** The bit lengths between the edges of the receiver's
+  window at CLKDIV 54. The idle-bit edge at CLKDIV 54 is measured and not in a
+  committed test. A halt after every I2C frame fails three model tests and no
+  chip test, because no chip test sends a second frame without a CLR. Whether 40
+  ns and 60 ns suit a real SPI device behind a pad and a board is open. Gate
+  level was not run.
+- **Cost.** The Python suite went from 11.7 s to 19.6 s. The new chip tests add
+  2.80 ms of simulated time and existing ones grew by 0.13 ms, to 21.50 ms in
+  all.

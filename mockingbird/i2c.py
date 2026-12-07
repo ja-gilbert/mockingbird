@@ -10,7 +10,8 @@ def _byte(bits):
 def decode(sda, scl):
     """-> [[(byte, acked), ...], ...], one list per START..STOP transaction (a
     repeated START also ends one). SDA is sampled at each SCL rising edge, MSB
-    first; every ninth bit is the ACK (low = acked). Raises on a partial byte."""
+    first; every ninth bit is the ACK (low = acked). Raises on a partial byte,
+    and when the trace ends with a START still open: no STOP came after it."""
     out, bits, fresh = [], None, False
 
     def close(i):
@@ -33,6 +34,8 @@ def decode(sda, scl):
             if bits is not None:
                 close(i)
             bits = None if sda[i] else []              # rising = STOP, falling = START
+    if bits is not None:
+        raise ValueError(f"the trace ends {len(bits)} bits into a transaction: a START with no STOP after it")
     return out
 
 

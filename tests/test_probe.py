@@ -54,8 +54,8 @@ def nine_ticks_tx(text):
 
 
 def nine_ticks_rx(text):
-    assert text.count("[10]") == 1 and text.count("[6]") == 1
-    return text.replace("[10]", "[11]").replace("[6]", "[7]")
+    assert text.count("[9]") == 1 and text.count("[6]") == 1
+    return text.replace("[9]", "[10]").replace("[6]", "[7]")
 
 
 def test_uart_dividers_at_common_baud_rates():
