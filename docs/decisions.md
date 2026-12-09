@@ -542,3 +542,85 @@
   change is needed.
 - **Gate level has now run in CI on the fixes of 12-06:** 46 tests, 38 passed,
   and the 8 sigrok tests skipped, as expected there.
+
+## 12-08-2026 (I2C checked against Microchip's 24LC256 model)
+
+- **The two I2C programs now run on the RTL against a device this project did
+  not write.** test/tb_eeprom.v puts Microchip's Verilog model of the 24LC256
+  EEPROM on pads 8 and 9, and test/test_i2c_eeprom.py runs programs/i2c_master.s
+  on engine 0 and programs/i2c_pump.s on engine 1 against it. In test/: make
+  UNIT=eeprom COCOTB_RESULTS_FILE=results_eeprom.xml. Six tests give eight
+  results, all passing on the unchanged programs, in 25.6 ms of simulated time
+  and 100 s here. Every expected value is in a table in the test or follows from
+  the two program headers, docs/i2c-read-brief.md and the datasheet.
+- **The EEPROM model is Microchip's and is not in the repository.** Its header
+  reserves all rights and allows use with Microchip products only, so it is not
+  ours to pass on. It belongs at test/vendor/24LC256.v, which .gitignore covers.
+  Where to get it: https://www.microchip.com/en-us/product/24LC256. The tests
+  were written against the file with sha256
+  d403d5325b5625c4de8517881ad0ceff60fd80a42131c894beda871d470ad0a9. Without the
+  file the bench is built without the device and all eight results are skipped.
+  CI runs it that way, so CI shows only that the bench and the test module still
+  build.
+- **It checks no timing.** The EEPROM model has nine timing checks, and Icarus
+  Verilog 12.0 runs none of them, with or without -gspecify. Claude ran both
+  programs at CLKDIV 2 against it both ways and read the whole log: no timing
+  message. There i2c_master.s holds SCL high for 280 ns against the EEPROM
+  model's limit of 600 and low for 240 ns against 1300. Two changed programs
+  with a timing fault pass all eight results: a master whose SCL is high for two
+  ticks of the twelve, which the planning session counts as 480 ns at CLKDIV 12,
+  and a pump that reads SDA just after it pulled SCL low. The first fails 8
+  tests in tests/test_probe.py and the second 12 in tests/test_i2c_read.py, so
+  timing stays with the model tests.
+- **What it does check.** Bytes and their order, both address bytes, a full page
+  of 64 bytes with the host pausing in the middle, the roll-over inside the last
+  page and from the last cell to cell 0, a device that is deaf for its 5 ms
+  write cycle (the 0xFF marker, the halt with three bytes unsent, the first ACK
+  5.047 ms after the STOP), an address nobody answers, an address-only frame and
+  a current address read. In a scratch copy 11 of 13 changed programs fail at
+  least one of the eight results, and so does each of 3 changed host sequences
+  and 7 wrong bench settings. The two programs that pass are the two timing
+  faults above.
+- **The device answers late, and no other test gives the I2C target a delay.**
+  Every SDA edge of the EEPROM model came exactly 900 ns after the SCL fall. A
+  pump that reads SDA before it lets SCL go passes all 150 Python tests and all
+  46 chip tests, the two sigrok I2C tests included, and fails five of the eight
+  results here. The variant is the planning session's, and Claude ran it. CI has
+  no EEPROM model, so that pump still passes everything CI runs. This gap is
+  open.
+- **The write cycle is shortened in seven of the eight results.** Each test but
+  busy_device_refuses sets the EEPROM model's tWC from 5 ms to 100,000 ns
+  through the simulator, for run time only. Measured: a new tWC holds for cycles
+  that start after it, a running cycle keeps its full time, and the memory
+  changes at the end of the cycle.
+- **The bench fills the memory with 0xFF.** The cells of the EEPROM model start
+  as X. 0xFF is what an erased part reads, and the fill is the bench's choice.
+  With the fill left out all eight results fail on an X.
+- **A quirk of the EEPROM model shapes the polls.** After a write that stored
+  data, a write control byte it acknowledges, followed directly by a STOP,
+  starts another full write cycle. Claude saw it for a one-byte frame of
+  i2c_master.s and for a pump poll that ends in a STOP. As the planning session
+  reads the datasheet, a real part would not do that. So a poll in the tests
+  never ends in a STOP, and i2c_master.s never polls: between its frames a test
+  waits on the EEPROM model's WriteActive through the simulator. That an
+  address-only frame ending in a STOP starts no write cycle rests on the EEPROM
+  model as well.
+- **Its other limits as a check.** It never stretches SCL, so the WAIT PIN SCL
+  path stays with our Target. Its edges are ideal. 900 ns and 5 ms are the
+  datasheet's maximum values and the only ones it has. It reacts to its own SDA
+  edges: below CLKDIV 8 for i2c_master.s and 7 for i2c_pump.s SCL is low for
+  less than 900 ns, the device's ACK edge falls while SCL is high, and the
+  EEPROM model takes it for a START. Measured in scratch: frames stored at
+  CLKDIV 8 to 12 and not at 2 to 7, reads right at 7 to 10 and wrong at 2 to 6.
+- **Bus times at the 400 kHz dividers are our own measurement on ideal edges,
+  not a check made by the EEPROM model.** At CLKDIV 12 for i2c_master.s and 10
+  for i2c_pump.s, in ns, with the EEPROM model's limit in brackets: SCL low 1440
+  and 1400 (1300), SCL high 1440 and 1400 (600), START hold 1200 and 1200 (600),
+  STOP set-up 1440 and 1400 (600), repeated START set-up 1600 for the pump
+  (600), bus free 1920 for the master with the next frame waiting (1300), the
+  chip's SDA edges at least 960 and 200 before the next SCL rise (100). The
+  device's edges come at least 540 and 500 ns before the next rise.
+- **One test was tightened after the first run of the variants.** A pump whose
+  START does not let SDA go first passed all eight results, because no transfer
+  gave START with SDA held low. The current address read now gives START twice,
+  and that pump fails it.

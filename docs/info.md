@@ -92,7 +92,10 @@ and `uio[1]` for SCL.
 
 **Simulation.** `cd test && make` runs every protocol above through the host
 port in cocotb and checks the pins against a clock-accurate Python model and
-against independent protocol decoders.
+against independent protocol decoders. `make UNIT=eeprom` in the same folder
+runs the two I2C programs against Microchip's Verilog model of the 24LC256
+EEPROM. That file is not in the repository: put it at
+`test/vendor/24LC256.v`. Without it those tests are skipped.
 
 ## External hardware
 

@@ -494,3 +494,50 @@ pros and cons with a recommendation of 50 MHz. It changed no file. The slack
 figures are from my 12-03 runs; Claude confirmed from the logs that today's
 layout is the same. I made the decision. Claude drafted the entry in
 docs/decisions.md and this one, and I typed them in.
+
+## 12-08-2026
+
+I downloaded Microchip's Verilog model of the 24LC256 EEPROM from Microchip's
+page for the part. Its header reserves all rights, so I made the decision that
+it stays outside of the repository, and I set the rules for the work: which five
+files may change, no git beyond status, diff and check-ignore, broken variants
+only in a scratch copy, and neither side adjusted if the EEPROM model disagrees
+with our tests, our model or the docs.
+
+A planning session in my Claude project read the EEPROM model and the datasheet,
+tried the model against the RTL in its own scratch copy and wrote the prompt for
+the build: the bench, the six tests and what each has to show, and its findings
+as claims to check.
+
+Claude wrote test/tb_eeprom.v, test/test_i2c_eeprom.py, the eeprom block in
+test/Makefile, the two commands in .github/workflows/test.yaml and the line in
+.gitignore. It read the EEPROM model and copied no line of it. It chose the
+cells and bytes in the tables, the helpers and timeouts. No program, no RTL and
+no existing test changed.
+
+In a scratch copy Claude ran the new tests against 13 changed I2C programs, 3
+changed host sequences and 7 wrong bench settings, and for each changed program
+also the Python suite and the I2C chip tests. 11 of the 13 programs fail at
+least one of the eight results. The two that pass are timing faults, which the
+EEPROM model cannot see under Icarus 12.0 and which the Python suite catches.
+One of Claude's tests was loose: a pump whose START does not let SDA go first
+passed all eight results. Claude tightened the current address read and ran all
+23 variants again. Claude also measured the smallest dividers that work against
+the EEPROM model, the bus times at the 400 kHz dividers, and that Icarus prints
+no timing message at CLKDIV 2. What the check cannot see is in
+docs/decisions.md.
+
+Every claim of the planning session that Claude checked held, with five
+differences that change no result. The eight results take 25.6 ms of simulated
+time and 100 s here, not 24.3 ms and about three minutes. The simulator does
+about 257,000 ns per second here, not 140,000. The first ACK of the busy device
+came 5.047 ms after the STOP and after 52 refused polls, not 5.111 ms and 44. At
+CLKDIV 2 i2c_master.s holds SCL high for 280 ns, not 240. At CLKDIV 6 the pump's
+read was wrong from the first data byte, not from the third.
+
+Claude listed the lines in docs/ that the check makes out of date, and drafted
+this entry and the one in docs/decisions.md. I did the git and typed the entries
+in.
+
+Totals now: 150 Python tests, 15 engine tests, 46 chip tests, all passing, and 8
+results against the EEPROM model, which are skipped where the file is absent.
