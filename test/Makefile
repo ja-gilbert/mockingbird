@@ -40,7 +40,22 @@ endif
 # Allow sharing configuration between design and testbench via `include`:
 COMPILE_ARGS 		+= -I$(SRC_DIR)
 
-ifeq ($(UNIT),engine)
+ifeq ($(UNIT),eeprom)
+# I2C against Microchip's Verilog model of the 24LC256: `make UNIT=eeprom` runs test_i2c_eeprom on the RTL
+# with tb_eeprom.v as the top. The EEPROM model is not in the repository (see test_i2c_eeprom.py). When the
+# file is there it joins the sources. When it is not, the bench is built without it and every test is
+# skipped. Each case has its own build directory: make does not rebuild when the file comes or goes.
+EEPROM_MODEL       ?= $(PWD)/vendor/24LC256.v
+SIM_BUILD           = sim_build/eeprom_absent
+VERILOG_SOURCES     = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(PWD)/tb_eeprom.v
+ifneq ($(wildcard $(EEPROM_MODEL)),)
+SIM_BUILD           = sim_build/eeprom
+VERILOG_SOURCES    += $(EEPROM_MODEL)
+COMPILE_ARGS       += -DHAVE_24LC256
+endif
+TOPLEVEL            = tb_eeprom
+COCOTB_TEST_MODULES = test_i2c_eeprom
+else ifeq ($(UNIT),engine)
 # Engine unit test: `make UNIT=engine` drives src/engine.v directly.
 SIM_BUILD           = sim_build/engine
 VERILOG_SOURCES     = $(SRC_DIR)/engine.v

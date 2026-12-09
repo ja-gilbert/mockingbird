@@ -36,6 +36,9 @@ jobs:
           make
           # make will return success even if the tests fail, so check results.xml for failed tests
           python -m cocotb_tools.check_results results.xml
+          # I2C against Microchip's 24LC256 model, which is not in the repository: here the bench builds without it and the tests are skipped
+          make UNIT=eeprom COCOTB_RESULTS_FILE=results_eeprom.xml
+          python -m cocotb_tools.check_results results_eeprom.xml
 
       - name: Test Summary
         uses: test-summary/action@v2.4

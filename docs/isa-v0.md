@@ -185,7 +185,8 @@ edge meets by a wide margin. MISO is a registered output.
 Each engine owns its memory, PC, config, FIFOs and registers. Pin registers
 are shared: any engine may read any input; if two engines write the same
 output or direction bit in the same clock, the higher-numbered engine wins.
-The assembler warns when programs loaded together name the same output pin.
+Nothing warns when programs loaded together name the same output pin: the
+assembler takes one program at a time.
 
 ## Assembler syntax
 

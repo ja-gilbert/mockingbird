@@ -42,8 +42,8 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 1 | UART, 9600 to 230400 baud | Fits | program and paced test | - |
 | 2 | UART, 460800 and 921600 baud | Fits after the delay fields are retimed | paced test at 921600 | prove |
 | 3 | SPI controller, modes 0 to 3 | Fits | four programs, paced loopback test per mode | - |
-| 4 | I2C controller write, 100 and 400 kHz | Fits | bus-timing tests: every specification limit with 50 ns to spare, with ideal edges and with a slow SCL rise | - |
-| 5 | I2C read with repeated START | Fits, as a host-driven pump | program written by hand; paced tests in `tests/test_i2c_read.py`; chip-level test | proved |
+| 4 | I2C controller write, 100 and 400 kHz | Fits | bus-timing tests: every specification limit with 50 ns to spare, with ideal edges and with a slow SCL rise; writes to Microchip's 24LC256 model on the RTL | - |
+| 5 | I2C read with repeated START | Fits, as a host-driven pump | program written by hand; paced tests in `tests/test_i2c_read.py`; chip-level test; reads from Microchip's 24LC256 model on the RTL | proved |
 | 6 | SPI target | Fits, with CS used only to find the first frame | program written by hand; paced tests in `tests/test_spi_target.py`; chip-level test | proved |
 | 7 | JTAG | Fits, as a host-driven bit pump | program and paced test | leave |
 | 8 | SWD | Fits awkwardly, as a host-driven bit pump | paper | leave |
@@ -163,8 +163,13 @@ host is the slower side: the pump spends 14 % of the read waiting in PULL
 with SCL low at 50 MHz, and 5 % at 60 MHz.
 
 *Still open.* Only the rise of SCL is modelled; SDA and every falling edge
-are ideal, and no real device has been read. A target that never releases
-SCL parks the pump in a WAIT until the host clears it (gap D).
+are ideal. No real device has been read. The nearest thing is Microchip's
+Verilog model of the 24LC256 EEPROM, which `test/test_i2c_eeprom.py` reads
+on the RTL: that checks bytes and addressing against a device that answers
+900 ns after SCL falls, and no timing. A pump that reads SDA before it lets
+SCL go passes every other test, and CI does not have the EEPROM model
+(`docs/decisions.md`, 12-08-2026). A target that never releases SCL parks
+the pump in a WAIT until the host clears it (gap D).
 
 *Tests.* `tests/test_i2c_read.py` runs the read against a target that can be
 read, with the host paced, and checks it at the target, at the host and on
@@ -175,6 +180,11 @@ the clock before a data bit, a repeated START and a STOP, an address nobody
 answers, a slow host that pops late, START twice in a row and a CLR in the
 middle of a transaction. A chip-level test in `test/test.py` runs the same
 read on the RTL through the host port and matches the model clock for clock.
+`test/test_i2c_eeprom.py` runs both I2C programs on the RTL against
+Microchip's Verilog model of the 24LC256: `i2c_master.s` writes, and this
+pump reads 1 to 64 bytes back at CLKDIV 36 and 10, with a current address
+read and the polling of a busy device. The EEPROM model is not in the
+repository, and without it these tests are skipped.
 
 **6, SPI target.** Fits, with CS used only to find the first frame.
 `programs/spi_target.s` was written by hand from `docs/spi-target-brief.md`:
@@ -409,14 +419,17 @@ symmetric, the SPI target is row 6, and an I2C target was not assessed.
 
 ## Limits of this probe
 
-- Model only, except rows 5, 6 and 14, which also have a chip-level test. The
-  model matches the RTL clock for clock in the engine unit
+- Model only, except rows 5, 6 and 14, which also have a chip-level test, and
+  rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
+  Microchip's Verilog model of the 24LC256 where that file is present. The
+  Python model matches the RTL clock for clock in the engine unit
   tests, but pads are not modelled. Tiny Tapeout estimates about 10 ns round
   trip through pads and mux, unmeasured.
 - The I2C bus has ideal edges, with one exception: the timing tests of rows 4
   and 5 also slow the rise of SCL, up to the longest rise time the
-  specification allows. SDA and every falling edge stay ideal. The SPI and
-  JTAG loopbacks and the SPI target's bus have no wire delay.
+  specification allows. SDA and every falling edge stay ideal. Microchip's
+  EEPROM model has ideal edges too, and the run against it checks no timing.
+  The SPI and JTAG loopbacks and the SPI target's bus have no wire delay.
 - Every 60 MHz figure assumes the chip is clocked at 60 MHz. The design is
   hardened for 50 MHz. A trial run of the same sources closed timing at 60 MHz
   (`docs/decisions.md`, 12-03-2026), and 60 MHz has not been adopted.
