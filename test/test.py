@@ -364,16 +364,10 @@ PUMP = PROGS / "i2c_pump.s"
 GIVE_UP = 16384     # ticks per command byte before a round is called stuck, as in tests/test_i2c_read.py
 
 
-@cocotb.test(skip=not PUMP.exists(), timeout_time=4, timeout_unit="ms")
-async def i2c_read_with_repeated_start_matches_model(dut):
-    """programs/i2c_pump.s on the chip: a pointer write, a repeated START and two
-    bytes read from a target, ACK then NACK. The read takes 23 command bytes and
-    the TX FIFO holds four, so the host refills it in rounds with the engine
-    stopped, which holds the bus as it is. A round has no clock budget: it ends
-    when a status frame shows the engine waiting on an empty TX FIFO and the bus
-    did not move during that frame. The results, the decoded bus and the length
-    of every level on both lines match the model."""
-    div = 2
+async def pump_read(dut, div, delay=0, give_up=GIVE_UP):
+    """The read of docs/i2c-read-brief.md by programs/i2c_pump.s, on the chip and
+    in the model, from a target that answers delay clocks late. give_up is the
+    ticks per command byte before a round is called stuck."""
     cmds = [9, 8, 0xA0, 1, 0x80, 8, 0x10, 1, 0x80,                         # START, address + write, pointer
             9, 8, 0xA1, 1, 0x80, 8, 0xFF, 1, 0x00, 8, 0xFF, 1, 0x80, 0]    # again, address + read, two bytes, STOP
     host = await reset(dut)
@@ -386,8 +380,8 @@ async def i2c_read_with_repeated_start_matches_model(dut):
     chip.load(prog, CLKDIV=div)
     e = chip.engines[0]
     e.host_cfg(isa.CFG["CTRL"], isa.CTRL_CLR)
-    target = i2c.Target(0x50, read=[0xC5, 0x3A])
-    bus, ref = i2c.Bus(target), i2c.Bus(i2c.Target(0x50, read=[0xC5, 0x3A]))
+    target = i2c.Target(0x50, read=[0xC5, 0x3A], delay=delay)
+    bus, ref = i2c.Bus(target), i2c.Bus(i2c.Target(0x50, read=[0xC5, 0x3A], delay=delay))
 
     async def wires():      # the bus on the chip's pads, for the whole test
         while True:
@@ -414,7 +408,7 @@ async def i2c_read_with_repeated_start_matches_model(dut):
             e.push(byte)
         t0 = len(bus.sda)
         await host.cfg("CTRL", isa.CTRL_RUN)
-        for _ in range(isa.FIFO_DEPTH * GIVE_UP * div // 408 + 1):      # a status frame is 408 clocks
+        for _ in range(isa.FIFO_DEPTH * give_up * div // 408 + 1):      # a status frame is 408 clocks
             mark = len(bus.sda)
             st = await host.status()
             if st & isa.ST_STALLED and st & isa.ST_TX_EMPTY and len(set(zip(bus.sda[mark:], bus.scl[mark:]))) == 1:
@@ -442,11 +436,44 @@ async def i2c_read_with_repeated_start_matches_model(dut):
         in_model += levels(ref, m0, n + 1)
     running.cancel()
 
-    assert got == want == [0xA0, 0, 0x10, 0, 0xA1, 0, 0xC5, 0, 0x3A, 1], (got, want)
+    assert got == want == [0xA0, 0, 0x10, 0, 0xA1, 0, 0xC5, 0, 0x3A, 1], f"the chip gave {got}, the model {want}"
     assert target.data == [0x10]                                # the pointer byte reached the target
     assert i2c.decode(bus.sda, bus.scl) == [[(0xA0, True), (0x10, True)],
                                             [(0xA1, True), (0xC5, True), (0x3A, False)]]
     assert on_chip == in_model, (on_chip, in_model)
+
+
+@cocotb.test(skip=not PUMP.exists(), timeout_time=4, timeout_unit="ms")
+async def i2c_read_with_repeated_start_matches_model(dut):
+    """programs/i2c_pump.s on the chip: a pointer write, a repeated START and two
+    bytes read from a target, ACK then NACK. The read takes 23 command bytes and
+    the TX FIFO holds four, so the host refills it in rounds with the engine
+    stopped, which holds the bus as it is. A round has no clock budget: it ends
+    when a status frame shows the engine waiting on an empty TX FIFO and the bus
+    did not move during that frame. The results, the decoded bus and the length
+    of every level on both lines match the model."""
+    await pump_read(dut, div=2)
+
+
+PUMP_400K = 10      # the pump's CLKDIV for 400 kHz at the bench's 50 MHz clock, from the table in tests/test_i2c_read.py
+LATE = 48           # clocks of 20 ns: the longest data valid time at 400 kHz, 900 ns, and the 50 ns of the margin rule
+LONGEST = 16 * isa.DEPTH    # ticks: every word of a program once, each at full delay
+
+
+@cocotb.test(skip=not PUMP.exists(), timeout_time=3, timeout_unit="ms")
+async def i2c_read_from_a_late_target_matches_model(dut):
+    """The same read at the pump's 400 kHz divider from a target that answers
+    late: every level it puts on SDA, an ACK, a data bit or a release, comes
+    1 + LATE clocks after the SCL fall, where the target of the test above
+    takes one. A pump that looks at SDA before that time is over reads the bit
+    before. tests/test_i2c_late_target.py has the contract and every other
+    delay, in the model. The checks are those of the test above, and the model
+    has a target with the same delay.
+
+    A round is called stuck after LONGEST ticks per command byte, 0.42 ms, and
+    not after the 13 ms that the bound of the test above comes to at this
+    CLKDIV: a stuck pump fails with the round's message, inside the timeout."""
+    await pump_read(dut, div=PUMP_400K, delay=LATE, give_up=LONGEST)
 
 
 TARGET = PROGS / "spi_target.s"

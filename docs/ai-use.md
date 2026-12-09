@@ -541,3 +541,31 @@ in.
 
 Totals now: 150 Python tests, 15 engine tests, 46 chip tests, all passing, and 8
 results against the EEPROM model, which are skipped where the file is absent.
+
+## 12-09-2026
+
+The EEPROM check of 12-08 left a gap open: a pump that reads SDA too early
+passed everything CI runs. I asked for it to be closed, under the rules I set
+for the outside checks. A planning session in my Claude project (Claude Fable
+5.2; its first minutes, on Claude Opus 5.5, only read files) reproduced the gap,
+found that one delay is not enough and that the write program has the same hole,
+and wrote the prompt.
+
+I started the build on the night of 12-08 in one Claude Code session (Claude
+Fable 5.2). Claude wrote the delay of Target in mockingbird/i2c.py, 16 Python
+tests and one chip test, and moved the body of the existing read test in
+test/test.py into a helper that both chip tests use. No program and no RTL
+changed. In scratch copies it ran 26 changed versions of the two programs. It
+corrected two claims of the planning session that matter: a delay of 48 clocks
+puts the level on SDA 980 ns after SCL falls, not 960, and the prompt's tests
+missed a late look that does not wait for SCL, so Claude added two tests for it.
+Its other corrections change no result.
+
+Claude listed the lines in docs/ that this makes out of date, and on 12-09 it
+wrote the new wording into docs/flexibility-probe.md and docs/i2c-read-brief.md.
+It drafted this entry and the one in docs/decisions.md. The drafts were long for
+the change, so I had the planning session shorten them. I did the git and typed
+the entries in.
+
+Totals now: 166 Python tests, 15 engine tests, 47 chip tests, all passing, and 8
+results against the EEPROM model, which are skipped where the file is absent.

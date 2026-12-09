@@ -624,3 +624,34 @@
   START does not let SDA go first passed all eight results, because no transfer
   gave START with SDA held low. The current address read now gives START twice,
   and that pump fails it.
+
+## 12-09-2026 (both I2C programs checked against a target that answers late)
+
+- **Our own I2C target can now answer late, and both I2C programs pass against
+  it unchanged.** This closes the item left open on 12-08. Target in
+  mockingbird/i2c.py takes a delay in clocks: its level is on SDA 1 + delay
+  clocks after SCL falls. By the I2C specification, SDA may change at any time
+  while SCL is low, and a device may hold SCL low as long as it needs, so a
+  program may look only while SCL is high (UM10204 rev. 7, sections 3.1.3, 3.1.9
+  and 4.2.2).
+- **16 new Python tests and one chip test, 166 and 47 in all.** Two test the
+  delay itself. 14 in tests/test_i2c_late_target.py run both programs against
+  the longest data valid time of table 11 plus the 50 ns of the margin rule, at
+  their four dividers; at CLKDIV 4 against every delay that still puts the level
+  on SDA before SCL is high, with SCL rising at once and 32 clocks slow; and
+  against the last such delay with SCL 512 clocks slow to rise. The chip test,
+  i2c_read_from_a_late_target_matches_model in test/test.py, runs the read on
+  the RTL at CLKDIV 10 with a delay of 48 clocks, 980 ns.
+- **One fixed delay would not have been enough.** In scratch copies Claude ran
+  19 broken versions of the two programs. 13 of them, five of the write program,
+  passed all 150 Python tests and the seven chip tests that load an I2C program
+  before this change. All 19 fail at least one new test. The chip test with its
+  one delay fails 2 of the 13 and the EEPROM model 1. The test with the 512
+  clocks is Claude's addition: a look 9 ticks after the SCL release that does
+  not wait for SCL passed everything else.
+- **Still not checked.** A look that does not wait for SCL passes if it comes
+  more than 128 ticks after the release. Every edge is ideal and only comes
+  late. The tests at CLKDIV 4 take the SCL low time from a table, 7 ticks for
+  the pump and 6 for the write program, so a correct program with another count
+  fails until the table is changed. The chip test runs the pump only, and gate
+  level has not run it yet.

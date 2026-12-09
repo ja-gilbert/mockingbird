@@ -42,8 +42,8 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 1 | UART, 9600 to 230400 baud | Fits | program and paced test | - |
 | 2 | UART, 460800 and 921600 baud | Fits after the delay fields are retimed | paced test at 921600 | prove |
 | 3 | SPI controller, modes 0 to 3 | Fits | four programs, paced loopback test per mode | - |
-| 4 | I2C controller write, 100 and 400 kHz | Fits | bus-timing tests: every specification limit with 50 ns to spare, with ideal edges and with a slow SCL rise; writes to Microchip's 24LC256 model on the RTL | - |
-| 5 | I2C read with repeated START | Fits, as a host-driven pump | program written by hand; paced tests in `tests/test_i2c_read.py`; chip-level test; reads from Microchip's 24LC256 model on the RTL | proved |
+| 4 | I2C controller write, 100 and 400 kHz | Fits | bus-timing tests: every specification limit with 50 ns to spare, with ideal edges and with a slow SCL rise; paced tests against a target that answers late in `tests/test_i2c_late_target.py`; writes to Microchip's 24LC256 model on the RTL | - |
+| 5 | I2C read with repeated START | Fits, as a host-driven pump | program written by hand; paced tests in `tests/test_i2c_read.py` and, against a target that answers late, in `tests/test_i2c_late_target.py`; two chip-level tests; reads from Microchip's 24LC256 model on the RTL | proved |
 | 6 | SPI target | Fits, with CS used only to find the first frame | program written by hand; paced tests in `tests/test_spi_target.py`; chip-level test | proved |
 | 7 | JTAG | Fits, as a host-driven bit pump | program and paced test | leave |
 | 8 | SWD | Fits awkwardly, as a host-driven bit pump | paper | leave |
@@ -118,7 +118,10 @@ repeats the measurement at every SCL rise time up to 1000 ns at 100 kHz and
 300 ns at 400 kHz. Until 12-02-2026 the tests also accepted a time exactly
 on its limit; they now ask for the 50 ns of the margin rule, and the
 dividers were chosen for that. Only the rise of SCL is modelled. SDA and
-every falling edge are ideal.
+every falling edge are ideal, but the target's SDA edges can come late:
+`tests/test_i2c_late_target.py` sends a frame to a target that answers at
+the longest data valid time at the four dividers, and at every time before
+SCL is high at CLKDIV 4.
 
 **5, I2C read with repeated START.** Fits, as a host-driven pump. A whole
 read does not fit in one program, so `programs/i2c_pump.s` does not run one.
@@ -163,13 +166,16 @@ host is the slower side: the pump spends 14 % of the read waiting in PULL
 with SCL low at 50 MHz, and 5 % at 60 MHz.
 
 *Still open.* Only the rise of SCL is modelled; SDA and every falling edge
-are ideal. No real device has been read. The nearest thing is Microchip's
-Verilog model of the 24LC256 EEPROM, which `test/test_i2c_eeprom.py` reads
-on the RTL: that checks bytes and addressing against a device that answers
-900 ns after SCL falls, and no timing. A pump that reads SDA before it lets
-SCL go passes every other test, and CI does not have the EEPROM model
-(`docs/decisions.md`, 12-08-2026). A target that never releases SCL parks
-the pump in a WAIT until the host clears it (gap D).
+are ideal, and a late target's edges only come late. No real device has been
+read. The nearest thing is Microchip's Verilog model of the 24LC256 EEPROM,
+which `test/test_i2c_eeprom.py` reads on the RTL: that checks bytes and
+addressing against a device that answers 900 ns after SCL falls, and no
+timing. A pump that reads SDA before it has seen SCL high used to pass every
+other test. It now fails `tests/test_i2c_late_target.py`, and a chip-level
+test in CI if it looks up to 5 ticks after it pulled SCL low
+(`docs/decisions.md`, 12-09-2026). A pump that looks without waiting for
+SCL, more than 128 ticks after it let SCL go, still passes. A target that
+never releases SCL parks the pump in a WAIT until the host clears it (gap D).
 
 *Tests.* `tests/test_i2c_read.py` runs the read against a target that can be
 read, with the host paced, and checks it at the target, at the host and on
@@ -180,11 +186,16 @@ the clock before a data bit, a repeated START and a STOP, an address nobody
 answers, a slow host that pops late, START twice in a row and a CLR in the
 middle of a transaction. A chip-level test in `test/test.py` runs the same
 read on the RTL through the host port and matches the model clock for clock.
-`test/test_i2c_eeprom.py` runs both I2C programs on the RTL against
-Microchip's Verilog model of the 24LC256: `i2c_master.s` writes, and this
-pump reads 1 to 64 bytes back at CLKDIV 36 and 10, with a current address
-read and the polling of a busy device. The EEPROM model is not in the
-repository, and without it these tests are skipped.
+`tests/test_i2c_late_target.py` runs the read against a target that answers
+late: at the longest data valid time plus the 50 ns at the four dividers, at
+every time before SCL is high at CLKDIV 4 with SCL rising at once and 32
+clocks slow, and at the end of an SCL low that is 512 clocks longer. A
+second chip-level test runs the read at CLKDIV 10 from a target that answers
+980 ns after SCL falls. `test/test_i2c_eeprom.py` runs both I2C programs on
+the RTL against Microchip's Verilog model of the 24LC256: `i2c_master.s`
+writes, and this pump reads 1 to 64 bytes back at CLKDIV 36 and 10, with a
+current address read and the polling of a busy device. The EEPROM model is
+not in the repository, and without it these tests are skipped.
 
 **6, SPI target.** Fits, with CS used only to find the first frame.
 `programs/spi_target.s` was written by hand from `docs/spi-target-brief.md`:
@@ -425,11 +436,13 @@ symmetric, the SPI target is row 6, and an I2C target was not assessed.
   Python model matches the RTL clock for clock in the engine unit
   tests, but pads are not modelled. Tiny Tapeout estimates about 10 ns round
   trip through pads and mux, unmeasured.
-- The I2C bus has ideal edges, with one exception: the timing tests of rows 4
+- The I2C bus has ideal edges, with two exceptions: the timing tests of rows 4
   and 5 also slow the rise of SCL, up to the longest rise time the
-  specification allows. SDA and every falling edge stay ideal. Microchip's
-  EEPROM model has ideal edges too, and the run against it checks no timing.
-  The SPI and JTAG loopbacks and the SPI target's bus have no wire delay.
+  specification allows, and `tests/test_i2c_late_target.py` lets the target's
+  SDA edges come late, by one delay for a whole run. SDA has no rise time of
+  its own and every falling edge stays ideal. Microchip's EEPROM model has
+  ideal edges too, and the run against it checks no timing. The SPI and JTAG
+  loopbacks and the SPI target's bus have no wire delay.
 - Every 60 MHz figure assumes the chip is clocked at 60 MHz. The design is
   hardened for 50 MHz. A trial run of the same sources closed timing at 60 MHz
   (`docs/decisions.md`, 12-03-2026), and 60 MHz has not been adopted.
@@ -438,5 +451,5 @@ symmetric, the SPI target is row 6, and an I2C target was not assessed.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_spi_*.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py -q
 ```

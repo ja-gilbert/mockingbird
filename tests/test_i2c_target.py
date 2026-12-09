@@ -108,3 +108,44 @@ def test_bus_times_on_a_known_waveform():
         assert bus_times(bus.sda, bus.scl) == known
     bus, _ = play(None, controller("S", 0xA0, "P"))
     assert set(bus_times(bus.sda, bus.scl)) == set(known) - {"su_sta", "buf"}   # only what occurred
+
+
+# ---- a target that answers late (the delay argument)
+
+# SCL is low for A + B = 7 clocks in the waveform above and a level reaches the
+# bus 1 + delay clocks after the clock that showed the target SCL low. So 5 is
+# the longest delay that leaves a full clock before SCL rises.
+DELAYS = range(1, A + B - 1)
+SENT = [0xC5, 0x3A]
+READ_BUS = [[(0xA0, True), (0x10, True)], [(0xA1, True), (0xC5, True), (0x3A, False)]]
+
+
+def test_a_late_target_pulls_the_same_levels_that_many_clocks_later():
+    """With and without a stretch. The stretch itself is not delayed: what the
+    target pulls on SCL is the same on every clock."""
+    wave = controller(*READ)
+    for stretch in (0, 5):                           # 5 leaves this waveform alone, as in the stretch test above
+        _, prompt = play(i2c.Target(0x50, stretch, SENT), wave)
+        sda = [sda_low for sda_low, _ in prompt]
+        assert sum(sda[i] != sda[i - 1] for i in range(1, len(sda))) > 10      # it did drive the line
+        for delay in DELAYS:
+            _, late = play(i2c.Target(0x50, stretch, SENT, delay), wave)
+            what = f"stretch {stretch}, delay {delay}"
+            assert [scl_low for _, scl_low in late] == [scl_low for _, scl_low in prompt], what
+            assert [sda_low for sda_low, _ in late] == [False] * delay + sda[:-delay], what
+            assert not any(sda[-delay:]), what       # and nothing was still to come when the waveform ended
+
+
+def test_a_late_target_is_read_the_same_and_moves_sda_only_while_scl_is_low():
+    wave = controller(*READ)
+    for stretch in (0, 5):
+        for delay in DELAYS:
+            target = i2c.Target(0x50, stretch, SENT, delay)
+            bus, pulls = play(target, wave)
+            what = f"stretch {stretch}, delay {delay}"
+            assert i2c.decode(bus.sda, bus.scl) == READ_BUS, what
+            assert target.data == [0x10], what       # the pointer byte; nothing from the read half
+            moves = [i for i in range(1, len(pulls)) if pulls[i][0] != pulls[i - 1][0]]
+            assert len(moves) > 10, what
+            for i in moves:                          # returned at clock i, on the bus from clock i + 1
+                assert not bus.scl[i] and not bus.scl[i + 1], f"{what}: SDA moves at clock {i + 1}"
