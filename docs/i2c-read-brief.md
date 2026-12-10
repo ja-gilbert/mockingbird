@@ -178,7 +178,7 @@ The four values go into the `CLKDIV` table at the top of
 
 ```
 .venv/bin/python -m mockingbird.asm programs/i2c_pump.s
-.venv/bin/python -m pytest tests/test_i2c_read.py -q
+.venv/bin/python -m pytest tests/test_i2c_read.py tests/test_i2c_late_target.py -q
 ```
 
 The first prints your listing. The second runs your program in the model
@@ -196,7 +196,11 @@ against a target that can be read, with the host paced as the real port is:
 - an address nobody answers;
 - a slow host that pops late, so that both FIFOs make your program wait;
 - START twice in a row, so that the second one begins with both lines low;
-- a CLR in the middle of a transaction.
+- a CLR in the middle of a transaction;
+- a target that answers late, in `tests/test_i2c_late_target.py`: at the
+  longest data valid time in all four cases, and at CLKDIV 4 at every time
+  before SCL is high. Its table says the SCL low of your bit loop is 7
+  ticks. With another count the error names both numbers: change the table.
 
 No test has a time limit that depends on your program's speed. A run ends
 when your program has stopped in a `PULL`, a `PUSH` or a `WAIT` and nothing
@@ -210,8 +214,10 @@ make
 ```
 
 `i2c_read_with_repeated_start_matches_model` runs the same read on the RTL
-at CLKDIV 2 and compares both lines with the model, clock for clock. Until
-the file exists all of these report "skipped".
+at CLKDIV 2 and compares both lines with the model, clock for clock.
+`i2c_read_from_a_late_target_matches_model` does the same at CLKDIV 10 from
+a target that answers 980 ns after SCL falls. Until the file exists all of
+these report "skipped".
 
 ## If you get stuck
 

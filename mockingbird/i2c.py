@@ -50,10 +50,21 @@ class Target:
     moves SDA only while SCL is low and releases it for the controller's ACK
     bit. After an ACK it sends the next byte (0xFF once the list is used up)
     and stretches as above; after a NACK it sends nothing more. With no read
-    bytes it stays silent when addressed for a read."""
+    bytes it stays silent when addressed for a read.
 
-    def __init__(self, addr, stretch=0, read=()):
+    With delay > 0 it answers late. Every level it puts on SDA, an ACK, a data
+    bit or a release, reaches the bus that many clocks later: 1 + delay clocks
+    after the clock that showed it SCL low, where it is 1 with no delay. The
+    stretch is not delayed: a device that holds SCL low has to do that at
+    once. The limit is the SCL low time. A delay as long as that puts the
+    target's own edge into SCL high, where every device on the bus, this
+    target included, takes it for a START or a STOP. That is the device's
+    fault and not a rule for a controller."""
+
+    def __init__(self, addr, stretch=0, read=(), delay=0):
         self.addr, self.stretch, self.data, self.read = addr, stretch, [], list(read)
+        self.delay = delay
+        self._late = [False] * delay   # SDA pulls decided and not yet on the bus, oldest first
         self._sda = self._scl = 1
         self._bits = None          # bits of the current byte; None = not addressed
         self._nbytes = 0
@@ -110,7 +121,8 @@ class Target:
                         self.data.append(byte)
                     self._nbytes += 1
                     self._ack = True
-        return self._ack or self._low, self._hold > 0
+        self._late.append(self._ack or self._low)
+        return self._late.pop(0), self._hold > 0
 
 
 class Bus:
