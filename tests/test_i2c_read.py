@@ -273,6 +273,7 @@ def test_an_address_nobody_answers():
     assert target.data == [] and b.idle()
 
 
+@pytest.mark.xfail(strict=True, reason="TRIAL: written for 4-byte FIFOs")
 def test_fifo_waits_leave_scl_low():
     """A slow host that does not pop at first. The engine runs out of commands
     before every PULL, and its fifth result finds the RX FIFO full. It may wait

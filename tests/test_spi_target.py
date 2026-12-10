@@ -273,6 +273,7 @@ def test_empty_tx_fifo_sends_the_filler():
     assert b.host.rx == SENT[:3] + SENT
 
 
+@pytest.mark.xfail(strict=True, reason="TRIAL: written for 4-byte FIFOs")
 def test_full_rx_fifo_drops_bytes_and_stays_in_step():
     """Six bytes arrive and nobody pops. The first four are kept, the last two
     are dropped with RX_OVF set, and the program does not wait: the transmit
