@@ -3,11 +3,11 @@ module engine (
     input  wire        rst_n,
     input  wire        tick,        // one-clock pulse per engine tick (divider, mine)
     input  wire        clr,         // one-clock pulse: restart (host CTRL.CLR)
-    input  wire [4:0]  start_pc,    // loaded into pc by clr
+    input  wire [5:0]  start_pc,    // loaded into pc by clr
     input  wire        out_right,   // SHIFT bit 0
     input  wire        in_right,    // SHIFT bit 1
     input  wire [3:0]  jmppin,      // JMPPIN
-    output reg [4:0]   pc,          // fetch address; instr = mem[pc] arrives same cycle
+    output reg [5:0]   pc,          // fetch address; instr = mem[pc] arrives same cycle
     input  wire [15:0] instr,
     input  wire [15:0] in_pins,     // synchronized input space
     output wire [15:0] out_we,      // per-pin write strobes, only during an executing tick
@@ -111,13 +111,13 @@ module engine (
                       : (cond == 3'd4) ? (y != 8'd0)      // Y--
                       : (cond == 3'd5) ? (x != y)
                       : (cond == 3'd6) ? jpin : !jpin;
-    wire [4:0]  pc_next = (op == JMP && taken) ? target : pc + 5'd1;        // 5 bits: wraps at 32
+    wire [5:0]  pc_next = (op == JMP && taken) ? {pc[5], target} : pc + 6'd1;   // 6 bits: wraps at 64
 
     
     // ---- the one clocked block. Priority: reset, then clr, then a tick.
     always @(posedge clk) begin
         if (!rst_n) begin
-            pc      <= 5'd0;
+            pc      <= 6'd0;
             x       <= 8'd0;
             y       <= 8'd0;
             isr     <= 8'd0;

@@ -2,7 +2,7 @@
 reference model and the tests. Field layouts are in docs/isa-v0.md."""
 
 WIDTH = 8
-DEPTH = 32
+DEPTH = 64
 FIFO_DEPTH = 4
 NPINS = 16
 

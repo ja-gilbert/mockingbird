@@ -84,14 +84,14 @@ class Engine:
             if val & isa.CTRL_CLR:
                 self.clr()
         elif reg == isa.CFG["START"]:
-            self.start = val & 31
+            self.start = val & (isa.DEPTH - 1)
         elif reg == isa.CFG["SHIFT"]:
             self.out_right = bool(val & isa.SHIFT_OUT_RIGHT)
             self.in_right = bool(val & isa.SHIFT_IN_RIGHT)
         elif reg == isa.CFG["JMPPIN"]:
             self.jmppin = val & 15
         elif reg == isa.CFG["PTR"]:
-            self.ptr = val & 31
+            self.ptr = val & (isa.DEPTH - 1)
         elif reg == isa.CFG["LINK"]:
             self.link = val & 7
 

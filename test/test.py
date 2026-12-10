@@ -981,3 +981,84 @@ async def a_drop_beats_the_rx_ovf_clear_in_the_same_clock(dut):
     assert st & isa.ST_RX_OVF and not st & isa.ST_RUNNING, f"status {st:#04x}"
     await host.cfg("CTRL", isa.CTRL_CLR_OVF)                    # stopped: nothing is dropped any more
     assert not await host.status() & isa.ST_RX_OVF
+
+
+# ---- trial: 64 words of program memory
+
+TWO_PROGRAMS = (
+    ".pin FIRST 1\n"
+    + ".pin OTHER 2\n"
+    + "      SETP PIN FIRST, 1\n"       # word 0
+    + "      NOP\n" * 30                # words 1 to 30
+    + "halt: JMP  halt\n"               # word 31, the last of page 0
+    + "      SETP PIN OTHER, 1\n" * 8   # words 32 to 39, where uart_tx.s goes afterwards
+)
+
+
+@cocotb.test(timeout_time=2, timeout_unit="ms")
+async def two_programs_share_one_memory(dut):
+    """TRIAL: engine 3 holds two programs at the same time, one in each 32-word
+    page of its memory. The first load starts at PTR 0 and runs on over word 31
+    with no other PTR write, so it leaves eight words in page 1 that raise
+    output OTHER. A second load at PTR 32 replaces them with programs/uart_tx.s
+    as shipped. Started at START 0, the engine raises output FIRST and nothing
+    else. Stopped, then started again with START 32 and CLR, it sends two
+    bytes: an independent decoder reads them, and TX keeps the timing of the
+    model, loaded and started the same way."""
+    eng, div, data = 3, 4, (0x5A, 0xA3)
+    host = await reset(dut)
+    first = asm.assemble(TWO_PROGRAMS)
+    tx = asm.assemble((PROGS / "uart_tx.s").read_text())
+    assert len(first.words) == 32 + len(tx.words) and first.labels == {"halt": 31}
+    cfg = {**tx.cfg, "CLKDIV": div}
+    only_first = (1 << first.pins["FIRST"], 0)                  # output levels, directions
+
+    await host.load(first, eng=eng)                             # PTR 0, then 40 words: PTR + 1 goes from 31 on to 32
+    await host.cfg("PTR", 32, eng=eng)
+    for w in tx.words:
+        await host.xfer(isa.CMD_PROG, eng, 0, w)
+    for name, v in cfg.items():
+        await host.cfg(name, v, eng=eng)
+
+    await host.cfg("START", 0, eng=eng)
+    await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=eng)
+    st = await host.status(eng)                                 # 408 clocks: the 32 words of page 0 take 128
+    out = (int(dut.uo_out.value) & 0x7F) | (int(dut.uio_out.value) << 8)    # output 7 is the host port's MISO
+    oe = int(dut.uio_oe.value)
+    assert (out, oe) == only_first, f"started at 0: outputs {out:#06x}, directions {oe:#04x}, status {st:#04x}"
+    await host.cfg("CTRL", 0, eng=eng)
+
+    await host.cfg("START", 32, eng=eng)
+    await host.cfg("CTRL", isa.CTRL_CLR, eng=eng)               # still stopped: pc <= START, both FIFOs emptied
+    for b in data:
+        assert await host.push(b, eng=eng)
+    n = len(data) * 10 * 8 * div + 1200
+    trace = []
+    sampler = cocotb.start_soon(sample(dut, tx.pins["TX"], n, trace))
+    await host.cfg("CTRL", isa.CTRL_RUN, eng=eng)
+    await sampler
+    got = uart.decode(trace, 8 * div)
+    assert got == list(data), f"started at 32: the decoder read {got}"
+    assert await host.status(eng) & isa.ST_TX_EMPTY
+
+    chip = model.Chip(nengines=4)
+    e = chip.engines[eng]
+    chip.load(first, eng=eng)
+    e.host_cfg(isa.CFG["PTR"], 32)
+    for w in tx.words:
+        e.host_prog(w)
+    for name, v in cfg.items():
+        e.host_cfg(isa.CFG[name], v)
+    e.host_cfg(isa.CFG["START"], 0)
+    e.host_cfg(isa.CFG["CTRL"], isa.CTRL_RUN | isa.CTRL_CLR)
+    chip.clock(408)
+    assert (chip.pins.out, chip.pins.oe) == only_first, f"the model started at 0: {chip.pins.out:#06x}, {chip.pins.oe:#04x}"
+    e.host_cfg(isa.CFG["CTRL"], 0)
+    e.host_cfg(isa.CFG["START"], 32)
+    e.host_cfg(isa.CFG["CTRL"], isa.CTRL_CLR)
+    for b in data:
+        e.push(b)
+    e.host_cfg(isa.CFG["CTRL"], isa.CTRL_RUN)
+    chip.clock(n)
+    rtl, ref = runs_after_idle(trace, 1), runs_after_idle(chip.pin_trace(tx.pins["TX"]), 1)
+    assert rtl == ref, f"TX runs on the chip {rtl} and in the model {ref}"

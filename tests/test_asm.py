@@ -52,7 +52,7 @@ def test_encodings():
 @pytest.mark.parametrize("src", [
     "JMP nowhere", "SET X, 200", "SETP DIR 3, 1", "FOO", "SETP PIN 1, 1 [16]",
     "MOV PC, X", "IN PIN 1, 9", "WAIT DIR 9, 1", "PUSH X", ".cfg BOGUS 1",
-    "l: NOP\nl: NOP", "\n".join(["NOP"] * 33),
+    "l: NOP\nl: NOP", "\n".join(["NOP"] * (isa.DEPTH + 1)),
 ])
 def test_errors(src):
     with pytest.raises(asm.AsmError):

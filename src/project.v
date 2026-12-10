@@ -58,18 +58,18 @@ module tt_um_ja_gilbert_mockingbird #(
     reg [15:0] clkdiv [0:NENGINES-1];
     reg        run    [0:NENGINES-1];
     reg        clr    [0:NENGINES-1];   // one-clock pulse
-    reg [4:0]  start  [0:NENGINES-1];
+    reg [5:0]  start  [0:NENGINES-1];
     reg [1:0]  shift  [0:NENGINES-1];
     reg [3:0]  jmppin [0:NENGINES-1];
     reg [2:0]  link   [0:NENGINES-1];
-    reg [4:0]  ptr    [0:NENGINES-1];
+    reg [5:0]  ptr    [0:NENGINES-1];
     reg        rx_ovf [0:NENGINES-1];
 
     wire [NENGINES-1:0]    tick, tx_empty, tx_full, rx_empty, rx_full;
     wire [NENGINES-1:0]    tx_pop, rx_push, rx_drop, stalled;
     reg  [NENGINES-1:0]    link_move, link_pop, rx_linked;   // indexed by destination, source, source
     wire [8*NENGINES-1:0]  tx_rdata, rx_rdata, rx_wdata, status;
-    wire [5*NENGINES-1:0]  pc;
+    wire [6*NENGINES-1:0]  pc;
     wire [16*NENGINES-1:0] instr, out_we, out_wdata, oe_we, oe_wdata;
 
     // ---- engine-to-engine LINK routing
@@ -116,11 +116,11 @@ module tt_um_ja_gilbert_mockingbird #(
 
             // private program memory, written by host PROG at this engine's PTR
             // while the engine is stopped
-            reg [15:0] mem [0:31];
+            reg [15:0] mem [0:63];
             always @(posedge clk)
                 if (sel && cmd == 3'd1 && !run[e])
                     mem[ptr[e]] <= data;
-            assign instr[16*e +: 16] = mem[pc[5*e +: 5]];
+            assign instr[16*e +: 16] = mem[pc[6*e +: 6]];
 
             fifo8 txf (
                 .clk(clk), .rst_n(rst_n), .flush(clr[e]),
@@ -139,7 +139,7 @@ module tt_um_ja_gilbert_mockingbird #(
             engine core (
                 .clk(clk), .rst_n(rst_n), .tick(tick[e]), .clr(clr[e]),
                 .start_pc(start[e]), .out_right(shift[e][0]), .in_right(shift[e][1]),
-                .jmppin(jmppin[e]), .pc(pc[5*e +: 5]), .instr(instr[16*e +: 16]),
+                .jmppin(jmppin[e]), .pc(pc[6*e +: 6]), .instr(instr[16*e +: 16]),
                 .in_pins(in_s2),
                 .out_we(out_we[16*e +: 16]), .out_wdata(out_wdata[16*e +: 16]),
                 .oe_we(oe_we[16*e +: 16]), .oe_wdata(oe_wdata[16*e +: 16]),
@@ -162,11 +162,11 @@ module tt_um_ja_gilbert_mockingbird #(
                 clkdiv[i] <= 16'd0;
                 run[i]    <= 1'b0;
                 clr[i]    <= 1'b0;
-                start[i]  <= 5'd0;
+                start[i]  <= 6'd0;
                 shift[i]  <= 2'd0;
                 jmppin[i] <= 4'd0;
                 link[i]   <= 3'd0;
-                ptr[i]    <= 5'd0;
+                ptr[i]    <= 6'd0;
                 rx_ovf[i] <= 1'b0;
             end
         end else begin
@@ -178,7 +178,7 @@ module tt_um_ja_gilbert_mockingbird #(
             if (cmd_valid && host_eng_ok) begin
                 case (cmd)
                     3'd1: if (!run[eidx])                        // PROG: word written in g[eidx]
-                              ptr[eidx] <= ptr[eidx] + 5'd1;
+                              ptr[eidx] <= ptr[eidx] + 6'd1;
                     3'd2: case (reg_addr)                        // CFG
                         3'd0: clkdiv[eidx] <= data;
                         3'd1: begin
@@ -187,10 +187,10 @@ module tt_um_ja_gilbert_mockingbird #(
                             if (data[2] && !rx_drop[eidx])
                                 rx_ovf[eidx] <= 1'b0;
                         end
-                        3'd2: start[eidx]  <= data[4:0];
+                        3'd2: start[eidx]  <= data[5:0];
                         3'd3: shift[eidx]  <= data[1:0];
                         3'd4: jmppin[eidx] <= data[3:0];
-                        3'd5: ptr[eidx]    <= data[4:0];
+                        3'd5: ptr[eidx]    <= data[5:0];
                         3'd6: link[eidx]   <= data[2:0];
                         default: ;
                     endcase
