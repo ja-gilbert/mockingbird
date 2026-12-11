@@ -569,3 +569,15 @@ the entries in.
 
 Totals now: 166 Python tests, 15 engine tests, 47 chip tests, all passing, and 8
 results against the EEPROM model, which are skipped where the file is absent.
+
+## 12-10-2026
+
+After the merge of 12-09 I brainstormed the next steps. A planning session in my Claude project read the repository and the competition page again and gave me an ordered plan to the deadline. It pointed to a sentence on the page that the repository does not mention, that designs which make the most of the area are favored, and asked whether to change the chip. I chose a trial first: 64 words of program memory, and 16-byte FIFOs on top, as two branches.
+
+The planning session made both edits in a scratch copy of its own, checked that its new tests fail on seven broken versions of the first edit (five of them pass every test main has) and four of the second, estimated the area from a synthesis without placement and wrote the prompt. That night I ran the prompt in one Claude Code session. Claude made both edits, 15 lines of RTL for the memory and src/fifo8.v for the FIFOs, wrote three tests, and marked the 16 tests written for 4-byte FIFOs as expected failures. The edits are throwaway: if I change the chip I'll write the RTL myself. I made the two branches and pushed them.
+
+On 12-10 the planning session read both hardening runs from the job logs, compared them with main's run and reported. Its area estimates, 52% and 60%, were about 3 points below the measured 54.9% and 63.2%. It could not download the runs' reports so the entry in docs/decisions.md has no slack figures. It recommended 64 words first and the FIFOs after, each dropped if its not merged and hardened by 12-27, and I took that.
+
+Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
+
+Totals on main are unchanged: 166 Python tests, 15 engine tests, 47 chip tests, all passing, and 8 results against the EEPROM model, which are skipped where the file is absent.

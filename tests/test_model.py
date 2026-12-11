@@ -258,3 +258,48 @@ def test_i2c_write_nack_on_the_last_byte_needs_no_clr(device, frame, seen):
     assert target.data == [0x5C] and e.pop() is None
     assert i2c.decode(bus.sda, bus.scl) == [seen, [(0xA0, True), (0x5C, True)]]
     assert i2c_marks(bus) == (2, 2) and (bus.sda[-1], bus.scl[-1]) == (1, 1)
+
+
+# ---- two pages of program memory (docs/isa-v1.md)
+
+TWO_PAGES = (                           # the listing of test/test_engine.py: tests/ does not import from test/
+    "      SETP PIN 0, 1\n"             # word 0, and again after word 63
+    + "      NOP\n" * 30                # words 1 to 30
+    + "      SETP PIN 1, 1\n"           # word 31, the last of page 0
+    + "      SETP PIN 2, 1\n"           # word 32, the first of page 1
+    + "      SET  X, 3\n"               # word 33
+    + "      JMP  test\n"               # word 34
+    + "body: SETP PIN 3, 1\n"           # word 35
+    + "      SETP PIN 3, 0\n"           # word 36
+    + "test: JMP  X--, body\n"          # word 37: taken three times
+    + "      SETP PIN 0, 0\n"           # word 38
+    + "      NOP\n" * 24                # words 39 to 62
+    + "      SETP PIN 4, 1\n"           # word 63, the last of page 1
+)
+
+
+def test_pc_and_ptr_run_through_two_pages():
+    """The 64-word listing in the model alone, one word per clock. A load from
+    PTR 0 fills both pages and leaves PTR at 0 again. Clock 0 is the first
+    after the start, at which word 0 raises pin 0. Word w runs at clock w up to
+    the JMP at word 34, the loop in page 1 takes clocks 35 to 44 through three
+    taken JMPs, and from word 38 on word w runs at clock w + 7: pc + 1 goes
+    from word 31 on to word 32 and from word 63 back to word 0. A CLR with
+    START in page 1 starts there."""
+    prog = asm.assemble(TWO_PAGES)
+    assert len(prog.words) == isa.DEPTH == 64 and prog.labels == {"body": 35, "test": 37}
+    chip = model.Chip()
+    e = chip.engines[0]
+    chip.load(prog, CLKDIV=1)
+    assert e.mem == prog.words, f"memory after the load: {[f'{w:04x}' for w in e.mem]}"
+    assert e.ptr == 0
+    chip.start()
+    chip.clock(72)                                      # clocks 0 to 71: every word, then word 0 again
+    got = {}
+    for pin in range(5):                                # the outputs are 0 before clock 0
+        t = chip.pin_trace(pin)
+        got[pin] = [c for c in range(72) if t[c] and not (c and t[c - 1])]
+    assert got == {0: [0, 71], 1: [31], 2: [32], 3: [36, 39, 42], 4: [70]}, f"pins rose at clocks {got}"
+    e.host_cfg(isa.CFG["START"], 35)                    # body, in page 1; word 3 of page 0 is a NOP
+    e.host_cfg(isa.CFG["CTRL"], isa.CTRL_RUN | isa.CTRL_CLR)
+    assert e.pc == 35

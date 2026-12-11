@@ -344,3 +344,45 @@ done: JMP done
 """
     h = await run(dut, src, 10)
     assert bit(h.trace[5], 0) == 0 and bit(h.trace[6], 0) == 1
+
+
+TWO_PAGES = (
+    "      SETP PIN 0, 1\n"             # word 0, and again after word 63
+    + "      NOP\n" * 30                # words 1 to 30
+    + "      SETP PIN 1, 1\n"           # word 31, the last of page 0
+    + "      SETP PIN 2, 1\n"           # word 32, the first of page 1
+    + "      SET  X, 3\n"               # word 33
+    + "      JMP  test\n"               # word 34
+    + "body: SETP PIN 3, 1\n"           # word 35
+    + "      SETP PIN 3, 0\n"           # word 36
+    + "test: JMP  X--, body\n"          # word 37: taken three times
+    + "      SETP PIN 0, 0\n"           # word 38
+    + "      NOP\n" * 24                # words 39 to 62
+    + "      SETP PIN 4, 1\n"           # word 63, the last of page 1
+)
+
+
+@cocotb.test(timeout_time=1, timeout_unit="ms")
+async def pc_runs_through_two_pages(dut):
+    """A 64-word program at one word per clock. pc + 1 goes from word 31
+    on to word 32 and from word 63 back to word 0. A loop in page 1 runs three
+    times, each time through a taken JMP whose label is in page 1. A clr with
+    START in page 1 starts there. The harness compares pc with the model on
+    every clock. The clocks at which pins rise are counted from the listing:
+    word w runs at clock w up to the JMP at word 34, the loop takes clocks 35
+    to 44, and from word 38 on word w runs at clock w + 7."""
+    prog = asm.assemble(TWO_PAGES)
+    assert len(prog.words) == isa.DEPTH == 64 and prog.labels == {"body": 35, "test": 37}
+    h = await run(dut, prog.words, 72)                # clocks 0 to 71: every word, then word 0 again
+
+    def rises(pin):                                   # the outputs are 0 before clock 0
+        return [c for c, o in enumerate(h.trace) if bit(o, pin) and not (c and bit(h.trace[c - 1], pin))]
+
+    got = {pin: rises(pin) for pin in range(5)}
+    assert got == {0: [0, 71], 1: [31], 2: [32], 3: [36, 39, 42], 4: [70]}, f"pins rose at clocks {got}"
+    dut.start_pc.value = 35                           # body, in page 1; word 3 of page 0 is a NOP
+    h.m.start = 35
+    await h.step(clr=True)                            # clock 72
+    assert val(dut.pc) == 35
+    await h.step()                                    # clock 73: word 35 raises pin 3
+    assert rises(3) == [36, 39, 42, 73], f"pin 3 rose at clocks {rises(3)}"

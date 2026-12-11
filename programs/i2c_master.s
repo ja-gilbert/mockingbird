@@ -1,7 +1,7 @@
 ; I2C master, write transaction, clock stretching, 83 kHz at 1 us ticks.
 ; SDA and SCL are bidirectional pads: level held 0, direction 1 drives low,
 ; direction 0 releases to the pull-up. Host pushes (byte count - 1), then
-; the address byte and data bytes. The program is 32 words: the memory is full.
+; the address byte and data bytes. The program is 32 words: it fills the first page.
 ; On a NACK the program pushes 0xFF to the RX FIFO and sends a STOP. What
 ; follows depends on Y, the bytes of the frame not yet pulled. After a NACK on
 ; the last byte nothing of the frame is left in the TX FIFO, and the program
