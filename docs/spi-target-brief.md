@@ -202,8 +202,8 @@ is:
 
 A test that needs `HALF_PERIOD` or `FILL` fails with a message until the
 value is in the table. No test has a time limit that depends on your
-program's speed. Every start is followed by 512 ticks of idle bus, enough
-for all 32 words at full delay, and a run ends when no byte has moved for
+program's speed. Every start is followed by 1024 ticks of idle bus, enough
+for all 64 words at full delay, and a run ends when no byte has moved for
 longer than the host and the program can take.
 
 Then the chip. In `test/`:

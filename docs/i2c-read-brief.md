@@ -204,7 +204,7 @@ against a target that can be read, with the host paced as the real port is:
 
 No test has a time limit that depends on your program's speed. A run ends
 when your program has stopped in a `PULL`, a `PUSH` or a `WAIT` and nothing
-is left that could wake it. If a test reports that the program "ran 16384
+is left that could wake it. If a test reports that the program "ran 32768
 ticks without taking or returning a byte", it is in a loop.
 
 Then the chip. In `test/`:

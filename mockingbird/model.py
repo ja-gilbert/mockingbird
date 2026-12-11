@@ -3,7 +3,8 @@ input synchronizer. One call to Chip.clock() is one core clock edge, so pin
 traces compare directly against the RTL. The SPI host port's pins are not
 modelled: the host API here is the effect each host command has, and the Host
 class adds the port's timing, so a test cannot move bytes faster than the
-real port does. Spec: docs/isa-v0.md."""
+real port does. Spec: docs/isa-v0.md, with the version 1 changes in
+docs/isa-v1.md."""
 from collections import deque
 
 from . import isa
@@ -84,14 +85,14 @@ class Engine:
             if val & isa.CTRL_CLR:
                 self.clr()
         elif reg == isa.CFG["START"]:
-            self.start = val & 31
+            self.start = val & (isa.DEPTH - 1)
         elif reg == isa.CFG["SHIFT"]:
             self.out_right = bool(val & isa.SHIFT_OUT_RIGHT)
             self.in_right = bool(val & isa.SHIFT_IN_RIGHT)
         elif reg == isa.CFG["JMPPIN"]:
             self.jmppin = val & 15
         elif reg == isa.CFG["PTR"]:
-            self.ptr = val & 31
+            self.ptr = val & (isa.DEPTH - 1)
         elif reg == isa.CFG["LINK"]:
             self.link = val & 7
 

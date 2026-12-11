@@ -1,4 +1,5 @@
-"""Two-pass assembler for ISA v0. Syntax: docs/isa-v0.md, "Assembler syntax".
+"""Two-pass assembler for ISA v0, with the version 1 changes in docs/isa-v1.md.
+Syntax: docs/isa-v0.md, "Assembler syntax".
 
     python -m mockingbird.asm programs/uart_tx.s        # listing
     python -m mockingbird.asm --hex programs/uart_tx.s  # one word per line
@@ -144,7 +145,7 @@ def _encode(mnem, ops, addr, labels, pins):
             if src.startswith(p):
                 mop, src = p, src[len(p):]
         _need(dst in isa.REG and src in isa.REG, f"bad MOV register in {ops}")
-        _need("PC" not in (dst, src), "MOV PC is reserved for v1")
+        _need("PC" not in (dst, src), "MOV PC is reserved")
         return isa.MOV, (isa.REG[dst] << 5) | (isa.MOVOP[mop] << 3) | isa.REG[src]
     if mnem == "SET":
         _need(n == 2 and ops[0].upper() in ("X", "Y"), "SET takes X|Y, imm")

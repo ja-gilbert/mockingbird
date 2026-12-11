@@ -1,8 +1,9 @@
 """ISA v0 encoding tables: the single source of truth for the assembler, the
-reference model and the tests. Field layouts are in docs/isa-v0.md."""
+reference model and the tests. Field layouts are in docs/isa-v0.md, with the
+version 1 changes in docs/isa-v1.md."""
 
 WIDTH = 8
-DEPTH = 32
+DEPTH = 64
 FIFO_DEPTH = 4
 NPINS = 16
 

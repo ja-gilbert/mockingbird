@@ -2,22 +2,26 @@
 
 Version 1 is version 0 (docs/isa-v0.md, frozen 2026-11-20) with the changes
 on this page. Anything not mentioned here is as in version 0. Written by
-Claude from the decisions of 2026-11-29 and 2026-11-30 in docs/decisions.md;
-see docs/ai-use.md. This page grows into the full version 1 spec later.
+Claude from the decisions of 2026-11-29, 2026-11-30 and 2026-12-10 in
+docs/decisions.md; see docs/ai-use.md. This page grows into the full
+version 1 spec later.
 
 ## Parameters
 
 | Name | v1 value | Notes |
 |---|---|---|
 | NENGINES | 4 | the most the host frame's 2-bit `eng` field can address |
+| DEPTH | 64 | program words per engine, in two pages of 32 words; 32 in v0 |
 
-The instruction set, DEPTH and the host frame format are unchanged.
+The instruction set and the host frame format are unchanged.
 
 ## Config registers
 
 | reg | Name | Bits | Meaning |
 |---|---|---|---|
 | 1 | CTRL | 0 RUN, 1 CLR, 2 CLR_OVF | CLR is a self-clearing pulse; CLR_OVF clears RX_OVF only, see below |
+| 2 | START | 5:0 | PC loaded by CLR; bits 4:0 in v0 |
+| 5 | PTR | 5:0 | program load pointer, auto-increments on PROG; bits 4:0 in v0 |
 | 6 | LINK | 2 EN, 1:0 SRC | while EN = 1, this engine's TX FIFO is fed from engine SRC's RX FIFO |
 | 7 | reserved | | ignored |
 
@@ -81,3 +85,21 @@ flag and nothing else: the program, the registers and both FIFOs carry on.
 RUN is still taken from bit 0 of the same write, so the host writes
 RUN | CLR_OVF to keep an engine running. If the engine drops a byte in the
 same clock as the clear, the flag stays set: a drop is never lost.
+
+## Program memory in two pages
+
+PC is 6 bits and program memory is 64 x 16 bits per engine: two pages of 32
+words, words 0 to 31 and words 32 to 63.
+
+- **PC + 1.** Runs through both pages: from word 31 on to word 32, and from
+  word 63 back to word 0.
+- **JMP.** A taken JMP stays in its page, `PC <= {PC[5], target}`. This is
+  version 0's rule, `{PC[msb:5], target}`, which had no effect with one page
+  and has one now. The assembler refuses a target in the other page.
+- **Longer programs.** A program longer than 32 words therefore gets from
+  the first page to the second only by running on past word 31, and back
+  only by running on past word 63.
+- **START.** Can point into either page, so one engine can hold two
+  programs, and the host picks one with START and CLR.
+- **PTR + 1.** Runs through both pages in the same way and wraps at 64.
+- **MOV PC.** Stays reserved: there is no far jump.

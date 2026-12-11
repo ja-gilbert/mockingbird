@@ -655,3 +655,42 @@
   the pump and 6 for the write program, so a correct program with another count
   fails until the table is changed. The chip test runs the pump only, and gate
   level has not run it yet.
+
+## 12-10-2026 (64 words and 16-byte FIFOs: trial runs and the decision)
+
+- **64 words of program memory first, then 16-byte FIFOs.** Two changes to the
+  chip in that order, each dropped if it is not merged and hardened by 12-27. I
+  write the RTL, Claude Code the tests. This reverses "DEPTH stays 32" of 11-29
+  and 12-02: the competition page favors designs that make the most of the area,
+  and cells fill under a third of the core. No shipped program needs more than
+  32 words today. The JMP of 11-20 is page-relative, so no encoding changes. A
+  far jump (MOV PC) and PEEK read-back are not decided.
+- **Two trial branches came first.** trial/depth64 (commit 16ef274) gives each
+  engine 64 words of program memory, and trial/depth64-fifo16 (commit 5127424)
+  adds 16-byte FIFOs on top. The edits are throwaway and Claude Code's, not
+  mine, and neither branch is merged. src/config.json is unchanged.
+- **Both hardened and passed every check.** Standard cells fill 54.9 % of the
+  core at 64 words and 63.2 % with the FIFOs, against 31.7 % for main in the
+  same flow: 38,382 and 45,011 cells against 23,440, of them 4,906 and 5,738
+  flip-flops against 2,866. At global placement the figures are 48.2 % and 55.0
+  %, under the target density of 60. No setup or hold violations in the three
+  corners and no congestion in routing. DRC and LVS are clean, the antenna
+  violations are repaired and precheck passes.
+- **Timing hardly moves.** The highest clock the flow reports for the slow
+  corner is 76.5 MHz for main, 75.9 MHz at 64 words and 74.7 MHz with the FIFOs,
+  periods of 13.1, 13.2 and 13.4 ns against 20. The worst slack per corner, the
+  hold slack and the longest path are in the runs' reports and were not read.
+- **New warnings.** Main has none. At 64 words there are 3 max-slew violations
+  in the slow corner and 5 max-cap violations in every corner. With the FIFOs
+  there are 7 max-slew violations in the slow corner. The nets were not looked
+  at, and a real change has to clear or explain them.
+- **Tests.** At 64 words all 166 Python, 16 engine and 48 chip tests pass. With
+  the FIFOs the 16 tests written for 4 bytes fail as marked and nothing else
+  does. The gate-level run agrees, with the 8 sigrok tests skipped as on main.
+- **Run time.** 2 h 54 m and 2 h 23 m in all against 2 h 10 m for main, with 51
+  and 47 m of gate-level test instead of 20.
+- **The flow changed under main again.** Between main's runs of 12-07 and 12-08,
+  with no change under src/, LibreLane went from 3.1.0.dev8 to 3.1.0rc1. The
+  same sources now give 23,440 cells instead of 22,689, 31.7 % of the core
+  instead of 31.6 %, and a worst setup slack in the slow corner under 7 ns where
+  it was 7.60.

@@ -52,8 +52,28 @@ def test_encodings():
 @pytest.mark.parametrize("src", [
     "JMP nowhere", "SET X, 200", "SETP DIR 3, 1", "FOO", "SETP PIN 1, 1 [16]",
     "MOV PC, X", "IN PIN 1, 9", "WAIT DIR 9, 1", "PUSH X", ".cfg BOGUS 1",
-    "l: NOP\nl: NOP", "\n".join(["NOP"] * 33),
+    "l: NOP\nl: NOP", "\n".join(["NOP"] * (isa.DEPTH + 1)),
 ])
 def test_errors(src):
     with pytest.raises(asm.AsmError):
+        asm.assemble(src)
+
+
+# ---- two pages of 32 words (docs/isa-v1.md): a JMP stays in its page
+
+def test_jmp_in_the_second_page_and_a_full_memory():
+    """A JMP in the second page to a label in that page holds the label's low
+    five bits, and a program of exactly isa.DEPTH words assembles."""
+    p = asm.assemble("NOP\n" * 40 + "here: NOP\n" + "NOP\n" * (isa.DEPTH - 42) + "JMP here\n")
+    assert len(p.words) == isa.DEPTH == 64 and p.labels == {"here": 40}
+    assert p.words[63] == isa.encode(isa.JMP, 0, 40 & 31), f"word 63 is {p.words[63]:#06x}"
+
+
+@pytest.mark.parametrize("src", [
+    "top: NOP\n" + "NOP\n" * 31 + "JMP top",        # at word 32, to a label at word 0
+    "JMP far\n" + "NOP\n" * 31 + "far: NOP",        # at word 0, to a label at word 32
+    "NOP\n" * 32 + "JMP 5",                         # at word 32: a number is an address too
+])
+def test_jmp_to_the_other_page_is_refused(src):
+    with pytest.raises(asm.AsmError, match="outside this 32-word page"):
         asm.assemble(src)

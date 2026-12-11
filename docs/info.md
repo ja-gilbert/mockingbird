@@ -22,10 +22,10 @@ receiver, an SPI master and an I2C master with clock stretching.
   engine to send, pops bytes the engine received, and returns a status byte
   in every frame.
 - **Engine.** Executes one 16-bit instruction per tick. A tick is the clock
-  divided by a 16-bit CLKDIV. State: a 5-bit program counter, two 8-bit
+  divided by a 16-bit CLKDIV. State: a 6-bit program counter, two 8-bit
   scratch registers X and Y, an output shift register OSR and an input shift
   register ISR.
-- **Program memory.** 32 words of 16 bits, written by the host.
+- **Program memory.** 64 words of 16 bits, written by the host.
 - **FIFOs.** Four bytes each way between host and engine.
 - **Pin registers.** The engine reads all 16 inputs through two-flop
   synchronizers. It writes output levels on `uo[0..6]` and `uio[0..7]`, and
