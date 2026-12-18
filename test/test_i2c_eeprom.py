@@ -403,7 +403,7 @@ async def page_write_rolls_over(dut):
     await finish(dut, host, lines, mdiv, pdiv, starts=2 + first + 2 + second + 2, stops=4)
 
 
-@cocotb.test(skip=not HAVE_MODEL, timeout_time=23, timeout_unit="ms")
+@cocotb.test(skip=not HAVE_MODEL, timeout_time=22, timeout_unit="ms")
 async def full_page_with_a_pause(dut):
     """One frame of 67 bytes fills a page. After 30 pushes the host stops for
     0.5 ms, so i2c_master.s runs out of bytes in the middle of the page and
@@ -421,7 +421,8 @@ async def full_page_with_a_pause(dut):
         f"in the pause: {sent} of {PAUSE_AFTER} bytes went in, the status is {st:#04x}, SCL is {lines.now[1]}, after {lines.seen()}")
     sent += await feed(host, mdiv, stream[PAUSE_AFTER:])
     assert sent == len(stream), f"the TX FIFO of i2c_master.s took {sent} of {len(stream)} bytes"
-    assert await rests(host, lines, MASTER, mdiv, 4) == WAITING, "the frame left something to pop"
+    left = isa.FIFO_DEPTH + 1                                   # bytes still to go after the last push: a full TX FIFO, one in the engine
+    assert await rests(host, lines, MASTER, mdiv, left) == WAITING, "the frame left something to pop"
     assert (lines.starts, len(lines.stop_ns)) == (1, 1), f"the frame made {lines.seen()}"
     got, refused = await random_read(host, pdiv, PAGE_AT, PAGE)
     want = answers(PAGE_AT >> 8, PAGE_AT & 0xFF, READ, read=PAGE_DATA)
@@ -432,7 +433,7 @@ async def full_page_with_a_pause(dut):
     await finish(dut, host, lines, mdiv, pdiv, starts=1 + refused + 2, stops=2)
 
 
-@cocotb.test(skip=not HAVE_MODEL, timeout_time=19, timeout_unit="ms")
+@cocotb.test(skip=not HAVE_MODEL, timeout_time=20, timeout_unit="ms")
 async def busy_device_refuses(dut):
     """The one test with the EEPROM model's own write cycle of 5 ms. A frame
     writes two bytes. A four-byte frame for another cell follows it straight
@@ -455,8 +456,10 @@ async def busy_device_refuses(dut):
     assert (st, more, lines.read(), lines.seen()) == (HALTED, None, (1, 1), "2 STARTs and 2 STOPs"), (
         f"after the refused frame the status of i2c_master.s is {st:#04x}, a second pop gave {more}, SDA and SCL are"
         f" {lines.now} and the bus showed {lines.seen()}; it should be {HALTED:#04x}, None, (1, 1), 2 STARTs and 2 STOPs")
-    room = [await host.push(0, MASTER), await host.push(0, MASTER)]
-    assert room == [True, False], "the TX FIFO of the halted program does not hold exactly the three bytes that were not sent"
+    spare = isa.FIFO_DEPTH - 3                                  # what a TX FIFO with three bytes in it still takes
+    room = [await host.push(0, MASTER) for _ in range(spare + 1)]
+    assert room == [True] * spare + [False], (
+        f"the TX FIFO of the halted program does not hold exactly the three bytes that were not sent: pushes went {room}")
 
     await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, MASTER)
     await send(host, mdiv, [WRITE], [WRITE])

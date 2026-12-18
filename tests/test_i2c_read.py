@@ -200,7 +200,7 @@ def test_bus_timing(clock_hz, rate):
     included, so the bus is never as fast as the mode's rate. The read gives
     all the times but one. Bus free time needs a STOP followed at once by a
     START, so two short writes are sent back to back to a host that does not
-    pop: their four results just fit the RX FIFO."""
+    pop: their four results wait in the RX FIFO."""
     clkdiv = from_table(clock_hz, rate)
     b = Bench(i2c.Target(0x50, read=SENT), clkdiv, pop=True).go(*READ)
     assert b.host.rx == READ_RX and b.decoded() == READ_BUS     # the times below are those of a correct read
@@ -274,19 +274,31 @@ def test_an_address_nobody_answers():
 
 
 def test_fifo_waits_leave_scl_low():
-    """A slow host that does not pop at first. The engine runs out of commands
-    before every PULL, and its fifth result finds the RX FIFO full. It may wait
-    as long as it likes, but inside a transaction only with SCL low, and it
-    must not lose or invent a byte while it waits."""
+    """A slow host that does not pop at first, and a read built the way READ is
+    but long enough to give six results more than the RX FIFO holds, as READ
+    did when the FIFO held four. The engine runs out of commands before every
+    PULL, and the first result that does not fit finds the RX FIFO full, in
+    the middle of the transaction. It may wait as long as it likes, but inside
+    a transaction only with SCL low, and it must not lose or invent a byte
+    while it waits."""
     clkdiv = 2
     limit = LONGEST * clkdiv                         # no command keeps the bus still for longer by itself
-    b = Bench(i2c.Target(0x50, read=SENT), clkdiv, frame=3 * limit).go(*READ)
+    count = isa.FIFO_DEPTH // 2                      # bytes to read: two results each, and six for the three bytes written
+    sent = [(0xC5 + 0x79 * k) & 0xFF for k in range(count)]     # all different, none reads the same backwards (to 32 bytes)
+    last = count - 1                                 # every byte read is acknowledged but this one
+    cmds = [START, *write(0xA0), *write(0x10), START, *write(0xA1),
+            *(cmd for k in range(count) for cmd in read(k < last)), STOP]
+    results = [0xA0, 0, 0x10, 0, 0xA1, 0, *(r for k, byte in enumerate(sent) for r in (byte, int(k == last)))]
+    on_bus = [[(0xA0, True), (0x10, True)], [(0xA1, True), *((byte, k < last) for k, byte in enumerate(sent))]]
+    assert len(results) == isa.FIFO_DEPTH + 6
+    b = Bench(i2c.Target(0x50, read=sent), clkdiv, frame=3 * limit).go(*cmds)
     assert len(b.e.rx) == isa.FIFO_DEPTH and b.host.rx == []    # stopped on the full RX FIFO, mid-transaction
+    assert list(b.e.rx) == results[:isa.FIFO_DEPTH] and b.bus.scl[-1] == 0
     b.host.pop = True                                # now the host starts to pop
     b.go()
-    assert b.host.rx == READ_RX
+    assert b.host.rx == results
     assert not b.e.status() & isa.ST_RX_OVF
-    assert b.decoded() == READ_BUS and b.idle()
+    assert b.decoded() == on_bus and b.idle()
     assert max(n for level, n in model.runs(b.bus.scl) if level == 0) > limit   # it did wait, SCL low
     assert stuck_high(b.bus.sda, b.bus.scl, limit) == []
 

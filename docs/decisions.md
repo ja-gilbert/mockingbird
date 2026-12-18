@@ -694,3 +694,40 @@
   same sources now give 23,440 cells instead of 22,689, 31.7 % of the core
   instead of 31.6 %, and a worst setup slack in the slow corner under 7 ns where
   it was 7.60.
+
+## 12-11-2026 (program memory is 64 words)
+
+- **Each engine now has 64 words of program memory, in two pages of 32.** This
+  is the first of the two changes decided on 12-10. I wrote the RTL: 15 lines in
+  src/engine.v and src/project.v make PC, START and PTR 6 bits wide and the
+  memory 64 words. JMP keeps its page and MOV PC stays reserved, so no encoding
+  changes. The rules for the two pages are in docs/isa-v1.md.
+- **Tests.** 171 Python, 16 engine and 48 chip tests pass, and the 8 results
+  against the EEPROM model pass here. New are five Python tests, one engine test
+  and one chip test, all Claude Code's. In scratch copies it ran seven broken
+  versions of my edit and two broken models, and each fails at least one new
+  test. Two chip tests that load a full memory were down to 1.8 and 1.7 times
+  their passing time, so their timeouts went from 3 to 5 ms and from 1 to 2 ms.
+- **Hardened, and the layout is the trial's.** The run of isa/depth64 gives the
+  same tool messages, cell counts, wire lengths and clock table as the run of
+  trial/depth64 on 12-10, whose logic is the same. Cells fill 54.9 % of the
+  core: 38,382 cells, of them 4,906 flip-flops. No setup or hold violations and
+  no congestion; DRC, LVS, antenna and precheck pass. Gate level ran 48 tests:
+  40 passed and the 8 sigrok tests were skipped. The run took 2 h 51 m.
+- **Slack, left open on 12-10.** Worst setup slack in the slow, typical and fast
+  corners is 6.831, 11.629 and 13.546 ns at 64 words, against 6.936, 11.675 and
+  13.534 ns for main. The FIFO trial gave 6.618, 11.505 and 13.900 ns. Worst
+  hold slack is in the fast corner: 0.119 ns, against 0.117 for main. The
+  longest path in the slow corner runs from bit 0 of engine 1's PC to uo_out[2]
+  and arrives at 13.67 ns.
+- **The warnings stay, and are explained.** As in the trial there are 5 max-cap
+  violations in every corner and 3 max-slew violations in the slow corner. The
+  max-cap nets are five branches of the buffer tree that carries host data to
+  the memory write multiplexers, each driven by a buf_1 at 0.304 to 0.341 pF
+  against a limit of 0.300; two of them carry 11 and 26 antenna diodes. The
+  max-slew violations are the three pins of one net, driven by a nor4_1, at
+  2.558 ns against 2.507. The slack above is computed with these loads.
+  src/config.json stays as it is: MAX_TRANSITION_CONSTRAINT and
+  MAX_CAPACITANCE_CONSTRAINT would tighten the final check together with the
+  repair, and the repair runs before routing and the diodes add this load. This
+  closes the two items left open on 12-10.

@@ -245,14 +245,14 @@ async def push_drop_then_block(dut):
     SETP PIN 1, 1
 done: JMP done
 """
-    full = [1, 2, 3, 4]
+    full = list(range(1, isa.FIFO_DEPTH + 1))     # the RX FIFO is full from the start
     h = await run(dut, src, 12, rx=full)
     assert h.drops == 1 and h.pins.out == 1 and val(dut.stalled) == 1
     h.rx.popleft()                        # host pops one byte on both sides
     h.m.rx.popleft()
     for _ in range(4):
         await h.step()
-    assert list(h.rx) == [2, 3, 4, 0] and h.pins.out == 3   # dropped push still cleared ISR
+    assert list(h.rx) == full[1:] + [0] and h.pins.out == 3     # dropped push still cleared ISR
 
 
 @cocotb.test()

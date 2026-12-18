@@ -32,15 +32,16 @@ def run(chip, host, clocks, wires=None):
 def test_host_moves_one_byte_per_frame():
     chip = model.Chip()                              # engine stopped: nothing drains the TX FIFO
     host, e = model.Host(chip), chip.engines[0]
-    host.send(*range(6))
+    n = isa.FIFO_DEPTH
+    host.send(*range(n + 2))                         # two more than the TX FIFO holds
     level = []
-    for _ in range(6 * host.FRAME):
+    for _ in range((n + 2) * host.FRAME):
         host.clock()
         chip.clock()
         level.append(len(e.tx))
     assert (level[host.APPLY - 1], level[host.APPLY]) == (0, 1)
-    assert [level[k * host.FRAME + host.APPLY] for k in range(6)] == [1, 2, 3, 4, 4, 4]
-    assert host.refused == 2 and list(host.tx) == [4, 5]
+    assert [level[k * host.FRAME + host.APPLY] for k in range(n + 2)] == [*range(1, n + 1), n, n]
+    assert host.refused == 2 and list(host.tx) == [n, n + 1]
 
 
 # ---- UART at the common baud rates

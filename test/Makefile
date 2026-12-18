@@ -61,6 +61,12 @@ SIM_BUILD           = sim_build/engine
 VERILOG_SOURCES     = $(SRC_DIR)/engine.v
 TOPLEVEL            = engine
 COCOTB_TEST_MODULES = test_engine
+else ifeq ($(UNIT),fifo)
+# FIFO unit test: `make UNIT=fifo` drives src/fifo8.v directly.
+SIM_BUILD           = sim_build/fifo
+VERILOG_SOURCES     = $(SRC_DIR)/fifo8.v
+TOPLEVEL            = fifo8
+COCOTB_TEST_MODULES = test_fifo
 else
 # Include the testbench sources:
 VERILOG_SOURCES += $(PWD)/tb.v

@@ -44,13 +44,12 @@ TX_ENG, RX_ENG = 0, 1                   # uart_tx.s runs on engine 0 and uart_rx
 # baud: (CLKDIV, bytes each way). None is the CLKDIV the programs ship with, 54. The other two rates are
 # the ends of the range in row 1 of docs/flexibility-probe.md, with the headers' clock / (8 x baud).
 RATES = {115200: (None, 6), 230400: (27, 3), 9600: (651, 1)}
-# Six bytes are more than a FIFO holds. Only 00 and ff read the same backwards. The first byte of each row
+# Six bytes each way at the shipped rate. Only 00 and ff read the same backwards. The first byte of each row
 # also goes alone at 9600 baud: its first bit differs from the start bit and its last bit from both its
 # neighbours, so a read one bit early or late changes it, and on an inverted line it does not read as itself.
 TO_LINE = bytes([0x53, 0xA3, 0x00, 0xFF, 0x55, 0xD1])       # host to chip to sink
 TO_CHIP = bytes([0x4D, 0x5C, 0xFF, 0x00, 0xAA, 0x27])       # source to chip to host
 ALONE = (bytes([0x4B]), bytes([0x65]))                      # one byte each way after an idle line
-FLOOD = bytes([0x31, 0x62, 0xC4, 0x89, 0x13, 0x26, 0x4C, 0x98])     # nobody pops: four are kept and two dropped; then two more
 NINE = [0x1C3, 0x05A, 0x196]            # nine data bits each. The chip reads eight and takes the ninth for the stop bit,
 GOOD = bytes([0xC3, 0x96])              # so the middle frame has a bad stop bit and the other two a long one
 SHIPPED_BIT = 432                       # clocks in one bit of uart_tx.s as shipped: CLKDIV 54 x 8 ticks, 115,741 baud at 50 MHz
@@ -63,6 +62,13 @@ OFF_RATES = {804_687: 1242, 757_812: 1319}
 OFF_FAST = bytes([0x00, 0xFF, 0x40, 0x80, 0x55, 0xAA, 0x7F, 0xBF, 0x01, 0xFE, 0x41, 0x82,
                   0x54, 0xAB, 0x7E, 0xBD, 0x13, 0xEC, 0x4B, 0x96, 0x5A, 0xA5, 0x3C, 0xC3])
 OFF_SLOW = OFF_FAST[::-1]
+# Nobody pops: as many as the RX FIFO holds are kept and two dropped; then two more. Taken from the table above.
+FLOOD = OFF_FAST[:isa.FIFO_DEPTH + 4]
+assert len(FLOOD) == isa.FIFO_DEPTH + 4, "OFF_FAST has too few bytes for a FIFO of this size"
+# From the host to the line, three bytes more than the TX FIFO holds, from the same table. A push takes the host
+# 408 clocks and a byte takes the line 4320. So the engine has taken two bytes when the FIFO is first full, and
+# the push after that, the third past what the FIFO holds, is refused until the engine takes another.
+BURST = OFF_FAST[:isa.FIFO_DEPTH + 3]
 
 
 class Line(Pin):
@@ -105,15 +111,19 @@ async def exchange(dut, host, bit, what, sink=None, to_line=b"", source=None, to
     The sink must read exactly to_line and the host must pop exactly to_chip.
     Nothing more may come in the two bit times after that, and TX must then be
     high: the library cannot report the idle level, so this reads the pin. The
-    wait ends two frame times after the last byte was due."""
-    left, got = list(to_line), bytearray()
+    wait ends two frame times after the last byte was due.
+    -> for each push that found the TX FIFO full, how many bytes had gone in before it."""
+    left, got, refused = list(to_line), bytearray(), []
     await FallingEdge(dut.clk)                                  # line edges between the chip's clock edges
     if to_chip:
         source.write_nowait(to_chip)
     give_up = get_sim_time("ns") + (max(len(to_line), len(to_chip)) + 2) * 10 * bit * CLOCK_NS
     while get_sim_time("ns") < give_up and (len(got) < len(to_chip) or sink and sink.count() < len(to_line)):
-        if left and await host.push(left[0], eng=TX_ENG):       # refused while the TX FIFO is full
-            del left[0]
+        if left:
+            if await host.push(left[0], eng=TX_ENG):            # refused while the TX FIFO is full
+                del left[0]
+            else:
+                refused.append(len(to_line) - len(left))
         if len(got) < len(to_chip):
             if (byte := await host.pop(eng=RX_ENG)) is not None:
                 got.append(byte)
@@ -128,6 +138,7 @@ async def exchange(dut, host, bit, what, sink=None, to_line=b"", source=None, to
     assert sink is None or sink.idle() and dut.uo_out0.value == 1, (
         f"{what}: TX is not idle and high two bit times after the last byte")
     assert source is None or not await host.status(RX_ENG) & isa.ST_RX_OVF, f"{what}: RX_OVF is set"
+    return refused
 
 
 async def sent(dut, source, bit, frames):
@@ -148,22 +159,27 @@ async def pop_all(host, most):
     return bytes(got)
 
 
-@cocotb.test(timeout_time=3, timeout_unit="ms")
+@cocotb.test(timeout_time=6, timeout_unit="ms")
 async def uart_tx_is_read_by_cocotbext_sink(dut):
-    """programs/uart_tx.s as shipped, with UartSink at 115200 baud on TX. Six
-    bytes go out back to back, two more than the TX FIFO holds, and the sink
-    reads them. Then the line idles for a frame time and more, one byte goes
-    out alone, and the sink reads that.
+    """programs/uart_tx.s as shipped, with UartSink at 115200 baud on TX. Three
+    bytes more than the TX FIFO holds go out back to back. The host pushes
+    faster than the line sends, so the FIFO fills, a push is refused, and the
+    host refills the FIFO while the engine sends. The sink reads them all.
+    Then the line idles for a frame time and more, one byte goes out alone,
+    and the sink reads that.
 
     The rate, which the library cannot check to better than a few percent: TX
-    is also sampled every clock while the six bytes go out, and every level
+    is also sampled every clock while the burst goes out, and every level
     between the first start bit and the last stop bit must last a whole number
     of 432-clock bits, with at least one of exactly 432."""
     host, sink, _, bit = await start(dut, 115200, tx=True)
     trace = []
-    watch = cocotb.start_soon(sample(dut, 0, (len(TO_LINE) + 3) * 10 * bit, trace))   # longer than exchange() waits
-    await exchange(dut, host, bit, "six bytes back to back", sink=sink, to_line=TO_LINE)
+    watch = cocotb.start_soon(sample(dut, 0, (len(BURST) + 3) * 10 * bit, trace))     # longer than exchange() waits
+    refused = await exchange(dut, host, bit, f"{len(BURST)} bytes back to back", sink=sink, to_line=BURST)
     watch.cancel()
+    assert refused, "no push was refused: the TX FIFO was never full while the engine sent"
+    assert refused[0] > isa.FIFO_DEPTH, (                       # what the FIFO holds, and what the engine took meanwhile
+        f"a push was refused after {refused[0]} bytes: the TX FIFO holds {isa.FIFO_DEPTH}")
     levels = [n for _, n in runs_after_idle(trace, 1)]
     assert levels and all(n % SHIPPED_BIT == 0 for n in levels) and SHIPPED_BIT in levels, (
         f"TX levels lasted {levels} clocks; as shipped a bit is {SHIPPED_BIT} clocks")
@@ -174,9 +190,9 @@ async def uart_tx_is_read_by_cocotbext_sink(dut):
 @cocotb.test(timeout_time=3, timeout_unit="ms")
 async def uart_rx_reads_cocotbext_source(dut):
     """programs/uart_rx.s as shipped, with UartSource at 115200 baud on RX. Six
-    bytes arrive back to back, two more than the RX FIFO holds, while the host
-    pops, and the host gets them. Then the line idles for a frame time and
-    more, one byte arrives alone, and the host gets that."""
+    bytes arrive back to back while the host pops, and the host gets them.
+    Then the line idles for a frame time and more, one byte arrives alone, and
+    the host gets that."""
     host, _, source, bit = await start(dut, 115200, rx=True)
     await exchange(dut, host, bit, "six bytes back to back", source=source, to_chip=TO_CHIP)
     await ClockCycles(dut.clk, 10 * bit)
@@ -217,22 +233,26 @@ async def uart_both_ways_at_once_with_cocotbext(dut, baud):
                    sink=sink, to_line=TO_LINE[:count], source=source, to_chip=TO_CHIP[:count])
 
 
-@cocotb.test(timeout_time=3, timeout_unit="ms")
+@cocotb.test(timeout_time=6, timeout_unit="ms")
 async def uart_rx_overflow_keeps_step_with_cocotbext_source(dut):
-    """Eight bytes arrive back to back at 115200 baud and the host pops nothing
-    until six of them are in. The RX FIFO keeps the first four, the next two
-    are dropped and RX_OVF and RX_FULL are set. The host then empties the FIFO
-    during the seventh frame, before its stop bit, so the seventh and eighth
-    bytes must arrive whole: the receiver is still in step with the line."""
+    """Four bytes more than the RX FIFO holds arrive back to back at 115200 baud
+    and the host pops nothing until all but two of them are in. The RX FIFO
+    keeps the first ones until it is full, the next two are dropped and RX_OVF
+    and RX_FULL are set. The host starts to pop one bit into the frame after
+    those, and its first pop is done before that frame's stop bit. So the last
+    two bytes find room and must arrive whole: the receiver is still in step
+    with the line. Emptying the FIFO takes the host longer than a frame, so the
+    first of the two is in before the host gets to the end."""
     host, _, source, bit = await start(dut, 115200, rx=True)
     kept, late = FLOOD[:isa.FIFO_DEPTH], FLOOD[isa.FIFO_DEPTH + 2:]
     await FallingEdge(dut.clk)
     source.write_nowait(FLOOD)
     await ClockCycles(dut.clk, (len(FLOOD) - len(late)) * 10 * bit + bit)
-    assert source.count() == len(late) - 1, "the source should be one bit into its seventh frame"
+    assert source.count() == len(late) - 1, "the source should be one bit into the frame after the dropped ones"
     st = await host.status(RX_ENG)
-    assert st & isa.ST_RX_OVF and st & isa.ST_RX_FULL, f"status {st:#04x} after six frames with no pop"
-    got = await pop_all(host, len(kept))                        # a status frame and five pops take under six bit times
+    assert st & isa.ST_RX_OVF and st & isa.ST_RX_FULL, f"status {st:#04x} after {len(FLOOD) - len(late)} frames with no pop"
+    # A host frame is 408 clocks and a bit 434: the status frame and the first pop take under two bit times.
+    got = await pop_all(host, len(kept) + len(late))            # the FIFO's bytes, and what came in meanwhile
     await sent(dut, source, bit, len(late))
     got += await pop_all(host, len(late))
     assert got == kept + late, (f"the host popped {got.hex(' ')}; {kept.hex(' ')} came before the FIFO was full"

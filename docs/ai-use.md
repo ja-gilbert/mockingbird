@@ -581,3 +581,36 @@ On 12-10 the planning session read both hardening runs from the job logs, compar
 Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
 
 Totals on main are unchanged: 166 Python tests, 15 engine tests, 47 chip tests, all passing, and 8 results against the EEPROM model, which are skipped where the file is absent.
+
+## 12-11-2026
+
+The first change decided on 12-10 is on the branch isa/depth64: 64 words of
+program memory. A planning session in my Claude project gave me the steps and
+wrote the prompt for Claude Code. I wrote the RTL myself, 15 lines in
+src/engine.v and src/project.v, and it passed the three suites, the trial's two
+tests among them.
+
+In one Claude Code session Claude read my RTL against the prompt's list, which
+follows the trial's edit, found that it matches on every point and has no lint
+warnings, and did not edit it. It took the trial marking out of the two tests,
+added five Python tests, ran the four suites, and ran seven broken versions of
+my edit and two broken models in scratch copies. It wrote the new section of
+docs/isa-v1.md. It found that two chip tests had come close to their timeouts,
+which the prompt had not foreseen. I had it raise them and correct the lines the
+change made stale in the docs, the Python package and test/test.py, and one
+comment line of programs/i2c_master.s, whose assembled words are unchanged. I
+changed the comment in src/engine.v myself.
+
+It also downloaded the reports of the three hardening runs of 12-10, which the
+planning session cannot reach, and read the slack, the longest paths and the
+nets behind the warnings. It suggested setting MAX_TRANSITION_CONSTRAINT and
+MAX_CAPACITANCE_CONSTRAINT a little under the library limits. The planning
+session read LibreLane's source at the flow's version and advised against it,
+for the reason in docs/decisions.md, and I left src/config.json alone.
+
+The planning session read the hardening run of the branch from the job logs and
+found it the same as the trial run in every figure the log shows. Claude drafted
+this entry and the one in docs/decisions.md, and I typed them in.
+
+Totals now: 171 Python tests, 16 engine tests, 48 chip tests, all passing, and 8
+results against the EEPROM model, which are skipped where the file is absent.

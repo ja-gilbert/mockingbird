@@ -26,7 +26,7 @@ receiver, an SPI master and an I2C master with clock stretching.
   scratch registers X and Y, an output shift register OSR and an input shift
   register ISR.
 - **Program memory.** 64 words of 16 bits, written by the host.
-- **FIFOs.** Four bytes each way between host and engine.
+- **FIFOs.** Sixteen bytes each way between host and engine.
 - **Pin registers.** The engine reads all 16 inputs through two-flop
   synchronizers. It writes output levels on `uo[0..6]` and `uio[0..7]`, and
   the direction of each `uio` pin. Open-drain signalling, as I2C needs, is

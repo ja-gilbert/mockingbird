@@ -115,8 +115,9 @@ async def id_and_idle_status(dut):
 @cocotb.test(timeout_time=1, timeout_unit="ms")
 async def push_acceptance_and_flush(dut):
     host = await reset(dut)
-    accepted = [await host.push(i) for i in range(5)]
-    assert accepted == [True] * 4 + [False], accepted
+    n = isa.FIFO_DEPTH                                          # one push more than the TX FIFO holds
+    accepted = [await host.push(i) for i in range(n + 1)]
+    assert accepted == [True] * n + [False], f"accepted: {accepted}"
     assert await host.status() == isa.ST_TX_FULL
     assert await host.pop() is None
     await host.cfg("CTRL", isa.CTRL_CLR)
@@ -191,21 +192,27 @@ async def uart_rx_frames_reach_host(dut):
     assert got == [e.pop() for _ in range(3)]
 
 
-@cocotb.test(timeout_time=1, timeout_unit="ms")
+@cocotb.test(timeout_time=2, timeout_unit="ms")
 async def uart_rx_overflow_is_flagged_and_stays_in_frame(dut):
-    """Fourteen bytes arrive back to back while the host is not listening. The
-    engine keeps the first four, drops what does not fit with RX_OVF set, and
-    stays in step with the line: everything the host pops, during the stream
-    and after it, is a byte that was really sent, in order."""
+    """Bytes arrive back to back while the host is not listening, and go on
+    arriving while it drains the FIFO and for two bytes more. The engine keeps
+    the first ones until the RX FIFO is full, drops what does not fit with
+    RX_OVF set, and stays in step with the line: everything the host pops,
+    during the stream and after it, is a byte that was really sent, in order."""
     div = 4
     cpb = 8 * div
+    n = isa.FIFO_DEPTH
     host = await reset(dut)
     prog = asm.assemble((PROGS / "uart_rx.s").read_text())
     rx = prog.pins["RX"]
     host.pin(rx, 1)
     await host.load(prog, CLKDIV=div)
     await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR)
-    sent = list(range(0x41, 0x4F))                  # increasing, so "in order" is easy to check
+    # A byte is 10 * cpb = 320 clocks on the line and a host frame is 408. n + 2 bytes come before the host looks.
+    # Its status frame and n pops then take (n + 1) * 408 clocks, at 16 bytes 6936, in which 22 more bytes begin.
+    # Two more follow, so the stream outlasts the drain: 42 bytes at 16.
+    count = n + 2 + -(-(n + 1) * 408 // (10 * cpb)) + 2
+    sent = list(range(0x41, 0x41 + count))          # increasing, so "in order" is easy to check
     wave = [1] * 40 + [s for b in sent for s in uart.waveform(b, cpb)] + [1] * 40
 
     async def line():
@@ -214,16 +221,17 @@ async def uart_rx_overflow_is_flagged_and_stays_in_frame(dut):
             host.pin(rx, level)
 
     stream = cocotb.start_soon(line())
-    await ClockCycles(dut.clk, 40 + 6 * 10 * cpb + 100)     # inside the seventh byte
+    await ClockCycles(dut.clk, 40 + (n + 2) * 10 * cpb + 100)   # inside the byte after the first two that did not fit
     st = await host.status()
     assert st & isa.ST_RX_OVF and st & isa.ST_RX_FULL, f"status {st:#04x}"
-    got = [await host.pop() for _ in range(4)]      # the stream is still running
+    got = [await host.pop() for _ in range(n)]      # the stream is still running
+    assert not stream.done(), "the stream ended before the host had drained the FIFO"
     await stream
     while len(got) <= len(sent) and (b := await host.pop()) is not None:    # one byte too many ends it
         got.append(b)
     popped = f"the host popped {got}"               # a string: cocotb cuts a list in a message to six items
-    assert got[:4] == sent[:4], popped
-    assert 4 < len(got) < len(sent), popped         # more arrived after the drain; some were lost
+    assert got[:n] == sent[:n], popped
+    assert n < len(got) < len(sent), popped         # more arrived after the drain; some were lost
     assert set(got) <= set(sent) and got == sorted(set(got)), popped    # only real bytes, in order
 
 
@@ -443,11 +451,14 @@ async def pump_read(dut, div, delay=0, give_up=GIVE_UP):
     assert on_chip == in_model, (on_chip, in_model)
 
 
-@cocotb.test(skip=not PUMP.exists(), timeout_time=4, timeout_unit="ms")
+# The timeout outlasts the test's own message for a stuck round. pump_read gives a round up after
+# FIFO_DEPTH * GIVE_UP * div // 408 + 1 status frames: at 16 bytes 1286 frames, 10.49 ms, and the last round
+# starts under 0.7 ms into the test. 10.49 ms is computed from that loop bound, not run with a stuck pump.
+@cocotb.test(skip=not PUMP.exists(), timeout_time=12, timeout_unit="ms")
 async def i2c_read_with_repeated_start_matches_model(dut):
     """programs/i2c_pump.s on the chip: a pointer write, a repeated START and two
     bytes read from a target, ACK then NACK. The read takes 23 command bytes and
-    the TX FIFO holds four, so the host refills it in rounds with the engine
+    the TX FIFO holds sixteen, so the host refills it in rounds with the engine
     stopped, which holds the bus as it is. A round has no clock budget: it ends
     when a status frame shows the engine waiting on an empty TX FIFO and the bus
     did not move during that frame. The results, the decoded bus and the length
@@ -460,7 +471,10 @@ LATE = 48           # clocks of 20 ns: the longest data valid time at 400 kHz, 9
 LONGEST = 16 * isa.DEPTH    # ticks: every word of a program once, each at full delay
 
 
-@cocotb.test(skip=not PUMP.exists(), timeout_time=3, timeout_unit="ms")
+# The timeout outlasts the test's own message for a stuck round, as above: FIFO_DEPTH * LONGEST * PUMP_400K // 408 + 1
+# status frames, at 16 bytes 402 frames, 3.28 ms, and the last round starts under 0.8 ms into the test. 3.28 ms is
+# computed from that loop bound, not run with a stuck pump.
+@cocotb.test(skip=not PUMP.exists(), timeout_time=5, timeout_unit="ms")
 async def i2c_read_from_a_late_target_matches_model(dut):
     """The same read at the pump's 400 kHz divider from a target that answers
     late: every level it puts on SDA, an ACK, a data bit or a release, comes
@@ -479,22 +493,27 @@ async def i2c_read_from_a_late_target_matches_model(dut):
 TARGET = PROGS / "spi_target.s"
 
 
-@cocotb.test(skip=not TARGET.exists(), timeout_time=1, timeout_unit="ms")
-async def spi_target_frames_match_model(dut):
+async def spi_target_frames(dut, frames, back):
     """programs/spi_target.s on the chip, with a bench controller on its pins.
-    Four bytes wait in the TX FIFO when the engine starts. Two frames at 1 MHz
-    carry four bytes each way: the controller and an independent decoder read
-    the queued bytes off MISO, the host pops the bytes that came in, and MISO
-    has the model's level on every clock. The bus is idle before the first
-    frame and after the last for as long as every word of the program takes
-    at full delay, so the test does not depend on how fast the program starts
-    or finishes."""
-    sent, back = [0xC5, 0x3A, 0x96, 0x0F], [0x1E, 0xD2, 0x47, 0xA9]
+    back waits in the TX FIFO when the engine starts, and these frames come in
+    at 1 MHz with nobody pushing or popping. The controller and an independent
+    decoder read the queued bytes off MISO, the host pops the bytes that came
+    in, and MISO has the model's level on every clock. The bus is idle before
+    the first frame and after the last for as long as every word of the
+    program takes at full delay, so the test does not depend on how fast the
+    program starts or finishes. -> the status before the start and after the
+    last frame, before the host pops."""
+    sent = [byte for frame in frames for byte in frame]
+    cuts = [sum(len(f) for f in frames[:k]) for k in range(len(frames) + 1)]
+    answers = [back[a:b] for a, b in zip(cuts, cuts[1:])]       # what the controller must read, frame by frame
     host = await reset(dut)
     prog = asm.assemble(TARGET.read_text())
     pin = prog.pins
     longest = 16 * isa.DEPTH * max(prog.cfg.get("CLKDIV", 1), 1)
-    ctl = spi.Controller(25).idle(longest).frame(sent[:1]).frame(sent[1:]).idle(longest)
+    ctl = spi.Controller(25).idle(longest)
+    for frame in frames:
+        ctl.frame(frame)
+    ctl.idle(longest)
     wires = list(zip(ctl.cs, ctl.sck, ctl.mosi))
 
     host.pin(pin["CS"], 1)                                      # no frame is under way when the engine starts
@@ -502,6 +521,7 @@ async def spi_target_frames_match_model(dut):
     await host.cfg("CTRL", isa.CTRL_CLR)
     for byte in back:
         assert await host.push(byte)
+    before = await host.status()
     await host.cfg("CTRL", isa.CTRL_RUN)
     miso = []
     for levels in wires:
@@ -509,11 +529,12 @@ async def spi_target_frames_match_model(dut):
         miso.append((int(dut.uo_out.value) >> pin["MISO"]) & 1)
         for name, level in zip(("CS", "SCK", "MOSI"), levels):
             host.pin(pin[name], level)
-    got = [await host.pop() for _ in range(5)]
-    assert got == [*sent, None], got
-    assert not await host.status() & isa.ST_RX_OVF
-    assert ctl.read(miso) == [back[:1], back[1:]], ctl.read(miso)
-    assert spi.decode(ctl.cs, ctl.sck, ctl.mosi, miso) == [(sent[:1], back[:1]), (sent[1:], back[1:])]
+    after = await host.status()
+    got = [await host.pop() for _ in range(len(sent) + 1)]
+    assert got == [*sent, None], f"the host popped {got}"
+    assert not after & isa.ST_RX_OVF, f"status {after:#04x}"
+    assert ctl.read(miso) == answers, f"the controller read {ctl.read(miso)}"
+    assert spi.decode(ctl.cs, ctl.sck, ctl.mosi, miso) == list(zip(frames, answers))
 
     chip = model.Chip()
     chip.set_input(pin["CS"], 1)
@@ -537,7 +558,30 @@ async def spi_target_frames_match_model(dut):
         chip.clock()
     differ = [t for t in range(len(wires)) if miso[t] != ref[t]]
     assert not differ, f"MISO differs from the model on {len(differ)} clocks, first at clock {differ[0]}"
-    assert [e.pop() for _ in range(5)] == got
+    assert [e.pop() for _ in range(len(sent) + 1)] == got
+    return before, after
+
+
+@cocotb.test(skip=not TARGET.exists(), timeout_time=1, timeout_unit="ms")
+async def spi_target_frames_match_model(dut):
+    """Four bytes wait in the TX FIFO when the engine starts, and two frames,
+    of one byte and of three, carry four bytes each way."""
+    sent, back = [0xC5, 0x3A, 0x96, 0x0F], [0x1E, 0xD2, 0x47, 0xA9]
+    await spi_target_frames(dut, [sent[:1], sent[1:]], back)
+
+
+@cocotb.test(skip=not TARGET.exists(), timeout_time=2, timeout_unit="ms")
+async def spi_target_takes_a_burst_as_long_as_a_fifo(dut):
+    """One frame carries as many bytes each way as a FIFO holds, and the host
+    neither pushes nor pops while it runs. The TX FIFO is full when the engine
+    starts and empty after the frame, and the RX FIFO is then full with
+    RX_OVF clear: the whole burst went through both FIFOs and nothing was
+    dropped. The bytes are those of the burst in tests/test_spi_target.py."""
+    sent = [(37 * k + 11) & 0xFF for k in range(isa.FIFO_DEPTH)]
+    back = [(149 * k + 7) & 0xFF for k in range(isa.FIFO_DEPTH)]
+    before, after = await spi_target_frames(dut, [sent], back)
+    assert before & isa.ST_TX_FULL, f"status {before:#04x} before the start: the TX FIFO is not full"
+    assert after & isa.ST_RX_FULL and after & isa.ST_TX_EMPTY, f"status {after:#04x} after the frame"
 
 
 def frames_of(levels, reset=2500):
@@ -595,7 +639,7 @@ async def ws2812_frames_match_model(dut):
 
 def alone(prog, pushes, n, wires=None, **cfg):
     """The model running this one program on engine 0 with nothing else loaded:
-    FIFO filled while stopped, then n clocks. -> the Chip, for its traces."""
+    the pushes go in while stopped, then n clocks. -> the Chip, for its traces."""
     chip = model.Chip()
     chip.load(prog, **cfg)
     e = chip.engines[0]
@@ -618,7 +662,7 @@ loop: PULL
 """
 
 
-@cocotb.test(timeout_time=2, timeout_unit="ms")
+@cocotb.test(timeout_time=3, timeout_unit="ms")
 async def engines_are_addressed_separately(dut):
     """Host commands reach the engine they name and no other. Stopped: pushes
     fill one TX FIFO and a clear empties one. Then all four engines get the same
@@ -627,7 +671,7 @@ async def engines_are_addressed_separately(dut):
     way, so program words, config, pushes and pops are all per engine."""
     host = await reset(dut)
     for eng in range(4):
-        for i in range(eng + 1):                                # engine k gets k + 1 bytes
+        for i in range(isa.FIFO_DEPTH if eng == 3 else eng + 1):    # one, two and three bytes; engine 3 a full FIFO
             assert await host.push(i, eng=eng)
     assert [await host.status(eng) for eng in range(4)] == [0, 0, 0, isa.ST_TX_FULL]
     await host.cfg("CTRL", isa.CTRL_CLR, eng=1)
@@ -760,7 +804,7 @@ async def four_protocols_run_at_once(dut):
 
 # ---- links between engines, and the RX_OVF clear
 
-@cocotb.test(timeout_time=2, timeout_unit="ms")
+@cocotb.test(timeout_time=4, timeout_unit="ms")
 async def link_carries_bytes_between_engines(dut):
     """Engines 0 and 1 both echo. Engine 1's TX FIFO is linked to engine 0's RX
     FIFO, so a byte pushed to engine 0 comes back from engine 1 with no host
@@ -776,13 +820,14 @@ async def link_carries_bytes_between_engines(dut):
     st = await host.status(1)
     assert st & isa.ST_TX_FULL and st & isa.ST_TX_EMPTY         # reads full to the host, yet is empty
     assert not await host.push(0xEE, eng=1)                     # and it refuses the host's byte
+    most = 4 * isa.FIFO_DEPTH + 2                               # 4 full FIFOs, one byte in each engine
     sent = []
-    for b in range(1, 40):                                      # push until the whole chain is full
+    for b in range(1, most + 2):                                # push until the whole chain is full: at most one too many
         if not await host.push(b, eng=0):
             break
         sent.append(b)
-    assert len(sent) == 18, sent                                # 4 FIFOs of 4, one byte in each engine
-    _, st, head = await host.xfer(isa.CMD_POP, eng=0)           # engine 0's RX FIFO holds four bytes
+    assert len(sent) == most, f"the chain took {len(sent)} bytes, not {most}: {sent}"
+    _, st, head = await host.xfer(isa.CMD_POP, eng=0)           # engine 0's RX FIFO is full
     assert not st & isa.ST_RX_VALID and head == 0               # a linked RX FIFO reads empty: refused
     assert st & isa.ST_RX_FULL                                  # RX_FULL still shows the backlog
     got = []
@@ -791,7 +836,7 @@ async def link_carries_bytes_between_engines(dut):
     assert got == sent, f"the host pushed {sent} and popped {got}"
 
 
-@cocotb.test(timeout_time=2, timeout_unit="ms")
+@cocotb.test(timeout_time=4, timeout_unit="ms")
 async def higher_engine_wins_a_shared_link_source(dut):
     """Engines 1 and 2 both link to engine 0's RX FIFO. Engine 2, the higher
     number, gets every byte, also while its own TX FIFO is full: nothing is
@@ -805,14 +850,15 @@ async def higher_engine_wins_a_shared_link_source(dut):
         await host.cfg("LINK", isa.LINK_EN | 0, eng=eng)
     for eng in (0, 1):                                          # engine 2 stays stopped for now
         await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=eng)
+    most = 3 * isa.FIFO_DEPTH + 1                               # 3 full FIFOs, one byte in engine 0
     sent = []
-    for b in range(1, 40):                                      # until every stage is full
+    for b in range(1, most + 2):                                # until every stage is full: at most one push too many
         if not await host.push(b, eng=0):
             break
         sent.append(b)
-    assert len(sent) == 13, sent                                # 3 FIFOs of 4, one byte in engine 0
+    assert len(sent) == most, f"the stages took {len(sent)} bytes, not {most}: {sent}"
     assert await host.pop(1) is None                            # nothing went to the lower engine
-    await host.cfg("CTRL", isa.CTRL_RUN, eng=2)                 # no CLR: its TX FIFO holds four bytes
+    await host.cfg("CTRL", isa.CTRL_RUN, eng=2)                 # no CLR: its TX FIFO is full
     got = []
     while len(got) <= len(sent) and (b := await host.pop(2)) is not None:
         got.append(b)
@@ -931,14 +977,16 @@ async def an_engine_can_link_to_itself(dut):
     assert (int(dut.uo_out.value) >> prog.pins["DONE"]) & 1
 
 
-@cocotb.test(timeout_time=1, timeout_unit="ms")
+@cocotb.test(timeout_time=2, timeout_unit="ms")
 async def rx_ovf_clears_without_clearing_the_engine(dut):
-    """Six UART frames arrive and nobody pops: four are kept, two are dropped
-    and RX_OVF is set. CTRL bit 2 clears the flag and nothing else: the engine
-    keeps running, the four bytes stay in the FIFO, and the next frame is
-    received as usual."""
+    """Two UART frames more than the RX FIFO holds arrive and nobody pops: the
+    FIFO fills, two are dropped and RX_OVF is set. CTRL bit 2 clears the flag
+    and nothing else: the engine keeps running, the bytes stay in the full
+    FIFO, and the next frame is received as usual."""
     div = 4
     cpb = 8 * div
+    n = isa.FIFO_DEPTH
+    sent = list(range(0x41, 0x41 + n + 3))          # n are kept, two are dropped, one comes later: all different
     host = await reset(dut)
     prog = asm.assemble((PROGS / "uart_rx.s").read_text())
     rx = prog.pins["RX"]
@@ -952,16 +1000,17 @@ async def rx_ovf_clears_without_clearing_the_engine(dut):
             await FallingEdge(dut.clk)
             host.pin(rx, level)
 
-    await frames(0x41, 0x42, 0x43, 0x44, 0x45, 0x46)
+    await frames(*sent[:n + 2])
     st = await host.status()
     assert st & isa.ST_RX_OVF and st & isa.ST_RX_FULL, f"status {st:#04x}"
     await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR_OVF)
     st = await host.status()
     assert not st & isa.ST_RX_OVF, f"status {st:#04x}"
     assert st & isa.ST_RUNNING and st & isa.ST_RX_FULL, f"status {st:#04x}"
-    assert [await host.pop() for _ in range(5)] == [0x41, 0x42, 0x43, 0x44, None]
-    await frames(0x47)
-    assert await host.pop() == 0x47
+    got = [await host.pop() for _ in range(n + 1)]
+    assert got == sent[:n] + [None], f"the host popped {got}"
+    await frames(sent[-1])
+    assert await host.pop() == sent[-1]
     assert not await host.status() & isa.ST_RX_OVF
 
 
@@ -1062,3 +1111,34 @@ async def two_programs_share_one_memory(dut):
     chip.clock(n)
     rtl, ref = runs_after_idle(trace, 1), runs_after_idle(chip.pin_trace(tx.pins["TX"]), 1)
     assert rtl == ref, f"TX runs on the chip {rtl} and in the model {ref}"
+
+
+# ---- 16-byte FIFOs
+
+@cocotb.test(timeout_time=3, timeout_unit="ms")
+async def sixteen_bytes_go_through_both_fifos(dut):
+    """The echo program on engine 2, in three rounds of 5, 16 and 16
+    bytes with no CLR in between, so that the later rounds start in the middle
+    of the storage and the pointers of both FIFOs go once around. In a round of
+    16 the stopped engine takes sixteen pushes and refuses a seventeenth with
+    TX_FULL set. Running, it moves them all to the RX FIFO, which shows RX_FULL
+    without RX_OVF. The host then pops every byte in order, and one more pop
+    gives nothing."""
+    eng = 2
+    host = await reset(dut)
+    await host.load(asm.assemble(ECHO), eng=eng, CLKDIV=1)
+    moved = isa.ST_RX_VALID | isa.ST_RUNNING | isa.ST_STALLED | isa.ST_TX_EMPTY     # all echoed, waiting in PULL
+    first = 0x31
+    for count in (5, 16, 16):
+        data = list(range(first, first + count))                # no byte comes twice in the whole test
+        first += count
+        for k, b in enumerate(data):                            # the engine is stopped
+            assert await host.push(b, eng=eng), f"round of {count}: push {k + 1} was refused"
+        if count == 16:                                         # refused: TX_FULL is set in its status byte
+            assert not await host.push(0xEE, eng=eng), "a seventeenth push was accepted"
+        await host.cfg("CTRL", isa.CTRL_RUN, eng=eng)           # no CLR: it would empty both FIFOs
+        st = await host.status(eng)                             # 16 bytes take 64 clocks, the frame 408
+        assert st == moved | (isa.ST_RX_FULL if count == 16 else 0), f"round of {count}: status {st:#04x}"
+        await host.cfg("CTRL", 0, eng=eng)
+        got = [await host.pop(eng) for _ in range(count + 1)]
+        assert got == data + [None], f"round of {count}: the host popped {got}"
