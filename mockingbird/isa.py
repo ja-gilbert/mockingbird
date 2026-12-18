@@ -4,7 +4,7 @@ version 1 changes in docs/isa-v1.md."""
 
 WIDTH = 8
 DEPTH = 64
-FIFO_DEPTH = 4
+FIFO_DEPTH = 16
 NPINS = 16
 
 # Opcodes, instr[15:12]

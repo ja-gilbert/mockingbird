@@ -34,6 +34,11 @@ CTRL = isa.CFG["CTRL"]
 
 SENT = [0xC5, 0x3A, 0x96, 0x0F]      # controller to target; no byte reads the same backwards
 BACK = [0x1E, 0xD2, 0x47, 0xA9]      # target to controller
+# A burst: as many bytes each way as a FIFO holds. The steps are odd, so no byte comes twice in a list. At 16
+# bytes the lists share none with each other or with the other data here, no byte reads the same backwards,
+# and none is 0x00 or 0xFF.
+BURST_SENT = [(37 * k + 11) & 0xFF for k in range(isa.FIFO_DEPTH)]
+BURST_BACK = [(149 * k + 7) & 0xFF for k in range(isa.FIFO_DEPTH)]
 
 
 def table(name):
@@ -158,14 +163,21 @@ def test_program_header():
 
 
 def test_bytes_both_ways_in_one_frame():
-    """Four bytes each way at 1 MHz, checked at the host side, at the controller
-    and on the wires by the decoder. Nobody pops: four bytes just fit the RX
-    FIFO."""
-    b = Bench(FLOOR, tx=BACK).frame(SENT).rest()
-    assert list(b.e.rx) == SENT
-    assert not b.e.status() & isa.ST_RX_OVF
-    assert b.read() == [BACK]
-    assert b.decoded() == [(SENT, BACK)]
+    """A burst of as many bytes each way as a FIFO holds, in one frame, at 1 MHz
+    and at the half period from the table. Nobody pushes or pops while it
+    runs: the TX FIFO is full when the engine starts, the bytes that come in
+    just fit the RX FIFO, which is full at the end, and nothing is dropped.
+    Checked at the host side, at the controller and on the wires by the
+    decoder."""
+    for half in (FLOOR, table("HALF_PERIOD")):
+        b = Bench(half, tx=BURST_BACK)
+        assert b.e.status() & isa.ST_TX_FULL, f"half period {half}: the TX FIFO is not full at the start"
+        b.frame(BURST_SENT).rest()
+        st = b.e.status()
+        assert list(b.e.rx) == BURST_SENT, f"half period {half}: received {list(b.e.rx)}"
+        assert st & isa.ST_RX_FULL and st & isa.ST_TX_EMPTY and not st & isa.ST_RX_OVF, f"half period {half}: status {st:#04x}"
+        assert b.read() == [BURST_BACK], f"half period {half}: the controller read {b.read()}"
+        assert b.decoded() == [(BURST_SENT, BURST_BACK)]
 
 
 def test_bytes_keep_their_order_across_frames():
@@ -274,20 +286,21 @@ def test_empty_tx_fifo_sends_the_filler():
 
 
 def test_full_rx_fifo_drops_bytes_and_stays_in_step():
-    """Six bytes arrive and nobody pops. The first four are kept, the last two
-    are dropped with RX_OVF set, and the program does not wait: the transmit
-    side keeps going, and when the host has emptied the FIFO the next frame is
+    """Two bytes more than the RX FIFO holds arrive in one frame and nobody
+    pops. The first ones are kept until the FIFO is full, the last two are
+    dropped with RX_OVF set, and the program does not wait: the transmit side
+    keeps going, and when the host has emptied the FIFO the next frame is
     received whole."""
     fill = table("FILL")
-    b = Bench(FLOOR, tx=BACK).frame([*SENT, 0x77, 0x88]).rest()
-    assert list(b.e.rx) == SENT
-    assert b.e.status() & isa.ST_RX_OVF
-    assert b.read() == [[*BACK, fill, fill]]
+    b = Bench(FLOOR, tx=BURST_BACK).frame([*BURST_SENT, 0x77, 0x88]).rest()
+    assert list(b.e.rx) == BURST_SENT                # as many as the FIFO holds
+    assert b.e.status() & isa.ST_RX_OVF and b.e.status() & isa.ST_RX_FULL
+    assert b.read() == [[*BURST_BACK, fill, fill]]
     b.host.pop = True
     b.rest()
-    assert b.host.rx == SENT
+    assert b.host.rx == BURST_SENT
     b.frame([0x5A, 0xA3]).rest()
-    assert b.host.rx == [*SENT, 0x5A, 0xA3]
+    assert b.host.rx == [*BURST_SENT, 0x5A, 0xA3]
     assert b.read()[1] == [fill, fill]
 
 

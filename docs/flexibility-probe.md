@@ -5,6 +5,12 @@ the chip as it is, and where does it fall short? Nothing under `src/` changed
 for this probe and it proposes no version 1 design. It only records what fits,
 what does not, and why.
 
+*Note, 2026-12-17.* This page stays as measured on the version 0 chip. The
+chip has changed since in resources that the table "What the chip gives"
+lists, among them 64 words of program memory and 16-byte FIFOs (gaps C and
+A). `docs/isa-v1.md` has the changes. The figures on this page have not been
+measured again.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the

@@ -12,6 +12,7 @@ version 1 spec later.
 |---|---|---|
 | NENGINES | 4 | the most the host frame's 2-bit `eng` field can address |
 | DEPTH | 64 | program words per engine, in two pages of 32 words; 32 in v0 |
+| FIFO_DEPTH | 16 | bytes in each TX and each RX FIFO; 4 in v0 |
 
 The instruction set and the host frame format are unchanged.
 

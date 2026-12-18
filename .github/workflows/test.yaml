@@ -32,6 +32,9 @@ jobs:
           # engine unit tests: src/engine.v against the model, clock for clock
           make UNIT=engine COCOTB_RESULTS_FILE=results_engine.xml
           python -m cocotb_tools.check_results results_engine.xml
+          # FIFO unit tests: src/fifo8.v against a queue, clock for clock
+          make UNIT=fifo COCOTB_RESULTS_FILE=results_fifo.xml
+          python -m cocotb_tools.check_results results_fifo.xml
           # chip-level tests through the SPI host port
           make
           # make will return success even if the tests fail, so check results.xml for failed tests

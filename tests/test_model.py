@@ -31,7 +31,8 @@ def test_uart_tx_bytes_and_bit_timing():
 
 def test_host_fifo_acceptance():
     e = model.Chip().engines[0]
-    assert [e.push(i) for i in range(5)] == [True] * 4 + [False]
+    n = isa.FIFO_DEPTH                              # one push more than the TX FIFO holds
+    assert [e.push(i) for i in range(n + 1)] == [True] * n + [False]
     assert e.status() & isa.ST_TX_FULL
     assert e.pop() is None
 
@@ -79,26 +80,30 @@ def test_uart_rx_good_and_bad_frames():
 
 
 def test_uart_rx_overflow_is_flagged_and_stays_in_frame():
-    # Twelve bytes back to back with the host not listening. The FIFO keeps four and
-    # the rest are dropped with RX_OVF set. The host then drains in the middle of a
-    # frame: that frame and the ones after it must still be received correctly.
+    # Bytes back to back with the host not listening: twice what the FIFO holds and
+    # four more. The FIFO keeps as many as it holds and the next two are dropped with
+    # RX_OVF set. The host then drains in the middle of a frame: that frame and the
+    # ones after it must still be received correctly, until the FIFO is full again
+    # and the last two are dropped.
     div = 4
     cpb = 8 * div
+    n = isa.FIFO_DEPTH
     chip = chip_with("uart_rx", CLKDIV=div)
     chip.start()
     e = chip.engines[0]
-    sent = list(range(0x41, 0x4D))
+    sent = list(range(0x41, 0x41 + 2 * n + 4))      # n kept, 2 dropped, n kept, 2 dropped: all different
     wave = [1] * 40 + [s for b in sent for s in uart.waveform(b, cpb)] + [1] * 400
-    drain_at = 40 + 6 * 10 * cpb + 100              # inside the seventh byte
+    drain_at = 40 + (n + 2) * 10 * cpb + 100        # inside the byte after the two dropped ones
     got = []
     for t, level in enumerate(wave):
         if t == drain_at:
-            assert e.status() & isa.ST_RX_OVF       # the host can see that it lost bytes
-            got += [e.pop() for _ in range(4)]
+            st = e.status()                         # the host can see that it lost bytes, and that the FIFO is full
+            assert st & isa.ST_RX_OVF and st & isa.ST_RX_FULL and len(e.rx) == n
+            got += [e.pop() for _ in range(n)]
         chip.set_input(1, level)
         chip.clock()
-    got += [e.pop() for _ in range(5)]
-    assert got == [0x41, 0x42, 0x43, 0x44, 0x47, 0x48, 0x49, 0x4A, None], got
+    got += [e.pop() for _ in range(n + 1)]
+    assert got == sent[:n] + sent[n + 2:2 * n + 2] + [None], f"the host popped {got}"
 
 
 def test_spi_loopback_msb_first():

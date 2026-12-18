@@ -174,8 +174,9 @@ The first prints your listing. The second runs your program in the model on
 the wires of a simulated controller, with the host paced as the real port
 is:
 
-- four bytes each way in one frame at 1 MHz, checked at the host, at the
-  controller and on the wires by a decoder that does not know the model;
+- sixteen bytes each way in one frame, at 1 MHz and at your `HALF_PERIOD`,
+  checked at the host, at the controller and on the wires by a decoder that
+  does not know the model;
 - frames of one and two bytes with a gap, so the bytes keep their order
   across frames;
 - the MISO timing at your `HALF_PERIOD`, with no pause between bytes and
