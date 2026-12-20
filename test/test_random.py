@@ -1,0 +1,957 @@
+"""Random chip test: random host traffic and random programs on the whole chip,
+through the pins of the host port, with the reference model as the oracle on
+every clock. The bench is the host: it drives CS, SCK and MOSI one level a
+clock, reads MISO, drives the other 13 inputs, and steps a model.Chip beside
+the RTL. The model has no host port, so the bench gives it the effect of each
+frame on the clock on which the port applies it (the rules are at step()).
+
+Random, from random.Random(seed) and nothing else: the 64 words of all four
+programs (some are 16 random bits, the others are built so that programs stay
+alive and meet on a few favorite pins), the 13 inputs, and the host's traffic
+in rounds: engines stopped, given a few new words and a random subset of the
+config registers and started again, PUSH, POP and STATUS to running engines,
+CFG and PROG frames to running engines, every CTRL value, the reserved
+commands and the reserved register, links that come and go, frames cut off
+early, frames of up to 70 clocks, stretched frames, gaps, and resets at any
+moment. Some frames are aimed: the bench reads the model's divider and delay
+counter and starts the frame so that its effect lands on the clock of one
+instruction. Host timing is legal timing only.
+
+Compared on every clock: uo_out[6:0], uio_out and uio_oe. In every frame: each
+bit the host clocks out of MISO (the ID, the status and head byte the model
+had at the latch, zeros after 24 clocks). At RTL only, the state inside the
+design, for each engine on every clock (the table is inside()), and after each
+reset that none of it and no register of the host port is X. An X or a Z on
+anything read is a failure that names the signal. The look inside is off with
+GATES=yes, where the names are a netlist's, and with RANDOM_INSIDE=0.
+
+Counted, from the model's side: the cases in MIN. A case that never comes up
+catches nothing, so a count under its minimum fails the test. The default run
+is one seed and under 3 ms, because the gate-level job runs it; the long run
+(RANDOM_SEEDS=11,4,3) is for RTL, and its first 149,000 clocks are the default
+run. Each has its own minimums, about a fifth of what it reaches, and 0 where
+the default run does not get there.
+
+Not covered: a reading of the spec that the model and the RTL share; host
+timing outside the legal limits, and a host that clocks through a reset; a
+glitch or metastability on an input (inputs move with the clock); protocol
+rules (the programs are random); CLKDIV written to a running engine (finding 1
+at cfg()); a 16-bit divider count that wraps; gate level beyond the default run.
+
+Run from test/:   make                               (the chip bench, this module last)
+alone:            make COCOTB_TEST_MODULES=test_random
+long run:         make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=11,4,3
+other seeds:      RANDOM_SEEDS=5,6 (the counts are logged, not checked); RANDOM_CLOCKS=n for another length
+pins only:        add RANDOM_INSIDE=0
+frames, trace:    add RANDOM_DUMP=/some/file (every frame, the last 300 clocks, the counts)
+"""
+import math
+import os
+import random
+import sys
+from collections import Counter, deque
+from pathlib import Path
+
+import cocotb
+from cocotb.clock import Clock
+from cocotb.triggers import FallingEdge
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from mockingbird import isa, model  # noqa: E402
+
+DEFAULT_SEEDS, LONG_SEEDS = (11,), (11, 4, 3)   # seed 11 reaches all but two counts in 149,000 clocks
+DEFAULT_CLOCKS, LONG_CLOCKS = 149_000, 250_000         # for each seed, after the power-up reset
+SEEDS = tuple(int(s) for s in os.environ.get("RANDOM_SEEDS", "").split(",") if s) or DEFAULT_SEEDS
+CLOCKS = int(os.environ.get("RANDOM_CLOCKS", 0)) or (LONG_CLOCKS if os.environ.get("RANDOM_SEEDS") else DEFAULT_CLOCKS)
+# which minimums count: 0 the default run, 1 the long run, None any other run (counts logged, not checked)
+COL = {(DEFAULT_SEEDS, DEFAULT_CLOCKS): 0, (LONG_SEEDS, LONG_CLOCKS): 1}.get((SEEDS, CLOCKS))
+INSIDE = os.environ.get("GATES") != "yes" and os.environ.get("RANDOM_INSIDE", "1") != "0"
+PERIOD_NS, POWER_UP = 20, 5             # rst_n is low for five clocks before the first compare, as in test.py
+TIMEOUT_MS = math.ceil(3 * len(SEEDS) * (POWER_UP + CLOCKS + 1) * PERIOD_NS / 1e6)      # 3 x the passing time
+RERUN = "make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS="
+
+N, FULL = 4, isa.FIFO_DEPTH
+CS, SCK, MOSI = 1 << isa.HOST_CS, 1 << isa.HOST_SCK, 1 << isa.HOST_MOSI
+OTHERS = 0xFFFF & ~(CS | SCK | MOSI)    # the 13 inputs that are not the host's
+# The port's two timing numbers, from model.Host: it works on a pin level three edges after the pin has it.
+LATCH_D = model.Host.LATCH - (4 + 7 * 8)        # 3: status, head and the accept flags are the state after edge A + 3
+APPLY_D = model.Host.APPLY - (4 + 23 * 8)       # 4: a command takes effect at edge B + 4
+C_STATUS, C_PROG, C_CFG, C_PUSH, C_POP = isa.CMD_STATUS, isa.CMD_PROG, isa.CMD_CFG, isa.CMD_PUSH, isa.CMD_POP
+CLKDIV, CTRL, START, SHIFT, JMPPIN, PTR, LINK = (isa.CFG[n] for n in
+                                                 ("CLKDIV", "CTRL", "START", "SHIFT", "JMPPIN", "PTR", "LINK"))
+REG = {v: k for k, v in isa.CFG.items()}
+CMD = ("STATUS", "PROG", "CFG", "PUSH", "POP", "cmd5", "cmd6", "cmd7")
+FAV = (1, 9, 12)                        # favorite pins of the generated OUT and SETP, so that engines meet on one
+RESET_EVERY = (8_000, 40_000)           # clocks from one reset to the next
+OPK, CMDK, CFGK, CTRLK = ([f"{f}.{i}" for i in range(n)] for f, n in (("op", 16), ("cmd", 8), ("cfg", 8), ("ctrl", 8)))
+LOOK = ("pc", "x", "y", "isr", "osr", "delay", "stalled", "RUN", "CLKDIV", "START", "SHIFT", "JMPPIN", "LINK",
+        "PTR", "RX_OVF", "divider", "TX level", "RX level")
+
+# ---- the minimum for every count: (default run, long run), about a fifth of what each reaches
+MIN_SHARE = 0.25                        # instructions completed for each attempt, every engine
+# MIN-BEGIN
+MIN = {
+    "aim.clrovf_drop": (1, 2), "aim.pop_drop": (1, 3), "aim.pop_push": (1, 3), "aim.push_pull": (1, 5),
+    "aim.stop_exec": (1, 11), "case.clkdiv_hi": (8, 31), "case.host_pin": (646, 2853), "case.mov_rop": (3, 175),
+    "case.mov_rsrc": (466, 1150), "case.page1": (11477, 64036), "cfg.0": (4, 31), "cfg.1": (15, 116),
+    "cfg.2": (3, 24), "cfg.3": (2, 9), "cfg.4": (1, 10), "cfg.5": (5, 43), "cfg.6": (4, 20), "cfg.7": (1, 6),
+    "clr.delay": (2, 22), "clr.link_in": (1, 3), "clr.link_out": (1, 4), "clr.running": (2, 23),
+    "clr.stalled": (1, 8), "cmd.0": (1, 7), "cmd.1": (66, 272), "cmd.2": (38, 262), "cmd.3": (12, 43),
+    "cmd.4": (5, 31), "cmd.5": (1, 4), "cmd.6": (1, 2), "cmd.7": (1, 2), "ctrl.0": (3, 26), "ctrl.1": (2, 21),
+    "ctrl.2": (1, 4), "ctrl.3": (6, 45), "ctrl.4": (1, 5), "ctrl.5": (1, 5), "ctrl.6": (1, 4), "ctrl.7": (1, 3),
+    "frame.cut23": (0, 4), "frame.gap": (9, 45), "frame.long56": (2, 6), "frame.short": (1, 17),
+    "frame.slow": (7, 42), "latch.head_linked": (1, 3), "link.blocked": (3460, 8706), "link.kept": (802, 937),
+    "link.kept_full": (787, 912), "link.move": (68, 168), "link.pull": (1, 4), "link.push": (1, 6),
+    "link.self": (12, 53), "link.src_hi": (8, 66), "op.0": (7871, 36006), "op.1": (427, 2585), "op.2": (1884, 9367),
+    "op.3": (2151, 8105), "op.4": (2615, 9672), "op.5": (840, 4993), "op.6": (1839, 7723), "op.7": (1771, 5162),
+    "op.8": (2983, 40666), "op.9": (502, 1359), "op.10": (268, 1362), "op.11": (302, 999), "op.12": (334, 1314),
+    "op.13": (299, 1281), "op.14": (256, 1325), "op.15": (391, 1224), "pin.dir_conflict": (32, 478),
+    "pin.out_conflict": (53, 566), "pop.empty": (1, 4), "pop.link": (1, 3), "pop.ok": (3, 21),
+    "prog.after_cmd5": (1, 2), "prog.after_ignored": (1, 2), "prog.running": (1, 5), "prog.stopped": (65, 267),
+    "push.full": (1, 1), "push.link": (1, 2), "push.ok": (11, 37), "rdiff.CLKDIV": (11995, 56406),
+    "rdiff.JMPPIN": (245, 1043), "rdiff.LINK": (4, 13), "rdiff.PTR": (51, 157), "rdiff.RX_OVF": (56, 189),
+    "rdiff.SHIFT": (2135, 7085), "rdiff.START": (1, 10), "rst.mid_frame": (1, 3), "rst.n": (1, 4),
+    "rst.run_alone": (1, 8), "ruse.CLKDIV": (14585, 85345), "ruse.JMPPIN": (253, 1427), "ruse.LINK": (6, 27),
+    "ruse.PTR": (51, 158), "ruse.SHIFT": (2478, 12446), "ruse.START": (2, 15), "wait.pull": (6331, 15437),
+    "wait.push": (0, 3455), "wait.wait": (11072, 71780), "wrap.31>32": (350, 1582), "wrap.63>0": (349, 1568),
+}
+# MIN-END
+
+
+def val(sig):
+    """A signal as an integer. An X or a Z is a failure that names the signal."""
+    v = sig.value
+    if not v.is_resolvable:
+        raise AssertionError(f"{sig._path} is {v} (X/Z)")
+    return int(v)
+
+
+def inside(dut):
+    """The one table of paths inside the RTL. For each engine the registers in the order of LOOK (the two
+    FIFO levels are write pointer less read pointer), and the head of each FIFO. Then the host port's registers."""
+    u = dut.user_project
+    regs, heads = [], []
+    for i in range(N):
+        g = u.g[i]
+        regs.append([g.core.pc, g.core.x, g.core.y, g.core.isr, g.core.osr, g.core.delay, g.core.stalled,
+                     u.run[i], u.clkdiv[i], u.start[i], u.shift[i], u.jmppin[i], u.link[i], u.ptr[i], u.rx_ovf[i],
+                     g.divcnt, g.txf.wp, g.txf.rp, g.rxf.wp, g.rxf.rp])
+        heads.append((g.txf.rdata, g.rxf.rdata))
+    port = [getattr(u.host, n) for n in ("sck_d", "sh_in", "sh_out", "cnt", "eng", "latch", "cmd_valid",
+                                         "accept_push", "accept_pop")]
+    return regs, heads, port
+
+
+def gen_word(r, pc):
+    """One program word for address pc. Eight in a hundred are 16 random bits: every opcode, reserved code,
+    ignored bit, count and delay. The others are built: short delays, PUSH and PULL nearly always NOBLOCK, no
+    JMP to a lower address, OUT and SETP mostly on the favorite pins, WAIT and IN often on the host's own
+    pins, which always move. A host frame takes 196 clocks or more, so a program has to live by itself."""
+    if r.random() < 0.08:
+        w = r.getrandbits(16)
+        return w & ~0x80 if w >> 12 in (isa.PUSH, isa.PULL) and r.random() < 0.8 else w
+    k = r.random()
+    dly = 0 if k < 0.85 else r.randrange(1, 4) if k < 0.95 else r.randrange(16)
+    junk = r.getrandbits(7) if r.random() < 0.3 else 0      # for the bits the spec calls ignored
+    op = r.choices(range(9), (12, 4, 14, 14, 13, 11, 11, 8, 13))[0]
+    lo = pc & 31
+    if op == isa.JMP and lo == 31:
+        op = isa.SET
+    if op == isa.JMP:                                       # forward, or X-- and Y-- on the spot: no built word
+        cond = r.randrange(8)                               # goes back, so pc runs on through both pages for good
+        arg = cond << 5 | (lo if cond in (2, 4) and r.random() < 0.6 else r.randrange(lo + 1, 32))
+    elif op == isa.WAIT:
+        arg = r.getrandbits(1) << 7 | junk & 0x70 | (r.choice((5, 6, 6, 7)) if r.random() < 0.5 else r.randrange(16))
+    elif op == isa.IN:
+        arg = ((r.random() < 0.2) << 7 | (r.randrange(3, 8) if r.random() < 0.4 else r.randrange(16)) << 3
+               | r.randrange(8))
+    elif op == isa.OUT:
+        fav = r.random() < 0.6
+        arg = ((r.random() < 0.3) << 7 | (r.choice(FAV) if fav else r.randrange(16)) << 3
+               | (r.randrange(1, 4) if fav else r.randrange(8)))
+    elif op in (isa.PUSH, isa.PULL):
+        arg = (r.random() < 0.005) << 7 | junk             # blocking is rare: the FIFOs are full or empty most of
+                                                            # the time, and a host frame is 196 clocks away
+    elif op == isa.MOV:
+        arg = r.getrandbits(8) if r.random() < 0.4 else (
+            r.randrange(4) << 5 | (3 if r.random() < 0.1 else r.randrange(3)) << 3    # operation 3 and sources 5 to 7
+            | (r.randrange(5, 8) if r.random() < 0.2 else r.randrange(5)))           # are reserved: NOPs (e13, e14)
+    elif op == isa.SET:
+        arg = r.getrandbits(1) << 7 | (r.randrange(128) if r.random() < 0.3 else r.randrange(8))
+    else:                                                   # SETP
+        arg = ((r.random() < 0.3) << 7 | r.getrandbits(1) << 6 | junk & 0x30
+               | (r.choice(FAV) if r.random() < 0.6 else r.randrange(16)))
+    return isa.encode(op, dly, arg)
+
+
+def pump_words(kind, a, pin=8):
+    """A short loop at address a. "pull": PULL NOBLOCK, the byte to pins 8 to 15, JMP. "push": pins 8 to
+    15 into ISR, PUSH NOBLOCK, JMP. Each with a delay of 15: at CLKDIV 13 or more an instruction comes less
+    often than a host frame, so a frame can be aimed at it. "wait" is "pull" with a blocking PULL. "blink": one
+    pin's level set and cleared, its direction set and cleared, JMP, with no delay."""
+    if kind == "blink":
+        return (*(isa.encode(isa.SETP, 0, d << 7 | v << 6 | pin) for d in (0, 1) for v in (1, 0)),
+                isa.encode(isa.JMP, 0, a & 31))
+    body = ((isa.encode(isa.IN, 15, 8 << 3), isa.encode(isa.PUSH, 15, 0)) if kind == "push" else
+            (isa.encode(isa.PULL, 15, 0x80 * (kind == "wait")), isa.encode(isa.OUT, 15, 8 << 3)))
+    return (*body, isa.encode(isa.JMP, 15, a & 31))
+
+
+def frame(cmd, eng, reg=0, data=0, pre=0, fast=False):
+    """One host frame for the traffic: pre idle clocks first. fast: 24 clocks at the fastest legal timing.
+    Otherwise next_frame() may cut it off, lengthen it or stretch it."""
+    return cmd, eng, reg, data & 0xFFFF, pre, fast
+
+
+class Bench:
+    """One seed: a power-up reset, then CLOCKS clocks of traffic on the chip and on a model.Chip."""
+
+    def __init__(self, dut, seed, did, dump):
+        self.dut, self.seed, self.did, self.dump = dut, seed, did, dump
+        self.r = random.Random(seed)
+        self.fall = FallingEdge(dut.clk)
+        self.s_uo, self.s_uio, self.s_oe = dut.uo_out, dut.uio_out, dut.uio_oe
+        if INSIDE:
+            self.regs, self.heads, self.port = inside(dut)
+        self.c = self.frames = 0
+        self.ticks, self.waits, self.done, self.runs = [0] * N, [0] * N, [0] * N, [0] * N
+        self.recent = deque(maxlen=4)   # the last host frames, for a failure message
+        self.tail = deque(maxlen=300)   # the last clocks, for RANDOM_DUMP
+        self.chip = model.Chip(nengines=N)
+        self.loaded, self.rst_at, self.renewed = False, -1, [0] * N
+        self.traps = [set() for _ in range(N)]      # the JMP of each loop that pump() left in a memory
+        self.turn = self.lturn = 0      # chat rounds and link rounds take turns through their variants
+        self.host, self.uo, self.other, self.t_inp = CS, 0, 0, 0
+        self.d_ui = self.d_uio = self.d_rst = None
+        self.wlog = []                  # the pin writes of one clock: ((to direction, pin), value)
+
+    async def run(self):
+        """-> None, or the one message of the first failure."""
+        try:
+            self.reset(POWER_UP, power_up=True)
+            for _ in range(POWER_UP + CLOCKS):
+                await self.step()
+        except AssertionError as ex:
+            return (f"seed {self.seed} clock {self.c}: {str(ex)[:330]}; last frames (clock, command, engine, "
+                    f"register, data, SCK clocks) {' | '.join(self.recent)}; rerun: {RERUN}{self.seed}")
+
+    # ---- one clock
+    async def step(self):
+        """Clock c: the bench puts levels on the pins, rising edge c + 1 takes them, and at the falling edge
+        after it the outputs are read and the model has made the same step. When things happen (the first two
+        numbers are model.Host's, the rest is src/project.v read against the spec, each listed in the report
+        of stage 2 as a rule the spec does not state):
+        - A frame's 8th SCK rise in clock A: status, head and the accept flags are the state after edge A + 3.
+        - Its 24th rise in clock B: the command takes effect at edge B + 4. At that edge the engine still
+          executes under the old RUN and registers, a PUSH lands behind a PULL of the same edge, and a POP
+          comes too late for a PUSH NOBLOCK that finds the FIFO full.
+        - CTRL: RUN and CLR_OVF at edge B + 4 (a drop at that edge keeps RX_OVF: isa-v1), CLR at edge B + 5.
+        - rst_n low in clock c: everything but the program memory is in its reset state after edge c + 1."""
+        c, r = self.c, self.r
+        if c == self.rst_at:
+            self.reset(r.randrange(1, 5))
+        rst = self.rst_left > 0
+        # ---- the host's three pins
+        if self.wi == len(self.wave):
+            self.next_frame()
+        host = self.wave[self.wi]
+        self.wi += 1
+        if host & SCK and not self.host & SCK:
+            self.miso()
+        self.host = host
+        if c == self.latch_at:
+            self.latch()
+        # ---- the other 13 inputs: new on every clock for a while, then held, then one bit now and then
+        if self.t_inp == 0:
+            self.t_inp, self.inp_mode = r.randrange(20, 300), r.choice((0, 0, 1, 2, 2))
+        self.t_inp -= 1
+        if self.inp_mode == 0:
+            self.other = r.getrandbits(16) & OTHERS
+        elif self.inp_mode == 2 and r.random() < 0.1:
+            self.other ^= 1 << r.choice((0, 1, 2, 3, 4, 8, 9, 10, 11, 12, 13, 14, 15))
+        inp = self.other | host
+        ui, uio = inp & 0xFF, inp >> 8
+        if ui != self.d_ui:
+            self.d_ui = self.dut.ui_in.value = ui
+        if uio != self.d_uio:
+            self.d_uio = self.dut.uio_in.value = uio
+        if self.d_rst != (not rst):
+            self.d_rst = not rst
+            self.dut.rst_n.value = int(not rst)
+        await self.fall
+        self.uo, uio_out, oe = val(self.s_uo), val(self.s_uio), val(self.s_oe)
+        # ---- the model's clock
+        if rst:
+            self.rst_left -= 1
+        else:
+            self.clock_model(inp)
+        pins = self.chip.pins
+        if self.dump:
+            self.tail.append(f"{c} in {inp:04x} rst_n {int(not rst)} out {pins.out:04x} oe {pins.oe:02x}" + "".join(
+                f" | pc {e.pc} x {e.x} y {e.y} isr {e.isr} osr {e.osr} dly {e.delay} st {int(e.stalled)} "
+                f"run {int(e.run)} div {e.cnt} tx {len(e.tx)} rx {len(e.rx)}" for e in self.chip.engines))
+        if self.quiet:                  # power-up: in a gate-level simulation the first edges come out of X
+            self.quiet -= 1
+        else:
+            got, want = (self.uo & 0x7F, uio_out, oe), (pins.out & 0x7F, pins.out >> 8, pins.oe)
+            if got != want:             # output 7 is MISO, and the model never sets it
+                raise AssertionError(", ".join(f"{n} rtl {a:#04x} model {b:#04x}" for n, a, b in zip(
+                    ("uo_out[6:0]", "uio_out", "uio_oe"), got, want) if a != b))
+            if INSIDE:
+                self.look(rst)
+        if not c & 4095:
+            self.chip.trace.clear()     # the model keeps one entry a clock
+        self.c = c + 1
+
+    def clock_model(self, inp):
+        c, chip, did = self.c, self.chip, self.did
+        engs, pins = chip.engines, chip.pins
+        pins.inp = inp                  # all 16 levels: engines read the host's pins too
+        ce = None
+        if c == self.clr_at:            # the clock of a CLR: the engine does not execute. model.Engine does all
+            ce = engs[self.clr_eng]     # of CTRL at once, so the bench holds it for this clock and clears it after.
+            run, ce.run = ce.run, False
+            did["clr.stalled"] += ce.stalled
+            did["clr.delay"] += ce.delay > 0
+        att = []                        # the engines that try an instruction at this edge, as they stood before it
+        for e in engs:
+            if e.run:
+                self.runs[e.index] += 1
+            if e.run and e.cnt == (e.clkdiv or 1) - 1:
+                self.ticks[e.index] += 1
+                if not e.delay:
+                    att.append((e, e.pc, e.mem[e.pc], len(e.tx), len(e.rx)))
+        moves = self.link_tally() if self.links else ()
+        s2 = pins.s2
+        self.wlog.clear()
+        chip.clock()
+        for a in att:
+            self.tally(s2, *a)
+        for s, d in moves:              # a link and an engine on one FIFO in one clock
+            for e, _, word, ntx, nrx in att:
+                if not e.stalled:
+                    did["link.pull"] += e is d and word >> 12 == isa.PULL and ntx > 0
+                    did["link.push"] += e is s and word >> 12 == isa.PUSH and nrx < FULL
+        if len(self.wlog) > 1:          # two engines, one pin, different values: the higher engine wins
+            seen = {}
+            for k, v in self.wlog:
+                if seen.setdefault(k, v) != v:
+                    seen[k] = v
+                    did["pin.dir_conflict" if k[0] else "pin.out_conflict"] += 1
+        if c == self.apply_at:
+            self.apply(att)
+        if ce:                          # a byte a link moved into the cleared TX FIFO at this edge is lost with
+            for s, d in moves:          # the rest, a byte it took out of the cleared RX FIFO still arrives
+                did["clr.link_in"] += d is ce
+                did["clr.link_out"] += s is ce
+            ce.clr()
+            ce.run = run
+
+    def link_tally(self):
+        """Count what the links do in this clock, from the FIFOs as they stand before it. -> the model's moves"""
+        did, engs = self.did, self.chip.engines
+        moves = self.chip._link_moves()
+        moved, busy = {d.index for _, d in moves}, {s.index for s, _ in moves}
+        for d in engs:
+            s = engs[d.link & 3]
+            if d.link & isa.LINK_EN and s.rx:
+                if d.index in moved:
+                    did["link.move"] += 1
+                    did["link.self"] += s is d
+                    did["link.src_hi"] += s.index >= 2
+                elif len(d.tx) < FULL:  # room, and no byte: a higher engine has the source
+                    did["link.kept"] += 1
+                    did["link.kept_full"] += s.index not in busy     # ...also while its own TX FIFO is full
+                else:
+                    did["link.blocked"] += s.index not in busy
+        return moves
+
+    def tally(self, s2, e, pc0, word, ntx, nrx):
+        """Count one execution attempt, from the model's side. s2 is the input vector the engine saw."""
+        i, did = e.index, self.did
+        op, arg = word >> 12, word & 0xFF
+        if e.stalled:                   # only three things stall
+            self.waits[i] += 1
+            did["wait.wait" if op == isa.WAIT else "wait.pull" if op == isa.PULL else "wait.push"] += 1
+            return
+        self.done[i] += 1
+        did[OPK[op]] += 1
+        did["case.clkdiv_hi"] += e.clkdiv > 255  # stage 3: p44, a CLKDIV write that keeps 8 bits, passed without it
+        if op == isa.MOV and arg >> 5 <= 3 and arg >> 3 & 3 <= 2 and arg & 7 >= 5:     # a reserved source: a NOP (e14),
+            did["case.mov_rsrc"] += (e.x, e.y, e.isr, e.osr)[arg >> 5] != 0    # seen where the register is not 0
+        if op == isa.MOV and arg >> 5 <= 3 and arg >> 3 & 3 == 3 and arg & 7 <= 4:     # the reserved operation (e13):
+            reg = (e.x, e.y, e.isr, e.osr, 0)                                  # a NOP, seen where a copy would
+            did["case.mov_rop"] += reg[arg >> 5] != reg[arg & 7]               # change the register
+        if pc0 >= 32:
+            did["case.page1"] += 1
+        if pc0 == 31:
+            did["wrap.31>32"] += e.pc == 32
+        elif pc0 == 63:
+            did["wrap.63>0"] += e.pc == 0
+        pin_jmp = op == isa.JMP and arg >= 0xC0
+        if pin_jmp:                     # an instruction that reads a 1 on input 5, 6 or 7
+            did["case.host_pin"] += 5 <= e.jmppin <= 7 and s2 >> e.jmppin & 1
+        elif op == isa.WAIT:
+            did["case.host_pin"] += 5 <= arg & 15 <= 7 and arg >> 7
+        elif op == isa.IN and not arg & 0x80:
+            did["case.host_pin"] += (s2 & 0xE0) >> (arg >> 3 & 15) & ((1 << isa.cnt_value(arg & 7)) - 1) > 0
+        if self.fresh[i]:               # a register used at its reset value
+            self.use(i, "CLKDIV")
+            if op in (isa.IN, isa.OUT):
+                self.use(i, "SHIFT")
+            elif pin_jmp:
+                self.use(i, "JMPPIN")
+
+    def use(self, i, reg):
+        """Engine i uses a register. Counted while it is unwritten since the last reset (ruse), and again when
+        its value before that reset was another, or the reset was the power-up (rdiff)."""
+        if reg in self.fresh[i]:
+            self.did["ruse." + reg] += 1
+            self.did["rdiff." + reg] += reg in self.diff[i]
+
+    def look(self, after_reset):
+        """The state inside the RTL against the model, for each engine. After a reset also: no register of
+        the host port is X."""
+        for i, e in enumerate(self.chip.engines):
+            hs = self.regs[i]
+            try:
+                g = [int(h.value) for h in hs]
+            except ValueError:          # an X or a Z: val names the signal
+                for h in hs:
+                    val(h)
+                raise
+            got = (*g[:16], g[16] - g[17] & 31, g[18] - g[19] & 31)
+            want = (e.pc, e.x, e.y, e.isr, e.osr, e.delay, e.stalled, e.run, e.clkdiv, e.start,
+                    e.out_right | e.in_right << 1, e.jmppin, e.link, e.ptr, e.rx_ovf, e.cnt, len(e.tx), len(e.rx))
+            if got != want:
+                raise AssertionError(f"inside engine {i}: " + ", ".join(
+                    f"{n} rtl {a} model {int(b)}" for n, a, b in zip(LOOK, got, want) if a != b))
+            for name, h, q in zip(("TX", "RX"), self.heads[i], (e.tx, e.rx)):
+                if q and val(h) != q[0]:
+                    raise AssertionError(f"inside engine {i}: {name} head rtl {val(h)} model {q[0]}")
+        if after_reset:
+            for h in self.port:
+                val(h)
+
+    # ---- reset
+    def reset(self, low, power_up=False):
+        """rst_n low for `low` clocks from this one. The model has no reset: a new Chip is one. It keeps the
+        program words: the RTL's memory has no reset, and the bench relies on a written word surviving one
+        (the spec says only that memory is undefined until written). While rst_n is low and for 8 clocks after,
+        the host holds CS high and SCK low and drops the frame it was in: the spec says nothing about a host
+        that clocks through a reset."""
+        did, old = self.did, self.chip
+        if not power_up:
+            did["rst.n"] += 1
+            did["rst.mid_frame"] += not self.host & CS
+            self.rst_at = self.c + self.r.randrange(*RESET_EVERY)       # the next one
+        self.rst_left, self.quiet = low, POWER_UP - 1 if power_up else 0
+        self.wave, self.wi, self.frame, self.gen = [CS] * (low + 8), 0, None, None
+        self.latch_at = self.apply_at = self.clr_at = -1
+        self.chip = chip = model.Chip(nengines=N)
+        # for each engine: the registers unwritten since this reset, and those that held another value before it
+        self.fresh, self.diff = [], []
+        for new, e in zip(chip.engines, old.engines):
+            new.mem = e.mem
+            was = {"CLKDIV": e.clkdiv, "START": e.start, "SHIFT": e.out_right or e.in_right, "JMPPIN": e.jmppin,
+                   "PTR": e.ptr, "LINK": e.link & isa.LINK_EN, "RX_OVF": e.rx_ovf}
+            self.fresh.append(set(was) - {"RX_OVF"})
+            self.diff.append({k for k, v in was.items() if v or power_up})
+        self.links, self.touched, self.ign = False, [False] * N, [0] * N
+        write, log = chip.pins.write, self.wlog
+
+        def spy(to_dir, idx, v):        # the model's pin writes, noted for the conflict counts
+            if idx < 16 and (idx >= 8 if to_dir else idx != isa.HOST_MISO):
+                log.append(((to_dir, idx), v & 1))
+            write(to_dir, idx, v)
+        chip.pins.write = spy
+
+    # ---- the host port's side of a frame
+    def next_frame(self):
+        """The next frame of the traffic as one level of CS, SCK and MOSI for each clock. Legal timing: mode 0,
+        CS low at least 4 clocks before the first SCK rise, SCK high and low at least 4 clocks each, CS low at
+        least 4 after the last rise and high at least 4 between frames, MOSI changed with the SCK fall."""
+        r, c = self.r, self.c
+        if self.gen is None:
+            self.gen = self.traffic()
+        spec = next(self.gen)
+        self.wi, self.frame = 0, None
+        if spec[0] == "idle":
+            self.wave = [CS] * max(1, spec[1])
+            return
+        cmd, eng, reg, data, pre, fast = spec
+        n, slow = 24, False
+        if not fast:
+            k = r.random()
+            # a cut frame stops half the time on a boundary: before or after the latch, one rise before the
+            # command (stage 3: h05, a frame cut after its 23rd rise that still ran, passed a uniform cut)
+            n = ((r.randrange(24) if r.random() < 0.5 else r.choice((7, 8, 23))) if k < 0.06
+                 else r.randrange(25, 71) if k < 0.12 else 24)
+            slow = r.random() < 0.15
+
+        def t():                        # one of the frame's times: 4 clocks, or more in a stretched frame
+            return 4 + (r.randrange(1, 12) if slow and r.random() < 0.3 else 0)
+        word = isa.host_frame(cmd, eng, reg, data)
+        bits = [word >> (23 - k) & 1 if k < 24 else r.getrandbits(1) for k in range(n)]
+        mosi = MOSI if n and bits[0] else 0
+        w, rises = [CS] * pre + [mosi] * t(), []
+        for k in range(n):
+            rises.append(len(w))
+            w += [SCK | mosi] * t()
+            if k + 1 < n:
+                mosi = MOSI if bits[k + 1] else 0
+                w += [mosi] * t()
+        if slow and n and r.random() < 0.5:
+            w += [mosi] * r.randrange(1, 6)                 # the last SCK fall before CS rises: optional
+        gap = 4 if fast or r.random() < 0.8 else r.randrange(4, 300)
+        w += [CS] * gap
+        self.wave, self.frame, self.nrise, self.reply = w, (cmd, eng, reg, data), 0, 0
+        self.latch_at = c + rises[7] + LATCH_D if n >= 8 else -1
+        self.apply_at = c + rises[23] + APPLY_D - 1 if n >= 24 else -1     # the pass that computes edge B + 4
+        self.frames += 1
+        did = self.did
+        did["frame.short"] += n < 24
+        did["frame.cut23"] += n == 23
+        did["frame.long56"] += n >= 56
+        did["frame.slow"] += slow
+        did["frame.gap"] += gap > 40
+        text = f"{c + pre} {CMD[cmd]} e{eng} r{reg} {data:04x} n{n}"
+        self.recent.append(text)
+        if self.dump:
+            self.dump.write(f"frame {text}{' fast' if fast else ' slow' if slow else ''}\n")
+
+    def miso(self):
+        """SCK rises in this clock: the host reads MISO as it stood before."""
+        k = self.nrise
+        self.nrise += 1
+        got = self.uo >> 7
+        want = isa.HOST_ID >> (7 - k) & 1 if k < 8 else self.reply >> (23 - k) & 1 if k < 24 else 0
+        if got != want:
+            raise AssertionError(f"MISO at SCK rise {k + 1} of the frame: rtl {got} model {want} (the model's "
+                                 f"status {self.reply >> 8:#04x} and head {self.reply & 255:#04x} at the latch)")
+
+    def latch(self):
+        """Three edges after the 8th SCK rise: the reply and the accept flags, from the model as it stands."""
+        i = self.frame[1]
+        e = self.chip.engines[i]
+        st = e.status()
+        self.reply = st << 8 | (e.rx[0] if st & isa.ST_RX_VALID else 0)
+        self.acc_push, self.acc_pop = not st & isa.ST_TX_FULL, bool(st & isa.ST_RX_VALID)
+        self.push_link, self.pop_link = e.tx_linked() and len(e.tx) < FULL, e.rx_linked() and bool(e.rx)
+        self.did["latch.head_linked"] += self.pop_link and e.rx[0] > 0
+        self.did["rdiff.RX_OVF"] += "RX_OVF" in self.diff[i] and not e.rx_ovf
+
+    def apply(self, att):
+        """The frame's command, right after the model's clock for edge B + 4."""
+        cmd, i, reg, data = self.frame
+        did, e = self.did, self.chip.engines[i]
+        did[CMDK[cmd]] += 1
+        a = next((a for a in att if a[0] is e and not e.stalled), None)    # what this engine completed at this edge
+        op = a[2] >> 12 if a else -1
+        if cmd == C_PROG:
+            if e.run:
+                did["prog.running"] += 1
+                self.ign[i] |= 1
+            else:
+                did["prog.stopped"] += 1
+                did["prog.after_ignored"] += self.ign[i] & 1    # a load with no PTR write since an ignored PROG
+                did["prog.after_cmd5"] += self.ign[i] >> 1      # ...since a frame of the reserved command 5
+                self.use(i, "PTR")
+            e.host_prog(data)
+        elif cmd == C_PUSH:
+            if self.acc_push:
+                did["push.ok"] += 1
+                did["aim.push_pull"] += op == isa.PULL and a[3] > 0
+                self.use(i, "LINK")
+                assert e.push(data), "bench: the model refused a PUSH that the latch accepted"
+            else:
+                did["push.link" if self.push_link else "push.full"] += self.push_link or not e.tx_linked()
+        elif cmd == C_POP:
+            if self.acc_pop:
+                did["pop.ok"] += 1
+                if op == isa.PUSH:
+                    did["aim.pop_drop" if a[4] >= FULL else "aim.pop_push"] += 1
+                assert e.pop() is not None, "bench: the model refused a POP that the latch accepted"
+            else:
+                did["pop.link" if self.pop_link else "pop.empty"] += self.pop_link or not e.rx_linked()
+        elif cmd == C_CFG:
+            did[CFGK[reg]] += 1
+            if reg == CTRL:             # the bench places the three parts of CTRL itself
+                v = data & 7
+                did[CTRLK[v]] += 1
+                did["rst.run_alone"] += v == 1 and not self.touched[i]
+                did["aim.stop_exec"] += e.run and not v & 1 and a is not None
+                drop = op == isa.PUSH and a[4] >= FULL
+                if v & isa.CTRL_CLR:
+                    did["clr.running"] += e.run
+                    self.use(i, "START")
+                    self.clr_at, self.clr_eng = self.c + 1, i
+                e.run = bool(v & isa.CTRL_RUN)
+                if v & isa.CTRL_CLR_OVF:
+                    did["aim.clrovf_drop"] += drop
+                    if not drop:        # isa-v1: a drop in the clock of the clear is never lost
+                        e.rx_ovf = False
+                if v & (isa.CTRL_CLR | isa.CTRL_CLR_OVF):
+                    self.diff[i].discard("RX_OVF")
+            else:                       # register 7 is reserved: the model ignores it too
+                e.host_cfg(reg, data)
+                self.fresh[i].discard(REG.get(reg))
+                self.diff[i].discard(REG.get(reg))
+                if reg == LINK:
+                    self.links = any(x.link & isa.LINK_EN for x in self.chip.engines)
+                elif reg == PTR:
+                    self.ign[i] = 0
+            self.touched[i] = True
+        elif cmd == 5:                  # reserved for PEEK in isa-v0, and isa-v1 does not add it: nothing happens
+            self.ign[i] |= 2
+
+    # ---- the traffic: a generator of frames. It reads the model before every frame, so a frame that was
+    #      cut off, or lost in a reset, changes what comes next and breaks nothing.
+    def traffic(self):
+        r = self.r
+        if not self.loaded:
+            yield from self.load()
+        else:                           # after a reset: an engine or two start with RUN alone, on reset values
+            alone = r.randrange(1, 3)
+            for n, i in enumerate(r.sample(range(N), N)):
+                yield from self.first_start(i, n < alone)
+        while True:                     # every kind of round, in a new order each time
+            deck = [self.renew] * 4 + [self.chat] * 2 + [self.link_round, self.aim_tx, self.aim_rx, self.aim_link,
+                                                         self.aim_pins]
+            r.shuffle(deck)
+            for a_round in deck:
+                yield from a_round()
+            if self.rst_at < 0:         # the first reset comes after the first whole deck: a reset ends a round
+                self.rst_at = self.c + r.randrange(500, 6000)
+
+    def junk(self, v):
+        """A CTRL value with random bits above its three."""
+        return self.r.getrandbits(13) << 3 | v
+
+    def cfg(self, i, reg, data, fast=False):
+        """A CFG frame, or for CLKDIV to a running engine none. With CLKDIV 300, the divider at 199 and CLKDIV 50
+        written, the RTL's 16-bit count runs on to 65,535 and ticks again 65,387 clocks later. The model's count
+        has no width and never ticks again. The spec says only that CFG writes take effect immediately."""
+        if reg == CLKDIV and self.chip.engines[i].run:
+            return      # FINDING 1 of stage 2, kept out: CLKDIV lowered under a running divider (RTL and model differ)
+        yield frame(C_CFG, i, reg, data, fast=fast)
+
+    def cfg_data(self, reg):
+        """16 random bits for a config register. CLKDIV mostly 0 to 7, so that engines meet on a clock."""
+        r = self.r
+        v = r.getrandbits(16)
+        if reg == CLKDIV:
+            k = r.random()
+            return r.randrange(2) if k < 0.6 else r.randrange(2, 8) if k < 0.85 else r.randrange(8, 40) if k < 0.92 \
+                else r.randrange(40, 3000) if r.random() < 0.3 else r.randrange(256, 700)    # above 255 (stage 3: p44)
+        if reg == LINK and r.random() < 0.75:               # with a link on every engine nothing reaches the host
+            v &= ~isa.LINK_EN
+        if reg == JMPPIN and r.random() < 0.3:
+            v = v & ~15 | r.choice((5, 6, 7))
+        return v
+
+    def load(self):
+        """After power-up: all 64 words of every engine before it first runs (an unwritten word is X in
+        simulation), at the fastest timing. PTR is at its reset value and comes round to it again. An engine
+        that is loaded starts, and gets a frame now and then while the others load."""
+        r, engs = self.r, self.chip.engines
+        for n, i in enumerate(r.sample(range(N), N)):
+            for a in range(isa.DEPTH):
+                w = gen_word(r, a)
+                if a % 8 == 3:          # every reserved opcode, 9 to 15, is in every program
+                    w = isa.encode(9 + (a // 8 + i) % 7, r.randrange(3), r.getrandbits(8))
+                yield frame(C_PROG, i, r.randrange(8), w, fast=True)
+                if a % 8 == 7 and any(e.run for e in engs):
+                    yield self.care()
+            yield from self.first_start(i, n == 0)
+        self.loaded = True
+
+    def first_start(self, i, alone):
+        """The first start of engine i after a reset. alone: with RUN alone and nothing written before it, so
+        that every register and the engine's state are relied on as the reset left them."""
+        r = self.r
+        if not alone:
+            for reg in r.sample((CLKDIV, START, SHIFT, JMPPIN), r.randrange(0, 3)):
+                yield from self.cfg(i, reg, self.cfg_data(reg), fast=True)
+        yield frame(C_CFG, i, CTRL, self.junk(1 if alone else r.choice((1, 3))), fast=True)
+
+    def care(self, skip=(), fast=False):
+        """One frame for an engine that is stopped or waits: a start, a byte for a blocking PULL, a POP for a
+        blocking PUSH, now and then a CLR for a WAIT. With none of these, a PUSH or a POP to any engine."""
+        r, engs = self.r, self.chip.engines
+        for e in r.sample(engs, N):
+            if e.index not in skip and not e.run and self.loaded and r.random() < 0.5:
+                return frame(C_CFG, e.index, CTRL, self.junk(r.choice((1, 3))), fast=fast)
+            if e.index not in skip and e.run and e.stalled:
+                op = e.mem[e.pc] >> 12
+                if op == isa.PULL and not e.tx_linked():
+                    return frame(C_PUSH, e.index, r.randrange(8), r.getrandbits(16), fast=fast)
+                if op == isa.PUSH and not e.rx_linked():
+                    return frame(C_POP, e.index, r.randrange(8), r.getrandbits(16), fast=fast)
+                if op == isa.WAIT and r.random() < 0.3:
+                    return frame(C_CFG, e.index, CTRL, self.junk(3), fast=fast)
+        i = r.choice([j for j in range(N) if j not in skip])
+        return frame(r.choice((C_PUSH, C_POP)), i, r.randrange(8), r.getrandbits(16), fast=fast)
+
+    def renew(self, i=None, clkdiv=False):
+        """Stop an engine (one that is stopped or waits first, then the one renewed longest ago), change a few
+        words with or without a PTR write, write a random subset of the config registers, start it again. A
+        blocking PUSH or PULL that it waits on is one of the words: the host cannot feed it for long."""
+        r, engs = self.r, self.chip.engines
+        if i is None:
+            i = min(range(N), key=lambda j: (engs[j].run and not engs[j].stalled, self.renewed[j]))
+        e, self.renewed[i] = engs[i], self.c
+        yield frame(C_CFG, i, CTRL, self.junk(r.choice((0, 0, 2, 4, 6))))
+        for a in sorted(self.traps[i]):
+            w = gen_word(r, a)
+            yield frame(C_CFG, i, PTR, r.getrandbits(10) << 6 | a)
+            yield frame(C_PROG, i, r.randrange(8), w)
+            if e.mem[a] == w:           # else the frame was cut off, or the engine runs: next time
+                self.traps[i].discard(a)
+        if e.stalled and e.mem[e.pc] >> 12 in (isa.PUSH, isa.PULL):
+            yield frame(C_CFG, i, PTR, r.getrandbits(10) << 6 | e.pc)
+            yield frame(C_PROG, i, r.randrange(8), gen_word(r, e.pc))
+        if r.random() < 0.6:
+            yield frame(C_CFG, i, PTR, r.getrandbits(16))
+        for _ in range(r.randrange(0, 6)):
+            yield frame(C_PROG, i, r.randrange(8), gen_word(r, e.ptr))
+        for reg in r.sample((CLKDIV, START, SHIFT, JMPPIN, LINK), r.randrange(0, 4)) + [CLKDIV] * clkdiv:
+            yield from self.cfg(i, reg, self.cfg_data(reg))
+        if r.random() < 0.95:
+            yield frame(C_CFG, i, CTRL, self.junk(r.choice((1, 3, 3, 3, 5, 7))))
+
+    def chat(self):
+        """Frames to engines as they run: PUSH, POP, STATUS, CFG, every CTRL value, PROG, and the reserved
+        commands and register, which do nothing."""
+        r = self.r
+        self.turn += 1
+        yield frame(5 + self.turn % 3, r.randrange(N), r.randrange(8), r.getrandbits(16))
+        yield frame(C_CFG, r.randrange(N), 7, r.getrandbits(16))
+        for _ in range(r.randrange(4, 11)):
+            k, i = r.random(), r.randrange(N)
+            if k < 0.35:
+                yield self.care()
+            elif k < 0.55:
+                yield frame(r.choice((C_PUSH, C_POP)), i, r.randrange(8), r.getrandbits(16))
+            elif k < 0.62:
+                yield frame(C_STATUS, i, r.randrange(8), r.getrandbits(16))
+            elif k < 0.72:
+                reg = r.choice((CLKDIV, START, SHIFT, JMPPIN, PTR, LINK))
+                yield from self.cfg(i, reg, self.cfg_data(reg))
+            elif k < 0.82:
+                yield frame(C_CFG, i, CTRL, self.junk(r.choice((0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 7, 7))))
+            elif k < 0.93:
+                yield frame(r.choice((5, 6, 7)), i, r.randrange(8), r.getrandbits(16))
+            else:
+                yield frame(C_CFG, i, 7, r.getrandbits(16))
+        yield from self.ptr_trick(r.randrange(N), self.turn % 2)
+
+    def ptr_trick(self, i, cmd5):
+        """A frame that must neither move PTR nor write a word (a PROG to a running engine, or the reserved
+        command 5), then a load that leaves PTR as it is, and a start at the word just loaded: a word in the
+        wrong place is then the first one executed."""
+        r, e = self.r, self.chip.engines[i]
+        if r.random() < 0.6:
+            yield frame(C_CFG, i, PTR, r.getrandbits(10) << 6 | e.start)
+        yield frame(C_PROG if e.run and not cmd5 else 5, i, r.randrange(8), gen_word(r, e.ptr))
+        yield frame(C_CFG, i, CTRL, self.junk(r.choice((0, 4))))
+        yield frame(C_PROG, i, r.randrange(8), gen_word(r, e.ptr))
+        if r.random() < 0.5:
+            yield frame(C_CFG, i, START, r.getrandbits(10) << 6 | (e.ptr - 1) % isa.DEPTH)
+        yield frame(C_CFG, i, CTRL, self.junk(3))
+
+    def link_round(self):
+        """Links come, bytes move, links go: two engines on one source, a chain, an engine on itself, a ring.
+        A TX FIFO that a link left full then gets a PUSH from the host."""
+        r, engs = self.r, self.chip.engines
+        a, b, c, e = r.sample(range(N), 4)
+        plan = ([(b, a), (c, a), (e, e)], [(b, a), (c, b), (e, e)], [(b, a), (c, b), (a, c)], [(b, a)])[self.lturn % 4]
+        self.lturn += 1
+        for d, s in plan:               # (destination, source)
+            yield frame(C_CFG, d, LINK, r.getrandbits(13) << 3 | isa.LINK_EN | s)
+        for _ in range(r.randrange(4, 12)):
+            yield self.care() if r.random() < 0.5 else frame(r.choice((C_PUSH, C_POP, C_STATUS)), r.randrange(N),
+                                                             r.randrange(8), r.getrandbits(16))
+        for d, s in plan:
+            if r.random() < 0.85:
+                full = len(engs[d].tx) >= FULL
+                if full and engs[s].rx:                     # the link is backed up: a POP is refused by the link
+                    yield frame(C_POP, s, r.randrange(8), r.getrandbits(16))
+                if full:                                    # stopped, so that the FIFO is still full without its link
+                    yield frame(C_CFG, d, CTRL, self.junk(0))
+                yield frame(C_CFG, d, LINK, r.getrandbits(13) << 3 | r.randrange(4))
+                if full:
+                    yield frame(C_PUSH, d, r.randrange(8), r.getrandbits(16))
+                    yield frame(C_CFG, d, CTRL, self.junk(1))
+
+    # ---- aimed frames
+    def until(self, e):
+        """Clocks from this one to the edge at which engine e next tries an instruction, from the model's
+        divider and delay counter. Holds as long as no frame stops or clears the engine before."""
+        d = max(e.clkdiv, 1)
+        return d - e.cnt + e.delay * d
+
+    def on_exec(self, i, op, skip):
+        """Wait until engine i stands in the delay before an instruction `op` with a whole frame's time to go:
+        idle, or a frame for another engine when there is time for one. -> the idle clocks before a frame at
+        the fastest timing whose effect lands on that instruction's edge, or None if it does not come."""
+        e = self.chip.engines[i]
+        for _ in range(40):
+            if not e.run:
+                break
+            n = self.until(e)
+            if n >= model.Host.APPLY + model.Host.FRAME + 4:
+                yield self.care(skip, fast=True)
+            elif e.mem[e.pc] >> 12 == op and n >= model.Host.APPLY:
+                return n - model.Host.APPLY     # CS falls in clock c: the effect is at edge c + APPLY
+            else:
+                yield "idle", n
+        return None
+
+    def unlink(self):
+        for e in self.chip.engines:
+            if e.link & isa.LINK_EN:
+                yield frame(C_CFG, e.index, LINK, 0, fast=True)
+
+    def pump(self, i, kind, div, pin=8, go=True):
+        """Stop engine i, load a loop (pump_words) at a random address, START there, CLKDIV div, and with go
+        start it from a CLR. Every frame whole and at the fastest timing. -> the address"""
+        r = self.r
+        a = r.choice((0, 32)) + r.randrange(27)
+        self.traps[i].add(a + len(pump_words(kind, a)) - 1)     # renew() takes the loop's JMP out again
+        yield frame(C_CFG, i, CTRL, 0, fast=True)
+        yield frame(C_CFG, i, PTR, a, fast=True)
+        for w in pump_words(kind, a, pin):
+            yield frame(C_PROG, i, 0, w, fast=True)
+        yield frame(C_CFG, i, START, a, fast=True)
+        yield from self.cfg(i, CLKDIV, div, fast=True)
+        if go:
+            yield frame(C_CFG, i, CTRL, 3, fast=True)
+        return a
+
+    def aim_tx(self):
+        """PUSH frames that land on the clock of a PULL from a FIFO that is not empty."""
+        r, i = self.r, self.r.randrange(N)
+        yield from self.unlink()
+        yield from self.pump(i, r.choice(("pull", "wait")), r.randrange(13, 18))    # "wait": stalled until a byte
+        for _ in range(3):
+            yield frame(C_PUSH, i, 0, r.getrandbits(8), fast=True)
+        for _ in range(r.randrange(2, 5)):
+            pre = yield from self.on_exec(i, isa.PULL, (i,))
+            if pre is None:
+                return
+            yield frame(C_PUSH, i, 0, r.getrandbits(8), pre=pre, fast=True)
+        yield from self.renew(i, clkdiv=True)
+
+    def aim_rx(self):
+        """POP frames that land on the clock of a PUSH, into a FIFO with room and into a full one, and a CTRL
+        write with CLR_OVF that lands on the clock of a drop."""
+        r, i = self.r, self.r.randrange(N)
+        e = self.chip.engines[i]
+        yield from self.unlink()
+        a = yield from self.pump(i, "push", 1)              # fast at first: the RX FIFO is full after 800 clocks
+        for _ in range(5):
+            yield self.care((i,), fast=True)
+        yield frame(C_CFG, i, CTRL, 0, fast=True)           # stopped with no CLR: the FIFO keeps its bytes
+        yield from self.cfg(i, CLKDIV, r.randrange(13, 18), fast=True)
+        yield frame(C_CFG, i, CTRL, 1, fast=True)
+        for k in range(r.randrange(3, 7)):                  # first CLR_OVF on a drop, POP on a drop, POP on a PUSH
+            pre = yield from self.on_exec(i, isa.PUSH, (i,))
+            if pre is None:
+                return
+            full = len(e.rx) >= FULL
+            if full and (k == 0 or k > 2 and r.random() < 0.5):
+                yield frame(C_CFG, i, CTRL, self.junk(5), pre=pre, fast=True)
+                yield frame(C_STATUS, i, fast=True)         # RX_OVF has to read 1
+            elif not full and k > 2 and r.random() < 0.3:
+                yield "idle", self.until(e)                 # let this PUSH fill the FIFO again
+            else:
+                yield frame(C_POP, i, pre=pre, fast=True)
+        if len(e.rx) >= FULL:           # the pump's PUSH made blocking: it waits on the full FIFO until a POP
+            yield frame(C_CFG, i, CTRL, 0, fast=True)
+            yield frame(C_CFG, i, PTR, a + 1, fast=True)
+            yield frame(C_PROG, i, 0, isa.encode(isa.PUSH, 15, 0x80), fast=True)
+            yield frame(C_CFG, i, CTRL, 1, fast=True)
+            yield "idle", 2 * model.Host.FRAME
+            yield frame(C_POP, i, fast=True)
+        yield from self.renew(i, clkdiv=True)
+
+    def aim_link(self):
+        """A CLR that works in the clock in which a link moves a byte into the cleared engine's TX FIFO, or
+        out of its RX FIFO. The byte crosses one clock after the source's PUSH, and a CLR works one clock
+        after its CTRL write, so the write is aimed at the PUSH."""
+        r = self.r
+        s, d = r.sample(range(N), 2)
+        yield from self.unlink()
+        yield from self.pump(s, "push", r.randrange(13, 18))
+        yield frame(C_CFG, d, LINK, r.getrandbits(13) << 3 | isa.LINK_EN | s, fast=True)
+        for k in range(r.randrange(2, 5)):                  # the first two: one for the source, one for the destination
+            pre = yield from self.on_exec(s, isa.PUSH, (s, d))
+            if pre is None:
+                return
+            yield frame(C_CFG, (s, d)[k] if k < 2 else r.choice((s, d)), CTRL, self.junk(3), pre=pre, fast=True)
+        yield frame(C_CFG, d, LINK, 0, fast=True)
+        yield from self.renew(s, clkdiv=True)
+
+    def aim_pins(self):
+        """Two engines that write different values to one output and to one direction bit in one clock. Both
+        run the "blink" loop on one pin, an instruction a clock, and the second is started so that it runs one
+        word behind the first: a CLR works at edge c + APPLY + 1 for a frame that starts in clock c, and the
+        first instruction runs one clock after it."""
+        r = self.r
+        i, j = r.sample(range(N), 2)
+        pin, e = r.randrange(8, 16), self.chip.engines[i]
+        a = yield from self.pump(i, "blink", r.randrange(2), pin)
+        yield from self.pump(j, "blink", r.randrange(2), pin, go=False)
+        # engine i executes word e.pc at edge c + 1, and has to be at a + 1 at edge c + pre + APPLY + 2
+        if e.run and a <= e.pc < a + 5 and not e.delay:
+            yield frame(C_CFG, j, CTRL, 3, pre=(a + 1 - e.pc - model.Host.APPLY - 1) % 5, fast=True)
+            for _ in range(r.randrange(1, 4)):
+                yield self.care((i, j), fast=True)
+        yield from self.renew(i, clkdiv=True)
+        yield from self.renew(j, clkdiv=True)
+
+
+@cocotb.test(timeout_time=TIMEOUT_MS, timeout_unit="ms")
+async def random_traffic(dut):
+    """Random host traffic and random programs for each seed, compared with the model on every clock. In the
+    default run and in the long run every count has to reach its minimum."""
+    cocotb.start_soon(Clock(dut.clk, PERIOD_NS, "ns").start())
+    dut.ena.value = 1
+    await FallingEdge(dut.clk)
+    did = Counter()
+    path = os.environ.get("RANDOM_DUMP")
+    dump = open(path, "w") if path else None
+    frames, ticks, waits, done, fail = 0, [0] * N, [0] * N, [0] * N, None
+    for seed in SEEDS:
+        b = Bench(dut, seed, did, dump)
+        fail = await b.run()
+        frames += b.frames
+        for i in range(N):
+            ticks[i], waits[i], done[i] = ticks[i] + b.ticks[i], waits[i] + b.waits[i], done[i] + b.done[i]
+        if dump:
+            dump.write(f"seed {seed}: the last {len(b.tail)} clocks\n" + "\n".join(b.tail) + "\n" + "".join(
+                f"seed {seed} engine {i}: running {b.runs[i]} clocks, {b.ticks[i]} ticks, {b.waits[i]} waits, "
+                f"{b.done[i]} instructions\n" for i in range(N)))
+        if fail:
+            break
+    share = [done[i] / max(1, done[i] + waits[i]) for i in range(N)]
+    if dump:
+        dump.write("".join(f"count {k} {n}\n" for k, n in sorted(did.items()))
+                   + "".join(f"count share.{i} {s:.3f}\n" for i, s in enumerate(share)))
+        dump.close()
+    if fail:
+        raise AssertionError(fail)      # raised, not asserted: cocotb rewrites an assert and logs its message again
+    low = [] if COL is None else [f"{k}: {did[k]} < {m[COL]}" for k, m in MIN.items() if did[k] < m[COL]]
+    low += [f"engine {i} completes {s:.2f} of its attempts < {MIN_SHARE}" for i, s in enumerate(share) if s < MIN_SHARE]
+    low += [f"{k}: no minimum" for k in sorted(set(did) - set(MIN))]
+    summary = (f"random chip test: seeds {','.join(map(str, SEEDS))}, {CLOCKS} clocks each, {frames} host frames, "
+               f"{did['rst.n']} resets, {sum(done)} instructions, completed for each attempt "
+               f"{' '.join(f'{s:.2f}' for s in share)} and for each tick {sum(done) / max(1, sum(ticks)):.2f}, "
+               f"look inside {'on' if INSIDE else 'off'}, {len(low)} of {len(MIN) + N} counts under their minimum")
+    if COL is None:                     # other seeds or another length: the counts are logged, not checked
+        dut._log.info(summary + " (not checked). Counts: " + " ".join(f"{k}={n}" for k, n in sorted(did.items())))
+    elif low:
+        raise AssertionError(f"{summary}: {'; '.join(low[:8])}"[:600])
+    else:
+        dut._log.info(summary)
