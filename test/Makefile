@@ -60,7 +60,7 @@ else ifeq ($(UNIT),engine)
 SIM_BUILD           = sim_build/engine
 VERILOG_SOURCES     = $(SRC_DIR)/engine.v
 TOPLEVEL            = engine
-COCOTB_TEST_MODULES = test_engine
+COCOTB_TEST_MODULES = test_engine,test_engine_random
 else ifeq ($(UNIT),fifo)
 # FIFO unit test: `make UNIT=fifo` drives src/fifo8.v directly.
 SIM_BUILD           = sim_build/fifo
@@ -73,7 +73,7 @@ VERILOG_SOURCES += $(PWD)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES = test,test_spi_cocotbext,test_spi_master_cocotbext,test_uart_cocotbext,test_sigrok
+COCOTB_TEST_MODULES = test,test_spi_cocotbext,test_spi_master_cocotbext,test_uart_cocotbext,test_sigrok,test_random
 endif
 
 # include cocotb's make rules to take care of the simulator setup
