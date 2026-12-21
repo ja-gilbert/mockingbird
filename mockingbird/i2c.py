@@ -146,3 +146,103 @@ class Bus:
         if self.target:
             self._pull = self.target.step(sda, scl)
         return sda, scl
+
+
+class Controller:
+    """I2C controller (the master) for tests of a target, written by Claude for
+    programs/i2c_target.s. It plays a list of operations: "S" a START, or a
+    repeated START inside a transfer; "P" a STOP; a number a byte written, with
+    SDA released for the ACK bit; "ack" and "nack" a byte read and the answer
+    to it; ("idle", n) n clocks of nothing; a string of 0s and 1s those bits and
+    no ACK clock, for a transfer that is broken off inside a byte.
+
+    Every time is in clocks. low and high are the SCL times. The controller
+    moves SDA hd_dat clocks after it pulls SCL low, and reads SDA on the clock
+    that first shows it SCL high. hd_sta, su_sta, su_sto and buf are the times
+    around START and STOP that the I2C specification names. After it lets go
+    of SCL it waits until the line is high before it counts the high time, so
+    a target may hold SCL low (clock stretching). .waited counts the clocks it
+    waited like that and .released the times it let go of SCL, so on a bus
+    whose SCL takes r clocks to rise, nobody held SCL when waited == r * released.
+
+    .acks has one entry per byte written, True for an ACK. .read is the bytes
+    read. .done turns True when the list is played and both lines are released."""
+
+    def __init__(self, ops, low=235, high=200, hd_dat=1, hd_sta=200, su_sta=235, su_sto=200, buf=235):
+        self.low, self.high, self.hd_dat = low, high, hd_dat
+        self.hd_sta, self.su_sta, self.su_sto, self.buf = hd_sta, su_sta, su_sto, buf
+        self.acks, self.read, self.waited, self.released, self.done = [], [], 0, 0, False
+        self._sda = self._scl = False                # what it pulls low
+        self._bus = (1, 1)
+        self._play = self._run(ops)
+
+    def step(self, sda, scl):
+        """One clock: bus levels in -> (pull_sda_low, pull_scl_low) for the next clock."""
+        self._bus = (sda, scl)
+        if not self.done:
+            try:
+                next(self._play)
+            except StopIteration:
+                self.done = True
+        return self._sda, self._scl
+
+    def _hold(self, clocks):
+        for _ in range(clocks):
+            yield
+
+    def _release_scl(self):
+        """Let go of SCL and wait for the line to be high. -> SDA on that clock."""
+        self._scl = False
+        self.released += 1
+        yield
+        while not self._bus[1]:
+            self.waited += 1
+            yield
+        return self._bus[0]
+
+    def _clock(self, pull):
+        """One SCL period with SDA pulled low or released. -> SDA as read."""
+        yield from self._hold(self.hd_dat)
+        self._sda = pull
+        yield from self._hold(self.low - self.hd_dat)
+        level = yield from self._release_scl()
+        yield from self._hold(self.high - 1)
+        self._scl = True
+        return level
+
+    def _run(self, ops):
+        for op in ops:
+            if op == "S":
+                if self._scl:                        # repeated: SDA and SCL up first
+                    yield from self._hold(self.hd_dat)
+                    self._sda = False
+                    yield from self._hold(self.low - self.hd_dat)
+                    yield from self._release_scl()
+                    yield from self._hold(self.su_sta - 1)
+                self._sda = True
+                yield from self._hold(self.hd_sta)
+                self._scl = True
+            elif op == "P":
+                yield from self._hold(self.hd_dat)
+                self._sda = True
+                yield from self._hold(self.low - self.hd_dat)
+                yield from self._release_scl()
+                yield from self._hold(self.su_sto - 1)
+                self._sda = False
+                yield from self._hold(self.buf)
+            elif op in ("ack", "nack"):
+                byte = 0
+                for _ in range(8):
+                    byte = byte << 1 | (yield from self._clock(False))
+                yield from self._clock(op == "ack")
+                self.read.append(byte)
+            elif isinstance(op, tuple):
+                yield from self._hold(op[1])
+            elif isinstance(op, str):
+                for bit in op:
+                    yield from self._clock(bit == "0")
+            else:
+                for k in range(7, -1, -1):
+                    yield from self._clock(not (op >> k) & 1)
+                self.acks.append(not (yield from self._clock(False)))
+        self._sda = self._scl = False

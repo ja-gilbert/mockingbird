@@ -439,8 +439,11 @@ class Bench:
         program words: the RTL's memory has no reset, and the bench relies on a written word surviving one
         (the spec says only that memory is undefined until written). While rst_n is low and for 8 clocks after,
         the host holds CS high and SCK low and drops the frame it was in: the spec says nothing about a host
-        that clocks through a reset."""
+        that clocks through a reset. One frame is not lost whole: the RTL's memory write has no reset either,
+        so a PROG whose effect is due at this edge still writes its word (PTR is reset with the rest)."""
         did, old = self.did, self.chip
+        if not power_up and self.c == self.apply_at and self.frame[0] == C_PROG:
+            old.engines[self.frame[1]].host_prog(self.frame[3])
         if not power_up:
             did["rst.n"] += 1
             did["rst.mid_frame"] += not self.host & CS

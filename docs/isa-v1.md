@@ -2,9 +2,9 @@
 
 Version 1 is version 0 (docs/isa-v0.md, frozen 2026-11-20) with the changes
 on this page. Anything not mentioned here is as in version 0. Written by
-Claude from the decisions of 2026-11-29, 2026-11-30 and 2026-12-10 in
-docs/decisions.md; see docs/ai-use.md. This page grows into the full
-version 1 spec later.
+Claude from the decisions of 2026-11-29, 2026-11-30, 2026-12-10 and
+2026-12-20 in docs/decisions.md; see docs/ai-use.md. This page grows into
+the full version 1 spec later.
 
 ## Parameters
 
@@ -16,6 +16,9 @@ version 1 spec later.
 
 The instruction set and the host frame format are unchanged.
 
+Host command 5 stays reserved in version 1 and is ignored, like 6 and 7:
+there is no PEEK. The frame still returns the ID, the status and rx_head.
+
 ## Config registers
 
 | reg | Name | Bits | Meaning |
@@ -25,6 +28,20 @@ The instruction set and the host frame format are unchanged.
 | 5 | PTR | 5:0 | program load pointer, auto-increments on PROG; bits 4:0 in v0 |
 | 6 | LINK | 2 EN, 1:0 SRC | while EN = 1, this engine's TX FIFO is fed from engine SRC's RX FIFO |
 | 7 | reserved | | ignored |
+
+CLKDIV is written while the engine is stopped, or the write is followed by a
+CLR. The divider compares its running count with CLKDIV on every clock, so
+on a running engine a new value counts at once: if it is greater than the
+count (0 counting as 1), the period that is running ends at the new length.
+If it is not, the count is already past the new value and the engine gets no
+tick until the 16-bit count has wrapped, which takes up to 65,536 clocks
+(1.31 ms at 50 MHz). RUN = 0 and CLR put the count back to zero, which is
+why both ways are safe. So a change of speed in mid-session, such as an SD
+card leaving 400 kHz, a new UART baud rate or I2C going from 100 to 400 kHz,
+is done while the bus is idle: write RUN = 0, the new CLKDIV and RUN = 1,
+which keeps the engine's state, or write the new CLKDIV and then CLR, which
+restarts the program at START with empty FIFOs. The model does not reproduce
+the wrap, and the random test writes CLKDIV to stopped engines only.
 
 LINK resets to 0 like every config register. It can be written at any time,
 running or stopped. Engine CLR does not change it; only chip reset or a new
@@ -86,6 +103,89 @@ flag and nothing else: the program, the registers and both FIFOs carry on.
 RUN is still taken from bit 0 of the same write, so the host writes
 RUN | CLR_OVF to keep an engine running. If the engine drops a byte in the
 same clock as the clear, the flag stays set: a drop is never lost.
+
+## Host port timing in core clocks
+
+Version 0 gives the port's timing in SCK edges. This section gives it in
+core clocks. For any SCK rising edge, call edge 0 the first rising edge of
+the core clock that samples SCK high, and count core clock edges from there.
+
+- **SCK high and low.** SCK is high for at least 4 core clocks and low for
+  at least 4. This replaces version 0's "SCK period must be at least 8 core
+  clocks", which a clock of 1 high and 7 low would meet. In RTL simulation,
+  with no pin delays, the reply comes out one bit late when SCK is high for
+  1 clock or low for 2, and is right from 2 high and 3 low on. The status is
+  loaded one clock after the 8th bit is counted, and a falling edge counted
+  in that same clock loses its shift. And MISO changes two clocks after the
+  edge that samples SCK low, so a host that reads MISO at the next rising
+  edge needs SCK low for 3 clocks and its own set-up time.
+- **A bit is counted at edge 2**, with the MOSI level sampled at edge 0.
+- **Status.** For the 8th bit, status, rx_head and the two accept flags are
+  taken at edge 3 and show the chip as it stands after edge 2: an
+  instruction that completes at edge 2 is in them, one that completes at
+  edge 3 is not.
+- **Command.** For the 24th bit, the command takes effect at edge 3. That is
+  the "24th rising edge" of version 0's command table: the PROG word and
+  PTR + 1, the CFG register, the PUSH byte, the POP.
+- **An instruction at the same edge** still sees the chip as it was before
+  the command, by the rule that every user decides on the state at the start
+  of the clock. It executes under the old RUN, SHIFT and JMPPIN: an engine
+  that the command stops can complete one more instruction at that edge. A
+  PULL at that edge does not see the byte a PUSH frame adds at it. A PUSH
+  NOBLOCK that finds the RX FIFO full at that edge is dropped and sets
+  RX_OVF, although a POP frame frees a place at the same edge.
+- **CTRL in two steps.** A CTRL write sets RUN and does CLR_OVF at edge 3,
+  and does CLR at edge 4. At edge 4 the cleared engine executes nothing,
+  whatever its divider says, so no pin write, push or pop comes from it at
+  that edge. After RUN | CLR the first tick is the clock that ends at edge
+  4 + CLKDIV (edge 5 for CLKDIV 0 and 1); after RUN alone on a stopped
+  engine it ends at edge 3 + CLKDIV (edge 4 for 0 and 1).
+
+## Reset
+
+- **Synchronous, and one clock is enough.** rst_n is sampled at the rising
+  edge of the core clock. One edge with rst_n low puts everything except
+  program memory into its reset state: PC, X, Y, ISR, OSR and the delay
+  counter are 0, STALLED and RX_OVF are 0, every config register is 0, both
+  FIFOs are empty, every pin level and direction is 0, and the host port is
+  at the start of a frame. Reset wins over everything else at that edge: no
+  instruction completes and no host command changes a register.
+- **Program memory is not reset.** A word written before a reset is still
+  there after it, and a word never written since power-up is undefined. The
+  write of a word is not held back by reset either: a PROG frame whose
+  command edge (edge 3 above) is the first edge with rst_n low still writes
+  its word at the old PTR, and PTR is then 0 like every register.
+- **PC and START.** PC is 0 after a reset, and START is loaded into PC only
+  by CLR. An engine started with RUN alone runs on from where PC stands:
+  from word 0 after a reset, whatever START says by then. To start at START,
+  write RUN | CLR.
+- **The host through a reset.** The host holds CS high and SCK low while
+  rst_n is low and for at least 8 core clocks after it goes high. A frame in
+  progress when rst_n goes low is lost (but see the PROG word above), and
+  the host starts again from the reset state. What a host gets that keeps
+  clocking a frame through a reset is not defined: the input synchronizer is
+  reset too and reads every input as 0 for the first two clocks after a
+  reset.
+
+## What src/engine.v expects of its ports
+
+These are rules between the engine and the rest of src/project.v. No pin
+shows them; test/test_engine_random.py drives the engine by them.
+
+- **tick and clr while rst_n is low.** The engine's strobes are not gated by
+  rst_n, so a tick in a reset clock raises them. In the chip RUN and CLR are
+  reset, which keeps tick and clr low from the second reset clock on, and in
+  the first one the pin file, the FIFOs and RX_OVF give reset the priority.
+- **out_right, in_right and jmppin** are read in the clock an instruction
+  executes. The chip changes them only at a command edge, and the
+  instruction at that edge uses the old value (see "Host port timing").
+- **tx_rdata while tx_empty** is not used: PULL NOBLOCK on an empty FIFO
+  loads X and pops nothing. The bytes a FIFO stores have no reset, so the
+  head of an empty FIFO is undefined inside the chip. The host never sees
+  it: rx_head reads 0 while RX_VALID is 0.
+- **The clock of a clr** gives no strobe: no pin write, tx_pop, rx_push or
+  rx_drop, whatever tick and the instruction are.
+- **pc after reset** is 0, not start_pc. start_pc is loaded by clr only.
 
 ## Program memory in two pages
 

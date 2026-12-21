@@ -11,6 +11,10 @@ lists, among them 64 words of program memory and 16-byte FIFOs (gaps C and
 A). `docs/isa-v1.md` has the changes. The figures on this page have not been
 measured again.
 
+*Note, 2026-12-18.* Rows 16 (I2C target) and 17 (MDIO) were added on the
+version 1 chip. Claude wrote their programs and tests at my request; see
+docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -60,6 +64,8 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 13 | 10 Mbit Ethernet | Does not fit | paper | leave |
 | 14 | WS2812 LEDs | Fits | program written by hand; paced tests in `tests/test_ws2812*.py`; chip-level test | - |
 | 15 | 1-Wire | Expected to fit, tight on program memory | paper | prove |
+| 16 | I2C target, 100 and 400 kHz (version 1 chip) | Fits in 63 of the 64 words, both pages | program and tests by Claude: model tests with every limit and 50 ns to spare, random traffic with a second device and with CLR at random clocks, controller and target on two engines of one chip; three chip-level tests; cocotbext-i2c's controller and sigrok's decoder on the RTL; 30 broken versions all caught | proved |
+| 17 | MDIO controller, IEEE 802.3 clause 22 (version 1 chip) | Fits in 29 words, one page | program and tests by Claude: model tests of the clause 22 times as commonly quoted, each with 50 ns to spare, with Claude's own PHY model answering up to 350 ns late; random traffic, two controllers at once; a chip-level test clock for clock with the model, read back by sigrok's mdio decoder; 20 broken versions all caught | proved |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
 stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`
@@ -83,6 +89,8 @@ What each row needs from the chip:
 | 13 | 1.25 M / 1.25 M | not tolerated inside a frame of 72 to 1526 bytes | not tolerated | no: half a bit is 2.5 clocks | yes: 3 clocks per half bit |
 | 14 | 103 k / 0 | a byte up to 80 ns late still meets the datasheet; later than that its low gap leaves the window, and 50 us latches the LEDs | not used | yes: CLKDIV 2, 40 ns ticks, 80 ns worst-case margin | only after the delay fields are retimed: the program as written fails at 60 MHz. 33.3 ns ticks allow 100 ns, by calculation |
 | 15 | about 2 k / 2 k | any length between bits | any length: the master sets the pace | yes: 1 us ticks, exact | yes |
+| 16 | controller-limited: 11 k at 100 kHz, 44 k at 400 kHz, either way | any length: SCL is held low before each byte of a read | any length: SCL is held low after the byte, before its ACK | no divider: CLKDIV 1, the program follows SCL | not measured: the delay fields count 20 ns clocks |
+| 17 | 16 k reads a second, measured over 40 back to back (8 bytes in and 2 out each) | any length: MDC stops low between bytes | any length: MDC stops high until the host pops | CLKDIV 6: MDC at most 1.67 MHz, inside the 2.5 MHz limit | CLKDIV 7 or more: 1.71 MHz at 7 |
 
 ## Notes per row
 
@@ -404,6 +412,43 @@ A reset is 480 us low, 30 passes of a 16-tick loop at 1 us ticks. Reset with
 presence detect, write byte, read byte and a dispatch on a command byte come
 to an estimated 26 to 30 words. Not tried.
 
+**16, I2C target.** programs/i2c_target.s answers one 7-bit address (0x42; the
+header says how to change it) and puts every address byte, then the bytes
+written, in the RX FIFO; a read sends bytes from the TX FIFO until the
+controller answers NACK. It never drops or invents a byte: it holds SCL low
+while the RX FIFO is full and before each byte of a read while the TX FIFO is
+empty. Two things made it fit. IN PIN SDA, 2 reads SDA and SCL in one clock,
+so a byte's first bit and a START or STOP are told apart by polling, which
+works around gap D; that needs SCL to be the pin after SDA. And the second
+page holds the address check, the read side and an idle loop that sees a START
+at any time, so a CLR in the middle of traffic is always safe. Two limits are
+measured, not fixed. While addressed for a write, a START or STOP in the
+middle of a byte is not seen. And a read ends only with the controller's NACK:
+after a read left with a START or STOP the target sends its TX bytes into the
+next transfer, to any address, and once the TX FIFO is empty it holds SCL low,
+which stops the whole bus. After either, the target stays out of step until
+the host issues CLR. Its SDA edges come 360 ns or more after SCL falls, its
+data is valid 480 ns after, and when it lets SCL go, SDA has been set for at
+least 600 ns. The tests are tests/test_i2c_target_program.py,
+test/test_i2c_target_chip.py and test/test_i2c_target_outside.py.
+
+**17, MDIO.** programs/mdio_controller.s is the management side of an Ethernet
+PHY's control bus. The host sends a byte count, the bytes to drive on MDIO and
+the number of bytes to read back; mockingbird/mdio.py builds a clause 22 read
+(34 ones of preamble and 14 bits, then 2 bytes read after the turnaround) and
+write (32 ones and 32 bits). Gap I shows here: the 14 bits of a read's header
+are not whole bytes, so the host sends two more ones before the preamble,
+which a PHY takes as the idle line. MDC is at most 1.67 MHz, high at least 240
+ns and low at least 360 ns, MDIO moves 480 ns after MDC rises and is set 240
+ns before the next rise, and a PHY's bit is read 560 ns after the edge it
+answers. The limits these are held to (a 400 ns period, 160 ns high and low,
+10 ns set-up and hold, the PHY's output 0 to 300 ns after MDC rises) are
+clause 22 as commonly quoted, not read from the standard; a second source
+confirmed all but the 160 ns. The PHY in every test is Claude's own mdio.Phy,
+so sigrok's decoder is the only outside check. The tests are
+tests/test_mdio_controller.py and test/test_mdio_chip.py. Clause 45 frames
+take the same program with other bytes from the host; they were not tested.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -432,11 +477,12 @@ the status byte shows a finished frame as stalled with an empty TX FIFO.
 
 The page says running protocols concurrently and supporting both controller
 and target roles are a plus. Concurrency is gap E. For roles: UART is
-symmetric, the SPI target is row 6, and an I2C target was not assessed.
+symmetric, the SPI target is row 6, and the I2C target is row 16, which
+also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 5, 6 and 14, which also have a chip-level test, and
+- Model only, except rows 5, 6, 14, 16 and 17, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -457,5 +503,5 @@ symmetric, the SPI target is row 6, and an I2C target was not assessed.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py -q
 ```

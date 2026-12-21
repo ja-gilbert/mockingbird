@@ -731,3 +731,145 @@
   MAX_CAPACITANCE_CONSTRAINT would tighten the final check together with the
   repair, and the repair runs before routing and the diodes add this load. This
   closes the two items left open on 12-10.
+
+## 12-17-2026 (FIFOs are 16 bytes)
+
+- **Every TX and RX FIFO now holds 16 bytes.** This is the second of the two
+  changes decided on 12-10. I wrote the RTL in src/fifo8.v: sixteen named
+  registers, a mux on the read pointer and 5-bit pointers behind the same ports,
+  so nothing else under src/ changes. The stored bytes have no reset, as before:
+  the chip uses rdata only while the FIFO is not empty.
+  docs/flexibility-probe.md keeps its version 0 figures, with a dated note.
+- **A bench for the FIFO alone.** The chip looks at the flags first, so it never
+  pushes into a full FIFO or pops an empty one, and no chip test gives one FIFO
+  a push and a pop in the same clock. In the planning session's scratch copy
+  four of eleven broken FIFOs passed every chip test. test/test_fifo.py drives
+  fifo8 against a queue in six tests, with make UNIT=fifo and in CI, and all
+  eleven broken versions of my FIFO fail it.
+- **The tests written for 4 bytes.** Sixteen tests failed with my RTL, the ones
+  the planning session had named. They now take their sizes from isa.FIFO_DEPTH,
+  and a model and a FIFO that hold 8 bytes fail the fifteen that use one. Fewer
+  tests fill a FIFO now, 20 Python and 13 chip against 38 and 19, and where that
+  was the point it is back: an SPI target frame of 16 bytes each way, in the
+  model and in a new chip test, and a UART burst of 19 bytes that must see a
+  push refused after more than 16.
+- **Totals and timeouts.** 171 Python, 6 FIFO, 16 engine and 50 chip tests pass,
+  and the 8 results against the EEPROM model pass here. Ten timeouts follow the
+  three-times rule. The two I2C pump tests get 12 and 5 ms in place of 4 and 3,
+  for the reason of 12-06: pump_read's bound on a stuck round grows with
+  FIFO_DEPTH, and its own message would now come at 10.49 and 3.28 ms (computed
+  from the loop bound, not run).
+- **Hardened.** Cells fill 64.1 % of the core, against 54.9 % at 4 bytes and
+  63.2 % in the trial, whose FIFO was not mine: 45,761 cells, of them 5,706
+  flip-flops, 100 more for each of the eight FIFOs. Worst setup slack in the
+  slow, typical and fast corners is 6.513, 11.465 and 13.631 ns, against 6.831,
+  11.629 and 13.546 ns at 4 bytes, and worst hold slack is 0.120 ns. The longest
+  path in the slow corner runs from bit 3 of engine 3's PC through its program
+  memory and decode to the flip-flop that drives uio_out[6]. No congestion; DRC,
+  LVS, antenna and precheck pass. Gate level passed 42 tests and skipped the 8
+  sigrok tests.
+- **The warnings are not in the FIFOs.** The run counts 19 max-slew violations
+  in the slow corner (3 at 4 bytes, 7 in the trial) and 2 max-cap violations (5
+  at 4 bytes). The reports, read on 12-18, put the 19 pins on seven nets: five
+  in the read and decode of the program memories of engines 1, 2 and 3 and two
+  in engine 3's pc + 1. Each has one weak gate as its driver, at 2.523 to
+  3.741 ns against a limit of 2.507, and the worst is on the longest path above,
+  so that slack is computed with it. The max-cap nets are the first buffer of
+  host data bit 6 and a branch of engine 3's pc[0], at most 0.311 pF against
+  0.300. The count has grown with the fill: no net at 31.7 %, one at 54.9 %,
+  seven now. As on 12-11 the repair after placement found none of them, and
+  src/config.json stays as it is for the reason given then. The reports also
+  count 7 nets with 9 loads against a fan-out limit of 8, which the flow does
+  not check.
+
+## 12-18-2026 (I2C target and MDIO controller, programs by Claude)
+
+- **Two programs written by Claude.** After the freeze I picked SWD run by the
+  engine as the extra protocol I write myself. I asked Claude to write two more
+  with no involvement from me, an I2C target and an MDIO controller, proved to
+  the standard of my own programs. Both are marked as Claude's in the program
+  header, in docs/flexibility-probe.md and in docs/ai-use.md. No RTL changed.
+- **I2C target, probe row 16.** programs/i2c_target.s is 63 of the 64 words.
+  It answers one 7-bit address, puts each address byte and the bytes written in
+  the RX FIFO, sends TX FIFO bytes on a read, and holds SCL low instead of
+  dropping a byte. SCL must be the pin after SDA. Two limits are measured by
+  tests, each put right by CLR: a START or STOP inside a byte of a write is not
+  seen, and a read ends only with a NACK, so a read left without one makes the
+  target hold SCL low for the whole bus once its TX FIFO is empty.
+- **MDIO controller, probe row 17.** programs/mdio_controller.s is 29 words;
+  mockingbird/mdio.py builds clause 22 reads and writes. MDC is at most
+  1.67 MHz at CLKDIV 6.
+- **Tests.** On this branch, which carries the two programs on top of the random
+  tests of 12-20, 318 Python, 17 engine, 6 FIFO and 56 chip tests pass; the 8
+  EEPROM results are skipped as in CI. New are 147 Python and 5 chip tests, with
+  every bus time 50 ns inside its limit. Outside checks on the RTL:
+  cocotbext-i2c's controller, and sigrok's i2c and mdio decoders. In scratch
+  copies 30 broken versions of the target and 20 of the controller each fail a
+  test.
+- **Cost.** The chip bench simulates 37.54 ms instead of 32.49, an estimated 8
+  more minutes of gate level per push. test/requirements.txt adds cocotbext-i2c
+  0.1.2 and test/tb.v two one-bit nets for it.
+- **Still not checked.** Gate level (the first run is this push), real devices,
+  pads and 60 MHz; no spike filter on the inputs; a PHY other than Claude's own
+  model; clause 45; the 160 ns MDC high and low limit in a second source.
+
+## 12-20-2026 (random tests of the RTL against the model)
+
+- **Two random tests now step the RTL beside the Python model and compare them
+  on every clock.** test/test_engine_random.py drives src/engine.v alone: 8
+  seeds, 192 random programs, 96,384 clocks. test/test_random.py drives the
+  whole chip through the host port's pins, with random programs on all four
+  engines, random host frames, links, inputs and resets, and compares every
+  output pin and every reply bit, and at RTL the registers inside. Claude wrote
+  both; nothing under src/ or mockingbird/ changed. The RTL and the model agreed
+  on every clock, except for finding 1, which the test keeps out.
+- **Counts and runs.** The tests count 232 and 106 cases on the model's side,
+  and a count under its minimum fails the test. The chip bench runs one seed:
+  149,000 clocks, 639 frames and 3 resets in 2.980 ms. CI's test job adds three
+  seeds at RTL: 750,000 clocks, 3,237 frames and 20 resets in 15.000 ms.
+- **Broken versions.** In scratch copies Claude ran 93 versions of the RTL with
+  one fault each; none is in the repository. 42 pass every test I had, the
+  EEPROM ones included. The random chip test fails 41 of those from the pins
+  alone, and the engine test fails all 36 broken engines. The one left removes
+  the reset of the input synchronizer, which no host can see that keeps CS high
+  through a reset; that rule is now in the spec. The default run alone misses
+  two of the 93 that the long run catches.
+- **Finding 1: CLKDIV lowered on a running engine.** If the new CLKDIV is not
+  above the divider's count, the RTL ticks again only when its 16-bit count has
+  wrapped, 65,387 clocks later in the probe, and the model never. I leave the
+  RTL as it is and state the limit: write CLKDIV to a stopped engine, or follow
+  it with a CLR. The random test writes CLKDIV to stopped engines only.
+- **Finding 2: SCK high and low times.** The spec gave only a period of 8
+  clocks. With SCK high for 1 clock or low for 2 the reply comes one bit late; 2
+  and 3 pass in simulation. The spec now asks for 4 high and 4 low, the fastest
+  any test drives.
+- **Finding 3: host command 5.** Version 0 reserved it for PEEK and the RTL
+  ignores it. Version 1 now says so: ignored, like 6 and 7.
+- **Finding 4: a PROG frame at a reset.** The memory write has no reset, so a
+  PROG whose command falls on the first clock edge of a reset still writes its
+  word, while PTR is reset. The planning session found it on 12-20 in
+  src/project.v. The random bench expected the word lost, and no fixed seed puts
+  a reset there. With resets forced onto that clock in a scratch run the RTL
+  wrote six words of six. The spec now says it, and three lines in the bench
+  follow it; both runs give the same totals as before.
+- **Rules the spec did not state.** The chip test took the exact clock of
+  everything the host port does from src/project.v. docs/isa-v1.md now has it,
+  counted from the clock edge that samples an SCK rise: status at edge 3 after
+  the 8th, the command at edge 3 after the 24th, an instruction at that edge
+  still under the old registers, CLR one clock after RUN, reset by one clock
+  edge with program memory kept, PC 0 after reset with START loaded only by CLR,
+  and five rules between src/engine.v and the rest of the chip.
+- **Hardened, and the layout is main's.** With nothing changed under src/ the
+  run repeats main's of 12-18 in every figure read: 64.1 % of the core, 45,761
+  cells, the same clock table and the same 19 max-slew and 2 max-cap violations;
+  precheck passes. Gate level ran 51 tests: 43 passed, the random run among them
+  with every count met, and the 8 sigrok tests were skipped. The run took
+  2 h 39 m.
+- **Cost.** The chip bench simulates 32.493 ms instead of 29.513, the long run
+  adds 197 s to CI's test job, and at gate level the random run takes 572 s of
+  52 minutes.
+- **Still not checked.** A reading of the spec that the model and the RTL share;
+  host timing outside the limits and a host that clocks through a reset;
+  glitches on an input; CLKDIV written to a running engine and a divider count
+  that wraps; gate level beyond the default run; and no test in the repository
+  puts a reset on the clock of finding 4.

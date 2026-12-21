@@ -614,3 +614,102 @@ this entry and the one in docs/decisions.md, and I typed them in.
 
 Totals now: 171 Python tests, 16 engine tests, 48 chip tests, all passing, and 8
 results against the EEPROM model, which are skipped where the file is absent.
+
+## 12-17-2026
+
+The second change decided on 12-10 is on the branch isa/fifo16: 16-byte FIFOs.
+On 12-11 a planning session in my Claude project tried it in a scratch copy with
+the trial's FIFO. It found which tests fail and which pass but no longer fill a
+FIFO, ran eleven broken FIFOs through the chip tests, and tried a bench for the
+FIFO alone. From that it gave me the steps and wrote the prompt for Claude Code.
+I wrote the RTL myself, in src/fifo8.v. With it the suites failed in exactly the
+sixteen tests the prompt names.
+
+Claude Code did the prompt's eight parts in three sessions, because the first
+read whole test logs and ran out of room after two parts. Claude read my RTL
+against the prompt's list, found no fault and no lint warning, and did not edit
+it. It wrote test/test_fifo.py with its Makefile branch and CI lines, added the
+trial's chip test, reworked the sixteen tests and checked them against FIFOs of
+half the size. For the 30 tests that had lost their full FIFO it decided whether
+that was their point, brought it back in two, and wrote one new chip test for
+the SPI target. It found two tests against the EEPROM model with the size built
+in, which the planning session could not see, and reworked them. It set ten
+timeouts by the rule, ran eleven broken versions of my FIFO in scratch copies,
+and edited docs/info.md, docs/isa-v1.md, docs/flexibility-probe.md, one item of
+docs/spi-target-brief.md and the stale comments in the tests.
+
+It also found that the two I2C pump tests would now time out before their own
+message for a stuck round, and left the choice to me. The planning session
+recommended 12 and 5 ms, and I had Claude Code set them.
+
+The planning session read the pushed commit and the hardening run of the branch
+from the job logs, which do not show the nets behind the warnings. On 12-18 a
+Claude Code session downloaded the run's reports and read the slack, the longest
+path and the nets, and changed nothing. The planning session's prompt had
+expected the nets in my FIFO; Claude Code found them in the read of the program
+memories and in pc + 1. The planning session still advised leaving
+src/config.json as it is, and I left it. Claude drafted this entry and the one
+in docs/decisions.md, and I typed them in.
+
+Totals now: 171 Python tests, 6 FIFO tests, 16 engine tests, 50 chip tests, all
+passing, and 8 results against the EEPROM model, which are skipped where the
+file is absent.
+
+## 12-18-2026
+
+After the RTL freeze a planning session compared the protocols on the
+competition page with docs/flexibility-probe.md and recommended SWD run by the
+engine. I took SWD for myself and asked Claude to write the two runners-up, an
+I2C target and an MDIO controller, with no involvement from me, as long as it
+proved they work. Claude wrote the first programs on 11-21 and 11-23, but since
+the WS2812 program of 11-25 I have written each new program myself, and these
+two are the exception.
+
+Claude wrote programs/i2c_target.s and programs/mdio_controller.s, their bench
+code in mockingbird/i2c.py and mockingbird/mdio.py, all of their tests and rows
+16 and 17 of docs/flexibility-probe.md, in a scratch copy in its cloud
+container. It ran the four suites as CI does, ran 30 broken versions of the
+target and 20 of the controller there (they are not in the repository), and
+checked both against cocotbext-i2c's controller and sigrok's decoders. Its first
+target failed when the host cleared it mid-traffic, so it rewrote it. A second
+Claude session reviewed both patches and found an unstated limit of the target,
+which is now stated and tested. The patches waited for the random tests of
+12-20; see that entry.
+
+Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
+
+## 12-20-2026
+
+The random tests of the RTL against the model are on the branch
+verify/random-rtl. On 12-17 a planning session in my Claude project built rough
+versions of both tests in a scratch copy, with 73 broken versions of the RTL to
+measure them against, and found findings 1 to 3 of docs/decisions.md there. From
+that it wrote a prompt in four stages, one Claude Code session each.
+
+I ran the four sessions on 12-19 and 12-20 and passed each report back to the
+planning session. Stage 1 wrote test/test_engine_random.py and ran 36 broken
+engines against it, 6 of them its own. Stage 2 wrote test/test_random.py,
+confirmed the three findings on my RTL and listed the timing rules it had to
+take from src/project.v. Stage 3 ran 93 broken versions, 73 from the prompt and
+20 that the sessions added, and chose the seeds. Stage 4 added the CI lines, ran
+every suite and wrote the PR text. I wrote none of the test code and changed no
+RTL. The broken versions and the reports stay on my machine.
+
+The planning session read the pushed commit and the runs, and wrote the lines
+for docs/isa-v1.md from the RTL and the two tests. Reading src/project.v for
+them it found finding 4, showed it in a scratch simulation and wrote the three
+lines that fix the bench, which I applied as a patch. What to do about each
+finding was my decision. Claude drafted this entry and the one in
+docs/decisions.md, and I typed them in.
+
+Totals with the random tests: 171 Python tests, 17 engine tests, 6 FIFO tests,
+51 chip tests, all passing, the long random run in CI, and 8 results against the
+EEPROM model, skipped where the file is absent.
+
+Later the same day, the planning session rebuilt the two patches of 12-18 to fit
+on top of the random tests. I applied them after the bench patch on the branch
+programs/i2c-target-mdio, ran the suites, read both programs and pushed.
+
+Totals now: 318 Python tests, 17 engine tests, 6 FIFO tests, 56 chip tests, all
+passing, the long random run in CI, and 8 results against the EEPROM model,
+skipped where the file is absent.
