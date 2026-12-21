@@ -73,7 +73,7 @@ VERILOG_SOURCES += $(PWD)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES = test,test_spi_cocotbext,test_spi_master_cocotbext,test_uart_cocotbext,test_sigrok,test_random
+COCOTB_TEST_MODULES = test,test_spi_cocotbext,test_spi_master_cocotbext,test_uart_cocotbext,test_sigrok,test_i2c_target_chip,test_i2c_target_outside,test_random
 endif
 
 # include cocotb's make rules to take care of the simulator setup

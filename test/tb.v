@@ -32,6 +32,12 @@ module tb ();
   wire uo_out2 = uo_out[2];
   wire uo_out3 = uo_out[3];
 
+  // The I2C bus of programs/i2c_target.s as the outside controller of test_i2c_target_outside.py sees it.
+  // That test resolves the open-drain lines every clock and writes them here: cocotbext-i2c waits for
+  // edges of SCL, and cocotb's triggers take a one-bit signal only.
+  reg i2c_sda = 1'b1;
+  reg i2c_scl = 1'b1;
+
   // Replace tt_um_example with your module name:
   tt_um_ja_gilbert_mockingbird user_project (
       .ui_in  (ui_in),    // Dedicated inputs
