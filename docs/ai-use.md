@@ -572,15 +572,34 @@ results against the EEPROM model, which are skipped where the file is absent.
 
 ## 12-10-2026
 
-After the merge of 12-09 I brainstormed the next steps. A planning session in my Claude project read the repository and the competition page again and gave me an ordered plan to the deadline. It pointed to a sentence on the page that the repository does not mention, that designs which make the most of the area are favored, and asked whether to change the chip. I chose a trial first: 64 words of program memory, and 16-byte FIFOs on top, as two branches.
+After the merge of 12-09 I brainstormed the next steps. A planning session in my
+Claude project read the repository and the competition page again and gave me an
+ordered plan to the deadline. It pointed to a sentence on the page that the
+repository does not mention, that designs which make the most of the area are
+favored, and asked whether to change the chip. I chose a trial first: 64 words
+of program memory, and 16-byte FIFOs on top, as two branches.
 
-The planning session made both edits in a scratch copy of its own, checked that its new tests fail on seven broken versions of the first edit (five of them pass every test main has) and four of the second, estimated the area from a synthesis without placement and wrote the prompt. That night I ran the prompt in one Claude Code session. Claude made both edits, 15 lines of RTL for the memory and src/fifo8.v for the FIFOs, wrote three tests, and marked the 16 tests written for 4-byte FIFOs as expected failures. The edits are throwaway: if I change the chip I'll write the RTL myself. I made the two branches and pushed them.
+The planning session made both edits in a scratch copy of its own, checked that
+its new tests fail on seven broken versions of the first edit (five of them pass
+every test main has) and four of the second, estimated the area from a synthesis
+without placement and wrote the prompt. That night I ran the prompt in one
+Claude Code session. Claude made both edits, 15 lines of RTL for the memory and
+src/fifo8.v for the FIFOs, wrote three tests, and marked the 16 tests written
+for 4-byte FIFOs as expected failures. The edits are throwaway: if I change the
+chip I'll write the RTL myself. I made the two branches and pushed them.
 
-On 12-10 the planning session read both hardening runs from the job logs, compared them with main's run and reported. Its area estimates, 52% and 60%, were about 3 points below the measured 54.9% and 63.2%. It could not download the runs' reports so the entry in docs/decisions.md has no slack figures. It recommended 64 words first and the FIFOs after, each dropped if its not merged and hardened by 12-27, and I took that.
+On 12-10 the planning session read both hardening runs from the job logs,
+compared them with main's run and reported. Its area estimates, 52% and 60%,
+were about 3 points below the measured 54.9% and 63.2%. It could not download
+the runs' reports so the entry in docs/decisions.md has no slack figures. It
+recommended 64 words first and the FIFOs after, each dropped if its not merged
+and hardened by 12-27, and I took that.
 
 Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
 
-Totals on main are unchanged: 166 Python tests, 15 engine tests, 47 chip tests, all passing, and 8 results against the EEPROM model, which are skipped where the file is absent.
+Totals on main are unchanged: 166 Python tests, 15 engine tests, 47 chip tests,
+all passing, and 8 results against the EEPROM model, which are skipped where the
+file is absent.
 
 ## 12-11-2026
 
@@ -716,12 +735,30 @@ skipped where the file is absent.
 
 ## 12-21-2026
 
-On 12-18 a planning session wrote docs/swd-brief.md for the SWD host program I had picked for myself, and a prompt in three stages for Claude Code. It tried the contract on the RTL against OpenDAP with scratch programs of its own, which it did not give me. Its first one was wrong, a read one clock edge short, and only OpenDAP showed it; that is why the brief counts edges and the simulated port is strict. The pins, the host commands and the 400 ns of target delay are its proposals, which I took.
+On 12-18 a planning session wrote docs/swd-brief.md for the SWD host program I
+had picked for myself, and a prompt in three stages for Claude Code. It tried
+the contract on the RTL against OpenDAP with scratch programs of its own, which
+it did not give me. Its first one was wrong, a read one clock edge short, and
+only OpenDAP showed it; that is why the brief counts edges and the simulated
+port is strict. The pins, the host commands and the 400 ns of target delay are
+its proposals, which I took.
 
-On 12-21, in two Claude Code sessions, Claude wrote the simulated debug port and decoder in mockingbird/swd.py, all the tests, test/tb_swd.v and the lines in the Makefile and the workflow, and put OpenDAP's four files in test/opendap/ with an eight-line fix. It proved the tests with scratch programs of its own outside the repository: six correct ones pass and 37 broken ones each fail. The first session broke a rule of the prompt once: a tool output showed about 25 lines of one of its scratch programs. I did not use anything from them.
+On 12-21, in two Claude Code sessions, Claude wrote the simulated debug port and
+decoder in mockingbird/swd.py, all the tests, test/tb_swd.v and the lines in the
+Makefile and the workflow, and put OpenDAP's four files in test/opendap/ with an
+eight-line fix. It proved the tests with scratch programs of its own outside the
+repository: six correct ones pass and 37 broken ones each fail. The first
+session broke a rule of the prompt once: a tool output showed about 25 lines of
+one of its scratch programs. I did not use anything from them.
 
-I wrote programs/swd.s myself from the brief and chose the T values. A third session then ran it, measured its times, broke it in 34 ways and checked it against the brief line by line. It changed nothing in the program. It gave the port the READOK bit that OpenDAP has and rewrote row 8 of docs/flexibility-probe.md. Of its remarks I took the one on the missing header comment, which I then wrote.
+I wrote programs/swd.s myself from the brief and chose the T values. A third
+session then ran it, measured its times, broke it in 34 ways and checked it
+against the brief line by line. It changed nothing in the program. It gave the
+port the READOK bit that OpenDAP has and rewrote row 8 of
+docs/flexibility-probe.md. Of its remarks I took the one on the missing header
+comment, which I then wrote.
 
 Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
 
-Totals: 390 Python, 17 engine, 6 FIFO, 59 chip and 10 OpenDAP tests pass; the 8 EEPROM results pass here and are skipped in CI.
+Totals: 390 Python, 17 engine, 6 FIFO, 59 chip and 10 OpenDAP tests pass; the 8
+EEPROM results pass here and are skipped in CI.
