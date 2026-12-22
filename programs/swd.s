@@ -2,12 +2,19 @@
 ; Transmits requests, handles ACKs, and performs conditional read/write
 ; data transfers with automatic SWDIO turnaround.
 ;
+; Host commands: N, N+1 raw bytes (LSB first), then T.
+; T=0 ends the command, T=1 reads, any other T writes (tests use 5).
+; A write is followed by four data bytes, a parity byte, and a zero.
+; RX: ACK (0x20 OK, 0x40 WAIT, 0x80 FAULT, 0xE0 no response).
+; An OK read returns four data bytes and parity (0x80 or 0x00).
+; A refused write discards all six remaining TX bytes.
+;
 ; Page 0: command handling, transmission and return dispatch.
 ; Page 1: reception, ACK decisions and bus turnaround.
 ;
-; Host handles requests construction, parity, line resets and retries.
-; T_READ = 1, T_WRITE = 5.
-; Uses all 64 program words with CLKDIV = 3
+; Host handles request construction, parity, line resets and retries.
+; Uses all 64 program words. CLKDIV 3: TX 4.17 MHz, RX 1.67 MHz
+; within each byte.
 
 .pin SWCLK 6
 .pin SWDIO 12
