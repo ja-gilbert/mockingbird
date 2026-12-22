@@ -15,6 +15,10 @@ measured again.
 version 1 chip. Claude wrote their programs and tests at my request; see
 docs/ai-use.md.
 
+*Note, 2026-12-21.* Row 8 (SWD) was judged on paper here. It now has a
+program on the version 1 chip, written by hand from a brief by Claude, with
+tests by Claude; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -56,7 +60,7 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 5 | I2C read with repeated START | Fits, as a host-driven pump | program written by hand; paced tests in `tests/test_i2c_read.py` and, against a target that answers late, in `tests/test_i2c_late_target.py`; two chip-level tests; reads from Microchip's 24LC256 model on the RTL | proved |
 | 6 | SPI target | Fits, with CS used only to find the first frame | program written by hand; paced tests in `tests/test_spi_target.py`; chip-level test | proved |
 | 7 | JTAG | Fits, as a host-driven bit pump | program and paced test | leave |
-| 8 | SWD | Fits awkwardly, as a host-driven bit pump | paper | leave |
+| 8 | SWD host (version 1 chip) | Fits in the 64 words, both pages, with the engine running the packet | program written by hand from `docs/swd-brief.md`; paced tests in `tests/test_swd.py` against Claude's simulated debug port, the brief's eight times held with the port answering 0 to 400 ns late; two chip-level tests clock for clock with the model, one beside UART on a second engine; sigrok's swd decoder on the RTL's run; OpenDAP's debug port in Verilog on the RTL, answering at once and 400 ns late; 34 versions with one change each, 25 caught and 9 that still meet the brief | proved |
 | 9 | PS/2, device to host | Fits, without the parity check | program and paced test | leave |
 | 10 | PS/2, host to device | Expected to fit | paper | leave |
 | 11 | CAN | Does not fit as a bus node | paper | leave |
@@ -301,10 +305,41 @@ four TDO samples. The test shifts 16 bits through a one-bit BYPASS register
 model and gets them back one TCK late. The host runs the TAP state machine.
 TCK can reach 10 MHz; the host limits the average to 510 kbit/s.
 
-**8, SWD.** The same pump idea should work: the clock is the host's and can
-stop at any time. The data pin changes direction inside a packet, parity has
-to be computed by the host, and the 3-bit acknowledge is checked by the host
-between packets. Expected to need 15 to 20 words. Not tried.
+**8, SWD.** `programs/swd.s` is the host of a Serial Wire Debug link, written
+by hand from `docs/swd-brief.md`: 64 words in both pages, 6 of them `NOP`. The
+host sends a count, that many raw bytes for SWDIO and a byte T. T 0 ends the
+command, which is how line resets, idle cycles and the wake-up sequences go
+out. T 1 makes the last byte the request of a read and T 5 that of a write
+(the program takes any T from 2 up as a write). Then the engine runs the
+packet: it lets go of SWDIO, gives the turnaround cycle, reads the three
+acknowledge bits and pushes them, and decides by itself what follows: 32 data
+bits and the parity bit read and pushed, the host's five bytes sent, or, after
+WAIT or FAULT, the six bytes of a write thrown away. A read that got OK is 46
+rising edges of SWCLK and a refused packet 13, and packets follow each other
+with no idle command between them. Gaps B and I show: the host computes and
+checks every parity bit, and the acknowledge and the parity bit each travel as
+a whole byte. At CLKDIV 3 the chip sends at 4.17 MHz, with SWCLK low for 60
+ns, and reads at 1.67 MHz, taking a target's bit 500 ns after the edge it
+answers and 100 ns before the bit's own edge. It lets go of SWDIO 120 ns
+before the turnaround edge and drives it again 780 ns after the target's last
+edge. The limits these are held to are Arm's DSTREAM table with 50 ns to spare
+and a target that answers up to 400 ns late; the 400 ns is Claude's choice,
+not a figure from a standard. The session still passes with the simulated port
+480 ns late. Overrun detection and multi-drop are not supported. The simulated
+port is Claude's own; the outside checks are OpenDAP, which its readme calls
+early work in progress, and sigrok's decoder, which sees values and not edge
+counts or times. No real microcontroller has been on the wires. The tests are
+tests/test_swd.py, tests/test_swd_device.py, test/test_swd_chip.py and
+test/test_swd_opendap.py.
+
+*What was awkward.* The main difficulty was fitting conditional protocol handling into two 32-word pages with page-local jumps. This required explicit return dispatch, register reuse and instruction padding to align the page transitions. No ISA or RTL changes were necessary.
+
+*Note, 2026-12-21.* On paper this row read: "The same pump idea should work:
+the clock is the host's and can stop at any time. The data pin changes
+direction inside a packet, parity has to be computed by the host, and the
+3-bit acknowledge is checked by the host between packets. Expected to need 15
+to 20 words. Not tried." The verdict was "fits awkwardly, as a host-driven bit
+pump".
 
 **9 and 10, PS/2.** `programs/ps2_rx.s`, 13 words, waits for each falling
 clock edge from the device and reads a bit. The test sends three scan codes
@@ -482,7 +517,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 5, 6, 14, 16 and 17, which also have a chip-level test, and
+- Model only, except rows 5, 6, 8, 14, 16 and 17, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -503,5 +538,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py -q
 ```
