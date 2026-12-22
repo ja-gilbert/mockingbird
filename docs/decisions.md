@@ -921,3 +921,27 @@
   microcontroller, pads. The simulated port is ours, and OpenDAP is unfinished
   work by its own readme. Overrun detection and multi-drop SWD are not
   supported.
+
+## 12-22-2026
+
+programs/jtag.s and programs/ps2_rx.s are Claude's, from the probe of 11-23, and
+had one model test each. A planning session checked what existed, tried both on
+the RTL in a scratch copy, JTAG against Hazard3's debug transport module, and
+wrote a prompt in two stages for Claude Code. Its scratch run found the 40 ns
+that TDO gets at CLKDIV 1 and the fault in sigrok's ps2 decoder.
+
+In two Claude Code sessions Claude wrote mockingbird/jtag.py and
+mockingbird/ps2.py, all the tests, test/tb_jtag.v and the lines in the Makefile
+and the workflow, copied Hazard3's five files into test/hazard3/ unchanged, and
+rewrote rows 7 and 9 of docs/flexibility-probe.md. It proved the tests with 53
+broken versions of the two programs in scratch copies. It changed no program.
+
+I wrote no code for this. I ran the sessions, read both reports and decided to
+leave jtag.s at CLKDIV 1 with the limit stated. The planning session then worded
+the new header comments of the two programs from the findings, and I applied
+them: comments only, no assembled word changes.
+
+Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
+
+Totals: 500 Python, 17 engine, 6 FIFO, 61 chip, 21 Hazard3 and 10 OpenDAP tests
+pass; the 8 EEPROM results pass here and are skipped in CI.
