@@ -875,3 +875,49 @@
   glitches on an input; CLKDIV written to a running engine and a divider count
   that wraps; gate level beyond the default run; and no test in the repository
   puts a reset on the clock of finding 4.
+
+## 12-21-2026 (SWD host program; my first program in two pages)
+
+- **programs/swd.s makes the chip the host of a Serial Wire Debug link.** This
+  is row 8 of docs/flexibility-probe.md, judged on 11-23 on paper as a
+  host-driven bit pump. The program does more: the host sends N, N + 1 raw bytes
+  and T, and the engine turns the line around, reads the acknowledge and runs
+  the data phase itself. T 1 is a read and any other T but 0 a write. The host
+  computes both parities and sends line resets and idle cycles as raw bytes. 64
+  words in both pages, 6 of them NOP, CLKDIV 3, START 10. No RTL changed.
+- **Pins and rate.** SWCLK is output 6 and SWDIO pad 12, two pins no other
+  program uses, so SWD runs beside any of them. Bytes go out at 4.17 MHz and are
+  read at 1.67 MHz.
+- **The timing rules are partly our own.** Arm's architecture specification
+  gives no times for SWD. The brief takes the table of Arm's DSTREAM probe guide
+  (100956, table 2-2) with the 50 ns of 11-25: 3 clocks each for SWCLK high,
+  SWCLK low, set-up and hold. How late a target may answer is in no table, and
+  the 400 ns the tests go up to is Claude's choice. Measured in clocks, the same
+  at every delay from 0 to 400 ns: high 6, low 3, set-up 6, hold 6, SWDIO let go
+  6 before the target drives and driven again 39 after its last edge (23
+  needed), a target bit taken 25 after the edge before it (23) and 5 before its
+  own (3).
+- **Tests.** 31 model tests of the program against a simulated debug port,
+  mockingbird/swd.py, that counts every edge and reports two drivers on SWDIO,
+  and 41 tests of the port and its decoder. Three chip tests: the session clock
+  for clock with the model, SWD beside UART on a second engine, and sigrok's swd
+  decoder reading the chip's run back. And a bench of 10 tests with OpenDAP's
+  debug port in Verilog (test/opendap/, CC0, commit 0fdf995, eight lines changed
+  so that Icarus 12 builds it): the wake-up from dormant, packets back to back,
+  WAIT, FAULT, ABORT and a CLR in mid read, with OpenDAP answering at once and
+  400 ns late. 390 Python, 17 engine, 6 FIFO, 59 chip and 10 OpenDAP tests pass.
+- **Why the port is strict.** The planning session's first scratch program read
+  with 45 clock edges where the protocol has 46. Its own lenient port and
+  sigrok's decoder passed it; OpenDAP refused the packet after it. Of 37 broken
+  versions of Claude's scratch programs all fail a test, and sigrok's decoder
+  alone catches 12. Of 34 broken versions of my program 25 fail, and the other 9
+  still meet every number of the brief: they are spare ticks.
+- **Cost.** The chip bench simulates 40.86 ms instead of 37.54. The two new
+  tests that run at gate level add 2.13 ms, an estimated 4 to 5 minutes per
+  push. The OpenDAP bench is one more step of CI's test job, 121 s here.
+- **Corrected in place.** The Cost bullet of 12-18 estimated 8 more minutes of
+  gate level for the tests of that day; the run of 12-20 took about 10.
+- **Still not checked.** Gate level (the first run is this push), a real
+  microcontroller, pads. The simulated port is ours, and OpenDAP is unfinished
+  work by its own readme. Overrun detection and multi-drop SWD are not
+  supported.

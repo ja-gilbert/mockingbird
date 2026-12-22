@@ -713,3 +713,15 @@ programs/i2c-target-mdio, ran the suites, read both programs and pushed.
 Totals now: 318 Python tests, 17 engine tests, 6 FIFO tests, 56 chip tests, all
 passing, the long random run in CI, and 8 results against the EEPROM model,
 skipped where the file is absent.
+
+## 12-21-2026
+
+On 12-18 a planning session wrote docs/swd-brief.md for the SWD host program I had picked for myself, and a prompt in three stages for Claude Code. It tried the contract on the RTL against OpenDAP with scratch programs of its own, which it did not give me. Its first one was wrong, a read one clock edge short, and only OpenDAP showed it; that is why the brief counts edges and the simulated port is strict. The pins, the host commands and the 400 ns of target delay are its proposals, which I took.
+
+On 12-21, in two Claude Code sessions, Claude wrote the simulated debug port and decoder in mockingbird/swd.py, all the tests, test/tb_swd.v and the lines in the Makefile and the workflow, and put OpenDAP's four files in test/opendap/ with an eight-line fix. It proved the tests with scratch programs of its own outside the repository: six correct ones pass and 37 broken ones each fail. The first session broke a rule of the prompt once: a tool output showed about 25 lines of one of its scratch programs. I did not use anything from them.
+
+I wrote programs/swd.s myself from the brief and chose the T values. A third session then ran it, measured its times, broke it in 34 ways and checked it against the brief line by line. It changed nothing in the program. It gave the port the READOK bit that OpenDAP has and rewrote row 8 of docs/flexibility-probe.md. Of its remarks I took the one on the missing header comment, which I then wrote.
+
+Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
+
+Totals: 390 Python, 17 engine, 6 FIFO, 59 chip and 10 OpenDAP tests pass; the 8 EEPROM results pass here and are skipped in CI.

@@ -332,8 +332,7 @@ counts or times. No real microcontroller has been on the wires. The tests are
 tests/test_swd.py, tests/test_swd_device.py, test/test_swd_chip.py and
 test/test_swd_opendap.py.
 
-*What was awkward.* TODO, Jamie: fill this in. The program has no header
-comment to take it from.
+*What was awkward.* The main difficulty was fitting conditional protocol handling into two 32-word pages with page-local jumps. This required explicit return dispatch, register reuse and instruction padding to align the page transitions. No ISA or RTL changes were necessary.
 
 *Note, 2026-12-21.* On paper this row read: "The same pump idea should work:
 the clock is the host's and can stop at any time. The data pin changes
