@@ -806,9 +806,11 @@
   cocotbext-i2c's controller, and sigrok's i2c and mdio decoders. In scratch
   copies 30 broken versions of the target and 20 of the controller each fail a
   test.
-- **Cost.** The chip bench simulates 37.54 ms instead of 32.49, an estimated 8
-  more minutes of gate level per push. test/requirements.txt adds cocotbext-i2c
-  0.1.2 and test/tb.v two one-bit nets for it.
+- **Cost.** The chip bench simulates 37.54 ms instead of 32.49. The estimate
+  here was 8 more minutes of gate level per push; the first gate-level run, on
+  12-20, took 626 s for the five new tests, about 10 minutes.
+  test/requirements.txt adds cocotbext-i2c 0.1.2 and test/tb.v two one-bit nets
+  for it.
 - **Still not checked.** Gate level (the first run is this push), real devices,
   pads and 60 MHz; no spike filter on the inputs; a PHY other than Claude's own
   model; clause 45; the 160 ns MDC high and low limit in a second source.

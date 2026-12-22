@@ -67,13 +67,21 @@ SIM_BUILD           = sim_build/fifo
 VERILOG_SOURCES     = $(SRC_DIR)/fifo8.v
 TOPLEVEL            = fifo8
 COCOTB_TEST_MODULES = test_fifo
+else ifeq ($(UNIT),swd)
+# SWD against OpenDAP's debug port: `make UNIT=swd` runs test_swd_opendap on the RTL with tb_swd.v as the top
+# and the four Verilog files of test/opendap/ beside the chip. They are not ours: see test/opendap/README.md.
+SIM_BUILD           = sim_build/swd
+VERILOG_SOURCES     = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(PWD)/tb_swd.v
+VERILOG_SOURCES    += $(addprefix $(PWD)/opendap/,opendap_sw_dp.v opendap_sw_dp_serial_comms.v opendap_swd_dormant_monitor.v opendap_swdio_registers.v)
+TOPLEVEL            = tb_swd
+COCOTB_TEST_MODULES = test_swd_opendap
 else
 # Include the testbench sources:
 VERILOG_SOURCES += $(PWD)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES = test,test_spi_cocotbext,test_spi_master_cocotbext,test_uart_cocotbext,test_sigrok,test_i2c_target_chip,test_i2c_target_outside,test_mdio_chip,test_random
+COCOTB_TEST_MODULES = test,test_spi_cocotbext,test_spi_master_cocotbext,test_uart_cocotbext,test_sigrok,test_i2c_target_chip,test_i2c_target_outside,test_mdio_chip,test_random,test_swd_chip
 endif
 
 # include cocotb's make rules to take care of the simulator setup
