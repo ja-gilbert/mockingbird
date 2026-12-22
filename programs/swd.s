@@ -1,3 +1,14 @@
+; SWD host controller
+; Transmits requests, handles ACKs, and performs conditional read/write
+; data transfers with automatic SWDIO turnaround.
+;
+; Page 0: command handling, transmission and return dispatch.
+; Page 1: reception, ACK decisions and bus turnaround.
+;
+; Host handles requests construction, parity, line resets and retries.
+; T_READ = 1, T_WRITE = 5.
+; Uses all 64 program words with CLKDIV = 3
+
 .pin SWCLK 6
 .pin SWDIO 12
 .cfg SHIFT 3
