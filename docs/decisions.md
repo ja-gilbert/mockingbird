@@ -921,3 +921,38 @@
   microcontroller, pads. The simulated port is ours, and OpenDAP is unfinished
   work by its own readme. Overrun detection and multi-drop SWD are not
   supported.
+
+## 12-22-2026 (JTAG and PS/2 run on the chip; 10 MHz JTAG qualified)
+
+- **Rows 7 and 9 of docs/flexibility-probe.md are proved on the chip.**
+  programs/jtag.s and programs/ps2_rx.s had one model test each since 11-23.
+  Each now has model tests that pin what it does and where it stops, and a chip
+  test in the default list with sigrok's decoder on the recorded wires. No
+  program word and nothing under src/ changed. Both rows go from "leave" to
+  "proved".
+- **JTAG against a TAP nobody here wrote.** test/hazard3/ holds the JTAG debug
+  transport module of Luke Wren's Hazard3 (Apache-2.0, commit 8af9929,
+  unchanged). On the RTL the program reads its IDCODE and DTMCS, writes and
+  reads registers through the DMI and shifts through BYPASS, with TDO at once
+  and late: 21 tests, make UNIT=jtag.
+- **10 MHz JTAG is for a target with no delay.** At CLKDIV 1 TDO has to be on
+  the pin less than 40 ns after TCK falls, because an IN takes the level of two
+  clocks before. That is under the 50 ns of 11-25 before the target has used any
+  of it. The limit is 40 ns less than 80 x CLKDIV: with the margin, CLKDIV 2 (5
+  MHz) serves a TDO within 70 ns and CLKDIV 4 one within 230 ns. The program
+  keeps CLKDIV 1, and the row and the program's header say to use 2 or more with
+  a real part.
+- **PS/2: no fault, and the shortfalls are on record.** Every corner of the
+  timing is read (10 to 16.7 kHz, DAT 5 to 25 us before the falling edge), and
+  any CLKDIV up to 750 works. The parity and the stop bit are not checked, and
+  after a lost or an extra clock edge the program is out of step until a CLR.
+  Each is a test that states what happens today. The chip only listens, so
+  sigrok's ps2 decoder checks the test's device and not the chip.
+- **Broken versions.** Of 25 of jtag.s, 24 fail and one only starts a tick
+  later. Of 28 of ps2_rx.s, 22 fail and 6 are spare ticks outside the bit loop.
+- **Cost.** The two new chip tests add 3.74 ms at gate level, an estimated 8
+  minutes per push. The Hazard3 bench is one more step of CI's test job, 130 s
+  here.
+- **Still not checked.** Gate level (the first run is this push), a real JTAG
+  part, a keyboard, cables, pads. The simulated TAP and PS/2 device are ours,
+  and the PS/2 times are from Adam Chapweske's description, not from IBM's.

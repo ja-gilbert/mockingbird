@@ -75,13 +75,21 @@ VERILOG_SOURCES     = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(PWD)/tb_swd.
 VERILOG_SOURCES    += $(addprefix $(PWD)/opendap/,opendap_sw_dp.v opendap_sw_dp_serial_comms.v opendap_swd_dormant_monitor.v opendap_swdio_registers.v)
 TOPLEVEL            = tb_swd
 COCOTB_TEST_MODULES = test_swd_opendap
+else ifeq ($(UNIT),jtag)
+# JTAG against Hazard3's debug transport module: `make UNIT=jtag` runs test_jtag_hazard3 on the RTL with tb_jtag.v as
+# the top and the five Verilog files of test/hazard3/ beside the chip. They are not ours: see test/hazard3/README.md.
+SIM_BUILD           = sim_build/jtag
+VERILOG_SOURCES     = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(PWD)/tb_jtag.v
+VERILOG_SOURCES    += $(addprefix $(PWD)/hazard3/,hazard3_jtag_dtm.v hazard3_jtag_dtm_core.v hazard3_apb_async_bridge.v hazard3_sync_1bit.v hazard3_reset_sync.v)
+TOPLEVEL            = tb_jtag
+COCOTB_TEST_MODULES = test_jtag_hazard3
 else
 # Include the testbench sources:
 VERILOG_SOURCES += $(PWD)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES = test,test_spi_cocotbext,test_spi_master_cocotbext,test_uart_cocotbext,test_sigrok,test_i2c_target_chip,test_i2c_target_outside,test_mdio_chip,test_random,test_swd_chip
+COCOTB_TEST_MODULES = test,test_spi_cocotbext,test_spi_master_cocotbext,test_uart_cocotbext,test_sigrok,test_i2c_target_chip,test_i2c_target_outside,test_mdio_chip,test_random,test_swd_chip,test_jtag_chip,test_ps2_chip
 endif
 
 # include cocotb's make rules to take care of the simulator setup

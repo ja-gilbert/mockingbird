@@ -19,6 +19,11 @@ docs/ai-use.md.
 program on the version 1 chip, written by hand from a brief by Claude, with
 tests by Claude; see docs/ai-use.md.
 
+*Note, 2026-12-22.* Rows 7 (JTAG) and 9 (PS/2) each rested on one test in the
+model. Their programs, written by Claude for this probe, now have tests by
+Claude on the version 1 chip, and the figures in their notes were measured
+there; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -59,9 +64,9 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 4 | I2C controller write, 100 and 400 kHz | Fits | bus-timing tests: every specification limit with 50 ns to spare, with ideal edges and with a slow SCL rise; paced tests against a target that answers late in `tests/test_i2c_late_target.py`; writes to Microchip's 24LC256 model on the RTL | - |
 | 5 | I2C read with repeated START | Fits, as a host-driven pump | program written by hand; paced tests in `tests/test_i2c_read.py` and, against a target that answers late, in `tests/test_i2c_late_target.py`; two chip-level tests; reads from Microchip's 24LC256 model on the RTL | proved |
 | 6 | SPI target | Fits, with CS used only to find the first frame | program written by hand; paced tests in `tests/test_spi_target.py`; chip-level test | proved |
-| 7 | JTAG | Fits, as a host-driven bit pump | program and paced test | leave |
+| 7 | JTAG | Fits, as a host-driven bit pump | program and tests by Claude: model tests in `tests/test_jtag.py` against Claude's own TAP, which checks set-up, hold and both TCK times, with the header's claims measured at CLKDIV 1, 2 and 4 and the latest TDO that is still read pinned from both sides at CLKDIV 1 to 8; a chip-level test clock for clock with the model, read back by sigrok's jtag decoder; Hazard3's debug transport module in Verilog on the RTL, with its TDO at once and late; 25 broken versions, 24 caught and one that only starts a tick later | proved |
 | 8 | SWD host (version 1 chip) | Fits in the 64 words, both pages, with the engine running the packet | program written by hand from `docs/swd-brief.md`; paced tests in `tests/test_swd.py` against Claude's simulated debug port, the brief's eight times held with the port answering 0 to 400 ns late; two chip-level tests clock for clock with the model, one beside UART on a second engine; sigrok's swd decoder on the RTL's run; OpenDAP's debug port in Verilog on the RTL, answering at once and 400 ns late; 34 versions with one change each, 25 caught and 9 that still meet the brief | proved |
-| 9 | PS/2, device to host | Fits, without the parity check | program and paced test | leave |
+| 9 | PS/2, device to host | Fits, without the parity check | program and tests by Claude: model tests in `tests/test_ps2.py` with Claude's own device at every corner of the protocol's clock and data times, the largest CLKDIV and the fastest clock pinned from both sides, and each shortfall stated by a test; a chip-level test of four frames that pops the model's bytes; sigrok's ps2 decoder on the wires of three of them; 28 broken versions, 22 caught and 6 that only add a spare tick outside the bit loop | proved |
 | 10 | PS/2, host to device | Expected to fit | paper | leave |
 | 11 | CAN | Does not fit as a bus node | paper | leave |
 | 12 | Low-speed USB | Does not fit | paper | leave |
@@ -72,7 +77,7 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 17 | MDIO controller, IEEE 802.3 clause 22 (version 1 chip) | Fits in 29 words, one page | program and tests by Claude: model tests of the clause 22 times as commonly quoted, each with 50 ns to spare, with Claude's own PHY model answering up to 350 ns late; random traffic, two controllers at once; a chip-level test clock for clock with the model, read back by sigrok's mdio decoder; 20 broken versions all caught | proved |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
-stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note.
 
 What each row needs from the chip:
 
@@ -84,9 +89,9 @@ What each row needs from the chip:
 | 4 | 11 k at 100 kHz, 39 k at 400 kHz, TX only | any length: SCL is held low | not used | CLKDIV 42 gives 99.2 kHz, CLKDIV 12 gives 347.2 kHz | CLKDIV 51 gives 98.0 kHz, CLKDIV 14 gives 357.1 kHz |
 | 5 | 9.1 k at 100 kHz, 28 k at 400 kHz, either way, measured over a five-byte read | any length: SCL is held low, or the bus is idle | any length: a blocking PUSH waits with SCL low | CLKDIV 36 gives 99.2 kHz, CLKDIV 10 gives 357.1 kHz | CLKDIV 44 gives 97.4 kHz, CLKDIV 12 gives 357.1 kHz; 8.9 k and 31 k bytes per second |
 | 6 | SCK / 8 each way: 125 k at 1 MHz sustained; 446 k in a burst of 4 bytes | the controller does not wait: the slot carries the filler byte, 0x00 | the controller does not wait: the byte is dropped with RX_OVF set | no divider: it follows SCK, down to a half period of 7 clocks. 3.57 MHz in bursts of 4 bytes; 1 MHz sustained (host rate) | 4.29 MHz in bursts of 4 bytes, with exactly 50 ns on MISO; 1.2 MHz sustained |
-| 7 | host-limited: 64 k each way (510 kbit/s) | any length: TCK stops | any length | no fixed rate. TCK up to 10 MHz | 12 MHz; 612 kbit/s |
+| 7 | host-limited: 64 k each way (510 kbit/s) | any length: TCK stops | any length | no fixed rate. TCK up to 10 MHz at CLKDIV 1, where TDO has to be on the pin within 40 ns of TCK falling; 5 MHz at CLKDIV 2 allows 120 ns (note 7) | 12 MHz; 612 kbit/s |
 | 8 | as row 7 | any length | any length | no fixed rate | same |
-| 9 | 0 / up to 1.5 k | not used | 4 bytes of slack, then drop with RX_OVF. The program does not hold the device off | not needed: the device clocks | same |
+| 9 | 0 / up to 1.5 k | not used | 16 bytes of slack on the version 1 chip (4 on version 0), then drop with RX_OVF. The program does not hold the device off | not needed: the device clocks | same |
 | 10 | up to 1.5 k / 0 | any length before a frame | not used | not needed | same |
 | 11 | up to 125 k each way at 1 Mbit/s | not tolerated inside a frame | not tolerated | exact: 50 clocks per bit at 1 Mbit/s, 400 at 125 kbit/s | exact: 60 and 480 |
 | 12 | 188 k per line; 375 k if the host encodes both lines | not tolerated inside a packet | not tolerated | 33 clocks per bit is +1.0 %, inside the 1.5 % device tolerance | 40 clocks per bit, exact |
@@ -301,9 +306,39 @@ with the model on every clock.
 
 **7, JTAG.** `programs/jtag.s`, 10 words. OUT writes two pins at once, so
 each host byte carries four TDI and TMS pairs and each byte back carries
-four TDO samples. The test shifts 16 bits through a one-bit BYPASS register
-model and gets them back one TCK late. The host runs the TAP state machine.
-TCK can reach 10 MHz; the host limits the average to 510 kbit/s.
+four TDO samples. The host runs the TAP state machine. A byte is always four
+TCK cycles, so a session is padded to a multiple of four with cycles in
+Run-Test/Idle; mockingbird/jtag.py builds the scans and does the padding.
+Measured at CLKDIV 1: TCK is high for 40 ns and low for 60 ns inside a byte,
+10 MHz, and rests low between bytes; TMS and TDI move 20 ns before TCK rises
+and stay for 80 ns after it. The standard gives no times, so none of these
+is a limit from a source. How late TDO may come is measured too: it has to
+be on the pin less than 80 x CLKDIV - 40 ns after TCK falls, which is 40 ns
+at CLKDIV 1, 120 ns at CLKDIV 2 and 280 ns at CLKDIV 4, and one clock later
+three of every four samples are the bit before. So "TCK can reach 10 MHz" is
+true on the wires, but 40 ns is less than the 50 ns that the margin rule of
+11-25-2026 keeps inside every window, even for a target with no delay of its
+own. With the margin, CLKDIV 2 (5 MHz) serves a TDO that is valid within
+70 ns and CLKDIV 4 (2.5 MHz) one within 230 ns. The host limits the average
+to 510 kbit/s whatever the divider. The outside check is the JTAG debug
+transport module of Hazard3, a RISC-V core by Luke Wren, in Verilog on the
+RTL's pins (test/hazard3/, Apache-2.0, unchanged): IDCODE after a reset
+through TMS and through trst_n, six instruction scans, DTMCS field by field,
+writes and reads of a stand-in debug module through DMI, and BYPASS, at
+CLKDIV 1 with TDO at once and 30 ns late and at CLKDIV 2 at once and 110 ns
+late. With TDO 50 ns late at CLKDIV 1 the IDCODE is read wrong, in the bits
+the model predicts. The target of the model tests is Claude's own jtag.Tap.
+Hazard3's module is one TAP, with its own reading of Capture-IR, and
+sigrok's decoder sees values and states and no times. No real part and no
+cable has been on the wires and the pads' delay is not modelled, so the 40 ns
+is an upper bound. The tests are tests/test_jtag.py, test/test_jtag_chip.py
+and test/test_jtag_hazard3.py.
+
+*Note, 2026-12-22.* Until today this row rested on one test in
+`tests/test_probe.py`, in the model only and with no delay on TDO: "The test
+shifts 16 bits through a one-bit BYPASS register model and gets them back one
+TCK late." The note went on: "TCK can reach 10 MHz; the host limits the
+average to 510 kbit/s."
 
 **8, SWD.** `programs/swd.s` is the host of a Serial Wire Debug link, written
 by hand from `docs/swd-brief.md`: 64 words in both pages, 6 of them `NOP`. The
@@ -342,11 +377,45 @@ to 20 words. Not tried." The verdict was "fits awkwardly, as a host-driven bit
 pump".
 
 **9 and 10, PS/2.** `programs/ps2_rx.s`, 13 words, waits for each falling
-clock edge from the device and reads a bit. The test sends three scan codes
-at 12.5 kHz and receives them. Two shortfalls: the parity bit is skipped,
-because the engine cannot compute parity, and a lost clock edge leaves the
-program out of step with no timeout to recover. Host to device needs both
-lines as open-drain outputs and about 20 words. Not tried.
+clock edge from the device and reads a bit. tests/test_ps2.py drives it from
+a simulated device at the corners of the protocol, with the times of Adam
+Chapweske's description: the clock at 16.7 kHz, at 10 kHz and lopsided at
+12.5 kHz (30 or 50 us high, 30 or 50 us low), DAT moving 25 us and 5 us
+before the falling edge, frames 50 us apart and 5 ms apart. Every corner is
+read. Measured at CLKDIV 50: the program takes DAT 1.00 to 1.98 us after the
+falling edge, which leaves 33 us before a device may move it. The tick does
+not have to be 1 us: every corner is still read at CLKDIV 750, a tick of
+15 us, and CLKDIV 751 loses frames at 16.7 kHz, because the program needs
+four ticks from one falling edge to the next high time. At CLKDIV 50 it
+follows a device outside the standard up to 250 kHz. A full RX FIFO keeps 16
+bytes, drops the 17th with RX_OVF set, and the program keeps its place.
+
+The shortfalls, each stated by a test. A frame with a wrong parity bit, or
+with a stop bit of 0, is pushed like a right one: the engine cannot compute
+parity (gap B) and the program does not look at the stop bit. The program
+only counts edges and has no timeout (gap D): after one lost clock edge
+every later byte is popped a frame late and one bit out of step, for the 11
+frames and 2 ms of idle line the test goes on, and a pulse of 2 us on CLK
+counts as an edge and puts it a bit ahead. A CLR on an idle line brings it
+back, or an equal fault the other way; nothing else does. The program drives
+no pad, so it cannot hold the device off or send to it.
+
+On the RTL, test/test_ps2_chip.py reads four frames, three at 16.7 kHz and
+one at 10 kHz, DAT at its latest in one and at its earliest in another, and
+the bytes are the model's.
+sigrok's ps2 decoder reads the wires of three of them. One has the wrong
+parity bit: sigrok prints "Parity error" and the chip pushes the byte. With
+PS/2 the chip only listens, so sigrok reads the test's device and not the
+chip; what the check shows is that an outside decoder finds the same byte
+and the same parity on the wires that the chip then pops. The device and the
+decoder of the model tests are Claude's own, the times are Chapweske's and
+not IBM's, and no keyboard or mouse has been on the wires. Host to device
+needs both lines as open-drain outputs and about 20 words. Not tried.
+
+*Note, 2026-12-22.* Until today row 9 rested on one test in
+`tests/test_probe.py`, in the model only: "The test sends three scan codes
+at 12.5 kHz and receives them." The two shortfalls it named were the skipped
+parity bit and the lost clock edge.
 
 **11, CAN.** The bit rates divide exactly and the byte rate is within the
 host's reach. The protocol is what does not fit. A node must stuff bits,
@@ -517,7 +586,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 5, 6, 8, 14, 16 and 17, which also have a chip-level test, and
+- Model only, except rows 5, 6, 7, 8, 9, 14, 16 and 17, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -528,8 +597,10 @@ also runs against the I2C controller program on another engine of the chip.
   specification allows, and `tests/test_i2c_late_target.py` lets the target's
   SDA edges come late, by one delay for a whole run. SDA has no rise time of
   its own and every falling edge stays ideal. Microchip's EEPROM model has
-  ideal edges too, and the run against it checks no timing. The SPI and JTAG
-  loopbacks and the SPI target's bus have no wire delay.
+  ideal edges too, and the run against it checks no timing. The SPI
+  loopbacks and the SPI target's bus have no wire delay. The JTAG tests of
+  row 7 delay TDO, by whole clocks in the model and by nanoseconds on the
+  RTL; the older JTAG loopback in `tests/test_probe.py` has no delay.
 - Every 60 MHz figure assumes the chip is clocked at 60 MHz. The design is
   hardened for 50 MHz. A trial run of the same sources closed timing at 60 MHz
   (`docs/decisions.md`, 12-03-2026), and 60 MHz has not been adopted.
@@ -538,5 +609,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py -q
 ```
