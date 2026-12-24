@@ -204,3 +204,17 @@ words, words 0 to 31 and words 32 to 63.
   programs, and the host picks one with START and CLR.
 - **PTR + 1.** Runs through both pages in the same way and wraps at 64.
 - **MOV PC.** Stays reserved: there is no far jump.
+
+## Assembler checks
+
+What `mockingbird/asm.py` accepts as of 2026-12-23. `tests/test_asm.py` holds
+each rule in both directions.
+
+- **Numbers.** Decimal digits, leading zeros allowed, or `0x` (or `0X`) and
+  hex digits. One rule for operands, the delay in brackets, `.pin`, `.cfg`
+  and `.word`, so `[0xF]` is a delay of 15. A sign, `0b`, `0o` and `_` are
+  errors.
+- **Refused, with the line number.** A delay that is not 0 to 15. Brackets
+  that hold anything but one number, or that are not at the end of the line.
+  An operand after `NOP`. A `MOV` with both `~` and `::`. A `.cfg` value wider
+  than its register. A `.pin` name or a label defined twice.
