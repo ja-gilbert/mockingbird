@@ -71,6 +71,9 @@ host frame in between.
 - **CLR.** Engine CLR empties that engine's FIFOs and wins over a link in
   the same clock: a byte that crosses a link in the clock of the
   destination's CLR is discarded with the rest of that TX FIFO.
+  The source side is different: in the clock of the source engine's CLR the
+  byte at the head of its RX FIFO still crosses the link, once, while the
+  rest of that FIFO is emptied. The link's decision does not look at CLR.
 - **Frames.** A link carries bytes only. Frame boundaries are the programs'
   job, with a count byte or command bytes.
 
@@ -119,6 +122,15 @@ the core clock that samples SCK high, and count core clock edges from there.
   in that same clock loses its shift. And MISO changes two clocks after the
   edge that samples SCK low, so a host that reads MISO at the next rising
   edge needs SCK low for 3 clocks and its own set-up time.
+- **SCK low on a board.** With no pin delays, the new bit is on MISO within
+  3 core clocks (60 ns at 50 MHz) of SCK falling at the pin. A host that
+  reads MISO at the next rising edge is therefore left the SCK low time less
+  60 ns for the delay of SCK into the chip, the delay of MISO out of it and
+  its own set-up time: 20 ns at the 4-clock limit, 100 ns at 8 clocks. On a
+  board the host keeps SCK low for 8 core clocks or more, which is what the
+  host driver of the chip benches uses (test/test.py). Commands are carried
+  out correctly at any timing within the limit above, so only the reply is
+  at stake.
 - **A bit is counted at edge 2**, with the MOSI level sampled at edge 0.
 - **Status.** For the 8th bit, status, rx_head and the two accept flags are
   taken at edge 3 and show the chip as it stands after edge 2: an
@@ -140,6 +152,11 @@ the core clock that samples SCK high, and count core clock edges from there.
   that edge. After RUN | CLR the first tick is the clock that ends at edge
   4 + CLKDIV (edge 5 for CLKDIV 0 and 1); after RUN alone on a stopped
   engine it ends at edge 3 + CLKDIV (edge 4 for 0 and 1).
+- **MISO is always driven.** MISO is driven at all times and reads 0 while
+  CS is high, so the host port cannot share a MISO line with another device.
+- **Mode 0 only.** The port is SPI mode 0 only. A mode 3 host reads the ID
+  byte one bit early (0x9A in place of 0x4D), although its commands are
+  carried out.
 
 ## Reset
 
@@ -150,11 +167,21 @@ the core clock that samples SCK high, and count core clock edges from there.
   FIFOs are empty, every pin level and direction is 0, and the host port is
   at the start of a frame. Reset wins over everything else at that edge: no
   instruction completes and no host command changes a register.
+  rst_n goes to every flip-flop without a synchronizer, so one clock is
+  enough when rst_n meets set-up and hold at that edge. A host that is not
+  in step with the core clock holds rst_n low for two clocks or more.
+- **Before the first reset clock.** Until the first rising clock edge with
+  rst_n low, every register holds whatever it powered up with, so pin levels
+  and uio directions are undefined, and with a running clock an engine can
+  execute what is in its memory. Start the clock, hold rst_n low, and only
+  then let anything else drive the uio pins.
 - **Program memory is not reset.** A word written before a reset is still
   there after it, and a word never written since power-up is undefined. The
   write of a word is not held back by reset either: a PROG frame whose
   command edge (edge 3 above) is the first edge with rst_n low still writes
   its word at the old PTR, and PTR is then 0 like every register.
+  An engine started before its program is loaded runs whatever the memory
+  holds and can drive any pin.
 - **PC and START.** PC is 0 after a reset, and START is loaded into PC only
   by CLR. An engine started with RUN alone runs on from where PC stands:
   from word 0 after a reset, whatever START says by then. To start at START,
