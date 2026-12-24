@@ -956,3 +956,81 @@
 - **Still not checked.** Gate level (the first run is this push), a real JTAG
   part, a keyboard, cables, pads. The simulated TAP and PS/2 device are ours,
   and the PS/2 times are from Adam Chapweske's description, not from IBM's.
+
+## 12-23-2026 (assembler: one number rule; what it took wrong is an error)
+
+- **A delay written in hex was lost without a message.** The check of the spec
+  against the tests on the night of 12-22 found that NOP [0xF] assembled to
+  6021, a delay of 0, where NOP [15] gives 6f21. The pattern for the delay took
+  decimal digits only, and NOP never looked at its operands. No file in
+  programs/ writes a delay in hex: all 15 assemble to the same words, config
+  values and pins as before.
+- **A delay in hex is accepted, not refused.** docs/isa-v0.md says numbers are
+  decimal or 0x hex, and I chose to make that true for every number.
+  mockingbird/asm.py now reads operands, the delay, .pin, .cfg and .word by one
+  rule: decimal digits, or 0x and hex digits.
+- **What assembled wrong in silence is now an error with its line number.** An
+  operand after NOP, a MOV with both ~ and ::, a .cfg value wider than its
+  register, a .pin name defined twice, brackets that are not one number at the
+  end of the line, and 0b, 0o, an underscore or a sign in a number. Two forms
+  that were errors assemble now: a hex delay after an operand, and a decimal
+  number with leading zeros.
+- **Proof.** tests/test_asm.py goes from 26 to 94 cases and holds each rule in
+  both directions. Against the old assembler 37 of the 68 new cases fail, among
+  them 31 of the 32 wrong forms; the 32nd is a label defined twice, which was
+  refused already. docs/isa-v1.md gains a section, Assembler checks. The frozen
+  docs/isa-v0.md is not edited.
+- **Cost.** None on the chip. Nothing under src/ or programs/ changed, and every
+  chip suite gives the same simulated time to the nanosecond. pytest goes from
+  500 to 568.
+- **Left as it is.** A label or a pin name that does not exist is still reported
+  as a bad number. A second .cfg line for one register still wins in silence. A
+  .pin number is checked against its range only where the pin is used.
+
+## 12-23-2026 (timing claims made true; i2c_pump.s ships with CLKDIV 40)
+
+- **The stress jobs of the night of 12-22 found no fault in the RTL, and lines
+  in the docs that said more than was measured.** This entry is the decisions
+  that make those lines true. Nothing under src/ changes.
+- **Host reply: the limit stays, and a board rule is added.** The chip's limit
+  stays SCK high for 4 clocks and low for 4. With no pin delays the reply bit is
+  on MISO within 60 ns of SCK falling, so at 4 clocks low a host is left 20 ns
+  for both pin delays and its own set-up time. docs/isa-v1.md and docs/info.md
+  now ask a host on a board to keep SCK low for 8 clocks or more, which leaves
+  100 ns and is what the chip benches use. Only the reply is at stake: commands
+  are carried out at either timing. The 60 ns rests on the overnight runs (41 to
+  59 ns); the test that holds it is on the branch tests/overnight-holes.
+- **programs/i2c_pump.s ships with CLKDIV 40, not 36.** UM10204 counts SCL high
+  from the 0.7 VDD point of the rise, and an input that switches lower reads a
+  slow SCL high early. With an RC rise in the model and the input at 0.3, 0.5 or
+  0.7 VDD, 36 (99.2 kHz) holds every standard-mode time with the 50 ns of 11-25
+  only up to a 680 ns rise. 40 (89.3 kHz) holds them up to 1000 ns, the longest
+  the mode allows. I chose the claim that holds on any legal bus over the last
+  10 kHz: a five-byte read gives 8.2 k bytes per second in place of 9.1 k.
+  programs/i2c_master.s already ships with 50, which holds; the 42 the probe
+  quotes holds up to 680 ns. tests/test_i2c_rise.py pins each claim from both
+  sides.
+- **WS2812: the program stays and the page names its datasheet.**
+  programs/ws2812.s meets the first WS2812B datasheet with 80 ns or more on
+  every time. Against the WS2812B-V5 datasheets a 0 is high 20 ns too long and
+  the low after a 1 is up to 180 ns too short. Against the original WS2812's the
+  low after a 1 is 50 ns short. Retiming for V5 would be a job of its own.
+- **The SPI controllers keep CLKDIV 1 with the limit stated,** as for
+  programs/jtag.s on 12-22. At CLKDIV 1 MOSI is set up 20 ns before the sampling
+  edge and the device has under 60 ns to answer in modes 0 and 2 (40 ns and
+  under 40 ns in modes 1 and 3). CLKDIV 3 in modes 0 and 2, and CLKDIV 2 in
+  modes 1 and 3, give every time 50 ns or more.
+- **Limits now written down.** At 3.57 MHz the SPI target needs CS a full SCK
+  period before the first rising edge. The chip has no spike filter, so
+  programs/i2c_target.s does not meet fast mode's tSP: one 20 ns spike on SCL
+  broke a two-byte write at 523 of 708 positions. MISO is always driven and the
+  host port is mode 0 only. A host that is not in step with the clock holds
+  rst_n low for two clocks. Pins are undefined before the first reset clock. A
+  link still moves one byte in the clock of its source's CLR. docs/info.md gains
+  a table of what each protocol needs on the board.
+- **Still not checked.** All of it is the Python model with ideal falls: no real
+  bus, part or LED, and the level at which the real pad switches is not known.
+  At a START the pump holds data set-up only up to a 500 ns rise. The 60 MHz
+  dividers have the same shortfall as 36 and no test. CI runs the pump at 40 on
+  the RTL only in the EEPROM bench, which it skips. Three cells of the hardware
+  table say not checked.
