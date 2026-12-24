@@ -130,16 +130,27 @@ class Bus:
     once per core clock with what the controller drives low; the resolved line
     levels are returned and appended to .sda and .scl. With rise > 0 the
     pull-up takes that many clocks to bring SCL up once everybody has let go
-    of it. SDA is not slowed."""
+    of it. SDA is not slowed, unless rise_sda gives it clocks of its own.
 
-    def __init__(self, target=None, rise=0):
+    .moves has, for SDA and then for SCL, (clock, pulled) for every clock on
+    which somebody began to pull the line low or the last one let go of it.
+    A test that puts an analog rise between two clocks counts from these."""
+
+    def __init__(self, target=None, rise=0, rise_sda=0):
         self.target, self.sda, self.scl = target, [], []
         self.rise, self._released = rise, 0      # clocks since SCL was last pulled low
+        self.rise_sda, self._sda_released = rise_sda, rise_sda   # the same for SDA, which starts high
         self._pull = (False, False)
+        self.moves = ([], [])
 
     def clock(self, sda_low, scl_low):
-        self._released = 0 if scl_low or self._pull[1] else self._released + 1
-        sda = int(not (sda_low or self._pull[0]))
+        pulled = (sda_low or self._pull[0], scl_low or self._pull[1])
+        for line, moves in zip(pulled, self.moves):
+            if line != (bool(moves) and moves[-1][1]):
+                moves.append((len(self.sda), line))
+        self._released = 0 if pulled[1] else self._released + 1
+        self._sda_released = 0 if pulled[0] else self._sda_released + 1
+        sda = int(self._sda_released > self.rise_sda)
         scl = int(self._released > self.rise)
         self.sda.append(sda)
         self.scl.append(scl)
