@@ -70,8 +70,8 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 1 | UART, 9600 to 230400 baud | Fits | program and paced test | - |
 | 2 | UART, 460800 and 921600 baud | Fits after the delay fields are retimed | paced test at 921600 | prove |
 | 3 | SPI controller, modes 0 to 3 | Fits | four programs, paced loopback test per mode | - |
-| 4 | I2C controller write, 100 and 400 kHz | Fits | bus-timing tests: every specification limit with 50 ns to spare, with ideal edges and with a slow SCL rise; paced tests against a target that answers late in `tests/test_i2c_late_target.py`; writes to Microchip's 24LC256 model on the RTL | - |
-| 5 | I2C read with repeated START | Fits, as a host-driven pump | program written by hand; paced tests in `tests/test_i2c_read.py` and, against a target that answers late, in `tests/test_i2c_late_target.py`; two chip-level tests; reads from Microchip's 24LC256 model on the RTL | proved |
+| 4 | I2C controller write, 100 and 400 kHz | Fits. In standard mode the shipped CLKDIV 50 (83.3 kHz) holds every time at every rise time the specification allows; CLKDIV 42 (99.2 kHz) only up to a 680 ns rise (note 4) | bus-timing tests: every specification limit with 50 ns to spare, with ideal edges and, in `tests/test_i2c_rise.py`, on a model of an RC rise with the chip's input switching at 0.3, 0.5 and 0.7 VDD; paced tests against a target that answers late in `tests/test_i2c_late_target.py`; writes to Microchip's 24LC256 model on the RTL | - |
+| 5 | I2C read with repeated START | Fits, as a host-driven pump. In standard mode the shipped CLKDIV 40 (89.3 kHz) holds every time at every rise time the specification allows; CLKDIV 36 (99.2 kHz) only up to a 680 ns rise (note 5) | program written by hand; paced tests in `tests/test_i2c_read.py` and, against a target that answers late, in `tests/test_i2c_late_target.py`; the bus times on a model of an RC rise with the chip's input switching at 0.3, 0.5 and 0.7 VDD in `tests/test_i2c_rise.py`; two chip-level tests; reads from Microchip's 24LC256 model on the RTL | proved |
 | 6 | SPI target | Fits, with CS used only to find the first frame | program written by hand; paced tests in `tests/test_spi_target.py`; chip-level test | proved |
 | 7 | JTAG | Fits, as a host-driven bit pump | program and tests by Claude: model tests in `tests/test_jtag.py` against Claude's own TAP, which checks set-up, hold and both TCK times, with the header's claims measured at CLKDIV 1, 2 and 4 and the latest TDO that is still read pinned from both sides at CLKDIV 1 to 8; a chip-level test clock for clock with the model, read back by sigrok's jtag decoder; Hazard3's debug transport module in Verilog on the RTL, with its TDO at once and late; 25 broken versions, 24 caught and one that only starts a tick later | proved |
 | 8 | SWD host (version 1 chip) | Fits in the 64 words, both pages, with the engine running the packet | program written by hand from `docs/swd-brief.md`; paced tests in `tests/test_swd.py` against Claude's simulated debug port, the brief's eight times held with the port answering 0 to 400 ns late; two chip-level tests clock for clock with the model, one beside UART on a second engine; sigrok's swd decoder on the RTL's run; OpenDAP's debug port in Verilog on the RTL, answering at once and 400 ns late; 34 versions with one change each, 25 caught and 9 that still meet the brief | proved |
@@ -95,8 +95,8 @@ What each row needs from the chip:
 | 1 | up to 23 k / 23 k | any length: the line idles | not tolerated: the sender does not wait. 4 bytes of slack, then drop with RX_OVF | yes, within 0.47 % | yes, within 1.36 % |
 | 2 | 46 k and 92 k each way | as row 1 | as row 1 | no at the shipped 8 ticks per bit (-3.1 %); yes at 9 ticks (+0.47 %) | yes at 8 ticks, but +1.73 % |
 | 3 | host-limited: 128 k each way | any length: the controller owns the clock | any length: a blocking PUSH pauses the clock | no fixed rate. SCK up to clock / 6 = 8.33 MHz at CLKDIV 1, where in modes 0 and 2 MOSI is set up 20 ns before the sampling edge, CS rises 80 ns after the last SCK edge and the device's bit has to be on MISO in less than 60 ns (40, 100 and 40 ns in modes 1 and 3); CLKDIV 3 in modes 0 and 2 (2.78 MHz) and CLKDIV 2 in modes 1 and 3 (4.17 MHz) give each of these 50 ns or more (note 3) | 10 MHz; 153 k each way |
-| 4 | 11 k at 100 kHz, 39 k at 400 kHz, TX only | any length: SCL is held low | not used | CLKDIV 42 gives 99.2 kHz, CLKDIV 12 gives 347.2 kHz | CLKDIV 51 gives 98.0 kHz, CLKDIV 14 gives 357.1 kHz |
-| 5 | 9.1 k at 100 kHz, 28 k at 400 kHz, either way, measured over a five-byte read | any length: SCL is held low, or the bus is idle | any length: a blocking PUSH waits with SCL low | CLKDIV 36 gives 99.2 kHz, CLKDIV 10 gives 357.1 kHz | CLKDIV 44 gives 97.4 kHz, CLKDIV 12 gives 357.1 kHz; 8.9 k and 31 k bytes per second |
+| 4 | 11 k at 100 kHz (CLKDIV 42; 9.0 k at the shipped CLKDIV 50), 39 k at 400 kHz, TX only | any length: SCL is held low | not used | CLKDIV 50, as shipped, gives 83.3 kHz and holds every standard-mode time at every rise time and switching level; CLKDIV 42 gives 99.2 kHz and holds them only up to a 680 ns rise; CLKDIV 12 gives 347.2 kHz and holds fast mode at every rise time (note 4) | CLKDIV 51 gives 98.0 kHz, CLKDIV 14 gives 357.1 kHz. On the RC rise, run once and held by no test: 51 up to 720 ns, 55 (90.9 kHz) and 14 at every rise time |
+| 5 | 8.2 k in standard mode at the shipped CLKDIV 40 (9.1 k at CLKDIV 36), 28 k at 400 kHz, either way, measured over a five-byte read | any length: SCL is held low, or the bus is idle | any length: a blocking PUSH waits with SCL low | CLKDIV 40, as shipped, gives 89.3 kHz and holds every standard-mode time at every rise time and switching level; CLKDIV 36 gives 99.2 kHz and holds them only up to a 680 ns rise; CLKDIV 10 gives 357.1 kHz and holds fast mode at every rise time (note 5) | CLKDIV 44 gives 97.4 kHz, CLKDIV 12 gives 357.1 kHz; 8.9 k and 31 k bytes per second. On the RC rise, run once and held by no test: 44 up to 760 ns, 47 (91.2 kHz, 8.4 k bytes per second) and 12 at every rise time |
 | 6 | SCK / 8 each way: 125 k at 1 MHz sustained; 446 k in a burst of 4 bytes | the controller does not wait: the slot carries the filler byte, 0x00 | the controller does not wait: the byte is dropped with RX_OVF set | no divider: it follows SCK, down to a half period of 7 clocks. 3.57 MHz in bursts of 4 bytes; 1 MHz sustained (host rate). At 3.57 MHz CS has to lead the first rising SCK edge by a full SCK period: the first MISO bit is on the pin 120 ns after CS falls, which leaves it 160 ns of set-up, and 20 ns if CS leads by half a period (note 6) | 4.29 MHz in bursts of 4 bytes, with exactly 50 ns on MISO; 1.2 MHz sustained |
 | 7 | host-limited: 64 k each way (510 kbit/s) | any length: TCK stops | any length | no fixed rate. TCK up to 10 MHz at CLKDIV 1, where TDO has to be on the pin within 40 ns of TCK falling; 5 MHz at CLKDIV 2 allows 120 ns (note 7) | 12 MHz; 612 kbit/s |
 | 8 | as row 7 | any length | any length | no fixed rate | same |
@@ -151,7 +151,8 @@ checked against these times first.
 cycle is 99.2 kHz and with CLKDIV 12 it is 347.2 kHz. The tests measure
 tLOW, tHIGH, START hold, STOP setup, data setup and the SCL period on the
 bus, and ask each to be at least 50 ns inside the I2C specification limit
-for that mode. All pass at both clocks, and the smallest margin is 80 ns.
+for that mode. With ideal edges all pass at both clocks, and the smallest
+margin is 80 ns. The program ships with CLKDIV 50, which is 83.3 kHz.
 
 Two earlier versions were wrong. The first divider choice assumed 12 ticks
 everywhere while the ACK clock was 11, and ran it at 108 kHz; the test
@@ -162,13 +163,43 @@ program counts from the tick that sees SCL high, not from the rise, so a
 time that starts at an SCL rise can come out a tick short. One more tick on
 those two waits fixed it and made every cycle 12 ticks. A second test now
 repeats the measurement at every SCL rise time up to 1000 ns at 100 kHz and
-300 ns at 400 kHz. Until 12-02-2026 the tests also accepted a time exactly
-on its limit; they now ask for the 50 ns of the margin rule, and the
-dividers were chosen for that. Only the rise of SCL is modelled. SDA and
-every falling edge are ideal, but the target's SDA edges can come late:
+300 ns at 400 kHz, with SCL jumping from low to high that long after it is
+let go, for the chip and for the measurement at the same instant. Until
+12-02-2026 the tests also accepted a time exactly on its limit; they now
+ask for the 50 ns of the margin rule, and the dividers were chosen for
+that. In these tests only the rise of SCL is modelled. SDA and every
+falling edge are ideal, but the target's SDA edges can come late:
 `tests/test_i2c_late_target.py` sends a frame to a target that answers at
 the longest data valid time at the four dividers, and at every time before
 SCL is high at CLKDIV 4.
+
+*A slow rise, measured where the specification measures it.* In that second
+test SCL is high for the chip and for the measurement at the same instant.
+The specification refers every time to the 0.3 VDD and 0.7 VDD points of
+the edges (UM10204 Rev. 7.0, Table 11), so SCL high starts where a rising
+SCL reaches 0.7 VDD. An input that switches below 0.7 VDD reads a slow SCL
+high before that, the program starts counting, and the bus gets less SCL
+high and less STOP setup than the program counted. Nobody knows where the
+real pad's input switches. Since 12-23-2026 `tests/test_i2c_rise.py` lets a
+released line rise as an RC curve, lets the chip's input and the target's
+switch at 0.3, 0.5 and 0.7 VDD, and measures every time between the
+specification's points: at every rise time in steps of 20 ns, with SDA
+ideal and with SDA as slow as SCL. At 50 MHz:
+
+| CLKDIV | SCL | Every time is 50 ns inside its limit |
+|---|---|---|
+| 50, as shipped | 83.3 kHz | at every rise time the mode allows, up to 1000 ns, at all three levels. The smallest are SCL high and STOP setup: 4579 ns (minimum 4000) at 1000 ns and 0.3 VDD |
+| 42 | 99.2 kHz | only up to a rise time of 680 ns. At 700 ns SCL high and STOP setup are 4045 ns, and at 1000 ns and 0.3 VDD they are 3619 ns. With the input switching at 0.7 VDD it holds up to 1000 ns |
+| 12 | 347.2 kHz | at every rise time the mode allows, up to 300 ns, at all three levels |
+
+Tests hold the rise time of each row, and the 680 ns from both sides. So
+the 99.2 kHz of CLKDIV 42 needs a bus whose SCL rises in 680 ns or less, or
+an input that switches at 0.7 VDD. The smallest divider that holds up to
+1000 ns is 46 (90.6 kHz), by a function of the same file that no test
+holds. Run once with a 60 MHz clock, also held by no test, the same
+functions give 720 ns for CLKDIV 51, the whole 1000 ns from CLKDIV 55
+(90.9 kHz) and the whole 300 ns for CLKDIV 14. All of this is a model of an
+RC rise with every fall ideal. No real bus has been measured.
 
 **5, I2C read with repeated START.** Fits, as a host-driven pump. A whole
 read does not fit in one program, so `programs/i2c_pump.s` does not run one.
@@ -184,17 +215,46 @@ length of time without breaking the bus.
 
 | Clock | Mode | CLKDIV | SCL | Smallest margin |
 |---|---|---|---|---|
-| 50 MHz | 100 kHz | 36 | 99.2 kHz | 80 ns, on the SCL period |
+| 50 MHz | 100 kHz | 40 | 89.3 kHz | 550 ns, on data setup |
 | 50 MHz | 400 kHz | 10 | 357.1 kHz | 100 ns, on SCL low and on data setup |
 | 60 MHz | 100 kHz | 44 | 97.4 kHz | 267 ns, on the SCL period |
 | 60 MHz | 400 kHz | 12 | 357.1 kHz | 100 ns, on SCL low and on data setup |
 
-The margins are against the I2C specification limits and hold at every SCL
-rise time the specification allows. A time that starts at an SCL rise is
-only guaranteed to be one tick shorter than its count, plus three clocks,
-for the reason given under row 4. At 50 MHz and 100 kHz that leaves 4.38 us
-for SCL high and for STOP setup (minimum 4.0) and 5.10 us for repeated START
-setup (minimum 4.7).
+The margins are against the I2C specification limits, with ideal edges.
+Until 12-23-2026 the program shipped with CLKDIV 36 (99.2 kHz, 80 ns on the
+SCL period), and this page said that the margins hold at every SCL rise
+time the specification allows. For CLKDIV 36 that is true only where the
+chip's input switches at 0.7 VDD, for the reason given under row 4: a time
+that starts at an SCL rise is counted from the tick that first reads SCL
+high.
+`tests/test_i2c_rise.py` measures the read on its RC rise, with the inputs
+switching at 0.3, 0.5 and 0.7 VDD. At 50 MHz:
+
+| CLKDIV | SCL | Every time is 50 ns inside its limit |
+|---|---|---|
+| 40, as shipped | 89.3 kHz | at every rise time the mode allows, up to 1000 ns, at all three levels. The smallest are SCL high and STOP setup, 4179 ns (minimum 4000), and repeated START setup, 4979 ns (minimum 4700), at 1000 ns and 0.3 VDD |
+| 36 | 99.2 kHz | only up to a rise time of 680 ns. At 700 ns SCL high and STOP setup are 4045 ns, and at 1000 ns and 0.3 VDD they are 3619 ns and repeated START setup is 4339 ns. With the input switching at 0.7 VDD it holds up to 1000 ns |
+| 10 | 357.1 kHz | at every rise time the mode allows, up to 300 ns, at all three levels |
+
+Tests hold the rise time of each row, and the 680 ns from both sides. The
+shipped divider went from 36 to 40 on 12-23-2026 because of this: 40 is the
+smallest that holds up to 1000 ns (39 reaches 980 ns), by a function of the
+same file that no test holds. Run once with a 60 MHz clock, also held by no
+test, the same functions give 760 ns for CLKDIV 44, the whole 1000 ns from
+CLKDIV 47 (91.2 kHz) and the whole 300 ns for CLKDIV 12. This is a model of
+an RC rise with every fall ideal. No real bus has been measured.
+
+*The START.* At a START the program lets SDA go one tick before SCL. When
+the chip itself was holding SDA low, measured with a START straight after a
+START, SDA has that one tick to rise: 800 ns at CLKDIV 40 and 200 ns at
+CLKDIV 10. With both lines equally slow, data setup at that START is the
+tick less the rise time. At CLKDIV 40 it keeps the 250 ns of standard mode
+with the 50 ns up to a rise time of 500 ns, and the 250 ns alone up to
+540 ns. At CLKDIV 10 it keeps the 100 ns of fast mode with the 50 ns up to
+40 ns, and alone up to 100 ns. A divider does not bring this to the mode's
+longest rise time: one step of CLKDIV moves it by 20 ns. The bytes were
+right at every rise time. `tests/test_i2c_rise.py` states this as a measured
+limit of the program, not as a claim that it meets the mode.
 
 *Earlier versions.* The first version ran at CLKDIV 40, 11, 48 and 13 and
 passed every test with ideal edges, with START hold and STOP setup exactly
@@ -202,18 +262,25 @@ on 4.0 us. With an SCL rise of 740 ns its STOP setup was 3.26 us and its
 repeated START setup 4.06 us. Longer waits after the two SCL rises fixed
 that. The 50 ns rule then asked for more on START hold and on SCL low. One
 more tick on each let the dividers come down, and the cycle went from 13
-ticks to 14. The current version is faster than the first in all four cases.
+ticks to 14. At the dividers it then had, 36, 10, 44 and 12, the current
+version was faster than the first in all four cases. Since 12-23-2026 it
+ships with 40, the first version's divider at 50 MHz and 100 kHz.
 
 *What the host must do.* It runs the transaction. It pushes the commands,
 pops one result for every shift, reads each ACK bit and sends the STOP
 itself after a NACK. Measured over the test's five-byte read, START to STOP,
-the bus carries 9.1 k bytes per second at 100 kHz and 28 k at 400 kHz. At
-100 kHz the host stays ahead and the pump never waits for it. At 400 kHz the
-host is the slower side: the pump spends 14 % of the read waiting in PULL
-with SCL low at 50 MHz, and 5 % at 60 MHz.
+the bus carries 8.2 k bytes per second in standard mode at CLKDIV 40 (9.1 k
+at CLKDIV 36) and 28 k at 400 kHz. In standard mode the host stays ahead and
+the pump never waits for it. At 400 kHz the host is the slower side: the
+pump spends 14 % of the read waiting in PULL with SCL low at 50 MHz, and
+5 % at 60 MHz.
 
-*Still open.* Only the rise of SCL is modelled; SDA and every falling edge
-are ideal, and a late target's edges only come late. No real device has been
+*Still open.* A slow rise is only modelled: as an RC curve on SCL and SDA
+in `tests/test_i2c_rise.py`, and as an SCL that jumps high late in the
+other tests. Every falling edge is ideal, and a late target's edges only
+come late. No real bus has been measured, and the level at which the real
+pad's input switches is not known: that is why the table above asks for
+0.3, 0.5 and 0.7 VDD. No real device has been
 read. The nearest thing is Microchip's Verilog model of the 24LC256 EEPROM,
 which `test/test_i2c_eeprom.py` reads on the RTL: that checks bytes and
 addressing against a device that answers 900 ns after SCL falls, and no
@@ -227,12 +294,15 @@ never releases SCL parks the pump in a WAIT until the host clears it (gap D).
 *Tests.* `tests/test_i2c_read.py` runs the read against a target that can be
 read, with the host paced, and checks it at the target, at the host and on
 the bus with the decoder. It measures the times of row 4 plus repeated START
-setup and bus free time, with ideal edges and at every allowed SCL rise
-time, and asks for the 50 ns on each. It also covers a target that stretches
-the clock before a data bit, a repeated START and a STOP, an address nobody
-answers, a slow host that pops late, START twice in a row and a CLR in the
-middle of a transaction. A chip-level test in `test/test.py` runs the same
-read on the RTL through the host port and matches the model clock for clock.
+setup and bus free time, with ideal edges and with SCL jumping high up to
+the longest allowed rise time after it is let go, and asks for the 50 ns on
+each. It also covers a target that stretches the clock before a data bit, a
+repeated START and a STOP, an address nobody answers, a slow host that pops
+late, START twice in a row and a CLR in the middle of a transaction.
+`tests/test_i2c_rise.py` holds the same times on the RC rise at the three
+switching levels, from a table of claims at its top, and states the limit
+of the START. A chip-level test in `test/test.py` runs the same read on the
+RTL through the host port and matches the model clock for clock.
 `tests/test_i2c_late_target.py` runs the read against a target that answers
 late: at the longest data valid time plus the 50 ns at the four dividers, at
 every time before SCL is high at CLKDIV 4 with SCL rising at once and 32
@@ -658,11 +728,13 @@ also runs against the I2C controller program on another engine of the chip.
   Python model matches the RTL clock for clock in the engine unit
   tests, but pads are not modelled. Tiny Tapeout estimates about 10 ns round
   trip through pads and mux, unmeasured.
-- The I2C bus has ideal edges, with two exceptions: the timing tests of rows 4
-  and 5 also slow the rise of SCL, up to the longest rise time the
-  specification allows, and `tests/test_i2c_late_target.py` lets the target's
-  SDA edges come late, by one delay for a whole run. SDA has no rise time of
-  its own and every falling edge stays ideal. Microchip's EEPROM model has
+- The I2C bus has ideal edges, with three exceptions: the timing tests of
+  rows 4 and 5 also let SCL jump high late, up to the longest rise time the
+  specification allows; `tests/test_i2c_rise.py` lets SCL and SDA rise as an
+  RC curve, with the inputs switching at 0.3, 0.5 and 0.7 VDD (notes 4 and
+  5); and `tests/test_i2c_late_target.py` lets the target's SDA edges come
+  late, by one delay for a whole run. Every falling edge stays ideal, and no
+  real bus has been measured. Microchip's EEPROM model has
   ideal edges too, and the run against it checks no timing. The SPI
   loopbacks and the SPI target's bus have no wire delay. The JTAG tests of
   row 7 delay TDO, by whole clocks in the model and by nanoseconds on the
