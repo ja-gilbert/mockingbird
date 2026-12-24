@@ -1,7 +1,11 @@
 ; 1-Wire master
-; Host commands: 0 = RESET, 1-8 = bit slots
-; Standard CLKDIV = 220
-; Overdrive CLKDIV = 32
+; Open drain: direction 1 pulls low, 0 releases.
+; Host commands: 0 = reset, 1-8 = bit count followed by data
+; Reset returns presence and settled samples in bits 6 and 7.
+; Bit slots return n samples in the upper n bits of the RX byte.
+; Host handles ROM commands, device searches and CRC.
+; Standard CLKDIV 220; overdrive CLKDIV 32.
+; Same 23 program words at both speeds.
 
 .pin OW 13
 .cfg SHIFT 3
