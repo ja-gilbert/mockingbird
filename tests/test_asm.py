@@ -77,3 +77,113 @@ def test_jmp_in_the_second_page_and_a_full_memory():
 def test_jmp_to_the_other_page_is_refused(src):
     with pytest.raises(asm.AsmError, match="outside this 32-word page"):
         asm.assemble(src)
+
+
+# ---- one rule for numbers, and what is refused (docs/isa-v1.md, "Assembler
+# checks"). A word is `[15:12] op | [11:8] delay | [7:0] arg` (docs/isa-v0.md,
+# "Instruction format"), so the words below are op, delay and arg as hex digits.
+
+def refused(src, message):
+    """src raises AsmError, and its message starts with message."""
+    with pytest.raises(asm.AsmError) as e:
+        asm.assemble(src)
+    assert str(e.value).startswith(message), str(e.value)
+
+
+@pytest.mark.parametrize("src,word", [
+    # NOP is MOV Y, Y: op 6, arg = dst Y (1) << 5 | copy (0) << 3 | src Y (1) = 0x21
+    ("NOP", 0x6021),
+    ("NOP [15]", 0x6F21),               # delay 15 is 0xF in [11:8]
+    ("NOP [0xF]", 0x6F21),              # the same delay in hex
+    ("NOP [ 0x0f ]", 0x6F21),
+    ("NOP [015]", 0x6F21),              # leading zeros: still decimal
+    # SET: op 7, arg = reg (X 0, Y 1) << 7 | imm
+    ("SET X, 8 [0x3]", 0x7308),
+    ("SET X, 08", 0x7008),
+    ("SET Y, 0X7f", 0x70FF),
+    # MOV: op 6, arg = dst << 5 | operation (~ is 1, :: is 2) << 3 | src; X is 0, Y is 1
+    ("MOV X, ~Y", 0x6009),
+    ("MOV X, ::Y", 0x6011),
+    (".word 0x1234", 0x1234),
+    (".word 0010", 10),
+])
+def test_right_forms_assemble_to_their_word(src, word):
+    words = asm.assemble(src).words
+    assert words == [word], f"{src!r} gave {words[0]:#06x}, not {word:#06x}"
+
+
+# Largest value of each config register: docs/isa-v0.md "Config registers",
+# with CTRL, START, PTR and LINK as docs/isa-v1.md has them.
+CFG_MAX = {"CLKDIV": 0xFFFF, "CTRL": 7, "START": 63, "SHIFT": 3, "JMPPIN": 15, "PTR": 63, "LINK": 7}
+
+
+def test_every_config_register_has_its_largest_value_here():
+    assert set(CFG_MAX) == set(isa.CFG)
+
+
+@pytest.mark.parametrize("reg", CFG_MAX)
+def test_cfg_takes_the_largest_value_of_a_register(reg):
+    top = CFG_MAX[reg]
+    assert asm.assemble(f".cfg {reg} {top}").cfg == {reg: top}
+    assert asm.assemble(f".cfg {reg} {top:#x}").cfg == {reg: top}
+
+
+@pytest.mark.parametrize("reg", CFG_MAX)
+def test_cfg_refuses_one_more_than_the_largest_value(reg):
+    top = CFG_MAX[reg]
+    refused(f"NOP\n.cfg {reg} {top + 1}", f"line 2: {reg} {top + 1} is not in 0..{top}")
+
+
+def test_pin_takes_any_number_and_two_names_for_one_pin():
+    assert asm.assemble(".pin A 0x0f\n.pin B 15\n.pin C 015").pins == {"A": 15, "B": 15, "C": 15}
+
+
+NOT_A_NUMBER = ": a number is decimal digits, or 0x and hex digits"
+
+
+@pytest.mark.parametrize("src,message", [
+    # NOP takes no operands
+    ("NOP anything at all", "line 1: NOP takes no operands"),
+    ("NOP\nNOP X, Y [3]", "line 2: NOP takes no operands"),
+    # MOV takes at most one of ~ and ::
+    ("MOV X, ::~Y", "line 1: a MOV has one operation"),
+    ("MOV X, ~::Y", "line 1: a MOV has one operation"),
+    # .cfg values fit the register (.cfg START 64 and .cfg LINK 8 are in the test above)
+    (".cfg CLKDIV 70000", "line 1: CLKDIV 70000 is not in 0..65535"),
+    (".cfg SHIFT 9", "line 1: SHIFT 9 is not in 0..3"),
+    # a .pin name is defined once
+    (".pin A 3\n.pin A 4", "line 2: A is already pin 3"),
+    # a number is decimal digits or 0x and hex digits: operands, .pin, .cfg, .word
+    ("SET X, 0b101", "line 1: bad number '0b101'" + NOT_A_NUMBER),
+    ("\n\nSET X, 1_0", "line 3: bad number '1_0'" + NOT_A_NUMBER),
+    (".pin A 0b1", "line 1: bad number '0b1'" + NOT_A_NUMBER),
+    (".pin A zz", "line 1: bad number 'zz'" + NOT_A_NUMBER),
+    (".cfg CLKDIV 0o17", "line 1: bad number '0o17'" + NOT_A_NUMBER),
+    (".cfg CLKDIV -1", "line 1: bad number '-1'" + NOT_A_NUMBER),
+    ("NOP\n.word 1_000", "line 2: bad number '1_000'" + NOT_A_NUMBER),
+    # the delay is a number by the same rule, from 0 to 15
+    ("NOP [0b11]", "line 1: bad number '0b11'" + NOT_A_NUMBER),
+    ("NOP [1_0]", "line 1: bad number '1_0'" + NOT_A_NUMBER),
+    ("NOP [x]", "line 1: bad number 'x'" + NOT_A_NUMBER),
+    ("NOP []", "line 1: bad number ''" + NOT_A_NUMBER),
+    ("SET X, 1 [0b1]", "line 1: bad number '0b1'" + NOT_A_NUMBER),
+    ("NOP [0x10]", "line 1: delay 16 is not in 0..15"),
+    # brackets hold the delay and nothing else
+    ("NOP [3] [4]", "line 1: brackets hold the delay, one number at the end of the line"),
+    ("NOP [3", "line 1: brackets hold the delay, one number at the end of the line"),
+    ("NOP 3]", "line 1: brackets hold the delay, one number at the end of the line"),
+    ("SET X, [1] 2", "line 1: brackets hold the delay, one number at the end of the line"),
+])
+def test_wrong_forms_are_refused_with_their_line(src, message):
+    refused(src, message)
+
+
+def test_a_label_defined_twice_is_refused_with_its_line():
+    """The rule the assembler had before the others; its line number is checked here."""
+    refused("l: NOP\nNOP\nl: NOP", "line 3: duplicate label l")
+
+
+@pytest.mark.parametrize("path", sorted(PROGS.glob("*.s")), ids=lambda p: p.name)
+def test_every_file_in_programs_assembles(path):
+    """No list to keep up to date: a new program is covered when its file is there."""
+    assert asm.assemble(path.read_text()).words
