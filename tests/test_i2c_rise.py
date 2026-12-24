@@ -47,7 +47,8 @@ CLAIMS = [
     ("i2c_master", "shipped", STANDARD, 1000, ()),
     ("i2c_master", 42, STANDARD, 680, ("high", "su_sto")),
     ("i2c_master", 12, FAST, 300, ()),
-    ("i2c_pump", "shipped", STANDARD, 680, ("high", "su_sto")),
+    ("i2c_pump", "shipped", STANDARD, 1000, ()),
+    ("i2c_pump", 36, STANDARD, 680, ("high", "su_sto")),
     ("i2c_pump", 10, FAST, 300, ()),
 ]
 
@@ -55,7 +56,7 @@ PUMP_START = [
     # CLKDIV, mode, and the longest rise time in ns of both lines up to which data
     # set-up is 50 ns inside its limit at a START made while the chip itself holds
     # SDA low. The program lets SDA go one tick before SCL there.
-    ("shipped", STANDARD, 420),
+    ("shipped", STANDARD, 500),
     (10, FAST, 40),
 ]
 

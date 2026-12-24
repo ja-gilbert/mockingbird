@@ -5,7 +5,7 @@
 .pin SDA 8
 .pin SCL 9
 .cfg SHIFT 0
-.cfg CLKDIV 36
+.cfg CLKDIV 40
 
 init:  
        SETP PIN SDA, 0
