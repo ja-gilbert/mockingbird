@@ -24,6 +24,15 @@ model. Their programs, written by Claude for this probe, now have tests by
 Claude on the version 1 chip, and the figures in their notes were measured
 there; see docs/ai-use.md.
 
+*Note, 2026-12-23.* On 12-22 a timing job by Claude measured every program
+against its published limits, in the Python model: ideal edges unless a note
+says otherwise, and no real part on the pins. Rows 3, 6, 14 and 16 said a
+little more than it measured. They and their notes now carry its figures:
+what the SPI controllers leave a device at CLKDIV 1, the lead CS needs at the
+SPI target, which datasheet the WS2812 program meets and where it misses two
+others, and what spikes do to the I2C target on a 400 kHz bus. Claude wrote
+the changes; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -71,9 +80,9 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 11 | CAN | Does not fit as a bus node | paper | leave |
 | 12 | Low-speed USB | Does not fit | paper | leave |
 | 13 | 10 Mbit Ethernet | Does not fit | paper | leave |
-| 14 | WS2812 LEDs | Fits | program written by hand; paced tests in `tests/test_ws2812*.py`; chip-level test | - |
+| 14 | WS2812 LEDs | Fits the first WS2812B datasheet; misses limits of the WS2812B-V5 datasheet and of the original WS2812's (note 14) | program written by hand; paced tests in `tests/test_ws2812*.py`; chip-level test | - |
 | 15 | 1-Wire | Expected to fit, tight on program memory | paper | prove |
-| 16 | I2C target, 100 and 400 kHz (version 1 chip) | Fits in 63 of the 64 words, both pages | program and tests by Claude: model tests with every limit and 50 ns to spare, random traffic with a second device and with CLR at random clocks, controller and target on two engines of one chip; three chip-level tests; cocotbext-i2c's controller and sigrok's decoder on the RTL; 30 broken versions all caught | proved |
+| 16 | I2C target, 100 and 400 kHz (version 1 chip) | Fits in 63 of the 64 words, both pages; the chip has no filter for the spikes a fast-mode device has to suppress (note 16) | program and tests by Claude: model tests with every limit and 50 ns to spare, random traffic with a second device and with CLR at random clocks, controller and target on two engines of one chip; three chip-level tests; cocotbext-i2c's controller and sigrok's decoder on the RTL; 30 broken versions all caught | proved |
 | 17 | MDIO controller, IEEE 802.3 clause 22 (version 1 chip) | Fits in 29 words, one page | program and tests by Claude: model tests of the clause 22 times as commonly quoted, each with 50 ns to spare, with Claude's own PHY model answering up to 350 ns late; random traffic, two controllers at once; a chip-level test clock for clock with the model, read back by sigrok's mdio decoder; 20 broken versions all caught | proved |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
@@ -85,10 +94,10 @@ What each row needs from the chip:
 |---|---|---|---|---|---|
 | 1 | up to 23 k / 23 k | any length: the line idles | not tolerated: the sender does not wait. 4 bytes of slack, then drop with RX_OVF | yes, within 0.47 % | yes, within 1.36 % |
 | 2 | 46 k and 92 k each way | as row 1 | as row 1 | no at the shipped 8 ticks per bit (-3.1 %); yes at 9 ticks (+0.47 %) | yes at 8 ticks, but +1.73 % |
-| 3 | host-limited: 128 k each way | any length: the controller owns the clock | any length: a blocking PUSH pauses the clock | no fixed rate. SCK up to clock / 6 = 8.33 MHz | 10 MHz; 153 k each way |
+| 3 | host-limited: 128 k each way | any length: the controller owns the clock | any length: a blocking PUSH pauses the clock | no fixed rate. SCK up to clock / 6 = 8.33 MHz at CLKDIV 1, where in modes 0 and 2 MOSI is set up 20 ns before the sampling edge, CS rises 80 ns after the last SCK edge and the device's bit has to be on MISO in less than 60 ns (40, 100 and 40 ns in modes 1 and 3); CLKDIV 3 in modes 0 and 2 (2.78 MHz) and CLKDIV 2 in modes 1 and 3 (4.17 MHz) give each of these 50 ns or more (note 3) | 10 MHz; 153 k each way |
 | 4 | 11 k at 100 kHz, 39 k at 400 kHz, TX only | any length: SCL is held low | not used | CLKDIV 42 gives 99.2 kHz, CLKDIV 12 gives 347.2 kHz | CLKDIV 51 gives 98.0 kHz, CLKDIV 14 gives 357.1 kHz |
 | 5 | 9.1 k at 100 kHz, 28 k at 400 kHz, either way, measured over a five-byte read | any length: SCL is held low, or the bus is idle | any length: a blocking PUSH waits with SCL low | CLKDIV 36 gives 99.2 kHz, CLKDIV 10 gives 357.1 kHz | CLKDIV 44 gives 97.4 kHz, CLKDIV 12 gives 357.1 kHz; 8.9 k and 31 k bytes per second |
-| 6 | SCK / 8 each way: 125 k at 1 MHz sustained; 446 k in a burst of 4 bytes | the controller does not wait: the slot carries the filler byte, 0x00 | the controller does not wait: the byte is dropped with RX_OVF set | no divider: it follows SCK, down to a half period of 7 clocks. 3.57 MHz in bursts of 4 bytes; 1 MHz sustained (host rate) | 4.29 MHz in bursts of 4 bytes, with exactly 50 ns on MISO; 1.2 MHz sustained |
+| 6 | SCK / 8 each way: 125 k at 1 MHz sustained; 446 k in a burst of 4 bytes | the controller does not wait: the slot carries the filler byte, 0x00 | the controller does not wait: the byte is dropped with RX_OVF set | no divider: it follows SCK, down to a half period of 7 clocks. 3.57 MHz in bursts of 4 bytes; 1 MHz sustained (host rate). At 3.57 MHz CS has to lead the first rising SCK edge by a full SCK period: the first MISO bit is on the pin 120 ns after CS falls, which leaves it 160 ns of set-up, and 20 ns if CS leads by half a period (note 6) | 4.29 MHz in bursts of 4 bytes, with exactly 50 ns on MISO; 1.2 MHz sustained |
 | 7 | host-limited: 64 k each way (510 kbit/s) | any length: TCK stops | any length | no fixed rate. TCK up to 10 MHz at CLKDIV 1, where TDO has to be on the pin within 40 ns of TCK falling; 5 MHz at CLKDIV 2 allows 120 ns (note 7) | 12 MHz; 612 kbit/s |
 | 8 | as row 7 | any length | any length | no fixed rate | same |
 | 9 | 0 / up to 1.5 k | not used | 16 bytes of slack on the version 1 chip (4 on version 0), then drop with RX_OVF. The program does not hold the device off | not needed: the device clocks | same |
@@ -96,9 +105,9 @@ What each row needs from the chip:
 | 11 | up to 125 k each way at 1 Mbit/s | not tolerated inside a frame | not tolerated | exact: 50 clocks per bit at 1 Mbit/s, 400 at 125 kbit/s | exact: 60 and 480 |
 | 12 | 188 k per line; 375 k if the host encodes both lines | not tolerated inside a packet | not tolerated | 33 clocks per bit is +1.0 %, inside the 1.5 % device tolerance | 40 clocks per bit, exact |
 | 13 | 1.25 M / 1.25 M | not tolerated inside a frame of 72 to 1526 bytes | not tolerated | no: half a bit is 2.5 clocks | yes: 3 clocks per half bit |
-| 14 | 103 k / 0 | a byte up to 80 ns late still meets the datasheet; later than that its low gap leaves the window, and 50 us latches the LEDs | not used | yes: CLKDIV 2, 40 ns ticks, 80 ns worst-case margin | only after the delay fields are retimed: the program as written fails at 60 MHz. 33.3 ns ticks allow 100 ns, by calculation |
+| 14 | 103 k / 0 | a byte up to 80 ns late still meets the first WS2812B datasheet; later than that its low gap leaves the window, and 50 us latches the LEDs (a WS2812B-V5 latches after more than 280 us) | not used | yes: CLKDIV 2, 40 ns ticks, 80 ns worst-case margin against the first WS2812B datasheet. Against the WS2812B-V5 datasheet a 0 is high 20 ns too long and the low after a 1 is 180 ns too short, 60 ns at a byte boundary; against the original WS2812's the low after a 1 is 50 ns short inside a byte (note 14) | only after the delay fields are retimed: the program as written fails at 60 MHz. 33.3 ns ticks allow 100 ns, by calculation |
 | 15 | about 2 k / 2 k | any length between bits | any length: the master sets the pace | yes: 1 us ticks, exact | yes |
-| 16 | controller-limited: 11 k at 100 kHz, 44 k at 400 kHz, either way | any length: SCL is held low before each byte of a read | any length: SCL is held low after the byte, before its ACK | no divider: CLKDIV 1, the program follows SCL | not measured: the delay fields count 20 ns clocks |
+| 16 | controller-limited: 11 k at 100 kHz, 44 k at 400 kHz, either way | any length: SCL is held low before each byte of a read | any length: SCL is held low after the byte, before its ACK | no divider: CLKDIV 1, the program follows SCL. The chip has no input filter: on a 400 kHz bus one 20 ns spike on SCL gave wrong bytes or a wrong ACK at 523 of 708 positions in a write of two bytes (note 16) | not measured: the delay fields count 20 ns clocks |
 | 17 | 16 k reads a second, measured over 40 back to back (8 bytes in and 2 out each) | any length: MDC stops low between bytes | any length: MDC stops high until the host pops | CLKDIV 6: MDC at most 1.67 MHz, inside the 2.5 MHz limit | CLKDIV 7 or more: 1.71 MHz at 7 |
 
 ## Notes per row
@@ -122,6 +131,21 @@ sampling edge for that mode. The pins can run at 8.33 MHz, about 1 MB/s. The
 host cannot: a byte out and a byte back cost two frames, 392 clocks, so a
 full-duplex transfer runs at 128 kB/s and the engine waits with SCK idle in
 between. The test measures that. A device with a clock timeout would object.
+
+*At CLKDIV 1, measured 2026-12-22.* The 8.33 MHz is the rate at the shipped
+divider, and it leaves a device little time. In the Python model, with ideal
+edges and no device on the pins, in modes 0 and 2: MOSI is set up 20 ns
+before the sampling edge and held 100 ns after it, CS falls 120 ns before the
+first SCK edge and rises 80 ns after the last, SCK is high for 60 ns and low
+for 60 ns, and the device's bit has to be on MISO in less than 60 ns after
+the edge that shifts it out. In modes 1 and 3 the set-up is 40 ns and the
+hold 80 ns, CS falls 100 ns before the first edge and rises 100 ns after the
+last, and the device has less than 40 ns. All but the device's time grow in
+proportion to CLKDIV; that one is 100 x CLKDIV - 40 ns in modes 0 and 2 and
+80 x CLKDIV - 40 ns in modes 1 and 3. So every one of these times is 50 ns or
+more from CLKDIV 3 in modes 0 and 2 (SCK at 2.78 MHz) and from CLKDIV 2 in
+modes 1 and 3 (4.17 MHz). The programs keep CLKDIV 1: a real device is
+checked against these times first.
 
 **4, I2C controller write.** Every SCL cycle is 12 ticks. With CLKDIV 42 the
 cycle is 99.2 kHz and with CLKDIV 12 it is 347.2 kHz. The tests measure
@@ -303,6 +327,15 @@ controller and the timing measurement on hand-built waveforms. A chip-level
 test in `test/test.py` loads the program and moves the bytes through the
 host port, drives two frames at 1 MHz on the RTL's pins and matches MISO
 with the model on every clock.
+
+*CS lead, measured 2026-12-22.* The first MISO bit of a frame is on the pin
+6 clocks, 120 ns, after CS falls. The brief's controller lets CS lead the
+first rising SCK edge by a full SCK period. At the header's 3.571 MHz, a half
+period of 7 clocks, that leaves the first bit 160 ns of set-up. A controller
+that leads by half a period leaves it 20 ns. The bytes were still right in
+the Python model, with ideal edges and a scratch controller, but 20 ns is
+under the 50 ns kept elsewhere on this page. So at that rate CS has to lead
+the first rising SCK edge by a full SCK period.
 
 **7, JTAG.** `programs/jtag.s`, 10 words. OUT writes two pins at once, so
 each host byte carries four TDI and TMS pairs and each byte back carries
@@ -511,6 +544,26 @@ it passes at 490 clocks per byte and is rejected at 491. A chip-level test in
 `test/test.py` runs the program on the RTL through the host port, and CI runs
 that same test on the gate-level netlist.
 
+*Which datasheet, measured 2026-12-22.* "The datasheet" in row 14 and in this
+note is Worldsemi's first WS2812B datasheet, whose drawing is dated
+9-Apr-2013: 0.4 us high for a 0, 0.8 us high for a 1, 0.85 us low after a 0
+and 0.45 us low after a 1, each 150 ns either way, and a low of more than
+50 us to latch. In the Python model the program is high for 400 ns in a 0 and
+800 ns in a 1, low after a 1 for 400 ns inside a byte and 520 ns at a byte
+boundary, and low after a 0 for 800 and 920 ns. Every one of these is 80 ns
+or more inside that datasheet. Two other datasheets are not met. Worldsemi's
+WS2812B-V5 datasheet (2019; the WS2812B-V5/W datasheet of 2022 gives the same
+times) asks for 220 to 380 ns high in a 0 and for 580 ns to 1 us for each of
+the other three: the program's 0 is high 20 ns too long, and its low after a
+1 is 180 ns too short inside a byte and 60 ns too short at a byte boundary.
+The datasheet of the original WS2812, the part before the WS2812B, asks for
+0.6 us low after a 1, 150 ns either way: the program is 50 ns short inside a
+byte. A V5 part also latches only after a low of more than 280 us. The
+brief's 50 us is the first datasheet's, so a host leaves more than 280 us
+between frames for a V5 part. These are the model's pulse widths, with ideal
+edges, set against the three documents. No LED was on the pin, and the
+program stays as it is.
+
 **15, 1-Wire.** Open-drain through the direction bit, as in the I2C program.
 A reset is 480 us low, 30 passes of a 16-tick loop at 1 us ticks. Reset with
 presence detect, write byte, read byte and a dispatch on a command byte come
@@ -535,6 +588,19 @@ the host issues CLR. Its SDA edges come 360 ns or more after SCL falls, its
 data is valid 480 ns after, and when it lets SCL go, SDA has been set for at
 least 600 ns. The tests are tests/test_i2c_target_program.py,
 test/test_i2c_target_chip.py and test/test_i2c_target_outside.py.
+
+*Spikes, measured 2026-12-22.* A third limit is the chip's and not the
+program's. UM10204 asks a fast-mode device to suppress spikes of up to 50 ns
+on SDA and SCL (tSP, Table 10) and asks nothing of a standard-mode device.
+The chip has no input filter. In the Python model, on a 400 kHz bus with SCL
+low for 1.3 us and high for 1.2 us, one spike was put into a write of two
+bytes, at every fifth clock of the transfer in turn: the line inverted for
+1 clock (20 ns) or for 2 clocks (40 ns). A 20 ns spike on SCL gave wrong
+bytes or a wrong ACK at 523 of 708 positions, and a 40 ns spike at 553 of
+708. On SDA a 20 ns spike did so at 0 of 708 positions. A 40 ns spike on SDA
+did so at 22 of 694, and at one of them it left the chip holding a line. So
+the target does not meet tSP at 400 kHz. A filter is hardware that the frozen
+RTL does not have. A 100 kHz bus was not measured with spikes.
 
 **17, MDIO.** programs/mdio_controller.s is the management side of an Ethernet
 PHY's control bus. The host sends a byte count, the bytes to drive on MDIO and
