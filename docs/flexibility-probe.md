@@ -26,12 +26,12 @@ there; see docs/ai-use.md.
 
 *Note, 2026-12-23.* On 12-22 a timing job by Claude measured every program
 against its published limits, in the Python model: ideal edges unless a note
-says otherwise, and no real part on the pins. Rows 3, 6, 14 and 16 said a
+says otherwise, and no real part on the pins. Rows 3, 4, 5, 6, 14 and 16 said a
 little more than it measured. They and their notes now carry its figures:
 what the SPI controllers leave a device at CLKDIV 1, the lead CS needs at the
 SPI target, which datasheet the WS2812 program meets and where it misses two
-others, and what spikes do to the I2C target on a 400 kHz bus. Claude wrote
-the changes; see docs/ai-use.md.
+others, which I2C divider holds on a slowly rising bus, and what spikes do to
+the I2C target on a 400 kHz bus. Claude wrote the changes; see docs/ai-use.md.
 
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
@@ -95,7 +95,7 @@ What each row needs from the chip:
 | 1 | up to 23 k / 23 k | any length: the line idles | not tolerated: the sender does not wait. 4 bytes of slack, then drop with RX_OVF | yes, within 0.47 % | yes, within 1.36 % |
 | 2 | 46 k and 92 k each way | as row 1 | as row 1 | no at the shipped 8 ticks per bit (-3.1 %); yes at 9 ticks (+0.47 %) | yes at 8 ticks, but +1.73 % |
 | 3 | host-limited: 128 k each way | any length: the controller owns the clock | any length: a blocking PUSH pauses the clock | no fixed rate. SCK up to clock / 6 = 8.33 MHz at CLKDIV 1, where in modes 0 and 2 MOSI is set up 20 ns before the sampling edge, CS rises 80 ns after the last SCK edge and the device's bit has to be on MISO in less than 60 ns (40, 100 and 40 ns in modes 1 and 3); CLKDIV 3 in modes 0 and 2 (2.78 MHz) and CLKDIV 2 in modes 1 and 3 (4.17 MHz) give each of these 50 ns or more (note 3) | 10 MHz; 153 k each way |
-| 4 | 11 k at 100 kHz (CLKDIV 42; 9.0 k at the shipped CLKDIV 50), 39 k at 400 kHz, TX only | any length: SCL is held low | not used | CLKDIV 50, as shipped, gives 83.3 kHz and holds every standard-mode time at every rise time and switching level; CLKDIV 42 gives 99.2 kHz and holds them only up to a 680 ns rise; CLKDIV 12 gives 347.2 kHz and holds fast mode at every rise time (note 4) | CLKDIV 51 gives 98.0 kHz, CLKDIV 14 gives 357.1 kHz. On the RC rise, run once and held by no test: 51 up to 720 ns, 55 (90.9 kHz) and 14 at every rise time |
+| 4 | 11 k at 100 kHz (CLKDIV 42; 9.0 k at the shipped CLKDIV 50), 37.5 k at 400 kHz, TX only | any length: SCL is held low | not used | CLKDIV 50, as shipped, gives 83.3 kHz and holds every standard-mode time at every rise time and switching level; CLKDIV 42 gives 99.2 kHz and holds them only up to a 680 ns rise; CLKDIV 12 gives 347.2 kHz and holds fast mode at every rise time (note 4) | CLKDIV 51 gives 98.0 kHz, CLKDIV 14 gives 357.1 kHz. On the RC rise, run once and held by no test: 51 up to 720 ns, 55 (90.9 kHz) and 14 at every rise time |
 | 5 | 8.2 k in standard mode at the shipped CLKDIV 40 (9.1 k at CLKDIV 36), 28 k at 400 kHz, either way, measured over a five-byte read | any length: SCL is held low, or the bus is idle | any length: a blocking PUSH waits with SCL low | CLKDIV 40, as shipped, gives 89.3 kHz and holds every standard-mode time at every rise time and switching level; CLKDIV 36 gives 99.2 kHz and holds them only up to a 680 ns rise; CLKDIV 10 gives 357.1 kHz and holds fast mode at every rise time (note 5) | CLKDIV 44 gives 97.4 kHz, CLKDIV 12 gives 357.1 kHz; 8.9 k and 31 k bytes per second. On the RC rise, run once and held by no test: 44 up to 760 ns, 47 (91.2 kHz, 8.4 k bytes per second) and 12 at every rise time |
 | 6 | SCK / 8 each way: 125 k at 1 MHz sustained; 446 k in a burst of 4 bytes | the controller does not wait: the slot carries the filler byte, 0x00 | the controller does not wait: the byte is dropped with RX_OVF set | no divider: it follows SCK, down to a half period of 7 clocks. 3.57 MHz in bursts of 4 bytes; 1 MHz sustained (host rate). At 3.57 MHz CS has to lead the first rising SCK edge by a full SCK period: the first MISO bit is on the pin 120 ns after CS falls, which leaves it 160 ns of set-up, and 20 ns if CS leads by half a period (note 6) | 4.29 MHz in bursts of 4 bytes, with exactly 50 ns on MISO; 1.2 MHz sustained |
 | 7 | host-limited: 64 k each way (510 kbit/s) | any length: TCK stops | any length | no fixed rate. TCK up to 10 MHz at CLKDIV 1, where TDO has to be on the pin within 40 ns of TCK falling; 5 MHz at CLKDIV 2 allows 120 ns (note 7) | 12 MHz; 612 kbit/s |
@@ -147,7 +147,9 @@ more from CLKDIV 3 in modes 0 and 2 (SCK at 2.78 MHz) and from CLKDIV 2 in
 modes 1 and 3 (4.17 MHz). The programs keep CLKDIV 1: a real device is
 checked against these times first.
 
-**4, I2C controller write.** Every SCL cycle is 12 ticks. With CLKDIV 42 the
+**4, I2C controller write.** Every SCL cycle is 12 ticks, except the first of
+each byte after an ACK, which is 15: the program fetches the next byte there.
+With CLKDIV 42 the
 cycle is 99.2 kHz and with CLKDIV 12 it is 347.2 kHz. The tests measure
 tLOW, tHIGH, START hold, STOP setup, data setup and the SCL period on the
 bus, and ask each to be at least 50 ns inside the I2C specification limit
