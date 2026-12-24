@@ -677,7 +677,7 @@ of their own. No real part has been on the wire. The tests are
 tests/test_onewire.py, tests/test_onewire_device.py,
 test/test_onewire_chip.py and test/test_onewire_sockit.py.
 
-*What was awkward.* (Jamie: to fill in.)
+*What was awkward.* Finding two CLKDIV values that satisfy both speeds without changing the program. The overdrive read window was the tightest constraint, particularly when accounting for the two-clock input synchronizer and the wire's rise time. Splitting each slot into three stretches and using OUT DIR with inverted data eliminated the need to branch on individual bits. 
 
 *Note, 2026-12-23.* On paper this row read: "Open-drain through the direction
 bit, as in the I2C program. A reset is 480 us low, 30 passes of a 16-tick loop
