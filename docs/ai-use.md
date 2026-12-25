@@ -845,3 +845,28 @@ Totals: 510 Python and 61 chip tests pass, and the 8 EEPROM results pass here
 and are skipped in CI. The engine, FIFO, Hazard3 and OpenDAP benches last ran
 before the divider changed (17, 6, 21 and 10 pass); no file they use changed
 after that.
+
+Later the same day, on the branch tests/overnight-holes, four sessions wrote
+tests for the holes the stress jobs found. Claude wrote test/test_reach_chip.py,
+test/test_promises_chip.py, test/test_host_timing_chip.py and
+test/test_promises_long.py, their lines in test/Makefile and the workflow, and
+the change of reset() in test/test.py from 5 clocks to 8. It worked every
+expected value out from the spec text and proved the tests with 100 wrong edits
+to src/ and the assembler in scratch copies. One subagent ran 30 of those edits
+and returned the table, which the session checked.
+
+The planning session's prompt named the wrong rows of the overnight tables for
+six groups of tests, and one of its sentences on reset went against
+docs/isa-v1.md. The first session on those tests noticed the rows, the planning
+session corrected the prompt, and each later session looked every row up in the
+tables before it wrote one down.
+
+I wrote no code for this and it needed no decision from me. I ran the last stage
+myself, read the three reports and made every commit.
+
+Claude drafted this part and the entry in docs/decisions.md, and I typed them
+in.
+
+Totals: 500 Python, 17 engine, 6 FIFO, 82 chip, 5 long-module, 21 Hazard3 and 10
+OpenDAP tests pass.
+

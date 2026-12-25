@@ -1034,3 +1034,42 @@
   dividers have the same shortfall as 36 and no test. CI runs the pump at 40 on
   the RTL only in the EEPROM bench, which it skips. Three cells of the hardware
   table say not checked.
+
+## 12-23-2026 (tests for the holes the stress jobs found)
+
+- **Three one-line faults in src/ passed every suite.** The 2,129 wrong edits of
+  the night of 12-22 showed that no test needed a CLKDIV above 2,047, that make,
+  and so gate level, passed when pin 11, 13, 14 or 15 could never be an output,
+  and that only the long random run held the rule for two links with one source.
+  test/test_reach_chip.py closes the three: CLKDIV with each of its top bits
+  set, every pin and output driven alone, links from every source.
+- **Promises of the spec that no test held.** The check of the spec against the
+  tests counted 24 promises with no test, 11 partly tested and 69 compared with
+  the model only. test/test_promises_chip.py (12 tests) and
+  test/test_host_timing_chip.py (6) join the default list, and
+  test/test_promises_long.py (5, RTL only) has its own line in the workflow.
+  Held now: 15 of the 24, all 11, and 33 of the 69. Each docstring names the
+  rows of the overnight tables its test holds.
+- **The host port's numbers are measured.** The reply bit is on MISO 41 to 59 ns
+  after SCK falls at the pin, on the RTL with no pad delay, so the 60 ns behind
+  the board rule of this date stands. A short SCK delays the reply and not the
+  command, MOSI counts at one clock edge, frames with CS high change nothing,
+  and a reset of one clock wins over a command and an instruction. The one
+  exception is the PROG word that docs/isa-v1.md names, and it has a test too.
+- **reset() in test/test.py waits 8 clocks after rst_n rises, not 5.** It is
+  what docs/isa-v1.md asks of a host. No test had counted on the 5.
+- **No fault in the RTL.** Every expected value was worked out from the spec
+  text and matched at the first run. 100 wrong edits in scratch copies each fail
+  the test aimed at them. Of the 35 aimed at the promises, 5 passed the whole
+  default list before.
+- **Cost.** The default list goes from 61 to 82 tests and from 44.59 to 48.77
+  ms, about 9 minutes more at gate level, which skips one test more than before:
+  one new test moves the host's pins off the clock grid. The long module is one
+  more step of CI's test job, 91 s here.
+- **Still not checked.** Gate level: the first run is this push, and the
+  short-SCK test is the one to watch there. The reply delay and the long module
+  are RTL only, and no delay with pads is known. Of the 24, 8 are in no test on
+  this branch: the hex delay, which tests/test_asm.py holds on tools/asm-checks,
+  the two of the CLKDIV limit of 12-20, an instruction on the clock of a SHIFT
+  or JMPPIN write (2), reset between two clock edges, and two inside the chip
+  after a reset.
