@@ -10,9 +10,24 @@
 ; FIFO. The host then issues CLR, which empties the FIFOs and restarts the
 ; program. Without the halt the first byte left over would be taken for a
 ; byte count and a second START would follow.
-; Every SCL cycle is 12 ticks. A time that starts at an SCL rise is counted
-; from the tick that saw SCL high, and on a slow bus that is up to a tick
-; after the rise. The three waits for SCL carry a tick to spare for that.
+; Every SCL cycle is 12 ticks, except the first of each byte after an ACK,
+; which is 15: the program fetches the next byte there. A time that starts
+; at an SCL rise is counted from the tick that saw SCL high, and on a slow
+; bus that is up to a tick after the rise. The three waits for SCL carry a
+; tick to spare for that.
+;
+; On a slow rise the model was measured where the specification measures
+; (UM10204 Table 11: the 0.3 and 0.7 VDD points of the edges), with the
+; chip's input switching at 0.3, 0.5 and 0.7 VDD, in tests/test_i2c_rise.py.
+; An input that switches below 0.7 VDD reads a slow SCL high early, so SCL
+; high and STOP setup come out shorter than counted. With the shipped
+; CLKDIV 50 every standard-mode time is still 50 ns inside its limit at
+; every rise time up to 1000 ns, the longest the mode allows (SCL high is
+; 4579 ns at the worst). CLKDIV 42 (99.2 kHz) holds that only up to a rise
+; time of 680 ns, or with an input that switches at 0.7 VDD: at 1000 ns and
+; 0.3 VDD SCL high is 3619 ns against 4000. CLKDIV 12 (347.2 kHz) holds
+; every fast-mode time up to 300 ns. This is a model of an RC rise at
+; 50 MHz with ideal falls: no real bus was measured.
 .pin SDA 8
 .pin SCL 9
 .cfg SHIFT 0

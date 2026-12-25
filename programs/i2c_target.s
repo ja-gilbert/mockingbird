@@ -36,6 +36,16 @@
 ; Timing at CLKDIV 1, one clock = one tick, set by the delay fields: SDA moves
 ; 360 ns or more after SCL falls and is valid within 480 ns, and when the
 ; target holds SCL low, SDA is set at least 600 ns before it lets SCL go.
+;
+; A limit of the chip, not of this program: the inputs have no spike
+; filter. UM10204 asks a fast-mode (400 kHz) device to suppress spikes of
+; up to 50 ns on SDA and SCL (tSP, Table 10) and asks nothing in standard
+; mode. In the Python model on a 400 kHz bus, one spike of 20 ns on SCL
+; gave wrong bytes or a wrong ACK at 523 of 708 positions in a write of
+; two bytes, and one of 40 ns at 553 of 708. On SDA a 20 ns spike gave
+; none at 708 positions, and a 40 ns spike gave wrong bytes, a wrong ACK
+; or a held line at 22 of 694. Measured 2026-12-22; see note 16 of
+; docs/flexibility-probe.md.
 .pin SDA 8
 .pin SCL 9
 .cfg SHIFT 0

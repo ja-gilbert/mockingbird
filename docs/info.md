@@ -51,13 +51,19 @@ sets bit times without spending extra words.
 Only three things stall the engine: a WAIT whose pin is not there yet, a
 PULL with nothing to send, and a PUSH with the RX FIFO full. Everything else
 takes exactly one tick, so a program's timing can be counted by hand. The
-full specification is `docs/isa-v0.md` in the repository.
+full specification is `docs/isa-v0.md` with the changes in `docs/isa-v1.md`,
+both in the repository.
 
 ## How to test
 
-Give the chip a 50 MHz clock and pulse `rst_n` low. Connect an SPI master as
-the host: CS on `ui[5]`, SCK on `ui[6]`, MOSI on `ui[7]`, MISO on `uo[7]`.
-Use mode 0, MSB first, with an SCK period of at least 8 chip clocks.
+Give the chip a 50 MHz clock. Start the clock first, then hold `rst_n` low
+for a few clocks. Connect an SPI master as the host: CS on `ui[5]`, SCK on
+`ui[6]`, MOSI on `ui[7]`, MISO on `uo[7]`. Use mode 0, MSB first, with SCK
+high for at least 4 chip clocks and low for at least 4, which is the chip's
+limit. On a board keep SCK low for 8 chip clocks or more, so that each reply
+bit reaches the host before the host reads it. Load the program again each
+time the project is selected: program memory is not kept while the project
+is deselected, and reset does not clear it.
 
 Each frame is 24 bits: `cmd[3] engine[2] reg[3] data[16]`. The reply is the
 ID byte `0x4D`, a status byte and the byte at the head of the RX FIFO.
@@ -103,3 +109,45 @@ EEPROM. That file is not in the repository: put it at
 - For I2C: pull-up resistors on SDA and SCL, as on any I2C bus.
 - Optional, to see the protocols work: a USB to UART adapter, an SPI or I2C
   device, a logic analyzer.
+
+The competition page asks for pull-ups, transceivers and level shifting to go
+on a Pmod. The table lists what the lines of each protocol in `programs/`
+need there. The pins of the demo board are 3.3 V, so a part at any other
+voltage needs a level shifter.
+
+| Protocol | Lines | What a line needs | Normal voltage | On the demo board |
+|---|---|---|---|---|
+| UART | TX, RX | nothing | not defined at logic level | direct to 3.3 V logic; RS-232 not checked |
+| SPI | CS, SCK, MOSI, MISO | nothing | the device's supply | direct to a 3.3 V device |
+| I2C | SDA, SCL | a pull-up on each, 967 ohm or more at 3.3 V | the supply of the pull-ups | pull-ups to 3.3 V; a level shifter for a 5 V device |
+| JTAG | TCK, TMS, TDI, TDO | not checked | not checked | not checked |
+| MDIO | MDC, MDIO | a pull-up on MDIO, 2.2 kohm for one PHY | the PHY's I/O supply | direct to a PHY with 3.3 V I/O |
+| PS/2 | Clock, Data | a pull-up on each to 5 V, no value given | 5 V | a level shifter on both lines |
+| SWD | SWCLK, SWDIO | a 100 kohm pull-up on SWDIO at the target | the target's supply | direct to a 3.3 V target |
+| WS2812 | DIN | nothing | 5 V | a level shifter to the LED supply |
+
+The documents these come from:
+
+- I2C: NXP, UM10204 Rev. 7.0, "I2C-bus specification and user manual",
+  sections 3.1.1, 3.1.2 and 7.1 and Tables 10 and 11. A 1 is 0.7 of the bus
+  supply or more. The pull-up is no smaller than a device can pull to 0.4 V
+  with 3 mA, which is (3.3 V - 0.4 V) / 3 mA = 967 ohm at 3.3 V. It is no
+  larger than the rise time allows, 1000 ns in standard mode and 300 ns in
+  fast mode: the rise time is 0.8473 x pull-up x bus capacitance.
+- MDIO: Texas Instruments, DP83825I data sheet (SNLS638C), for that PHY
+  alone: a 2.2 kohm pull-up on MDIO and an I/O supply of 3.3 V or 1.8 V.
+  IEEE 802.3 clause 22, which defines the bus, was not checked.
+- PS/2: IBM, "Personal System/2 Hardware Interface Technical Reference -
+  Common Interfaces", chapter "Keyboard/Auxiliary Device Controller"
+  (September 1991), "Signals": open-collector drivers pulled to 5 V through
+  a pull-up resistor, and 5 V for the device on the connector. `ps2_rx.s`
+  only reads the two lines.
+- SWD: Arm, "Arm Debug Interface Architecture Specification ADIv5.0 to
+  ADIv5.2" (IHI 0031G), section B4.3.2. The specification gives no voltage.
+- WS2812: Worldsemi's first WS2812B data sheet: a supply of 3.5 to 5.3 V,
+  and a 1 at DIN is 0.7 of the supply or more, which is 3.5 V at 5 V. The
+  WS2812B-V5 data sheet gives 2.7 V at a 5 V supply and the WS2812B-V5/W
+  data sheet 0.63 of the supply, so check the data sheet of the part before
+  leaving the level shifter out.
+- JTAG: IEEE 1149.1, which defines the bus, was not checked.
+- UART and SPI: no document defines their levels. RS-232 was not checked.

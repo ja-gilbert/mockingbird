@@ -786,3 +786,62 @@ Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
 
 Totals: 500 Python, 17 engine, 6 FIFO, 61 chip, 21 Hazard3 and 10 OpenDAP tests
 pass; the 8 EEPROM results pass here and are skipped in CI.
+
+## 12-23-2026
+
+On the night of 12-22 I had Claude run seven stress jobs in the cloud on a clone
+of main at d8a697d, with no pushes: wrong edits to the RTL, random soaks, a
+hostile host, formal proofs, an audit of the RTL with the spec set against the
+tests, every program's timing against its published specification, and the
+repository against the competition rules. They found no fault in the RTL. Their
+reports are outside the repository. A planning session turned the findings into
+a fix plan and four prompts for Claude Code, and put four questions to me.
+
+I was away on 12-23, so Claude ran the prompts on my laptop through a remote
+session that I allowed before I left, each stage in a fresh Claude Code session
+and each branch in a git worktree of its own. I answered the four questions from
+my phone, read the reports in the evening and made every commit.
+
+For the assembler, one session changed mockingbird/asm.py, which has been
+Claude's code since 11-21, added 68 cases to tests/test_asm.py and wrote the
+section Assembler checks in docs/isa-v1.md. It compared the words of all 15
+programs before and after and ran the new tests against the old assembler. I
+decided that a delay in hex is accepted and not refused. I wrote no code for
+this.
+
+Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
+
+Totals: 568 Python, 17 engine, 6 FIFO, 61 chip, 21 Hazard3 and 10 OpenDAP tests
+pass.
+
+Later the same day, on the branch docs/timing-claims, four more of those
+sessions worked on the timing findings. Claude wrote the slow rise in
+mockingbird/i2c.py and tests/test_i2c_rise.py, every added sentence of
+docs/isa-v1.md and docs/info.md with the table of external hardware, and the
+changes to rows 3, 4, 5, 6, 14 and 16 of docs/flexibility-probe.md and their
+notes. It read the datasheets it cites and ran the overnight timing scripts
+again on my checkout, so every figure in the probe page was produced again that
+day. The sentences on the host port in docs/isa-v1.md still rest on the
+overnight numbers.
+
+I decided three things: the host limit stays at 4 clocks with a board rule of 8
+clocks low, the pump's divider goes up, and ws2812.s stays while the page names
+the datasheet it meets. That the SPI controllers keep CLKDIV 1 with the limit
+stated was carried over by the planning session from my jtag.s decision of
+12-22, and I agreed when I read it. I changed .cfg CLKDIV in programs/i2c_pump.s
+from 36 to 40 myself, from the measured table. Claude then changed one entry of
+the table in tests/test_i2c_read.py and three lines of the tables in
+tests/test_i2c_rise.py.
+
+Claude worded new header comments for its own programs, the four SPI
+controllers, i2c_target.s and i2c_master.s, and I pasted them: comments only, no
+assembled word changes. For my own programs it listed the facts and left the
+wording to me.
+
+Claude drafted this part and the entry in docs/decisions.md, and I typed them
+in.
+
+Totals: 510 Python and 61 chip tests pass, and the 8 EEPROM results pass here
+and are skipped in CI. The engine, FIFO, Hazard3 and OpenDAP benches last ran
+before the divider changed (17, 6, 21 and 10 pass); no file they use changed
+after that.

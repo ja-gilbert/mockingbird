@@ -105,7 +105,7 @@ TWC_SHORT = 100_000                     # ns: what every test but one sets it to
 READY_NS = 5_700_000                    # the longest a test waits for the device at its start
 POLL_NS = 7 * HOST_FRAME * CLOCK_NS     # a poll costs the host five pushes and two pops, so it takes longer than this
 
-# CLKDIV of i2c_master.s and of i2c_pump.s. None runs both as shipped, with no override: 50 and 36.
+# CLKDIV of i2c_master.s and of i2c_pump.s. None runs both as shipped, with no override: 50 and 40.
 DIVIDERS = {"shipped": None, "at_100kHz": (42, 36), "at_400kHz": (12, 10)}
 FAST = DIVIDERS["at_400kHz"]
 

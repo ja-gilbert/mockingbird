@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(not PROG.exists(), reason="programs/i2c_pump.s i
 
 # Jamie: your CLKDIV for each clock and mode, from the counting table in the brief.
 CLKDIV = {
-    (50e6, 100_000): 36,
+    (50e6, 100_000): 40,
     (50e6, 400_000): 10,
     (60e6, 100_000): 44,
     (60e6, 400_000): 12,
