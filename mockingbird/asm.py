@@ -25,14 +25,18 @@ class Program:
 
 
 _LABEL = re.compile(r"^(\w+):\s*(.*)$")
-_INSTR = re.compile(r"^(\w+)\s*(.*?)\s*(?:\[\s*(\d+)\s*\])?$")
+_INSTR = re.compile(r"^(\w+)\s*(.*?)\s*(?:\[([^\[\]]*)\])?$")
+_NUM = re.compile(r"[0-9]+|0[xX][0-9a-fA-F]+")
+# Bits of each config register: docs/isa-v0.md "Config registers", with CTRL,
+# START, PTR and LINK as docs/isa-v1.md widened or added them.
+_CFG_BITS = {"CLKDIV": 16, "CTRL": 3, "START": 6, "SHIFT": 2, "JMPPIN": 4, "PTR": 6, "LINK": 3}
 
 
 def _num(s):
-    try:
-        return int(s, 0)
-    except ValueError:
-        raise AsmError(f"bad number {s!r}") from None
+    """The one rule for every number: decimal digits, or 0x and hex digits."""
+    if not _NUM.fullmatch(s):
+        raise AsmError(f"bad number {s!r}: a number is decimal digits, or 0x and hex digits")
+    return int(s, 16 if s[:2] in ("0x", "0X") else 10)
 
 
 def _need(ok, msg):
@@ -46,30 +50,39 @@ def assemble(text, depth=isa.DEPTH):
         line = raw.split(";", 1)[0].strip()
         if not line:
             continue
-        m = _LABEL.match(line)
-        if m:
-            _need(m.group(1) not in labels, f"line {lineno}: duplicate label {m.group(1)}")
-            labels[m.group(1)] = len(items)
-            line = m.group(2).strip()
-            if not line:
+        try:
+            m = _LABEL.match(line)
+            if m:
+                _need(m.group(1) not in labels, f"duplicate label {m.group(1)}")
+                labels[m.group(1)] = len(items)
+                line = m.group(2).strip()
+                if not line:
+                    continue
+            if line.startswith("."):
+                d, *rest = line.split()
+                if d == ".pin" and len(rest) == 2:
+                    _need(rest[0] not in pins, f"{rest[0]} is already pin {pins.get(rest[0])}")
+                    pins[rest[0]] = _num(rest[1])
+                elif d == ".cfg" and len(rest) == 2 and rest[0].upper() in isa.CFG:
+                    reg, value = rest[0].upper(), _num(rest[1])
+                    top = (1 << _CFG_BITS[reg]) - 1
+                    _need(value <= top, f"{reg} {value} is not in 0..{top}")
+                    cfg[reg] = value
+                elif d == ".word" and len(rest) == 1:      # raw word, for testing encodings
+                    items.append((lineno, raw.strip(), ".word", [rest[0]], 0))
+                else:
+                    raise AsmError(f"bad directive {line!r}")
                 continue
-        if line.startswith("."):
-            d, *rest = line.split()
-            if d == ".pin" and len(rest) == 2:
-                pins[rest[0]] = _num(rest[1])
-            elif d == ".cfg" and len(rest) == 2 and rest[0].upper() in isa.CFG:
-                cfg[rest[0].upper()] = _num(rest[1])
-            elif d == ".word" and len(rest) == 1:      # raw word, for testing encodings
-                items.append((lineno, raw.strip(), ".word", [rest[0]], 0))
-            else:
-                raise AsmError(f"line {lineno}: bad directive {line!r}")
-            continue
-        m = _INSTR.match(line)
-        _need(m is not None, f"line {lineno}: cannot parse {line!r}")
-        ops = [o.strip() for o in m.group(2).split(",")] if m.group(2) else []
-        delay = int(m.group(3) or 0)
-        _need(delay <= 15, f"line {lineno}: delay {delay} > 15")
-        items.append((lineno, raw.strip(), m.group(1).upper(), ops, delay))
+            m = _INSTR.match(line)
+            _need(m is not None, f"cannot parse {line!r}")
+            _need("[" not in m.group(2) and "]" not in m.group(2),
+                  f"brackets hold the delay, one number at the end of the line like [3], in {line!r}")
+            ops = [o.strip() for o in m.group(2).split(",")] if m.group(2) else []
+            delay = 0 if m.group(3) is None else _num(m.group(3).strip())
+            _need(delay <= 15, f"delay {delay} is not in 0..15")
+            items.append((lineno, raw.strip(), m.group(1).upper(), ops, delay))
+        except AsmError as e:
+            raise AsmError(f"line {lineno}: {e}") from None
     _need(len(items) <= depth, f"program has {len(items)} words, memory holds {depth}")
 
     words, listing = [], []
@@ -110,6 +123,7 @@ def _count(s):
 def _encode(mnem, ops, addr, labels, pins):
     n = len(ops)
     if mnem == "NOP":
+        _need(n == 0, "NOP takes no operands")
         mnem, ops, n = "MOV", ["Y", "Y"], 2
     if mnem == "JMP":
         _need(n in (1, 2), "JMP takes [cond,] target")
@@ -140,10 +154,10 @@ def _encode(mnem, ops, addr, labels, pins):
         return (isa.PUSH if mnem == "PUSH" else isa.PULL), (0 if n else 1) << 7
     if mnem == "MOV":
         _need(n == 2, "MOV takes dst, [~|::]src")
-        dst, src, mop = ops[0].upper(), ops[1].upper().replace(" ", ""), ""
-        for p in ("::", "~"):
-            if src.startswith(p):
-                mop, src = p, src[len(p):]
+        dst, src = ops[0].upper(), ops[1].upper().replace(" ", "")
+        mop = next((p for p in ("::", "~") if src.startswith(p)), "")
+        src = src[len(mop):]
+        _need(not src.startswith(("::", "~")), "a MOV has one operation, ~ or ::, not both")
         _need(dst in isa.REG and src in isa.REG, f"bad MOV register in {ops}")
         _need("PC" not in (dst, src), "MOV PC is reserved")
         return isa.MOV, (isa.REG[dst] << 5) | (isa.MOVOP[mop] << 3) | isa.REG[src]
