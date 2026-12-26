@@ -20,7 +20,9 @@ line already high, as on a real wire. Last, both programs on two engines of one 
 While either program is not written yet every test here is skipped. written() decides that, and
 test/test_uart_fast_chip.py imports it.
 
-window() is not a test: it measures the receiver's window in whole clocks.
+window() is not a test: it measures the receiver's window in whole clocks. WINDOW is what it measured on
+2026-12-25 with the receiver as Jamie wrote it, and the one table here whose values come from a run and not
+from the brief. test_rx_window_is_the_one_measured holds the receiver to it.
 
 Run alone:   python -m pytest tests/test_uart_fast.py -q
 """
@@ -64,6 +66,17 @@ FRAME, APPLY = model.Host.FRAME, model.Host.APPLY
 # a neighbouring bit, or a stop check that lands on bit 7 or on the next start bit, changes or drops a byte.
 MIXED = [0x00, 0xFF, 0x40, 0x80, 0x55, 0xAA, 0x7F, 0xBF]
 LONG = list(random.Random(921600).randbytes(400))
+
+# Measured 2026-12-25 with window() on programs/uart_rx_fast.s, and equal to what the inequalities in its
+# header give: back to back 10 b >= 87 CLKDIV and 9 b <= 85 CLKDIV, with an idle bit 9 b >= 77 CLKDIV.
+WINDOW = [
+    # baud, idle bits between frames, then the sender's bit in clocks:
+    #          fast side: first lost, last whole      slow side: last whole, first lost
+    (921600, 0, 52, 53, 56, 57),            # 87 x 6 / 10 = 52.2          85 x 6 / 9 = 56.7
+    (921600, 1, 51, 52, 56, 57),            # 77 x 6 / 9 = 51.3
+    (460800, 0, 104, 105, 113, 114),        # 87 x 12 / 10 = 104.4        85 x 12 / 9 = 113.3
+    (460800, 1, 102, 103, 113, 114),        # 77 x 12 / 9 = 102.7
+]
 
 
 def program(path, baud=921600):
@@ -363,3 +376,16 @@ def test_both_programs_on_one_chip_tx_wired_to_rx(baud):
         assert not fault, f"{what}: {fault}"
         got, ovf = pop.rx, bool(chip.engines[1].status() & isa.ST_RX_OVF)
         assert (got, ovf) == (data, False), f"{what}: TX carried them right, but {differ(data, got, ovf)}"
+
+
+@pytest.mark.parametrize("baud,idle,edges", [(baud, idle, tuple(edges)) for baud, idle, *edges in WINDOW])
+def test_rx_window_is_the_one_measured(baud, idle, edges):
+    """The receiver's window in whole clocks is the row of WINDOW: no narrower, and no wider either, because a
+    window that moved means the ticks in the header of programs/uart_rx_fast.s are no longer the program's."""
+    got = window(program(RX, baud)[1], idle)
+    assert got == edges, (
+        f"the receiver's window at {baud} baud with {idle} idle bits between the frames, as the sender's bit in "
+        f"clocks (first lost, shortest whole, longest whole, first lost): WINDOW of 2026-12-25 says {edges}, "
+        f"window() now measures {got} (None: the chip's own bit of {BIT[baud]} clocks is not received whole). "
+        f"If programs/uart_rx_fast.s was changed on purpose, count its ticks again and change its header and "
+        f"WINDOW together")
