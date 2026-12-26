@@ -906,3 +906,40 @@ in.
 Totals: 638 Python, 85 chip and 7 sockit_owm tests pass on the branch rebased on
 main. The engine, FIFO, Hazard3 and OpenDAP benches were not run again after the
 rebase.
+
+## 12-25-2026
+
+On 12-22 a planning session wrote docs/uart-fast-brief.md for the fast UART
+pair, which I had kept for myself on 12-03, and a prompt in three stages for
+Claude Code. It tried the contract first with scratch programs of its own, in
+the model and on the RTL, and did not give them to me. The 3 % each way, the
+pins and the limit of 16 words are its proposals, which I took. The brief names
+9 ticks at CLKDIV 6 from the probe of 11-23, points to the shipped pair as the
+starting point and to the inequalities in the header of programs/uart_rx.s as
+the method, and asks where the spare tick should go.
+
+On 12-25, in the first two stages, Claude wrote tests/test_uart_fast.py,
+test/test_uart_fast_chip.py and its line in test/Makefile. It proved the tests
+with scratch programs of its own outside the repository, which I never saw.
+
+I wrote programs/uart_tx_fast.s and programs/uart_rx_fast.s myself from the
+brief, with their headers. They keep the instructions and the order of the
+shipped pair, which Claude wrote; the delays, and with them where the receiver
+reads each bit, are mine.
+
+The last session ran them that night, into 12-26. They passed every test on the
+first run with no hint, and it changed nothing in them. It measured the
+receiver's window, compared every number of my headers with it and pinned the
+window in a table with one test. It broke my programs in twenty ways in scratch
+copies; one subagent ran those and returned the totals, which the session
+checked against the logs. It rewrote row 2 of docs/flexibility-probe.md,
+corrected one cell of its second table, which gave the full RX FIFO as 4 bytes,
+and filled in "Check your work" in the brief. Its review of my programs is
+findings and questions, with no line rewritten. I have changed nothing in the
+programs since I wrote them.
+
+Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
+
+Totals: 671 Python and 90 chip tests pass on the branch rebased on main. The
+engine, FIFO, long-module, Hazard3, OpenDAP and sockit_owm benches were not run
+again after the rebase.

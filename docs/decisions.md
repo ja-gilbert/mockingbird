@@ -1127,3 +1127,50 @@
   link layer fed by our test. The rise of the wire is a dead time and not a
   curve. Parts powered from the wire and a strong pull-up are not supported, and
   a count above 8 is not defined.
+
+## 12-25-2026 (UART at 921600 and 460800 baud; probe row 2 proved)
+
+- **programs/uart_tx_fast.s and programs/uart_rx_fast.s carry UART at 921600 and
+  460800 baud.** This is row 2 of docs/flexibility-probe.md, which rested on one
+  test that edits the shipped pair as text. The shipped pair spends 8 ticks on a
+  bit and misses both rates by 3.1 %. Mine spend 9: with CLKDIV 6 a bit is 54
+  clocks, and with CLKDIV 12, set by the host, 108. That is 925,926 and 462,963
+  baud, 0.47 % above nominal. 8 and 9 words, with the pins and settings of the
+  shipped pair. No RTL changed.
+- **The receiver follows a sender from 3.93 % fast to 4.25 % slow of the nominal
+  rate.** Measured in the model with frames back to back, at every quarter-clock
+  alignment and at both rates: at CLKDIV 6 it is whole from a bit of 52.20 to
+  56.66 clocks. docs/uart-fast-brief.md asks for 3 % each way, which is Claude's
+  number, so 0.47 of a clock is left on the fast side and 0.73 on the slow side.
+  The edges equal the inequalities of my header to 0.01 clock: 10 b >= 87 CLKDIV
+  and 9 b <= 85 CLKDIV. The header gives its percentages against the chip's own
+  bit, 3.45 % and 4.71 %.
+- **Where the spare tick went.** Counted from the tick at which the WAIT saw the
+  start bit, data bit k is read at tick 13 + 9k, the stop bit is checked at 85
+  and the WAIT runs again at 87. The text edit in tests/test_probe.py reads one
+  tick earlier. A receiver like that still meets the 3 %, with 0.07 of a clock
+  on the slow side. In mine the fast side is the one to watch: one more
+  instruction between the stop check and the WAIT puts it outside the 3 %.
+- **Tests.** 31 model tests in tests/test_uart_fast.py, with a bad stop bit, a
+  full RX FIFO, a loopback and a table WINDOW that pins the measured edges from
+  both sides. Five chip tests in test/test_uart_fast_chip.py: 64 bytes each way
+  at once at 921600 with cocotbext-uart on both lines, 91,700 bytes a second
+  each way, which needs the host port at its fastest frame of 204 clocks; 20
+  each way at 460800; the library's source 2.95 % fast and slow; TX clock for
+  clock with the model; sigrok's uart decoder on both lines. 671 Python and 90
+  chip tests pass on the branch rebased on main.
+- **What catches what.** Of twenty versions of my programs with one change each,
+  19 fail a test of the brief. The twentieth, with one tick less before the
+  first read, still meets the brief, and only the window test fails it. The chip
+  tests alone catch 16.
+- **Cost.** tests/test_uart_fast.py takes 57 s. Four of the five chip tests run
+  at gate level and take 2.10 ms, an estimated 5 minutes per push. The five add
+  2.28 ms to the chip bench, 57.96 ms in all.
+- **Still not checked.** Gate level (the first run is this push), a real UART on
+  the wires, the demo board, 60 MHz. Every edge in the tests is ideal. Claude's
+  scratch runs in the model, which no test holds, show three limits: a low spike
+  of 120 ns on an idle line is taken as a start bit and 0xFF is pushed; a sender
+  outside the window loses or changes bytes with RX_OVF clear; TX is low from
+  reset until the transmitter's first instruction has run. Each bit is read
+  once. Both ways at once at 921600 need about 185,000 host frames a second,
+  which the demo board's host has not been shown to do.
