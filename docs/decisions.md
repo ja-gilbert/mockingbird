@@ -1104,8 +1104,8 @@
   engine; and sigrok's 1-Wire decoders reading a run back. And a bench of 7
   tests with the slave model of sockit_owm in Verilog (test/sockit_owm/, LGPL 3,
   commit 00d0ea8, unchanged, a test-bench device only), with an early, a middle
-  and a late device at each speed. 449 Python, 17 engine, 6 FIFO, 62 chip, 10
-  OpenDAP and 7 sockit_owm tests pass.
+  and a late device at each speed. 638 Python, 85 chip and 7 sockit_owm tests
+  pass on the branch rebased on main.
 - **What catches what.** Of 31 broken versions of Claude's scratch programs the
   model tests catch all, the chip tests 21, sockit_owm's device 16 and sigrok
   12; neither outside check catches one that the model tests miss. Of 29 broken
@@ -1119,7 +1119,7 @@
   the model an unloaded word is a JMP to the start of its page. On the chip that
   word is what an earlier program left: the brief forbids it and the chip test
   names it.
-- **Cost.** The chip bench simulates 47.78 ms instead of 40.86. The two new
+- **Cost.** The chip bench simulates 55.69 ms instead of 48.77. The two new
   tests that run at gate level take 3.88 ms, an estimated 9 minutes per push.
   The sockit_owm bench is one more step of CI's test job, 227 s here.
 - **Still not checked.** Gate level (the first run is this push), a real part on

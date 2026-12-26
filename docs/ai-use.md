@@ -903,5 +903,6 @@ which I then wrote.
 Claude drafted this part and the entry in docs/decisions.md, and I typed them
 in.
 
-Totals: 449 Python, 17 engine, 6 FIFO, 62 chip, 10 OpenDAP and 7 sockit_owm
-tests pass; the 8 EEPROM results pass here and are skipped in CI.
+Totals: 638 Python, 85 chip and 7 sockit_owm tests pass on the branch rebased on
+main. The engine, FIFO, Hazard3 and OpenDAP benches were not run again after the
+rebase.
