@@ -50,6 +50,9 @@ jobs:
           # JTAG against Hazard3's debug transport module, a TAP in Verilog from outside the project (test/hazard3/)
           make UNIT=jtag COCOTB_RESULTS_FILE=results_jtag.xml
           python -m cocotb_tools.check_results results_jtag.xml
+          # 1-Wire against the slave model of sockit_owm, a device in Verilog from outside the project (test/sockit_owm/): skipped until programs/onewire.s is written
+          make UNIT=onewire COCOTB_RESULTS_FILE=results_onewire.xml
+          python -m cocotb_tools.check_results results_onewire.xml
           # I2C against Microchip's 24LC256 model, which is not in the repository: here the bench builds without it and the tests are skipped
           make UNIT=eeprom COCOTB_RESULTS_FILE=results_eeprom.xml
           python -m cocotb_tools.check_results results_eeprom.xml

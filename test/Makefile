@@ -83,13 +83,22 @@ VERILOG_SOURCES     = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(PWD)/tb_jtag
 VERILOG_SOURCES    += $(addprefix $(PWD)/hazard3/,hazard3_jtag_dtm.v hazard3_jtag_dtm_core.v hazard3_apb_async_bridge.v hazard3_sync_1bit.v hazard3_reset_sync.v)
 TOPLEVEL            = tb_jtag
 COCOTB_TEST_MODULES = test_jtag_hazard3
+else ifeq ($(UNIT),onewire)
+# 1-Wire against the slave model of sockit_owm: `make UNIT=onewire` runs test_onewire_sockit on the RTL with
+# tb_onewire.v as the top and the Verilog file of test/sockit_owm/ beside the chip. It is not ours: see
+# test/sockit_owm/README.md.
+SIM_BUILD           = sim_build/onewire
+VERILOG_SOURCES     = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(PWD)/tb_onewire.v
+VERILOG_SOURCES    += $(PWD)/sockit_owm/onewire_slave_model.v
+TOPLEVEL            = tb_onewire
+COCOTB_TEST_MODULES = test_onewire_sockit
 else
 # Include the testbench sources:
 VERILOG_SOURCES += $(PWD)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES = test,test_spi_cocotbext,test_spi_master_cocotbext,test_uart_cocotbext,test_sigrok,test_i2c_target_chip,test_i2c_target_outside,test_mdio_chip,test_random,test_swd_chip,test_jtag_chip,test_ps2_chip,test_reach_chip,test_promises_chip,test_host_timing_chip
+COCOTB_TEST_MODULES = test,test_spi_cocotbext,test_spi_master_cocotbext,test_uart_cocotbext,test_sigrok,test_i2c_target_chip,test_i2c_target_outside,test_mdio_chip,test_random,test_swd_chip,test_jtag_chip,test_ps2_chip,test_reach_chip,test_promises_chip,test_host_timing_chip,test_onewire_chip
 endif
 
 # include cocotb's make rules to take care of the simulator setup

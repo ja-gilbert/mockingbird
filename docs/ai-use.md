@@ -870,3 +870,39 @@ in.
 Totals: 500 Python, 17 engine, 6 FIFO, 82 chip, 5 long-module, 21 Hazard3 and 10
 OpenDAP tests pass.
 
+Later the same day, on the branch programs/onewire, I wrote the 1-Wire program.
+On 12-22 a planning session had written docs/onewire-brief.md for it, and a
+prompt in stages for Claude Code. It tried the contract first with a scratch
+program of its own, which it did not give me: in the model, under sigrok's
+decoders and on the RTL against the slave model of sockit_owm. The pad, the two
+host commands, the table of eleven times and the rise time of the wire are its
+proposals, which I took. I agreed to LGPL code under test/ for the outside
+device.
+
+On 12-22 and 12-23, in four Claude Code sessions, Claude wrote the simulated
+wire, device and decoder in mockingbird/onewire.py, all the tests,
+test/tb_onewire.v and the lines in the Makefile and the workflow, and put
+sockit_owm's files in test/sockit_owm/ unchanged. It proved the tests with
+scratch programs of its own outside the repository: three correct ones pass and
+31 broken ones each fail. No report or output showed me one. Two of the sessions
+were cut off, one when its context ran out and one at my usage limit, and each
+was finished by a fresh session from the report it left. The sessions corrected
+the planning session's brief: one time in its table was a rise time short, and
+two sentences on the pad's level and on CLR were unclear. They also found a
+fault in their own chip test through one of the broken programs and fixed it.
+
+I wrote programs/onewire.s myself from the brief and chose both CLKDIVs. A last
+session then ran it, measured its times, broke it in 29 ways and checked it
+against the brief line by line. It changed nothing in the program. It made four
+small changes that the planning session had decided (three sentences of the
+brief, and a chip session that starts with the pad's level left at 1), shortened
+that session by two bytes to keep its gate-level time, and rewrote row 15 of
+docs/flexibility-probe.md. Of its remarks I took the one on the header comment,
+which I then wrote.
+
+Claude drafted this part and the entry in docs/decisions.md, and I typed them
+in.
+
+Totals: 638 Python, 85 chip and 7 sockit_owm tests pass on the branch rebased on
+main. The engine, FIFO, Hazard3 and OpenDAP benches were not run again after the
+rebase.
