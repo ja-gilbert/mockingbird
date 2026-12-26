@@ -1073,3 +1073,57 @@
   the two of the CLKDIV limit of 12-20, an instruction on the clock of a SHIFT
   or JMPPIN write (2), reset between two clock edges, and two inside the chip
   after a reset.
+
+## 12-23-2026 (1-Wire master program; one program for two speeds)
+
+- **programs/onewire.s makes the chip a 1-Wire bus master.** This is row 15 of
+  docs/flexibility-probe.md, judged on paper until now as "expected to fit,
+  tight on program memory" at 26 to 30 words. My program has 23 words in one
+  page and uses pad 13, open drain, which no other program uses. The host sends
+  0 for a reset and pops one byte with two looks at the wire: 0x80 a device,
+  0xC0 nobody, 0x00 a wire stuck low. Or it sends a count of 1 to 8 and a data
+  byte for that many time slots, and pops one byte with the looks in its top
+  bits. ROM commands, the search and the CRC are the host's work. No RTL
+  changed.
+- **One program for both speeds.** The same words run at standard speed with
+  CLKDIV 220 (10.3 kbit/s) and in overdrive with CLKDIV 32 (71.0 kbit/s). The
+  host changes speed with the recipe of docs/isa-v1.md: RUN = 0, the new CLKDIV,
+  RUN = 1. So every stretch of the waveform is one number of ticks that has to
+  fall inside two windows. Overdrive passes every test with CLKDIV 30 to 33.
+- **The timing rules.** Eleven times in docs/onewire-brief.md, from the DS2431
+  data sheet for both speeds and the DS18B20's 60 us for a written 0, each with
+  the 50 ns of 11-25. On top the brief gives the wire a rise of 3 us, 0.5 us in
+  overdrive, which is Claude's number and in no data sheet. The simulated device
+  goes to all 16 corners of its four windows. The tightest time of my program is
+  the look at a read slot in overdrive, 0.60 us after the wire is let go where
+  0.55 is needed.
+- **Tests.** 23 model tests of the program against a simulated wire and device,
+  mockingbird/onewire.py, and 36 tests of the device and its decoder. Three chip
+  tests: a session with the change of speed, clock for clock with the model and
+  starting with the pad's level left at 1; 1-Wire beside UART on a second
+  engine; and sigrok's 1-Wire decoders reading a run back. And a bench of 7
+  tests with the slave model of sockit_owm in Verilog (test/sockit_owm/, LGPL 3,
+  commit 00d0ea8, unchanged, a test-bench device only), with an early, a middle
+  and a late device at each speed. 638 Python, 85 chip and 7 sockit_owm tests
+  pass on the branch rebased on main.
+- **What catches what.** Of 31 broken versions of Claude's scratch programs the
+  model tests catch all, the chip tests 21, sockit_owm's device 16 and sigrok
+  12; neither outside check catches one that the model tests miss. Of 29 broken
+  versions of my program 17 fail, and the other 12 still meet every row of the
+  table: spare ticks, or choices the brief leaves open.
+- **Found on the way.** The brief's time for the second look at a reset was one
+  rise short and is now 306 us, 31 in overdrive. sigrok's decoder says that
+  nobody is there when a presence pulse starts exactly 60 us after the wire is
+  high, the last value the data sheets allow, so its test reads a run of its
+  own. A program that runs past its last word passes the model tests, because in
+  the model an unloaded word is a JMP to the start of its page. On the chip that
+  word is what an earlier program left: the brief forbids it and the chip test
+  names it.
+- **Cost.** The chip bench simulates 55.69 ms instead of 48.77. The two new
+  tests that run at gate level take 3.88 ms, an estimated 9 minutes per push.
+  The sockit_owm bench is one more step of CI's test job, 227 s here.
+- **Still not checked.** Gate level (the first run is this push), a real part on
+  the wire, pads. The simulated devices are ours, and sockit_owm's model is a
+  link layer fed by our test. The rise of the wire is a dead time and not a
+  curve. Parts powered from the wire and a strong pull-up are not supported, and
+  a count above 8 is not defined.
