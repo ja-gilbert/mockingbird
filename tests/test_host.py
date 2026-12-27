@@ -109,6 +109,20 @@ def test_a_link_that_answers_wrong_raises_with_what_to_check(reply, said):
     assert said in str(e.value) and "sw[0] and sw[3] down" in str(e.value)
 
 
+@pytest.mark.parametrize("eng", [1, 2, 3])
+def test_reset_checks_every_engine_not_only_the_first(eng):
+    class OneWrong(Canned):
+        """Answers 4D 10 00 to every command, except 4D 14 00 to one engine's."""
+
+        def write(self, data):
+            for i in range(0, len(data), 3):
+                self.buf += bytes.fromhex("4D1400" if data[i] >> 3 & 3 == eng else "4D1000")
+
+    host = Host(SerialLink(OneWrong(b""), sleep=lambda seconds: None))
+    with pytest.raises(HostError, match=f"engine {eng} answered 4D 14 00 where 4D 10 00 belongs"):
+        host.reset()
+
+
 def test_the_fake_refuses_what_the_brief_does_not_promise():
     port = BridgePort()
     with pytest.raises(Misuse, match="whole commands"):
@@ -473,6 +487,14 @@ def test_phy_id_reads_registers_2_and_3_of_the_phy_at_address_1():
     assert board.phy_id(host) == (True, bytes.fromhex("20005C90"), "the PHY at address 1 answered 2000 5C90: the DP83848J")
     assert phy.reads == [2, 3] and phy.writes == []
     assert board.phy_read(host, (1, 3, 2)) == [0x7849, 0x5C90, 0x2000] and phy.writes == []
+
+
+def test_phy_id_and_phy_read_ask_the_address_they_are_given():
+    port, host = arty(2)
+    BoardPhy(port, mdio.Phy(5, DP83848))
+    ok, data, verdict = board.phy_id(host, addr=5)
+    assert (ok, data) == (True, bytes.fromhex("20005C90")) and "address 5" in verdict, verdict
+    assert board.phy_read(host, (1,), addr=5) == [0x7849] and board.phy_read(host, (1,)) == [0xFFFF]
 
 
 @pytest.mark.parametrize("up, addr, regs, data, said", [
