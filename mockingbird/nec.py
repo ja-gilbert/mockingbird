@@ -1,5 +1,6 @@
-"""The host's side of programs/ir_nec_tx.s, and a reader of its LED pin.
-Written by Claude; see docs/ai-use.md.
+"""The host's side of programs/ir_nec_tx.s and programs/ir_nec_rx.s, a
+reader of the transmitter's LED pin, and a receiver module for the
+receiver. Written by Claude; see docs/ai-use.md.
 
 The NEC infrared protocol, as its many descriptions give it: a carrier of
 38 kHz; a leader burst of 9 ms and a pause of 4.5 ms; 32 bits, the low bit
@@ -95,4 +96,62 @@ def read(levels, cycle, clock_us=0.02, tolerance=0.1):
             found.append(("error", f"{len(bits)} bits after a leader", start))
         else:
             found.append(("frame", [sum(bit << n for n, bit in enumerate(bits[at:at + 8])) for at in range(0, len(bits), 8)], start))
+    return found
+
+
+# ---- the receiving side: programs/ir_nec_rx.s
+
+def module(parts, clock_us, speed=1.0, longer=0.0, lead=2000.0):
+    """The output of a receiver module, a level per clock: high, and low
+    for as long as a burst lasts. parts: ("frame", [bytes]) or ("frame",
+    [bytes], us of pause after it), ("repeat",), ("bits", [bytes], n) for
+    a frame that breaks off after n bits with no last burst, ("raw", [us
+    of burst, us of pause, ...]). speed makes every time that much longer;
+    longer is how many us a module makes every burst longer, taken from
+    the pause after it, as real ones do by up to 160 us either way."""
+    out = [1] * round(lead / clock_us)
+
+    def burst(us):
+        out.extend([0] * round((us * speed + longer) / clock_us))
+
+    def pause(us):
+        out.extend([1] * round((us * speed - longer) / clock_us))
+
+    for part in parts:
+        if part[0] == "frame":
+            burst(LEADER), pause(PAUSE)
+            for byte in part[1]:
+                for n in range(8):
+                    burst(MARK), pause((ONE if byte >> n & 1 else ZERO) - MARK)
+            burst(MARK), pause(part[2] if len(part) > 2 else 40000.0)
+        elif part[0] == "bits":
+            burst(LEADER), pause(PAUSE)
+            for n in range(part[2]):
+                burst(MARK), pause((ONE if part[1][n // 8] >> n % 8 & 1 else ZERO) - MARK)
+            pause(40000.0)
+        elif part[0] == "repeat":
+            burst(LEADER), pause(REPEAT), burst(MARK), pause(96000.0)
+        else:
+            for k, us in enumerate(part[1]):
+                (pause if k % 2 else burst)(us)
+    return out
+
+
+def groups(popped):
+    """The bytes popped from programs/ir_nec_rx.s, four at a time ->
+    ("frame", address, command) with an 8-bit address, ("extended",
+    address, command) with 16 bits, ("repeat", n) with the byte that is
+    left of the program's count, ("broken", [four bytes]). Bytes that do
+    not fill a group of four are left out."""
+    found = []
+    for at in range(0, len(popped) - 3, 4):
+        a, b, c, d = popped[at:at + 4]
+        if (a, b, c) == (0, 0, 0) and 0 < d <= 47:
+            found.append(("repeat", d))
+        elif c ^ d != 0xFF:
+            found.append(("broken", [a, b, c, d]))
+        elif a ^ b == 0xFF:
+            found.append(("frame", a, c))
+        else:
+            found.append(("extended", a | b << 8, c))
     return found
