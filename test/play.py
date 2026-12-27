@@ -57,22 +57,23 @@ class Played:
         return [0 if (oe >> (pin - 8)) & 1 and not (out >> pin) & 1 else (inp >> pin) & 1 for inp, out, oe in self.seen]
 
 
-async def play(dut, loads, clocks, levels=None, device=None, idle=None, lead=64):
+async def play(dut, loads, clocks, levels=None, device=None, idle=None, lead=64, gap=0):
     """loads: [(engine, program, {cfg overrides}, bytes for its TX FIFO)].
     levels: {pin: [level per clock]}, counted from lead clocks after the last
     engine started; a pin keeps its last level afterwards. device(t, out,
     oe) -> {pin: level} is called after every recorded clock t, from before
     the first engine starts until the last has stopped, with what the chip
     drives, and may change inputs for the next clock. idle: {pin: level}
-    before all that. -> Played"""
+    before all that. gap: clocks to wait after each engine's start, for a
+    program that has to be running before the next one begins. -> Played"""
     was, bench.SCK_HALF = bench.SCK_HALF, 4         # the port's fastest legal timing: half the time to load a program
     try:
-        return await _play(dut, loads, clocks, levels, device, idle, lead)
+        return await _play(dut, loads, clocks, levels, device, idle, lead, gap)
     finally:
         bench.SCK_HALF = was
 
 
-async def _play(dut, loads, clocks, levels, device, idle, lead):
+async def _play(dut, loads, clocks, levels, device, idle, lead, gap):
     host = await bench.reset(dut)
     uio = 0
 
@@ -113,6 +114,8 @@ async def _play(dut, loads, clocks, levels, device, idle, lead):
     for eng, *_ in loads:
         await host.cfg("CTRL", isa.CTRL_RUN, eng=eng)
         p.starts.append(len(p.seen))
+        for _ in range(gap):
+            await FallingEdge(dut.clk)
     t0 = len(p.seen) + lead
     while len(p.seen) < t0 + clocks:
         await FallingEdge(dut.clk)
