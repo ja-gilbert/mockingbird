@@ -141,6 +141,11 @@ reads a control gear's answer, which row 34 could not; and 52, a receiver for
 the RC-5 frames that row 42 sends. Claude wrote the two programs and their
 tests at my request; see docs/ai-use.md.
 
+*Note, 2026-12-27, biphase mark code.* Two more rows are new, and both fit in
+part: 53, the packets of USB Power Delivery, and 54, those of a Qi power
+receiver. One sender and one receiver serve both. Claude wrote the two programs
+and their tests at my request; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -227,9 +232,11 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 50 | LIN listener (version 1 chip) | Fits in 28 words: it finds the break, reads the identifier, and pushes the bytes of the response of the one frame the host asked for, whoever sends them. The host gives the length and checks the checksum (note 50) | program and tests by Claude: model tests in `tests/test_lin_listen.py` on the same simulated bus: only its identifier's frames; responses of 1 to 8 data bytes; eight requests in the FIFO; response spaces and spaces between bytes; how fast and slow a sender may be and how long a break has to be, each pinned from both sides; a host that does not pop; a response that never comes, and the CLR that recovers; requests that come late; a start while the bus is low; the chip-level test of row 49, in which it reads the slave's response; 136 versions of the program with one change each, 119 caught and 17 that still meet the header: five spare ticks, eleven changes to how the sync byte is passed over, and a jump that lands in the same place | proved |
 | 51 | DALI controller with answers: forward frame, then the control gear's backward frame (version 1 chip) | Fits in 64 words, both pages: row 34's forward frame, then a look for an answer's start bit for 13.4 ms, and the answer's eight bits read from their edges. The host pops the answer and a mark for each frame: an answer, none, or a broken one (note 51) | program and tests by Claude: model tests in `tests/test_dali_query.py` on a simulated bus with a control gear that reads the forward frames itself: seven forward frames on every clock against the definition; all 256 answer bytes; answers that begin at every clock of the standard's window and outside it, with the end of the window pinned; control gear from 75 to 125 % of the nominal speed, pinned from both sides, and answers whose half bits all differ, from 81 to 119 %; the times to the next frame against the standard, also after two control gears that answer up to 120 ticks apart; answers that stop after 0 to 7 bits; the bus held low inside an answer; two control gears at once; a bus that stays low; a host that does not pop; a late second byte; a CLR in an answer; how late the bus may follow TX, pinned from both sides; one query at the program's own rate; sigrok's dali decoder naming two queries and their replies; a chip-level test with an answered and an unanswered query beside row 52, every pad as in the model on every clock; 253 versions of the program with one change each, 246 caught and 7 that still meet the header: three waits for an edge that end 2 ticks sooner or later, two spare ticks, and twice two instructions in an order that makes no difference | proved |
 | 52 | RC-5 infrared remote control receiver, behind a receiver module (version 1 chip) | Fits in 20 words: the 14 bits of a frame read from the edge in the middle of each, two bytes for the host, the second with a mark that says the frame was whole (note 52) | program and tests by Claude: model tests in `tests/test_rc5_rx.py`: 256 frames with every command of the extended protocol; a frame at the program's own rate; remote controls with half bits of 81 to 137 % and bursts 333 us shorter to 333 us longer, pinned from both sides, and both at once; when a frame is over; a burst of noise; a burst too long inside a frame; frames cut short after 1 to 13 bits; a line that stays low; a start in the middle of a frame; a host that does not pop; a CLR in a frame; the frames of row 42's transmitter through a simulated receiver module; sigrok's ir_rc5 decoder reading the line that the program reads; a chip-level test with two frames beside row 51, every pad as in the model on every clock; 98 versions of the program with one change each, 92 caught and 6 that still meet the header: two spare ticks, twice two instructions in an order that makes no difference, a wait 2 ticks longer, and a count that never runs out either way | proved |
+| 53 | USB Power Delivery packets on the CC line, 300 kbit/s biphase mark code (version 1 chip) | Fits in part. A sender of 29 words and a receiver of 29: the line code both ways, the start and the end of a packet, and frames of any length. The host makes and finds preamble, symbols and CRC, and it has to answer every message in time (note 53) | programs and tests by Claude: model tests in `tests/test_bmc_tx.py`: three packets, and frames of 1 to 40 and of 2048 bits, on every clock against the definition; the times around a packet; packets one after the other; a late byte; a CLR in a packet; how late the pad may read back, pinned from both sides; sigrok's usb_power_delivery decoder naming three packets with their CRC, and warning when one symbol is wrong; and in `tests/test_bmc_rx.py`: frames of 1 to 40 bits from a line that idles low and high; senders of 240 to 340 kbit/s and edges moved by up to 500 ns, pinned from both sides; the gap between packets; every single wrong bit after the preamble; a host that does not pop; a start inside a packet; what the sender sends; a chip-level test with a hard reset from a sender to a receiver, every pad as in the model on every clock; 132 versions of the sender with one change each, 129 caught and 3 that still meet the header: two spare ticks before the first frame and two instructions in an order that makes no difference; 140 of the receiver, 133 caught and 7 that still meet the header: four times two instructions in an order that makes no difference, a jump to the next word, and two spare ticks before a frame's first edge is timed | proved, for the line code |
+| 54 | Qi wireless power, a power receiver's packets to its transmitter, 2 kbit/s (version 1 chip) | Fits in part, with row 53's two programs at another CLKDIV. The host makes and checks start bits, parity and checksum; the way from the transmitter to the receiver is another code and is not here (note 54) | programs and tests by Claude: model tests in the two files of row 53: a packet sent and one read at CLKDIVs 1042 and 1500; three packets with every single wrong bit; sigrok's qi decoder naming two packets and their checksums; a chip-level test with a signal strength packet from a sender to a receiver, beside row 53's | proved, for the line code |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
-stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 52 were added the same day.
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 54 were added the same day.
 
 What each row needs from the chip:
 
@@ -287,6 +294,8 @@ What each row needs from the chip:
 | 50 | 2 for a frame / the response's bytes, 1.9 k a second at most | the program waits at its PULL and frames pass unread | the byte is lost and RX_OVF is set; the program goes on | CLKDIV 326: 19172 baud. A sender may be 3.7 % faster or 4.6 % slower | CLKDIV 391: 19182 baud |
 | 51 | 2 bytes for a frame, 28 ms with the time for its answer / 2 for a frame: the answer and a mark | between frames the bus idles; inside a frame a half bit stretches and the frame is lost | the answer or its mark is lost and RX_OVF is set; the program goes on | CLKDIV 2604: 1200.08 baud, +0.006 %. A control gear's half bit may be 75 to 125 % of the chip's | CLKDIV 3125: 1200 baud exactly |
 | 52 | 0 / 2 for a frame, 18 a second while a key is held | not used | the byte is lost and RX_OVF is set; the program goes on | CLKDIV 5556: a half bit of 888.96 us, where RC-5 has 888.89. A remote control's half bits may be 81 to 137 % of that | CLKDIV 6667: 888.93 us |
+| 53 | 2 bytes for a packet and 1 for 8 bits, 37 k a second inside a packet / 37 k a second and 1 for the end | between packets the line is let go; inside one a half bit stretches and the packet is lost | the byte is lost and RX_OVF is set; the program goes on | sender CLKDIV 7: 297.6 kbit/s, -0.8 %, where 270 to 330 are allowed. Receiver CLKDIV 10: 240 to 340 kbit/s are read | sender CLKDIV 8: 312.5 kbit/s; receiver CLKDIV 12 |
+| 54 | 2 bytes for a packet and 1 for 8 bits, 250 a second / 250 a second and 1 for the end | as row 53 | as row 53 | sender CLKDIV 1042: 1999.4 bit/s, -0.03 %; receiver CLKDIV 1500 | sender CLKDIV 1250: 2000 bit/s exactly; receiver CLKDIV 1800 |
 
 ## Notes per row
 
@@ -2105,6 +2114,62 @@ bit is the host's; a frame of 15 bits can pass as a whole one; RC-6 and Sony's
 SIRC are other codes and are not read; no receiver module and no remote control
 have been on the pin.
 
+**53, USB Power Delivery.** The two ends of a USB-C cable agree on voltage and
+current by packets on the CC line, at 300 kbit/s in biphase mark code: an edge
+at the start of every bit and a second one in the middle of a 1.
+programs/bmc_tx.s sends such a frame, of any length up to 2048 bits. For each
+bit the host sends the line's level in its second half, which turns over at a 0
+and stays at a 1; the program makes the first half as the inverse of the half
+before, which it reads back from its own pad. A half bit is 12 ticks, 297.6
+kbit/s at CLKDIV 7, where 270 to 330 are allowed. After the last bit comes the
+edge that ends it, 2.24 us of low, and the line is let go 2.24 or 5.6 us after
+the bit; at least 1 us and at most 23 us are asked for. A packet that is
+waiting starts 32.5 us later, where 25 are asked for. programs/bmc_rx.s finds
+every bit by the edge at its start, takes the level 11 ticks later, which is in
+the bit's second half, and waits for the next edge until tick 24. It pushes the
+levels, eight to a byte, and at the end of a frame the bits left over with a
+mark under them, so the host knows how many there are. mockingbird/bmc.py is
+the host's side: levels to bits and back, and for this protocol the preamble,
+the start and end symbols, the 4b5b code and the CRC-32. tests/test_bmc_tx.py
+holds an Accept message, a source's offer of two voltages and a hard reset on
+every clock to lines built from the definition. sigrok's usb_power_delivery
+decoder names all three, 5 V at 3 A and 9 V at 3 A among them, and warns when
+one symbol is changed. tests/test_bmc_rx.py reads the same packets from lines
+that idle low and high. Measured and pinned from both sides: 120 bits are read
+at 240 to 340 kbit/s at every place of a tick, and not at 220 and 360; with
+every falling edge 500 ns early or late at 300 kbit/s, 200 ns at 330 and 300 ns
+at 270, and not all of them with twice that; and two frames need 7.5 us between
+them. On the RTL, test/test_bmc_chip.py sends a hard reset from one engine to
+another on one pad at full speed; every pad is the model's on every clock. The
+shortfalls: this is the line code and not a port. The host has to answer every
+message with a GoodCRC packet, and one page read gives 1 ms for that; the
+standard's own limit for the start of the answer was not found and may be much
+shorter. A GoodCRC is 149 bits, 21 pushes where the FIFO holds 16 bytes, after
+the message has been popped and its CRC checked. So taking a port's part
+through the SPI host is unlikely without a fast microcontroller, and nobody has
+tried. The sender does not look whether the line is free. The levels are 0 to
+1.125 V with edges of 300 ns or more, which wants a driver and a comparator
+outside the chip. The standard was not read: its numbers are from Texas
+Instruments' pages on the TPS25730 and the TUSB422. No USB-C port has been on
+the pins.
+
+**54, Qi.** A phone on a charging pad tells the pad how much power it wants by
+loading its coil, at 2 kbit/s in the same biphase mark code. So row 53's two
+programs serve, the sender with CLKDIV 1042 and the receiver with 1500. A
+packet is a preamble of 11 to 25 ones and then bytes with a start bit, odd
+parity and a stop bit; the last byte is the XOR of the others; the host makes
+and checks all of that (mockingbird/bmc.py). It puts one 0 in front, for which
+the sender holds its pad low, so that on a line that idles low the preamble's
+first edge is the start of a bit. sigrok's qi decoder names a signal strength
+of 128 and a control error of -2 and finds both checksums right. In the model a
+packet is sent and one is read at the real 2 kbit/s; the others and the chip
+test run at row 53's speed. The shortfalls: the transmitter's answers are sent
+by shifting the power carrier's frequency, which nothing here makes or reads;
+when a packet is due is the host's; the pad has to switch a load on a coil
+through a circuit of its own, and the receiver wants one that finds the
+envelope. The standard was not read: the coding is as Texas Instruments' page
+on the BQ51013C and NXP's AN4701 give it. No coil has been on the pins.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -2145,7 +2210,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51 and 52 and the link pulse of row 13, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 53 and 54 and the link pulse of row 13, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -2170,5 +2235,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py tests/test_gamepad.py tests/test_ir_pattern_tx.py tests/test_cec_tx.py tests/test_centronics.py tests/test_spi_parts.py tests/test_i2s_rx.py tests/test_capture.py tests/test_hd44780.py tests/test_lin_slave.py tests/test_lin_listen.py tests/test_dali_query.py tests/test_rc5_rx.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py tests/test_gamepad.py tests/test_ir_pattern_tx.py tests/test_cec_tx.py tests/test_centronics.py tests/test_spi_parts.py tests/test_i2s_rx.py tests/test_capture.py tests/test_hd44780.py tests/test_lin_slave.py tests/test_lin_listen.py tests/test_dali_query.py tests/test_rc5_rx.py tests/test_bmc_tx.py tests/test_bmc_rx.py -q
 ```
