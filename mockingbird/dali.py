@@ -1,4 +1,5 @@
-"""DALI forward frames for programs/dali_tx.s. Written by Claude; see
+"""DALI frames for programs/dali_tx.s and programs/dali_query.s, and a
+simulated control gear for the tests. Written by Claude; see
 docs/ai-use.md.
 
 A forward frame is two bytes. The address byte: 0AAAAAAS for a short
@@ -71,3 +72,81 @@ def read(tx, half):
         frames.append((value >> 8, value & 0xFF))
         t += 34 * half
         assert all(tx[t + half // 2:t + 4 * half]), f"the line is not high for two bit times after the frame at clock {t}"
+
+
+# ---- the answers, for programs/dali_query.s
+
+ANSWER, NONE, BROKEN = 0, 8, 9  # the mark that follows each answer byte
+
+
+def answers(popped):
+    """The bytes popped from programs/dali_query.s -> for each frame the
+    answer byte, None for no answer, or "broken"."""
+    assert len(popped) % 2 == 0, "an answer is two bytes"
+    out = []
+    for value, mark in zip(popped[0::2], popped[1::2]):
+        assert mark in (ANSWER, NONE, BROKEN), f"mark {mark}"
+        out.append(value if mark == ANSWER else None if mark == NONE else "broken")
+    return out
+
+
+def backward(value):
+    """The half-bit levels of a backward frame: a start bit and eight
+    bits, top bit first."""
+    out = [0, 1]
+    for k in range(7, -1, -1):
+        out += [0, 1] if (value >> k) & 1 else [1, 0]
+    return out
+
+
+class Gear:
+    """A bus with control gear on it, as a device for bench.Run.clock and
+    test/play.py. The bus is low while the controller's TX is low or the
+    gear pulls it low, and the controller's RX is the bus.
+
+    The gear reads every forward frame off the bus by itself, in the
+    middle of each half bit, half clocks long. answer(first, second) says
+    what follows: None for nothing, a byte for a backward frame, or a
+    list of half-bit levels put on the bus as they are. The answer begins
+    settle clocks after the forward frame's last bit and its half bits
+    are gear_half clocks long. RX is the bus delay clocks ago.
+
+    .wire is the bus on every clock, .frames the forward frames read and
+    .sent the clock at which each answer began."""
+
+    def __init__(self, tx, rx, half, answer, settle=None, gear_half=None, delay=0):
+        self.tx, self.rx, self.half, self.answer, self.delay = tx, rx, half, answer, delay
+        self.settle = 11 * half if settle is None else settle
+        self.gear_half = gear_half or half
+        self.wire, self.frames, self.sent, self.high = [], [], [], 0
+        self.begin = None       # the clock of a forward frame's first edge
+        self.pull = {}          # clock -> the level the gear puts on the bus
+
+    def __call__(self, t, out, oe):
+        own = self.pull.get(len(self.wire), 1)
+        level = (out >> self.tx) & 1 & own
+        self.wire.append(level)
+        now = len(self.wire) - 1
+        if self.begin is None:
+            if level == 0 and own == 1 and self.high >= 4 * self.half:
+                self.begin = now
+        elif now == self.begin + 34 * self.half:
+            middle = self.begin + self.half // 2
+            levels = [self.wire[middle + k * self.half] for k in range(34)]
+            value, good = 0, levels[:2] == [0, 1]
+            for k in range(1, 17):
+                good = good and levels[2 * k] != levels[2 * k + 1]
+                value = value << 1 | levels[2 * k + 1]
+            self.begin = None
+            if good:
+                self.frames.append((value >> 8, value & 0xFF))
+                reply = self.answer(value >> 8, value & 0xFF)
+                if reply is not None:
+                    halves = reply if isinstance(reply, list) else backward(reply)
+                    start = now + self.settle
+                    self.sent.append(start)
+                    for k, bit in enumerate(halves):
+                        for c in range(self.gear_half):
+                            self.pull[start + k * self.gear_half + c] = bit
+        self.high = self.high + 1 if level else 0
+        return {self.rx: self.wire[-1 - self.delay] if len(self.wire) > self.delay else 1}

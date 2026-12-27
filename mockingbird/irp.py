@@ -1,6 +1,7 @@
 """The host's side of programs/ir_pattern_tx.s: patterns of units for
-RC-5, RC-6 and Sony's SIRC, and a receiver module for the tests. Written
-by Claude; see docs/ai-use.md.
+RC-5, RC-6 and Sony's SIRC, and a receiver module for the tests; and of
+programs/rc5_rx.s, which reads RC-5 frames. Written by Claude; see
+docs/ai-use.md.
 
 A unit is the time that all of a protocol's bursts and pauses are whole
 multiples of: 889 us in RC-5, 444 us in RC-6, 600 us in SIRC. A pattern is
@@ -39,6 +40,37 @@ def rc5(address, command, toggle=0, total=128):
     113.8 ms."""
     units = rc5_units(address, command, toggle)
     return pattern(units + [0] * (total - len(units)))
+
+
+def rc5_line(address, command, toggle=0, half=8):
+    """The output of a receiver module for one frame, a level per tick:
+    low for a burst, half ticks to a unit. The first start bit's pause is
+    left out: the line is high before the frame anyway."""
+    return [1 - u for u in rc5_units(address, command, toggle)[1:] for _ in range(half)]
+
+
+def rc5_read(popped):
+    """Two bytes popped from programs/rc5_rx.s -> (address, command,
+    toggle), or None where they are not a whole frame: the first start
+    bit is not a 1, or the two 1s of the second byte are not on top of
+    six bits. The bytes hold the bits inverted, eight and then six."""
+    first, second = popped
+    bits = ~(first << 6 | second & 63) & 0x3FFF
+    if second >> 6 != 3 or not bits >> 13:
+        return None
+    return (bits >> 6) & 31, bits & 63 | (0 if (bits >> 12) & 1 else 64), (bits >> 11) & 1
+
+
+def rc5_frames(popped):
+    """Everything popped from programs/rc5_rx.s -> the whole frames in
+    it. A frame's second byte has its two top bits set and its first has
+    the top bit clear; anything else is what noise left and is passed
+    over."""
+    out = []
+    for first, second in zip(popped, popped[1:]):
+        if first < 0x80 and second >= 0xC0 and rc5_read([first, second]):
+            out.append(rc5_read([first, second]))
+    return out
 
 
 def rc6_units(address, command, toggle=0, mode=0):
