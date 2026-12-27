@@ -63,3 +63,62 @@ def lines(pairs, tick, sd_before=0):
             sd += [now_sd] * tick
     cut = len(sck) - 8 * tick + 1
     return sck[:cut], ws[:cut], sd[:cut]
+
+
+# ---- the receiving side, programs/i2s_rx.s
+
+def samples(popped):
+    """What the host popped from programs/i2s_rx.s, three bytes a frame ->
+    the samples, numbers in two's complement of 24 bits."""
+    assert len(popped) % 3 == 0, len(popped)
+    out = []
+    for k in range(0, len(popped), 3):
+        value = popped[k] << 16 | popped[k + 1] << 8 | popped[k + 2]
+        out.append(value - (1 << 24) if value >> 23 else value)
+    return out
+
+
+class Microphone:
+    """An I2S microphone for clock() or play(): sck and ws are outputs of
+    the chip, sd an input. It sends values, numbers of 24 bits in two's
+    complement, one for every frame, in the left word, or in the right
+    with right=True: the top bit one period of SCK after WS changed, each
+    bit tpd clocks after SCK fell. Outside its 24 bits it lets SD go, and
+    a pull-down makes that a 0; other gives the level there in its place,
+    as a second microphone would. .frames counts the frames it began,
+    .periods lists the periods of SCK in each whole frame, .low and .high
+    the clocks of SCK's two halves."""
+
+    def __init__(self, sck, ws, sd, values, right=False, tpd=1, other=0):
+        self.sck, self.ws, self.sd, self.values, self.right, self.tpd, self.other = sck, ws, sd, list(values), right, tpd, other
+        self.frames, self.periods, self.low, self.high = 0, [], set(), set()
+        self.was_sck, self.seen_ws, self.level, self.plan = None, None, other, []
+        self.bits, self.begin, self.edge, self.n = [], False, None, 0
+
+    def __call__(self, t, out, oe):
+        sck, ws = (out >> self.sck) & 1, (out >> self.ws) & 1
+        if self.was_sck is not None and sck != self.was_sck:
+            if self.edge is not None:
+                (self.low if sck else self.high).add(t - self.edge)
+            self.edge = t
+            if sck:                                     # SCK rose: WS is taken
+                self.n += 1
+                if self.seen_ws is not None and ws != self.seen_ws:
+                    if not ws:
+                        if self.frames:
+                            self.periods.append(self.n)
+                        self.frames, self.n = self.frames + 1, 0
+                    self.begin = bool(ws) == self.right             # this microphone's word comes
+                self.seen_ws = ws
+            else:                                       # SCK fell: the next bit
+                if self.begin:
+                    value = self.values.pop(0) if self.values else 0
+                    self.bits = [(value >> k) & 1 for k in range(23, -1, -1)] + [None]
+                    self.begin = False
+                if self.bits:
+                    bit = self.bits.pop(0)
+                    self.plan.append((t + self.tpd, self.other if bit is None else bit))
+        while self.plan and self.plan[0][0] <= t:
+            self.level = self.plan.pop(0)[1]
+        self.was_sck = sck
+        return {self.sd: self.level}
