@@ -43,6 +43,17 @@ version 1 chip, written by hand from a brief by Claude, with tests by Claude,
 and its note carries the window of senders the receiver was measured to
 follow; see docs/ai-use.md.
 
+*Note, 2026-12-27.* Gap B said the chip has no operation on a data bit, and
+rows 9, 11, 12 and 13 leaned on it. That was too strong. No instruction tests
+a data bit, but a program can branch on one: JMP PIN on a bit that is on a
+pin, and four instructions on the bit that OSR sends next (note 18). Row 9
+now has a second program, which checks the parity bit and the stop bit, and
+the new row 18 is a UART transmitter that makes its own parity bit. Gap B and
+the sentences of notes 9, 11, 12 and 13 that rested on it now say what is
+shown and what is not: the verdicts of rows 11, 12 and 13 stand. Claude found
+this and wrote both programs and their tests at my request; see
+docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -85,7 +96,7 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 6 | SPI target | Fits, with CS used only to find the first frame | program written by hand; paced tests in `tests/test_spi_target.py`; chip-level test | proved |
 | 7 | JTAG | Fits, as a host-driven bit pump | program and tests by Claude: model tests in `tests/test_jtag.py` against Claude's own TAP, which checks set-up, hold and both TCK times, with the header's claims measured at CLKDIV 1, 2 and 4 and the latest TDO that is still read pinned from both sides at CLKDIV 1 to 8; a chip-level test clock for clock with the model, read back by sigrok's jtag decoder; Hazard3's debug transport module in Verilog on the RTL, with its TDO at once and late; 25 broken versions, 24 caught and one that only starts a tick later | proved |
 | 8 | SWD host (version 1 chip) | Fits in the 64 words, both pages, with the engine running the packet | program written by hand from `docs/swd-brief.md`; paced tests in `tests/test_swd.py` against Claude's simulated debug port, the brief's eight times held with the port answering 0 to 400 ns late; two chip-level tests clock for clock with the model, one beside UART on a second engine; sigrok's swd decoder on the RTL's run; OpenDAP's debug port in Verilog on the RTL, answering at once and 400 ns late; 34 versions with one change each, 25 caught and 9 that still meet the brief | proved |
-| 9 | PS/2, device to host | Fits, without the parity check | program and tests by Claude: model tests in `tests/test_ps2.py` with Claude's own device at every corner of the protocol's clock and data times, the largest CLKDIV and the fastest clock pinned from both sides, and each shortfall stated by a test; a chip-level test of four frames that pops the model's bytes; sigrok's ps2 decoder on the wires of three of them; 28 broken versions, 22 caught and 6 that only add a spare tick outside the bit loop | proved |
+| 9 | PS/2, device to host | Fits: `programs/ps2_rx.s` without the parity check, `programs/ps2_rx_parity.s` with the parity bit and the stop bit checked in the engine (note 9) | programs and tests by Claude: model tests in `tests/test_ps2.py` with Claude's own device at every corner of the protocol's clock and data times, the largest CLKDIV and the fastest clock pinned from both sides, and each shortfall stated by a test; a chip-level test of four frames that pops the model's bytes; sigrok's ps2 decoder on the wires of three of them; 28 broken versions, 22 caught and 6 that only add a spare tick outside the bit loop. The checking receiver: model tests in `tests/test_ps2_parity.py` with all 256 bytes sent good, with the wrong parity bit and with a stop bit of 0, every corner of the table with good and wrong frames mixed, its largest CLKDIV pinned from both sides; a chip-level test beside row 18's transmitter in which sigrok's ps2 decoder prints "Parity error" for the frame the chip drops; 123 versions with one change each, 105 caught and 18 that still meet the header: a spare tick outside the bit loop, or two instructions in an order that makes no difference | proved |
 | 10 | PS/2, host to device | Expected to fit | paper | leave |
 | 11 | CAN | Does not fit as a bus node | paper | leave |
 | 12 | Low-speed USB | Does not fit | paper | leave |
@@ -94,6 +105,7 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 15 | 1-Wire master, standard and overdrive speed (version 1 chip) | Fits in 23 words, one page, both speeds from the same words | program written by hand from `docs/onewire-brief.md`; paced tests in `tests/test_onewire.py` against Claude's simulated devices, the brief's eleven times held at both speeds with 50 ns to spare, the device at every corner of its four data-sheet windows on a wire that rises at once and slowly; three chip-level tests, one clock for clock with the model and one beside UART on a second engine; sigrok's 1-Wire decoders on the RTL's run; sockit_owm's device model in Verilog on the RTL at both speeds; 29 versions with one change each, 17 caught and 12 that still meet the brief | proved |
 | 16 | I2C target, 100 and 400 kHz (version 1 chip) | Fits in 63 of the 64 words, both pages; the chip has no filter for the spikes a fast-mode device has to suppress (note 16) | program and tests by Claude: model tests with every limit and 50 ns to spare, random traffic with a second device and with CLR at random clocks, controller and target on two engines of one chip; three chip-level tests; cocotbext-i2c's controller and sigrok's decoder on the RTL; 30 broken versions all caught | proved |
 | 17 | MDIO controller, IEEE 802.3 clause 22 (version 1 chip) | Fits in 29 words, one page | program and tests by Claude: model tests of the clause 22 times as commonly quoted, each with 50 ns to spare, with Claude's own PHY model answering up to 350 ns late; random traffic, two controllers at once; a chip-level test clock for clock with the model, read back by sigrok's mdio decoder; 20 broken versions all caught | proved |
+| 18 | UART transmitter, 8E1, the parity bit worked out in the engine (version 1 chip) | Fits in 23 words, one page: every bit is 8 ticks whatever the data, and the host pushes the data byte and nothing else (note 18) | program and tests by Claude: model tests in `tests/test_uart_parity.py` that compare every clock of the line with the 8E1 frame of each byte: all 256 bytes back to back at CLKDIV 54, at CLKDIV 27 and 108, 22 bytes each alone, a slow host, a CLR in a frame, and no pin read; a chip-level test beside row 9's checking receiver, level for level with the model, read by sigrok's uart decoder set to even parity; 107 versions with one change each, 106 caught and one that only starts a tick later | proved |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
 stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note.
@@ -119,6 +131,7 @@ What each row needs from the chip:
 | 15 | 2.5 k / 1.2 k at standard speed, 17 k / 8.5 k in overdrive: a byte on the wire is two host bytes down and one back | any length between commands: the program waits in its PULL with the wire released | any length: a blocking PUSH waits with the wire released | CLKDIV 220 gives 4.4 us ticks for standard speed and CLKDIV 32 gives 0.64 us ticks for overdrive, with the same words | not measured |
 | 16 | controller-limited: 11 k at 100 kHz, 44 k at 400 kHz, either way | any length: SCL is held low before each byte of a read | any length: SCL is held low after the byte, before its ACK | no divider: CLKDIV 1, the program follows SCL. The chip has no input filter: on a 400 kHz bus one 20 ns spike on SCL gave wrong bytes or a wrong ACK at 523 of 708 positions in a write of two bytes (note 16) | not measured: the delay fields count 20 ns clocks |
 | 17 | 16 k reads a second, measured over 40 back to back (8 bytes in and 2 out each) | any length: MDC stops low between bytes | any length: MDC stops high until the host pops | CLKDIV 6: MDC at most 1.67 MHz, inside the 2.5 MHz limit | CLKDIV 7 or more: 1.71 MHz at 7 |
+| 18 | 10.5 k / 0 at 115200 baud, 11 bits a byte | any length: the line idles | not used | as row 1: 8 ticks per bit, CLKDIV 54 for 115200 baud, +0.47 % | not measured |
 
 ## Notes per row
 
@@ -532,8 +545,8 @@ follows a device outside the standard up to 250 kHz. A full RX FIFO keeps 16
 bytes, drops the 17th with RX_OVF set, and the program keeps its place.
 
 The shortfalls, each stated by a test. A frame with a wrong parity bit, or
-with a stop bit of 0, is pushed like a right one: the engine cannot compute
-parity (gap B) and the program does not look at the stop bit. The program
+with a stop bit of 0, is pushed like a right one: this program looks at DAT
+in neither bit. The second program, below, checks both. The program
 only counts edges and has no timeout (gap D): after one lost clock edge
 every later byte is popped a frame late and one bit out of step, for the 11
 frames and 2 ms of idle line the test goes on, and a pulse of 2 us on CLK
@@ -553,6 +566,25 @@ decoder of the model tests are Claude's own, the times are Chapweske's and
 not IBM's, and no keyboard or mouse has been on the wires. Host to device
 needs both lines as open-drain outputs and about 20 words. Not tried.
 
+`programs/ps2_rx_parity.s`, 27 words, added on 12-27 by Claude, is the same
+receiver with the parity bit and the stop bit checked in the engine. JMP PIN
+looks at DAT one tick after the IN that stored the bit, and the bit loop is
+there twice: the engine is in the first copy while the ones so far are even
+in number and in the second while they are odd, so after eight bits the copy
+it is in says which parity bit is right. A frame with the wrong parity bit or
+a stop bit of 0 pushes nothing and the next frame is read as usual; the host
+is not told. tests/test_ps2_parity.py sends all 256 bytes good, with the
+wrong parity bit and with a stop bit of 0, and mixes good and wrong frames at
+every corner of the table: exactly the good ones are popped. The second look
+costs range: the JMP takes DAT up to three ticks after the falling edge and
+the device may move it 35 us after that edge, so the largest CLKDIV is 583
+(584 reads frames wrong at 46 of 585 alignments) where ps2_rx.s reaches 750.
+The lost clock edge is the same shortfall as before, with one difference:
+what is read out of step is pushed only when its parity and stop bit happen
+to fit. On the RTL, test/test_parity_chip.py sends a good frame, one with the
+wrong parity bit and a good one: the host pops two bytes, as the model does,
+and sigrok's ps2 decoder prints "Parity error" for the one in between.
+
 *Note, 2026-12-22.* Until today row 9 rested on one test in
 `tests/test_probe.py`, in the model only: "The test sends three scan codes
 at 12.5 kHz and receives them." The two shortfalls it named were the skipped
@@ -562,25 +594,30 @@ parity bit and the lost clock edge.
 host's reach. The protocol is what does not fit. A node must stuff bits,
 compute a 15-bit CRC, stop within one bit when it loses arbitration, and
 acknowledge a frame one bit after its CRC, before the host could even have
-read the last byte. None of that can be done by the engine today, and the
-host is too slow to do the acknowledge. Listen-only capture of the raw bit
+read the last byte. The engine has no XOR, so it cannot compute the CRC, and
+the host is too slow to do the acknowledge. Stuffing and arbitration would
+be built from a branch on a data bit (note 18); no program here does either,
+so this row stays on paper. Listen-only capture of the raw bit
 stream, with the host unstuffing and checking afterwards, looks possible at
 low bit rates.
 
-**12, Low-speed USB.** The bit rate works (33 clocks per bit, +1.0 %; exact
-at 60 MHz). The rest does not. NRZI coding, bit stuffing and CRC cannot be
-done in the engine, and the page asks for exactly that work to be on the
-chip. If the host encodes both data lines instead, it must deliver 375 kB/s
-without a gap, more than the port's 255 kB/s. A device must answer a token
-within a few bit times and the host gives up after 18, which is 600 clocks:
-too short for the host to read the token and push a reply. And receiving
-needs clock recovery on every edge.
+**12, Low-speed USB.** The bit rate works (33 clocks per bit, +1.0 %; exact at
+60 MHz). The rest does not. The CRC cannot be done in the engine, which has no
+XOR, and the page asks for exactly that work to be on the chip. NRZI coding and
+bit stuffing would be built from a branch on a data bit (note 18), four ticks
+of the 33 clocks a bit has; no program here does either. If the host encodes
+both data lines instead, it must deliver 375 kB/s without a gap, more than the
+port's 255 kB/s. A device must answer a token within a few bit times and the
+host gives up after 18, which is 600 clocks: too short for the host to read the
+token and push a reply. And receiving needs clock recovery on every edge.
 
 **13, 10 Mbit Ethernet.** At 50 MHz a half bit is 2.5 clocks, so the
 Manchester waveform cannot be made at all. At 60 MHz it is 3 clocks and the
 pins could do it. The data cannot get there: a frame is at least 72 bytes
 with no gap at 1.25 MB/s, against 4-byte FIFOs and a 0.3 MB/s host port. The
-engine also cannot Manchester-encode, having no operation on a data bit.
+A Manchester encoder would be built from a branch on a data bit (note 18),
+which costs four ticks a bit: it has not been written, and at 3 clocks per
+half bit there is no room for it.
 What does fit on paper is the link pulse: 100 ns every 16 ms is 5 clocks and
 a counted wait.
 
@@ -767,6 +804,30 @@ so sigrok's decoder is the only outside check. The tests are
 tests/test_mdio_controller.py and test/test_mdio_chip.py. Clause 45 frames
 take the same program with other bytes from the host; they were not tested.
 
+**18, UART with a parity bit.** programs/uart_tx_parity.s sends 8E1 frames and
+works out the parity bit itself: the host pushes the data byte, as for
+uart_tx.s. The chip has no instruction that tests a data bit, and this program
+does it with four: MOV ISR, OSR copies what is left of the byte, IN NULL, 7
+shifts the copy left by seven so that only the bit that goes out next is left,
+and MOV X, ISR and JMP !X branch on it. A JMP takes one tick whether it jumps
+or not, so a 0 and a 1 take the same time and every bit of a frame is 8 ticks.
+As in row 9's second program the bit loop is there twice and the copy the
+engine is in is the parity so far. The cost: six instructions a data bit where
+uart_tx.s executes two, 23 words against 8, and X, Y and ISR all in use, so the
+same engine cannot receive. For odd parity two SETP levels are swapped; that
+was not tested. tests/test_uart_parity.py compares every clock of the line with
+the 8E1 frame of each byte, with its own decoder (mockingbird/uartx.py, checked
+on frames written out by hand): all 256 bytes back to back at 115200 baud,
+where a frame is exactly 4752 clocks, the same at CLKDIV 27 and 108, 22 bytes
+each alone that take every way through the two copies, a host slower than the
+line, and a CLR in the middle of a frame. On the RTL, test/test_parity_chip.py
+sends twelve bytes while row 9's checking receiver runs on another engine: the
+line is the model's level for level, and sigrok's uart decoder, set to even
+parity, reads the twelve bytes with a parity bit and no error. sigrok reads a
+bit once in its middle, so the bit lengths rest on the comparison per clock. No
+real UART has been on the line, and there is no receiver with a parity check
+yet.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -774,7 +835,7 @@ Ranked by how many rows each one blocks or hurts.
 | Gap | What the probe saw | Rows |
 |---|---|---|
 | A. Host throughput and FIFO depth | One byte per 196 clocks, one direction per frame, 4 bytes of buffer | blocks 13 and 12; caps 3, 6 and 7 well below what the pins can do; 14 needs 103 kB/s for a whole frame with 39 us of slack |
-| B. No operation on a data bit | OUT can only put OSR bits on pins or directions. No test, invert or XOR, so no line coding, stuffing, parity or CRC in the engine | 11, 12, 13; parity in 8 and 9 |
+| B. No instruction tests a data bit | OUT can only put OSR bits on pins or directions, and there is no XOR, so no CRC in the engine. A program can still branch on a data bit: JMP PIN on a bit that is on a pin, one word and one tick (row 9), and four words and four ticks on the bit OSR sends next, with X and ISR taken (row 18). Both rows keep a parity that way, in two copies of the bit loop. Line coding and stuffing would be built the same way and have not been tried | 11, 12, 13; the parity of 8 is still the host's |
 | C. 32 words, no subroutines | The I2C write alone is 31 words, and so is the I2C pump | 5 fits only with the host running the transaction; 15 was expected to be tight and takes 23 words; 11 and 12 are far over |
 | D. WAIT watches one pin and never times out | A missing or misbehaving device parks the engine until the host clears it | 6, 9, 10; a stuck clock stretch in 4 and 5. Not 15, which was listed here on paper: its program has no WAIT |
 | E. One engine | UART transmit and receive cannot run together | every row; the page counts concurrency as a plus |
@@ -787,9 +848,11 @@ Ranked by how many rows each one blocks or hurts.
 What worked in the chip's favour: the delay field made retiming a bit rate a
 matter of editing numbers; OUT to a pin group made JTAG's two outputs one
 instruction; OUT to a direction bit made open-drain buses natural; pins that
-keep their state across a clear leave room for swapping programs mid-task;
-OUT to a single pin gave WS2812 its pulse-width coding with no bit test; and
-the status byte shows a finished frame as stalled with an empty TX FIFO.
+keep their state across a clear leave room for swapping programs mid-task; OUT
+to a single pin gave WS2812 its pulse-width coding with no bit test; a JMP that
+takes one tick whether it jumps or not made both ways through a bit test the
+same length (row 18); and the status byte shows a finished frame as stalled
+with an empty TX FIFO.
 
 ## Also on the competition page
 
@@ -800,7 +863,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 5, 6, 7, 8, 9, 14, 15, 16 and 17, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 14, 15, 16, 17 and 18, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -825,5 +888,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py -q
 ```
