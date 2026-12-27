@@ -1,0 +1,30 @@
+name: formal
+on: [push, workflow_dispatch]
+jobs:
+  formal:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+
+      # Yosys from the Ubuntu package, SymbiYosys and the Yices solver from source
+      - name: Install the proof tools
+        run: sh verification/formal/install-tools.sh
+
+      # three full proofs by induction of src/, see verification/formal/README.md
+      - name: Prove the FIFO, the engine and the chip's byte handoffs
+        run: make -C verification/formal prove
+
+      # a proof about situations that cannot happen would be empty
+      - name: Show that the FIFO and engine situations are reachable
+        run: make -C verification/formal reach
+
+      - name: upload the proof logs
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: formal-logs
+          path: |
+            verification/formal/*_prove/logfile.txt
+            verification/formal/*_cover/logfile.txt
+            verification/formal/*_prove/engine_0/*.vcd
