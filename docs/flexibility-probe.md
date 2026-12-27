@@ -130,6 +130,12 @@ and high phases, for SENT sensors, radio control receivers and tachometers; and
 48, a character display with an HD44780. Claude wrote the three programs and
 all the tests at my request; see docs/ai-use.md.
 
+*Note, 2026-12-27, LIN slaves.* Two more rows are new: 49, a LIN slave that
+answers the header of its frame; and 50, a LIN listener that reads the response
+of a frame. With the master of row 23 they are both ends of a LIN bus, and a
+chip-level test runs the three on three engines. Claude wrote the two programs
+and their tests at my request; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -212,9 +218,11 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 46 | I2S microphone, 24 bits (version 1 chip) | Fits in 28 words: the chip makes the bit clock and the word select and reads the left word, three bytes a sample. A host that falls behind stops the clock (note 46) | program and tests by Claude: model tests in `tests/test_i2s_rx.py` with a simulated microphone: both ends of the range and random samples; the two clocks, tick by tick; the first left word after a program that left WS low or high; how late the microphone's bit may come, pinned from both sides at three CLKDIVs; a second microphone in the right word; the fastest clock the host port follows, pinned from both sides; a host that does not pop; a CLR in a word; sigrok's i2s decoder naming the words; a chip-level test with five samples at CLKDIV 2 beside row 47, every pad as in the model on every clock, and sigrok's decoder on the chip's pads; 139 versions of the program with one change each, 138 caught and 1 that is the same program: two instructions in an order that makes no difference | proved, for a reader of the left word |
 | 47 | Input capture: SENT sensors, radio control pulses, tachometers (version 1 chip) | Fits in 15 words: a byte for every low and every high phase of a line, its length in looks 2 ticks apart. Finding a SENT message in the bytes and its checksum are the host's (note 47) | program and tests by Claude: model tests in `tests/test_capture.py`: phases of 5 to 513 ticks at 13 places of a look, each timed to 2 ticks, and a period to 2 ticks; phases too long to count, and the phase after one; the shortest phase, pinned from both sides; SENT messages at the standard's tick and 20 % under and over it, with a pause pulse, with a wrong nibble, and the slowest tick pinned from both sides; pulses of a radio control receiver; a square wave of 25 kHz; the fastest line the host port follows, pinned from both sides; a host that does not pop; a CLR in a phase; sigrok's pwm decoder measuring 20 periods and duty cycles of the same line; a chip-level test with a SENT message at CLKDIV 4 beside row 46, every pad as in the model on every clock; 72 versions of the program with one change each, 67 caught and 5 that still meet the header: four with a tick more or less after one of the waits for an edge, inside the 2 ticks the header gives, and two instructions in an order that makes no difference | proved, for the times; SENT in part |
 | 48 | HD44780 character display, 4-bit interface (version 1 chip) | Fits in 11 words: RS, E and four data lines, a byte from the host for every write of four bits, with the display's waits made by the program. Write only: the busy flag is not read (note 48) | program and tests by Claude: model tests in `tests/test_hd44780.py` with a simulated display that checks the bus times and the waits of its data sheet at every write: the start and two lines of text; random text at random places of a 20 x 4 display with clears and homes; all 256 character codes and a character of the host's own; the times on the pins; the long waits; a clear and a start without their waits, which the display refuses; the lowest CLKDIV for three oscillator speeds and for the width of E, each pinned from both sides; more bytes than the FIFO holds; a CLR in a write and a start after pins left anywhere, each followed by the start that brings the display back in step; a chip-level test with a start and two characters at CLKDIV 2, every pad as in the model on every clock; 54 versions of the program with one change each, 51 caught and 3 that still meet the header: a tick more before the first byte, two instructions in an order that makes no difference, and the name RS on another pin, which no instruction uses | proved against a simulated display |
+| 49 | LIN slave that publishes (version 1 chip) | Fits in 30 words: it finds the break, reads the sync byte and the identifier, and sends the response the host pushed for that identifier, data and checksum. The sync byte is not measured, and the checksum is the host's (note 49) | program and tests by Claude: model tests in `tests/test_lin_slave.py` on a simulated bus with a master and other slaves: every one of the 64 identifiers answered by its slave only; responses of 1 to 8 data bytes with both kinds of checksum; three responses in the FIFO; another slave's bytes of zeros; how long a break has to be and how fast and slow the master may be, each pinned from both sides; long breaks, delimiters and spaces in the header; a header with nothing to send; a byte that comes late; a CLR in a response; a start while the bus is low; sigrok's uart and lin decoders naming the frame and checking its checksum; a chip-level test with the master of row 23 and row 50's listener on three engines, every pad as in the model on every clock, and sigrok's decoders on the chip's bus; 147 versions of the program with one change each, 131 caught and 16 that still meet the header: six spare ticks where nothing near is timed, nine changes to how the sync byte, whose value the program does not use, is passed over, and a jump that lands in the same place | proved |
+| 50 | LIN listener (version 1 chip) | Fits in 28 words: it finds the break, reads the identifier, and pushes the bytes of the response of the one frame the host asked for, whoever sends them. The host gives the length and checks the checksum (note 50) | program and tests by Claude: model tests in `tests/test_lin_listen.py` on the same simulated bus: only its identifier's frames; responses of 1 to 8 data bytes; eight requests in the FIFO; response spaces and spaces between bytes; how fast and slow a sender may be and how long a break has to be, each pinned from both sides; a host that does not pop; a response that never comes, and the CLR that recovers; requests that come late; a start while the bus is low; the chip-level test of row 49, in which it reads the slave's response; 136 versions of the program with one change each, 119 caught and 17 that still meet the header: five spare ticks, eleven changes to how the sync byte is passed over, and a jump that lands in the same place | proved |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
-stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 48 were added the same day.
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 50 were added the same day.
 
 What each row needs from the chip:
 
@@ -268,6 +276,8 @@ What each row needs from the chip:
 | 46 | 0 / 3 for a sample: 48.8 k a second at CLKDIV 6 | not used | the program waits at its PUSH with SCK high: the clock stops and the bytes stay three to a sample | CLKDIV 6: SCK 1.0417 MHz, a sample at 16.28 kHz. CLKDIV 2: 3.125 MHz and 48.83 kHz, the fastest the host port follows | CLKDIV 7: 1.0714 MHz and 16.74 kHz |
 | 47 | 0 / 1 for every phase of the line; the port follows a phase every 200 clocks | not used | the byte is lost and RX_OVF is set; the host no longer knows low from high and clears the engine | CLKDIV 19: a look of 0.76 us, for a SENT tick of 2.4 to 3.6 us. CLKDIV 200: a look of 8 us, for pulses of 1 to 2 ms | CLKDIV 23 and 240: looks of 0.767 and 8 us |
 | 48 | 1 for a write of four bits, 2 for a character: 7.3 k characters a second / 0 | the program waits with E low and the last four bits on the lines | not used | CLKDIV 60: a tick of 1.2 us, a write every 68.4 us. CLKDIV 33 is the lowest for a display whose oscillator runs at the data sheet's 270 kHz | CLKDIV 72: the same times |
+| 49 | 2 and the response's bytes for a response / 0 | the program waits at its PULL and headers pass unanswered; inside a response it waits with the bus let go, which makes a gap | not used | CLKDIV 326: 19172 baud, where LIN's fastest rate is 19200. The master may be 4.6 % faster or slower | CLKDIV 391: 19182 baud |
+| 50 | 2 for a frame / the response's bytes, 1.9 k a second at most | the program waits at its PULL and frames pass unread | the byte is lost and RX_OVF is set; the program goes on | CLKDIV 326: 19172 baud. A sender may be 3.7 % faster or 4.6 % slower | CLKDIV 391: 19182 baud |
 
 ## Notes per row
 
@@ -1927,6 +1937,73 @@ host's; the 8-bit interface was not tried; whether a display on 5 V takes the
 chip's 3.3 V on its inputs was not checked; and no display has been on the
 pins.
 
+**49, LIN slave.** Row 23 is the master's side of LIN: the break, the sync byte
+and the identifier, and the response too when the master publishes the frame.
+Most frames on a LIN bus are answered by a slave: the master sends the header
+and the slave that owns the identifier sends the data and the checksum right
+after it. programs/lin_slave.s, 30 words, does that for one identifier at a
+time. The host pushes the protected identifier, the number of bytes less one,
+and the bytes. The program waits for a break, which is the line low for 83
+ticks, 10.4 bit times, or more; it reads the sync byte and the identifier,
+compares the identifier with the one it holds by JMP X!=Y, and if they are the
+same sends the bytes, the first start bit 2 bit times after the identifier's
+stop bit began. Then it takes the next identifier from the FIFO. A host on a
+serial line could not answer a header in time itself; here the response waits
+in the FIFO before the header comes. With CLKDIV 326 the rate is 19172 baud.
+tests/test_lin_slave.py runs the program on a simulated bus that is low while
+anyone pulls it low, with a master and other slaves. For each of the 64
+identifiers the slave answers its own header and not one that differs in one
+bit. Responses of 1 to 8 data bytes are whole, with LIN 1's checksum and LIN
+2's. Another slave's eight bytes of zeros are not taken for a break. Measured
+and pinned from both sides: low for 83 ticks is a break and for 82 it is not; a
+master whose bit is 4.6 % shorter or longer than the chip's is answered at
+every place of a tick, and one 6.5 % shorter or 6.9 % longer is not. LIN allows
+a master 0.5 %. A whole frame of four data bytes takes 85.1 bit times, where
+LIN allows 117.6. A pad is low from reset, and a program started while the bus
+is still low waits for it to rise; a test holds the bus low for 47 bit times
+and the first header after it is answered. sigrok's uart and lin decoders read
+the bus: the master's header and the slave's response are one frame to them,
+and the checksum, which that decoder computes itself, is right; with a wrong
+checksum from the host it says so. On the RTL, test/test_lin_chip.py runs a bus
+of three engines at CLKDIV 8: the master of row 23 sends a header that nobody
+has and one for the slave, the slave answers the second, and the listener of
+row 50 pushes the response; every pad is the model's on every clock, and
+sigrok's decoders name the frame from the chip's bus. The shortfalls: the sync
+byte is not measured, so the chip's clock has to be as good as a crystal; one
+identifier at a time, in the order the host pushed them, so a slave with
+several frames has to know the schedule; the program does not read back what it
+sends, so it does not see a second slave that answers too; the checksum is the
+host's; TX is low from the chip's reset until the program starts, which holds
+the bus; sleep and wake-up were not tried; and no transceiver has been on the
+pins.
+
+**50, LIN listener.** The other half of a slave, and a master's way to read
+what a slave answers: programs/lin_listen.s, 28 words, has one input. The host
+pushes the protected identifier of a frame and the number of bytes in its
+response less one; a frame's length belongs to its identifier. The program
+finds the break as row 49 does, reads the identifier, and if it is the one
+asked for pushes the bytes that follow, that many, with a PUSH that does not
+wait. Then it takes the next request. Each bit is read 3 to 4 ticks after it
+began, as in uart_rx.s. tests/test_lin_listen.py runs it on the bus of row 49.
+Only the frames with its identifier are pushed, among frames whose identifier
+differs in one bit and frames full of zeros. Eight requests wait in the FIFO
+and take eight frames in turn. The response may begin right after the
+identifier or 20 bit times later. Measured and pinned from both sides, at
+CLKDIV 54: a sender whose bit is 3.7 % shorter to 4.6 % longer than the chip's
+is read whole with its bytes back to back, at every place of a tick, and one
+7.4 % shorter or 6.9 % longer is not. Claude's first version waited for the
+line to be high before each start bit, and lost a first byte of 0x00 from a
+sender half a percent fast with no space after the identifier; the test of
+sender speeds showed it, and the program now goes to the start bit directly, as
+uart_rx.s does. A host that does not pop loses bytes, with RX_OVF set, and the
+program goes on. On the RTL the listener runs beside rows 23 and 49 and pushes
+the slave's response, data and checksum. The shortfalls: the stop bits are not
+checked, and neither is the checksum, which is the host's; a response that
+never comes, or is shorter than asked, leaves the program waiting for a start
+bit, and it then takes the next break for a byte, so the host has to clear the
+engine when a frame does not come in its time; one frame for every request; and
+no transceiver has been on the pin.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -1967,7 +2044,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47 and 48 and the link pulse of row 13, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49 and 50 and the link pulse of row 13, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -1992,5 +2069,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py tests/test_gamepad.py tests/test_ir_pattern_tx.py tests/test_cec_tx.py tests/test_centronics.py tests/test_spi_parts.py tests/test_i2s_rx.py tests/test_capture.py tests/test_hd44780.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py tests/test_gamepad.py tests/test_ir_pattern_tx.py tests/test_cec_tx.py tests/test_centronics.py tests/test_spi_parts.py tests/test_i2s_rx.py tests/test_capture.py tests/test_hd44780.py tests/test_lin_slave.py tests/test_lin_listen.py -q
 ```

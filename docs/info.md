@@ -124,6 +124,7 @@ voltage needs a level shifter.
 | Low-speed USB | D+, D- | not checked: the two pads to the two lines. The pads' edges are faster than the 75 to 300 ns of a low-speed driver, and a device is marked by 1.5 k from D- to 3.3 V; what else a port needs is in the standard | not checked | not checked |
 | DMX512, Modbus RTU | TX, DE | not checked: an RS-485 transceiver between the pins and the bus, TX to its driver input and DE to its driver enable, and the bus's termination | not checked | not checked |
 | LIN | TX | not checked: a LIN transceiver; the bus is one wire at the battery's voltage | not checked | not checked |
+| LIN slave, LIN listener | TX and RX; RX alone for the listener | not checked: a LIN transceiver, as for the master | not checked | not checked |
 | MIDI | TX, RX | not checked: MIDI is a current loop, with an opto-isolator at every input | not checked | not checked |
 | I2S | SCK, WS, SD | not checked: direct to a DAC or amplifier with 3.3 V inputs that needs no master clock | not checked | not checked |
 | NEC infrared | IR, and a second pad left open | not checked: a transistor and a resistor between the pin and an infrared LED; the pin is high for on | not checked | not checked |
