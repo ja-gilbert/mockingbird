@@ -106,6 +106,11 @@ lines between a card reader and a door controller, with a program for each
 side; and 34, the forward frames of DALI, the lighting bus. Claude wrote the
 three programs and their tests at my request; see docs/ai-use.md.
 
+*Note, 2026-12-27, receiving.* Two more rows are new: 35, a receiver for the
+NEC infrared protocol of row 26, behind a receiver module; and 36, a decoder
+that keeps the position of an incremental encoder. Claude wrote the two
+programs and their tests at my request; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -174,9 +179,11 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 32 | Stepper motor driver, step and direction (version 1 chip) | Fits in 15 words: runs of up to 127 steps, each with its direction and its own speed, so that a row of runs is a ramp. The host counts the position (note 32) | program and tests by Claude: model tests in `tests/test_stepper.py`: every number of steps both ways; high and low times for five speeds; the direction set 4 ticks before the first step; a ramp of seven runs; the times of two common drivers; sigrok's stepper_motor decoder measuring speed and counting the position; a chip-level test with a ramp of 44 steps, every pad as in the model on every clock, with the same decoder; 70 versions of the program with one change each, 69 caught and 1 that still meets the header: a spare tick at the start | proved |
 | 33 | Wiegand, a card reader's two lines, both sides (version 1 chip) | Fits: a transmitter in 25 words, any number of bits up to 256, and a receiver in 9 words that pushes a byte for every pulse. The parity bits and the end of a frame are the host's (note 33) | programs and tests by Claude: model tests in `tests/test_wiegand_tx.py` and `tests/test_wiegand_rx.py`: pulses counted in ticks for a card of 26 bits and nine other lengths; the silence between two frames; sigrok's wiegand decoder reading a card at the transmitter's own rate; the receiver with the shortest and longest pulses that readers send, its shortest pulse and gap pinned from both sides, both lines low, a line stuck low and a host that does not pop; the transmitter's lines into the receiver; a chip-level test with sixteen bits from one engine to another, every pad as in the model on every clock, with the same decoder; 113 versions of the transmitter and 41 of the receiver with one change each, 144 caught and 10 that still meet the headers: spare ticks where nothing is timed, and two instructions in an order that makes no difference | proved |
 | 34 | DALI forward frames, 1200 baud Manchester (version 1 chip) | Fits in 23 words: the start bit, the address byte and the command byte, top bit first, and the idle time before the next frame. Nothing reads a control gear's answer (note 34) | program and tests by Claude: model tests in `tests/test_dali.py`: ten frames held on every clock to lines built from the definition; one frame at the program's own rate; the standard's times; a late second byte; how slow the pad may be, pinned from both sides; sigrok's dali decoder naming the address and the command of six frames; a chip-level test with two frames, every pad as in the model on every clock, with the same decoder; 111 versions of the program with one change each, 108 caught and 3 that still meet the header: a spare tick at the start, twice, and two instructions in an order that makes no difference | proved, for a transmitter |
+| 35 | NEC infrared remote control receiver, behind a receiver module (version 1 chip) | Fits in 32 words: the leader, 32 bits told by when the next burst comes, the repeat code, and a frame that breaks off. Every one is four bytes for the host, which checks the inverted bytes (note 35) | program and tests by Claude: model tests in `tests/test_ir_nec_rx.py`: six frames, a key held down, a 16-bit address; the line of row 26's transmitter; remote controls 15 % fast and slow with bursts 100 us shorter to 160 us longer, and the limits pinned from both sides; how long a leader is; bursts that are no leader; a frame that breaks off after 1 to 32 bursts; a host that does not pop; sigrok's ir_nec decoder reading the line that the program reads; a chip-level test with row 26's transmitter on one engine and this program on another, every pad as in the model on every clock; 150 versions of the program with one change each, 132 caught and 18 that still meet the header: spare ticks where nothing near is timed, four other ways to the same place, and two instructions in an order that makes no difference | proved |
+| 36 | Incremental encoder, quadrature decoder (version 1 chip) | Fits in 22 words: the position as a byte after every edge of A, two for a period, up and down and round the ends of the byte. The edges of B are not counted and there is no index input (note 36) | program and tests by Claude: model tests in `tests/test_quadrature.py`: every byte held to the count of A's edges on walks that turn round at every place of a period; both ends of the byte; the fastest encoder, pinned from both sides; how soon B may follow A; a contact that bounces; a host that does not pop; sigrok's rotary encoder decoder counting the same lines; a chip-level test on a third engine beside row 35's two, every pad as in the model on every clock; 98 versions of the program with one change each, 93 caught and 5 that still meet the header: a tick more on a path that is not the longest | proved |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
-stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 34 were added the same day.
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 36 were added the same day.
 
 What each row needs from the chip:
 
@@ -216,6 +223,8 @@ What each row needs from the chip:
 | 32 | 2 bytes for a run of up to 127 steps / 0 | STEP stays low until the next run comes: the motor stops | not used | CLKDIV 50: a tick of 1 us; 1923 to 100,000 steps a second | CLKDIV 60: the same |
 | 33 | sending: 5 bytes for a card of 26 bits / 0. Receiving: 0 / a byte for every bit, 500 a second from a reader | sending: the time to the next pulse grows, which a controller takes for the end of the frame | receiving: the byte is dropped with RX_OVF set | sending: CLKDIV 1250, a tick of 25 us. Receiving: CLKDIV 100, a look at both lines every 8 us | CLKDIV 1500 and 120: the same |
 | 34 | 2 bytes for a frame, 28 ms with its idle time / 0 | between frames the line idles; inside a frame a half bit stretches and the frame is lost | not used | CLKDIV 2604: 1200.08 baud, +0.006 % | CLKDIV 3125: 1200 baud exactly |
+| 35 | 0 / 4 bytes for a frame of 68 ms and 4 for a repeat code | not used | the program waits at its PUSH: frames are lost, the bytes stay in groups of four | CLKDIV 1758: a tick of 35.16 us, 32 to the 1.125 ms of a 0. Remote controls from 16 % fast to 19 % slow are read | CLKDIV 2109: 35.15 us |
+| 36 | 0 / a byte for every edge of A, up to 167 k a second | not used | the byte is dropped with RX_OVF set; the count goes on, so the next byte is the position again | CLKDIV 25: a quarter of a period of 3 us or more, 83,000 periods a second | CLKDIV 30: the same |
 
 ## Notes per row
 
@@ -1445,6 +1454,64 @@ its times are those that Silicon Labs' AN1220 gives for the first edition and
 Beckhoff's documentation of the EL6821 for the second; and no control gear has
 been on the line.
 
+**35, NEC receiver.** programs/ir_nec_rx.s, 32 words, is the receiving side of
+row 26. An infrared receiver module takes the 38 kHz carrier off, and its
+output is low for as long as a burst lasts. A bit is told by when the next
+burst comes: 1.125 ms after the last for a 0, 2.25 ms for a 1. The program
+takes its time from an edge at every bit, so a remote control's own clock may
+be off: after a 0 it is inside the next burst, waits for its end and looks at
+the line 0.8 ms later; after a 1 it waits for the next burst and looks 1.3 ms
+into it. Low is the next burst again, a 0. With CLKDIV 1758 a tick is 35.16 us.
+The host pops four bytes at a time and gets one of three things. A frame is its
+four bytes; the host checks that the last two are inverses. A repeat code,
+which a remote control sends while a key is held, is 0, 0, 0 and a byte from 1
+to 47, what was left of the program's count of the pause after the leader. A
+frame that breaks off is its whole bytes, the bits of the byte it broke off in,
+and 0 for the rest: the program sees it when the next burst is still low 0.9 ms
+in, a leader, fills the group and takes that leader. The three cannot be taken
+for one another: a broken frame's last two bytes are inverses only if it is the
+frame that was sent, and mockingbird/nec.py sorts them. The PUSH waits for the
+host, so a full FIFO costs frames and never the count of four.
+tests/test_ir_nec_rx.py builds the module's output from the protocol's times.
+Measured and pinned from both sides: remote controls from 16 % fast to 19 %
+slow are read with a module that leaves the bursts as they are, and at the
+protocol's speed a module may cut 240 us off every burst or add 340; a first
+burst of 2015 us is a leader and one of 1945 us is not. One test turns the
+bursts of row 26's transmitter into a module's output and reads them; sigrok's
+ir_nec decoder reads the same line as the program. On the RTL,
+test/test_ir_nec_rx_chip.py runs the transmitter on one engine and this program
+on another, with the bench as the module; every pad is the model's on every
+clock. The shortfalls: WAIT has no time limit (gap D), so the rest of a broken
+frame is only pushed when the next burst comes, and the bit of its last burst
+is read as a 1; the program has no filter, so 2 ms of anything is a leader; it
+knows no other protocol; and no receiver module has been on the pin.
+
+**36, quadrature.** An incremental encoder, on a motor or behind a knob, has
+two outputs, square waves a quarter of a period apart; which one changes first
+is the direction. programs/quadrature.s, 22 words, counts the edges of A, two
+for a period: up when A rises with B low or falls with B high, down the other
+way. B is the JMP pin, looked at one tick after the edge of A is seen. The
+engine can only count down, with JMP X--, so a step up is the inverse, a step
+down and the inverse again, and each end of the byte has a word that carries on
+at the other. The position goes to the host as a byte after every edge. It is a
+position and not a step, so that a host which fell behind is right again with
+the next byte it gets: the PUSH does not wait, a full FIFO drops bytes with
+RX_OVF set, and the count goes on. The program waits for A high and A low in
+turn, whatever A does between its looks, so the position is even whenever A is
+low. Two of the four carries can therefore never happen, and the program has no
+words for them; a test holds the reason. A contact that bounces on A counts up
+and down and ends right. tests/test_quadrature.py holds every pushed byte to
+the count of A's edges on walks that turn round at every place of a period,
+with the FIFO emptied on every clock, which no host can do. Measured and pinned
+from both sides: a quarter of a period has to last 6 ticks, 3 us at CLKDIV 25,
+83,000 periods a second; B may follow A after 2 ticks. sigrok's rotary encoder
+decoder counts the same two lines, four to a period, and its count halved is
+every byte. On the RTL the program runs on a third engine beside row 35's two.
+The shortfalls: the edges of B are not counted, which would give four counts
+for a period; there is no index input and no filter; a host that wants more
+than a byte adds up the differences and must not miss 128 edges; and no encoder
+has been on the pins.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -1454,7 +1521,7 @@ Ranked by how many rows each one blocks or hurts.
 | A. Host throughput and FIFO depth | One byte per 196 clocks, one direction per frame, 4 bytes of buffer | blocks 13 and 12; caps 3, 6 and 7 well below what the pins can do; 14 needs 103 kB/s for a whole frame with 39 us of slack |
 | B. No instruction tests a data bit | OUT can only put OSR bits on pins or directions, and there is no XOR, so no CRC in the engine. A program can still branch on a data bit: JMP PIN on a bit that is on a pin, one word and one tick (row 9), and four words and four ticks on the bit OSR sends next, with X and ISR taken (row 18). Both rows keep a parity that way, in two copies of the bit loop. Manchester coding is built on a branch of the same kind, on the pad read back (row 20). Bit stuffing is built on both, with a count in Y (rows 11 and 12), and NRZI on the pad read back (row 12). Where X and ISR are both taken, the bit goes out on a spare pad and is read back from it, two words (row 26). In row 33 the pad read back picks which of two lines gets the pulse | 11, 12, 13; the parity of 8 is still the host's |
 | C. 32 words, no subroutines | The I2C write alone is 31 words, and so is the I2C pump | 5 fits only with the host running the transaction; 15 was expected to be tight and takes 23 words; 11 and 12 are far over |
-| D. WAIT watches one pin and never times out | A missing or misbehaving device parks the engine until the host clears it. A program can wait with a time limit in a loop of two JMPs, one on the pin and one that counts down, and then sees the edge up to two ticks late (row 20's receiver) | 6, 9, 10, 27, 28; a stuck clock stretch in 4 and 5. Row 33's receiver has to watch two pins and looks at them in a loop of four instructions instead. Not 15, which was listed here on paper: its program has no WAIT |
+| D. WAIT watches one pin and never times out | A missing or misbehaving device parks the engine until the host clears it. A program can wait with a time limit in a loop of two JMPs, one on the pin and one that counts down, and then sees the edge up to two ticks late (row 20's receiver) | 6, 9, 10, 27, 28; a stuck clock stretch in 4 and 5. Row 33's receiver has to watch two pins and looks at them in a loop of four instructions instead. Row 35 pushes the rest of a frame that broke off only when the next burst comes. Not 15, which was listed here on paper: its program has no WAIT |
 | E. One engine | UART transmit and receive cannot run together | every row; the page counts concurrency as a plus |
 | F. Bit rate is CLKDIV times ticks per bit | A new rate can mean editing the program's delay fields, not just CLKDIV | 2; 13 at 50 MHz; 14 at 60 MHz |
 | G. Reaction time of four clocks | 2 synchronizer, 1 tick, 1 output register. Measured in row 6, where it sets the speed: with the three clocks of the 50 ns rule the shortest SCK half period is 7 clocks | 6, 12 |
@@ -1484,7 +1551,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33 and 34 and the link pulse of row 13, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35 and 36 and the link pulse of row 13, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -1509,5 +1576,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py -q
 ```

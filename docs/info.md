@@ -135,6 +135,8 @@ voltage needs a level shifter.
 | Stepper | STEP, DIR | not checked: a driver such as an A4988 or a DRV8825 between the pins and the motor | not checked | not checked |
 | Wiegand | D0, D1 | not checked: a pull-up on each line; a reader's lines are 5 V as a rule, so a divider or a level shifter before a receiving pin | not checked | not checked |
 | DALI | TX | not checked: a DALI interface circuit between the pin and the bus, which is 16 V and current-limited; one that inverts wants the levels the other way round | not checked | not checked |
+| NEC infrared receiver | IR | not checked: an infrared receiver module for 38 kHz, whose output is low during a burst; modules for 5 V want a divider or a level shifter | not checked | not checked |
+| Incremental encoder | A, B | not checked: a pull-up on each line for an encoder with open outputs or contacts | not checked | not checked |
 | JTAG | TCK, TMS, TDI, TDO | not checked | not checked | not checked |
 | Manchester, 10BASE-T link pulse | TX, RX, TP | not checked: the programs make and read logic levels; a 10BASE-T port needs a line driver and a transformer | not checked | not checked |
 | MDIO | MDC, MDIO | a pull-up on MDIO, 2.2 kohm for one PHY | the PHY's I/O supply | direct to a PHY with 3.3 V I/O |
