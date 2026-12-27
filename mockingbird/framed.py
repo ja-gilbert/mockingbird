@@ -101,3 +101,32 @@ def read(levels, bit):
             out.append(("break", end - t, t) if end - t >= 11 * bit and not any(mid) else ("error", "no stop bit", t))
             t = end
     return out
+
+
+# ---- the receiving side: programs/dmx512_rx.s
+
+GO = [1, 1]                             # what the host pushes for one frame: two bytes, any values
+
+
+def line(parts, bit, stop=2):
+    """A UART line, a level per clock, bit clocks a bit. parts: ("high",
+    clocks), ("low", clocks) and ("bytes", data[, clocks of mark after
+    each]): a start bit, eight bits, bit 0 first, and stop stop bits."""
+    out = []
+    for kind, what, *more in parts:
+        if kind == "bytes":
+            for byte in what:
+                out += [0] * bit
+                for k in range(8):
+                    out += [(byte >> k) & 1] * bit
+                out += [1] * (stop * bit + (more[0] if more else 0))
+        else:
+            out += [1 if kind == "high" else 0] * int(what)
+    return out
+
+
+def dmx_line(slots, bit, start_code=0, break_bits=22, mark_bits=2, between=0):
+    """The parts of a DMX512 frame for line(): a break of 88 us, the
+    shortest a receiver has to take, a mark of 8 us, the start code and the
+    slots, with between clocks of mark after each."""
+    return [("low", break_bits * bit), ("high", mark_bits * bit), ("bytes", [start_code, *slots], between)]
