@@ -145,6 +145,10 @@ voltage needs a level shifter.
 | Infrared remote (RC-5, RC-6, SIRC) | IR, a bidirectional pad | not checked: a transistor and a resistor between the pin and an infrared LED, and a pull-down at the transistor's input; the pin is high for on and not driven for off | not checked | not checked |
 | HDMI CEC | CEC, a bidirectional pad | not checked: the bus's pull-up to 3.3 V, which a TV has; the pad only pulls low | not checked | not checked |
 | Centronics printer port | D0 to D7 on the eight bidirectional pads, STROBE, BUSY | not checked: a printer on 5 V wants a divider or a level shifter on BUSY | not checked | not checked |
+| SPI flash, AVR programming | as SPI; an AVR's RESET on CS | not checked: an AVR on 5 V wants level shifters | not checked | not checked |
+| I2S microphone | SCK, WS, SD | not checked: a pull-down on SD | not checked | not checked |
+| Input capture (SENT, radio control, tachometer) | SIG | not checked: a line on 5 V wants a divider or a level shifter | not checked | not checked |
+| HD44780 character display | D4 to D7, RS, E | not checked: the display's R/W tied low; its supply and contrast | not checked | not checked |
 | JTAG | TCK, TMS, TDI, TDO | not checked | not checked | not checked |
 | Manchester, 10BASE-T link pulse | TX, RX, TP | not checked: the programs make and read logic levels; a 10BASE-T port needs a line driver and a transformer | not checked | not checked |
 | MDIO | MDC, MDIO | a pull-up on MDIO, 2.2 kohm for one PHY | the PHY's I/O supply | direct to a PHY with 3.3 V I/O |

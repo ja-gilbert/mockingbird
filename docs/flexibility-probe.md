@@ -123,6 +123,13 @@ remote controls whose frames are made of units, RC-5, RC-6 and Sony's; 43, an
 initiator for HDMI CEC; and 44, a Centronics printer port. Claude wrote the
 four programs and their tests at my request; see docs/ai-use.md.
 
+*Note, 2026-12-27, meters.* Four more rows are new: 45, a serial flash and an
+AVR in programming mode on the shipped SPI controller, with no new program; 46,
+a reader for I2S microphones; 47, input capture, the lengths of a line's low
+and high phases, for SENT sensors, radio control receivers and tachometers; and
+48, a character display with an HD44780. Claude wrote the three programs and
+all the tests at my request; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -201,9 +208,13 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 42 | Infrared remote controls in units: RC-5, RC-6, Sony SIRC (version 1 chip) | Fits in 20 words: a pattern of up to 256 units, each a burst of the carrier or a pause. RC-5 as the file stands; RC-6 and SIRC with CLKDIV and one number changed. The LED's driver needs a pull-down (note 42) | program and tests by Claude: model tests in `tests/test_ir_pattern_tx.py`: the LED on every clock against patterns of 1 to 256 units; the carrier and the unit at CLKDIV 234; RC-5 frames built from the protocol's definition, and frames one after the other 114.0 ms apart; RC-6 and SIRC frames with the two numbers changed; a byte that comes late; a CLR in a burst; sigrok's ir_rc5 and ir_rc6 decoders, behind a simulated receiver module, naming toggle bit, address and command; a chip-level test with an RC-5 frame at CLKDIV 2 beside rows 41 and 43, every pad as in the model on every clock, and sigrok's ir_rc5 decoder on the chip's pad; 92 versions of the program with one change each, 88 caught and 4 that still meet the header: a tick more before the first frame, and three times two instructions in an order that makes no difference to the LED | proved, for a transmitter |
 | 43 | HDMI CEC (version 1 chip) | Fits in part. An initiator in 31 words that waits for a free line, sends the start bit and blocks of ten bits, and reads the acknowledge bit of each. A message that is not taken ends there and the program stops until the host clears it. Nothing on the chip answers as a follower, and the program does not listen while it sends (note 43) | program and tests by Claude: model tests in `tests/test_cec_tx.py` with a simulated bus and a follower that holds every time to the bus's limits: messages of 1 to 16 blocks to one follower and to all; a message that nobody takes and one to all that is refused, each ending where the bus says; where the acknowledge bit is read, pinned from both sides; the wait for a free line, pinned from both sides; message after message; bytes that come late; a host that does not pop; a CLR in a start bit; a pad left high by another program; sigrok's cec decoder naming three messages; a chip-level test with a message that is acknowledged and one that is not, beside rows 41 and 42, every pad as in the model on every clock, and sigrok's decoder on the chip's line; 147 versions of the program with one change each, 141 caught and 6 that still meet the header: three spare ticks, two changes to the instruction that only fills the start bit's time, and two instructions in an order that makes no difference | proved, for an initiator |
 | 44 | Centronics printer port (version 1 chip) | Fits in 9 words: eight data lines that change in one clock, STROBE, and BUSY to hold the next byte back. It takes all eight bidirectional pads. ACK and the printer's other lines are not read (note 44) | program and tests by Claude: model tests in `tests/test_centronics.py` with a simulated printer that measures every strobe: random bytes with random busy times, more than the FIFO holds; every line by itself; the times before, in and after a strobe; how late BUSY may rise, pinned from both sides; a printer that is busy for 10 ms; four other CLKDIVs down to 1; a byte that comes late; a CLR in a strobe; sigrok's parallel decoder reading the bytes at STROBE's fall; a chip-level test with 15 bytes to a printer that is busy after three of them, every pad as in the model on every clock, and sigrok's decoder on the chip's lines; 50 versions of the program with one change each, 49 caught and 1 that is the same program: the name BUSY on another pin, and no instruction uses the name | proved |
+| 45 | SPI flash memory and AVR in-system programming | Fit with the shipped mode 0 controller of row 3 and no new program: a flash instruction is one of its frames, and an AVR's RESET is its CS, so a programming session is a frame of up to 64 instructions (note 45) | tests by Claude in `tests/test_spi_parts.py` with both parts simulated. The flash, as a W25Q80DV answers, at CLKDIV 3: identification; a page written, the status asked until it is done, and read back; a program without write enable; a sector erase; the longest read of a frame, 252 bytes; how late the part may answer, pinned from both sides at two CLKDIVs. The AVR, as an ATmega168 answers, at CLKDIV 40: the signature; a page loaded, written and read back; an instruction without programming enable; the 20 ms after RESET, which the host makes; the halves of SCK against the part's rule. sigrok's spiflash and avr_isp decoders name the instructions of both. Model only | proved in the model |
+| 46 | I2S microphone, 24 bits (version 1 chip) | Fits in 28 words: the chip makes the bit clock and the word select and reads the left word, three bytes a sample. A host that falls behind stops the clock (note 46) | program and tests by Claude: model tests in `tests/test_i2s_rx.py` with a simulated microphone: both ends of the range and random samples; the two clocks, tick by tick; the first left word after a program that left WS low or high; how late the microphone's bit may come, pinned from both sides at three CLKDIVs; a second microphone in the right word; the fastest clock the host port follows, pinned from both sides; a host that does not pop; a CLR in a word; sigrok's i2s decoder naming the words; a chip-level test with five samples at CLKDIV 2 beside row 47, every pad as in the model on every clock, and sigrok's decoder on the chip's pads; 139 versions of the program with one change each, 138 caught and 1 that is the same program: two instructions in an order that makes no difference | proved, for a reader of the left word |
+| 47 | Input capture: SENT sensors, radio control pulses, tachometers (version 1 chip) | Fits in 15 words: a byte for every low and every high phase of a line, its length in looks 2 ticks apart. Finding a SENT message in the bytes and its checksum are the host's (note 47) | program and tests by Claude: model tests in `tests/test_capture.py`: phases of 5 to 513 ticks at 13 places of a look, each timed to 2 ticks, and a period to 2 ticks; phases too long to count, and the phase after one; the shortest phase, pinned from both sides; SENT messages at the standard's tick and 20 % under and over it, with a pause pulse, with a wrong nibble, and the slowest tick pinned from both sides; pulses of a radio control receiver; a square wave of 25 kHz; the fastest line the host port follows, pinned from both sides; a host that does not pop; a CLR in a phase; sigrok's pwm decoder measuring 20 periods and duty cycles of the same line; a chip-level test with a SENT message at CLKDIV 4 beside row 46, every pad as in the model on every clock; 72 versions of the program with one change each, 67 caught and 5 that still meet the header: four with a tick more or less after one of the waits for an edge, inside the 2 ticks the header gives, and two instructions in an order that makes no difference | proved, for the times; SENT in part |
+| 48 | HD44780 character display, 4-bit interface (version 1 chip) | Fits in 11 words: RS, E and four data lines, a byte from the host for every write of four bits, with the display's waits made by the program. Write only: the busy flag is not read (note 48) | program and tests by Claude: model tests in `tests/test_hd44780.py` with a simulated display that checks the bus times and the waits of its data sheet at every write: the start and two lines of text; random text at random places of a 20 x 4 display with clears and homes; all 256 character codes and a character of the host's own; the times on the pins; the long waits; a clear and a start without their waits, which the display refuses; the lowest CLKDIV for three oscillator speeds and for the width of E, each pinned from both sides; more bytes than the FIFO holds; a CLR in a write and a start after pins left anywhere, each followed by the start that brings the display back in step; a chip-level test with a start and two characters at CLKDIV 2, every pad as in the model on every clock; 54 versions of the program with one change each, 51 caught and 3 that still meet the header: a tick more before the first byte, two instructions in an order that makes no difference, and the name RS on another pin, which no instruction uses | proved against a simulated display |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
-stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 44 were added the same day.
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 48 were added the same day.
 
 What each row needs from the chip:
 
@@ -253,6 +264,10 @@ What each row needs from the chip:
 | 42 | 1 for every 8 units, 141 a second for RC-5 / 0 | between frames: any length, the pad is not driven. Inside a frame: the program waits with the LED off, so the pause there is longer | not used | CLKDIV 234: 35.61 kHz and a unit of 889.2 us for RC-5. CLKDIV 236 for RC-6, 35.31 kHz and 443.7 us; CLKDIV 211 for SIRC, 39.49 kHz and 599.2 us | CLKDIV 281, 283 and 253: 35.59, 35.34 and 39.53 kHz |
 | 43 | 2 for a block / 1 for a block, 41 blocks a second | between messages: any length, the line is let go. Inside a message: the program waits with the line let go, and the follower gives the message up | the program waits at its PUSH in the acknowledge bit with the line let go, and the follower gives the message up | CLKDIV 7500: a tick of 150 us, a bit of 2.4 ms | CLKDIV 9000: the same times |
 | 44 | 111 k if the printer is never busy / 0 | the program waits with STROBE high and the last byte on the lines | not used | CLKDIV 50: a tick of 1 us, 9 us a byte. Below CLKDIV 22 the host port is the limit, 255 k a second, and every byte is still right down to CLKDIV 1 | CLKDIV 60: the same times |
+| 45 | host-limited, as row 3: 128 k each way | as row 3: the clock waits with CS low, and so with an AVR's RESET low | the clock waits: the host has to pop a byte for every byte sent | CLKDIV 3 for the flash: SCK 2.78 MHz. CLKDIV 40 for an AVR on its 1 MHz clock: 208 kHz, each half of SCK 2.4 us | not measured: CLKDIV 3 is 3.33 MHz, and CLKDIV 48 gives the AVR the same times |
+| 46 | 0 / 3 for a sample: 48.8 k a second at CLKDIV 6 | not used | the program waits at its PUSH with SCK high: the clock stops and the bytes stay three to a sample | CLKDIV 6: SCK 1.0417 MHz, a sample at 16.28 kHz. CLKDIV 2: 3.125 MHz and 48.83 kHz, the fastest the host port follows | CLKDIV 7: 1.0714 MHz and 16.74 kHz |
+| 47 | 0 / 1 for every phase of the line; the port follows a phase every 200 clocks | not used | the byte is lost and RX_OVF is set; the host no longer knows low from high and clears the engine | CLKDIV 19: a look of 0.76 us, for a SENT tick of 2.4 to 3.6 us. CLKDIV 200: a look of 8 us, for pulses of 1 to 2 ms | CLKDIV 23 and 240: looks of 0.767 and 8 us |
+| 48 | 1 for a write of four bits, 2 for a character: 7.3 k characters a second / 0 | the program waits with E low and the last four bits on the lines | not used | CLKDIV 60: a tick of 1.2 us, a write every 68.4 us. CLKDIV 33 is the lowest for a display whose oscillator runs at the data sheet's 270 kHz | CLKDIV 72: the same times |
 
 ## Notes per row
 
@@ -1774,6 +1789,144 @@ CLR in a strobe makes it 1 to 3 us long; a printer's 5 V BUSY wants a divider
 or a level shifter; the other modes of IEEE 1284 were not tried; and no printer
 has been on the pins.
 
+**45, SPI flash and AVR programming.** No new program. programs/spi_master.s
+takes a count and that many bytes, holds CS low around them and pushes a byte
+for every byte it sent. An instruction of a serial flash memory is one such
+frame: the instruction, an address, and data out or in. tests/test_spi_parts.py
+runs the controller at CLKDIV 3 against a simulated flash that answers as a
+W25Q80DV does. It names itself with EF 40 14. A page of 32 bytes is written
+after a write enable, the host asks for the status in frames of two bytes until
+the part is done, and the page reads back; a program without write enable
+changes nothing; programming only clears bits and a sector erase sets them. A
+frame is 256 bytes at most, so a read brings 252 bytes. Measured and pinned
+from both sides: the part's bit may come 40 ns after SCK fell at CLKDIV 1 and
+240 ns at CLKDIV 3, and not a clock later. An AVR microcontroller is programmed
+over the same four lines while its RESET is held low, and taking RESET high
+ends the session. So RESET goes to the pin the program calls CS, and a session
+is one frame, up to 64 instructions of four bytes. The tests run the controller
+at CLKDIV 40 against a simulated part that answers as an ATmega168 does:
+programming enable, whose third byte comes back as 0x53, and the signature 1E
+94 06 in one frame; 16 words loaded into a page, the page written, and the
+words read back in a later frame; a frame that does not begin with programming
+enable reads nothing. An AVR wants 20 ms between RESET falling and the first
+instruction: the program takes CS low when it has the count and then waits for
+the first byte, so the host pushes the count, waits, and pushes the rest. An
+AVR also wants each half of SCK longer than two periods of its own clock, 1 MHz
+as it leaves the factory: at CLKDIV 40 the halves are 2.4 us, and a test holds
+them to that. sigrok's spiflash and avr_isp decoders, on top of its spi
+decoder, name the instructions of both parts with their addresses and data, and
+the AVR by its signature. The shortfalls: model only, on a program whose chip
+tests are those of row 3; the two parts are simulated from their instruction
+sets as Claude knows them; the flash's busy time and the AVR's write times are
+the host's to wait; reads faster than 0x03, the dual and quad modes, and an
+AVR's fuses and EEPROM were not tried; and neither part has been on the pins.
+
+**46, I2S microphone.** Row 25 sends I2S. This reads it, from a microphone with
+a digital output such as the INMP441: the chip makes the bit clock SCK and the
+word select WS, and the microphone answers on SD with 24 bits, the top bit one
+period after WS fell, and then lets the line go. programs/i2s_rx.s, 28 words,
+makes frames of 64 periods of SCK, 8 ticks each, reads SD one tick after SCK
+rose in periods 1 to 24 of the left word, and pushes three bytes a frame, the
+top byte first. It starts with the right word, so that the first left word
+begins with WS falling whatever the pin was before. With CLKDIV 6, SCK is
+1.0417 MHz and a sample comes at 16.28 kHz, 1.7 % above 16 kHz. The program
+waits for the host only at its PUSH, with SCK high: a host that falls behind
+stops the clock and loses nothing, and the bytes stay three to a sample.
+tests/test_i2s_rx.py runs the program against a simulated microphone that takes
+WS on SCK's rising edge and puts each bit out after the falling edge. The
+largest and smallest samples and random ones arrive whole from the first frame
+on. Measured and pinned from both sides: the microphone's bit may come 27
+clocks, 540 ns, after the falling edge at CLKDIV 6, 7 clocks at CLKDIV 2 and 2
+at CLKDIV 1; and CLKDIV 2, 3.125 MHz and 48.83 kHz, is the fastest clock at
+which a host that pops as fast as the port goes never stops SCK. With 16 bytes
+in the FIFO the clock stops in the sixth frame, and goes on when the host pops.
+A second microphone that sends in the right word does not change the samples.
+sigrok's i2s decoder names each left word. On the RTL, test/test_meters_chip.py
+reads five samples at CLKDIV 2, beside row 47; nobody pops there, so the
+program then holds SCK high with its FIFO full; every pad is the model's on
+every clock, and sigrok's decoder names the five words from the chip's pads.
+The shortfalls: the left word only, so a microphone whose select pin is high is
+not read; three bytes a sample at a fixed 64 periods a frame; a microphone
+whose clock stops takes some time to wake, which is from what Claude knows of
+such parts and was not read; the sample rates are those the divider gives,
+16.28 and 48.83 kHz; and no microphone has been on the pins.
+
+**47, input capture.** Some signals carry their data in the time between edges.
+A SENT sensor, the one-wire link of pressure and throttle sensors in cars,
+sends each four bits as the time from one falling edge to the next: 12 to 27 of
+its ticks of 3 us, after a pulse of 56 that gives the tick. A radio control
+receiver sends a channel as a pulse of 1 to 2 ms. A tachometer sends a period.
+programs/capture.s, 15 words, has one input. From the first falling edge on it
+pushes a byte for every phase of the line, low, high, low: the number of looks,
+2 ticks apart, that found the line where it was. A phase of t ticks gives (t -
+5) / 2. A phase of 515 ticks or more gives 255, and the program waits for its
+end, so the bytes stay in step with the phases. The PUSH does not wait, since
+the line does not. mockingbird/capture.py is the host's side: bytes to ticks,
+to periods, and to SENT messages, found by their pulse of 56 and checked by
+their checksum nibble. tests/test_capture.py feeds the program lines built from
+lengths. Phases of 5 to 513 ticks, with the first edge at 13 places of a look,
+each read to 2 ticks, and so does a low and a high together. Measured and
+pinned from both sides: phases of 86 clocks, 4.5 ticks, are all seen and of
+phases of 76 some are missed; a phase of 513 ticks has a count and one of 515
+has not. With CLKDIV 19 a look is 0.76 us. Six SENT messages of six data
+nibbles, with the nibbles 0 and 15 next to each other, are read with their
+checksums right at a sensor tick of 3 us and at 2.4 and 3.6, the 20 % the
+standard allows, at 13 places of a look; so are messages of three nibbles with
+a pause pulse; a nibble made one tick longer is called a wrong checksum. The
+pulse of 56 has to stay under 255 looks: a tick of 3.82 us is read and 3.84 is
+not, and a sensor with 6 us reads the same with CLKDIV 38. With CLKDIV 200 a
+look is 8 us and the pulses of a radio control receiver read to 8 us. A host
+that pops as fast as the port goes follows a line with a phase every 200
+clocks, and not one with a phase every 180. sigrok's pwm decoder measures 20
+periods and duty cycles of a random line, and they agree with the program's
+bytes to the 2 ticks. On the RTL the program runs at CLKDIV 4 with its input
+moved to input 1, beside row 46, on a SENT message of three data nibbles; every
+pad is the model's on every clock, and the message is read with its checksum
+right. The shortfalls: sigrok has no decoder for SENT, so the messages are held
+only to the protocol as Claude built it from a Microchip page and Wikipedia;
+the status nibble's slow messages are not put together; a tick outside 2.4 to
+3.8 us wants another CLKDIV; a host that loses a byte no longer knows low from
+high and clears the engine; a phase shorter than 4.5 ticks may be missed, and
+then low and high are swapped; a sensor on 5 V wants a divider or a level
+shifter; and no sensor has been on the pin.
+
+**48, HD44780 character display.** The controller of the common 16 x 2 and 20 x
+4 text displays. On its 4-bit interface it has six lines: RS, which tells an
+instruction from a character, E, whose fall takes the data, and D4 to D7; a
+byte is two writes, the high four bits first. programs/hd44780.s, 11 words,
+takes a byte from the host for every write: four data bits, RS, and in the top
+three bits a number of long waits. It puts the five lines out with one OUT,
+raises E a tick later, lowers it after one more, and waits, so that a write
+takes 57 ticks, and 4098 more for each long wait. With CLKDIV 60 a tick is 1.2
+us: E is high for 1.2 us, where the data sheet asks 450 ns; a write takes 68.4
+us, where an instruction takes the display 37 us, or 53 with the slowest
+oscillator it allows; and a long wait is 4.92 ms, for the 1.52 ms of a clear or
+a home and the 4.1 ms after the first write of a start. mockingbird/lcd.py is
+the host's side: it splits bytes, adds the long waits, and has the 14 bytes
+that bring a display into 4-bit mode from any state, as the data sheet's flow
+does. tests/test_hd44780.py runs the program against a simulated display that
+checks at every write what the data sheet asks of the bus at 2.7 V, and refuses
+a write that comes before the last was done. Two lines of text and random text
+at random places, with clears and homes, are on the glass as written; all 256
+character codes arrive. The same bytes without the long wait after a clear, or
+after the first writes of a start, are refused, so the waits are needed and the
+display notes it. Measured and pinned from both sides: CLKDIV 33 is the lowest
+for a display at the data sheet's 270 kHz, 47 for the slowest oscillator it
+allows and 26 for the fastest; below CLKDIV 23 E is too short. A CLR while E is
+high leaves the display with half a byte, and a program before this one may
+leave the pins anywhere: the 14 bytes of a start bring it back in step each
+time. On the RTL the program runs at CLKDIV 2 with the display made 60 times as
+fast in every time it asks for: the first writes of a start, two instructions
+and two characters; every pad is the model's on every clock, and the display
+shows the two characters. The shortfalls: sigrok has no decoder for this bus,
+so the display that judges the program is Claude's own, built from the bus
+times, the waits and the instruction table as read on a copy of the HD44780U
+data sheet and on Wikipedia; R/W is tied low, so the busy flag is not read and
+every wait is a fixed time; the 40 ms between power and the first write are the
+host's; the 8-bit interface was not tried; whether a display on 5 V takes the
+chip's 3.3 V on its inputs was not checked; and no display has been on the
+pins.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -1814,7 +1967,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43 and 44 and the link pulse of row 13, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47 and 48 and the link pulse of row 13, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -1839,5 +1992,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py tests/test_gamepad.py tests/test_ir_pattern_tx.py tests/test_cec_tx.py tests/test_centronics.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py tests/test_gamepad.py tests/test_ir_pattern_tx.py tests/test_cec_tx.py tests/test_centronics.py tests/test_spi_parts.py tests/test_i2s_rx.py tests/test_capture.py tests/test_hd44780.py -q
 ```
