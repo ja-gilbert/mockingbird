@@ -144,6 +144,8 @@ voltage needs a level shifter.
 | HX711 | SCK, DOUT | not checked: an HX711 board on the supply of the pins; one on 5 V wants a divider or a level shifter on DOUT | not checked | not checked |
 | Gamepad (NES, SNES, 4021) | LATCH, CLK, DATA | not checked: a pad on 5 V wants a divider or a level shifter on DATA; a 74HC165 wants an inverter on LATCH | not checked | not checked |
 | Infrared remote (RC-5, RC-6, SIRC) | IR, a bidirectional pad | not checked: a transistor and a resistor between the pin and an infrared LED, and a pull-down at the transistor's input; the pin is high for on and not driven for off | not checked | not checked |
+| DALI with answers | TX and RX | not checked: a DALI interface circuit with both directions between the pins and the bus; RX is the bus's level, with the chip's own frames on it | not checked | not checked |
+| RC-5 infrared receiver | RX | not checked: an infrared receiver module for 36 kHz, whose output is low during a burst; modules for 5 V want a divider or a level shifter | not checked | not checked |
 | HDMI CEC | CEC, a bidirectional pad | not checked: the bus's pull-up to 3.3 V, which a TV has; the pad only pulls low | not checked | not checked |
 | Centronics printer port | D0 to D7 on the eight bidirectional pads, STROBE, BUSY | not checked: a printer on 5 V wants a divider or a level shifter on BUSY | not checked | not checked |
 | SPI flash, AVR programming | as SPI; an AVR's RESET on CS | not checked: an AVR on 5 V wants level shifters | not checked | not checked |
