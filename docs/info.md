@@ -121,6 +121,7 @@ voltage needs a level shifter.
 | SPI | CS, SCK, MOSI, MISO | nothing | the device's supply | direct to a 3.3 V device |
 | I2C | SDA, SCL | a pull-up on each, 967 ohm or more at 3.3 V | the supply of the pull-ups | pull-ups to 3.3 V; a level shifter for a 5 V device |
 | JTAG | TCK, TMS, TDI, TDO | not checked | not checked | not checked |
+| Manchester, 10BASE-T link pulse | TX, RX, TP | not checked: the programs make and read logic levels; a 10BASE-T port needs a line driver and a transformer | not checked | not checked |
 | MDIO | MDC, MDIO | a pull-up on MDIO, 2.2 kohm for one PHY | the PHY's I/O supply | direct to a PHY with 3.3 V I/O |
 | PS/2 | Clock, Data | a pull-up on each to 5 V, no value given | 5 V | a level shifter on both lines |
 | SWD | SWCLK, SWDIO | a 100 kohm pull-up on SWDIO at the target | the target's supply | direct to a 3.3 V target |
@@ -141,7 +142,8 @@ The documents these come from:
   Common Interfaces", chapter "Keyboard/Auxiliary Device Controller"
   (September 1991), "Signals": open-collector drivers pulled to 5 V through
   a pull-up resistor, and 5 V for the device on the connector. `ps2_rx.s`
-  and `ps2_rx_parity.s` only read the two lines.
+  and `ps2_rx_parity.s` only read the two lines. `ps2_tx.s` pulls them low
+  through two bidirectional pads and never drives them high.
 - SWD: Arm, "Arm Debug Interface Architecture Specification ADIv5.0 to
   ADIv5.2" (IHI 0031G), section B4.3.2. The specification gives no voltage.
 - WS2812: Worldsemi's first WS2812B data sheet: a supply of 3.5 to 5.3 V,
