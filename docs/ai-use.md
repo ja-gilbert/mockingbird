@@ -1241,3 +1241,34 @@ and its script added them to the two files.
 Totals: 1698 Python and 110 chip tests pass. The engine, FIFO, long-module,
 Hazard3, OpenDAP and sockit_owm benches were not run again: nothing they test
 changed.
+
+Later the same day, everything under verification/ and
+.github/workflows/formal.yaml was written by Claude. I wrote none of it and
+changed none of it.
+
+The proofs and the wrong-edit programs come from two of the stress jobs of the
+night of 12-22, which this file records under 12-23. In those jobs Claude wrote
+the properties, the reference queue, the wrappers and the broken designs, and
+the programs that make the edits, run them and prove an edit equal to the
+original. It sorted the edits that no test caught and gave each a reason. My
+rules for that night were no fixes, no pushes, the harmless edits kept apart
+from real holes, and each proof explained plainly enough for me to defend it.
+
+On 12-26 I asked for that work to go into the repository. In one cloud session
+Claude moved the proof files into verification/formal/, wrote their README, the
+Makefile, the install script and the CI job, and made one runner and one
+generator out of the scratch programs of 12-22. It ran the proofs and their
+checks again on main at 9e1dfc7 and ran all 2,175 edits against today's tests,
+which took about 19 hours of machine time. The reasons for the 37 edits that
+still pass are Claude's reading of the RTL. It also wrote an explanation for me,
+which is not in the repository.
+
+[Keep only what is true when you type this in.] I read the three property files
+against docs/isa-v0.md and docs/isa-v1.md and both READMEs, ran the proofs on my
+laptop, and applied the patch and made the commits myself.
+
+Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
+
+Totals: the three proofs pass, and 1,759 of the 1,976 wrong edits that compile
+are caught. No test was added or changed: 671 Python, 17 engine, 6 FIFO and 90
+chip tests pass on main at 9e1dfc7, as before.

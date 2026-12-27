@@ -1968,3 +1968,56 @@
 - **Still not checked.** Gate level (the first run is this push). Anything
   electrical: no LIN transceiver has been on the pins. A slave that measures the
   sync byte. Two slaves answering at once. Sleep and wake-up.
+
+## 12-27-2026 (the proofs and the wrong-edit run are in the repository)
+
+- **The verification evidence of the night of 12-22 now sits in verification/.**
+  Until today the three formal proofs and the 2,129 wrong edits existed only as
+  reports outside the repository, which the entries of 12-23 point to. A reader
+  could neither read nor repeat them. Nothing under src/, programs/, test/ or
+  tests/ changes, and no test is added.
+- **verification/formal/ holds three proofs by induction.** src/fifo8.v equals a
+  16-byte queue for every input sequence. src/engine.v does what the tables of
+  docs/isa-v0.md and docs/isa-v1.md say for every instruction word from every
+  state, waits only for the three documented reasons and recovers with one clr.
+  In the chip with 4 engines no FIFO is pushed full or popped empty, the host's
+  accept flags are exact for any SCK and CS waveform, a link never copies or
+  loses a byte, a drop always sets RX_OVF and a running engine always ticks. All
+  three pass on main at 9e1dfc7 in 82, 2 and 10 s. The only assumption is that
+  the first clock is a reset clock.
+- **The proofs were checked against themselves.** Of 74 designs broken on
+  purpose every one is caught, and 4 edits that change nothing pass. All 20
+  situations the properties talk about are reachable. The FIFO and engine proofs
+  pass with a second proof engine; the chip proof has none, because that run did
+  not finish in 40 minutes on 12-22.
+- **CI proves them on every push.** .github/workflows/formal.yaml is a job of
+  its own beside the tests and the hardening run: about 3 minutes to install
+  Yosys, SymbiYosys and Yices and 2 minutes for the proofs and the quick
+  reachability runs. test/Makefile and the test workflow are not touched.
+- **verification/wrong-edits/ holds the edits, the program that makes them and
+  the runner.** make_edits.py gives the same 2,175 edits from src/ again, and
+  run_edits.py runs any of them against the suites of the test workflow.
+  results.csv has every edit with its result on both dates.
+- **The same edits against today's tests.** Of the 1,976 that compile, the
+  suites caught 1,751 on 12-22 and catch 1,759 today; 122 are proven to be the
+  same circuit and 58 only widen a declaration. 45 passed every suite then and
+  37 do now. The six that changed what a legal program does, all in the clock
+  divider, are caught by test/test_reach_chip.py, and so are the pin and link
+  edits that only the long random run caught then. All 46 aimed edits are caught
+  by make. No edit that was caught on 12-22 gets through today.
+- **What still passes.** By reading, none of the 37 changes what a host that
+  follows the spec sees at the pins: 30 change nothing for any host, 6 are reset
+  values that only a host holding CS low through reset could see, and 1 moves
+  the program memory write by half a clock. Each has its reason in
+  verification/wrong-edits/README.md. The reasons are an argument, not a proof.
+- **make does not check the host port's reset values.** 12 edits that delete or
+  swap a reset value in src/host_port.v pass make. Only the long random run
+  catches them, because there the random test is the first test of the
+  simulation and sees the unknown values. No test is added for this here.
+- **Still not proven.** The reply bits on MISO, the pin register file, PROG and
+  the program memory, and that the model equals the RTL, which the random tests
+  hold by simulation. Nothing here is about gate level or timing. Each
+  end-to-end sentence is a chain of proven links joined by a written argument.
+- **Cost.** One more CI job of about 5 minutes, in parallel. The repository
+  grows by about 1 MB, most of it edits.json and results.csv. The rerun took
+  about 19 hours of machine time in the cloud.
