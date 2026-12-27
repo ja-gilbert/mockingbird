@@ -117,6 +117,12 @@ EEPROMs; 39, a reader for PDM microphones; and 40, a reader for the HX711, the
 converter of load cells. Claude wrote the four programs and their tests at my
 request; see docs/ai-use.md.
 
+*Note, 2026-12-27, ports.* Four more rows are new: 41, a reader for NES and
+SNES gamepads and chains of shift registers; 42, a transmitter for infrared
+remote controls whose frames are made of units, RC-5, RC-6 and Sony's; 43, an
+initiator for HDMI CEC; and 44, a Centronics printer port. Claude wrote the
+four programs and their tests at my request; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -191,9 +197,13 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 38 | Microwire controller for 93C46 serial EEPROMs (version 1 chip) | Fits in 18 words: frames of 1 to 256 bits with CS high and the start bit first. Read, write, erase, the two instructions that allow and forbid writing, and the status after a write were run; the two that write and erase the whole part were not (note 38) | program and tests by Claude: model tests in `tests/test_microwire.py` with a simulated 93C46: reads of one byte and of all 128; a write, the status and the read back; a write that is not allowed; erase; the organisation of 64 words of 16 bits; every time of the bus measured; the part's latest answer pinned from both sides at three CLKDIVs; a host that does not pop; a CLR with SK high; sigrok's microwire and 93xx EEPROM decoders naming the instructions; a chip-level test with a write and a read, every pad as in the model on every clock, and the same two decoders on the chip's lines; 85 versions of the program with one change each, 80 caught and 5 that still meet the header: three spare ticks, and twice two instructions in an order that makes no difference | proved |
 | 39 | PDM microphone (version 1 chip) | Fits in 11 words: a clock of 1.0417 MHz for the microphone and its bit stream in bytes, 130 kB a second. The filter that makes samples of the bits is the host's (note 39) | program and tests by Claude: model tests in `tests/test_pdm_rx.py` with a simulated microphone: the bits of four streams; the clock's two halves; a tone of 1 kHz back out of the bytes within 2 %; how late the bit may come and how early it may go, pinned from both sides; the fastest clock that the host port follows, pinned from both sides; a host that does not pop; a chip-level test beside rows 37 and 40, every pad as in the model on every clock; 54 versions of the program with one change each, 52 caught and 2 that still meet the header: a tick more before the first bit, and two instructions in an order that makes no difference | proved |
 | 40 | HX711, the 24-bit converter of load cells (version 1 chip) | Fits in 17 words: waits for a conversion, clocks its 24 bits out as three bytes, and 25, 26 or 27 pulses pick input and gain for the next. SCK is never high for more than a tick, so the part is not powered down by accident (note 40) | program and tests by Claude: model tests in `tests/test_hx711.py` with a simulated HX711: conversions at both ends of the range; the three gains, set before the start and while it runs; the pulses' lengths; how late the bit may come, pinned from both sides at two CLKDIVs; a host that does not pop; a CLR with SCK high; a chip-level test beside rows 37 and 39, every pad as in the model on every clock; 78 versions of the program with one change each, 74 caught and 4 that still meet the header: three spare ticks with SCK low, and two instructions in an order that makes no difference | proved |
+| 41 | NES and SNES gamepads, 4021 and 74HC165 shift registers (version 1 chip) | Fits in 16 words: a latch pulse and a reading of 1 to 256 bits, a byte for every eight. The host sets the pace with one byte for each reading (note 41) | program and tests by Claude: model tests in `tests/test_gamepad.py` with a simulated pad: every button of an NES pad by itself and together; SNES pads; chains of 1 to 256 bits; reading after reading with the buttons changing; the times of LATCH and CLK; how slow the register may be, pinned from both sides at three CLKDIVs; a host that does not pop, in a reading and at its end; a CLR in a reading and with LATCH high; sigrok's SPI decoder under its NES gamepad decoder naming the buttons of three readings; a chip-level test with a SNES and an NES reading beside rows 42 and 43, every pad as in the model on every clock; 76 versions of the program with one change each, 69 caught and 7 that still meet the header: six spare ticks where nothing near is timed, and two instructions in an order that makes no difference | proved |
+| 42 | Infrared remote controls in units: RC-5, RC-6, Sony SIRC (version 1 chip) | Fits in 20 words: a pattern of up to 256 units, each a burst of the carrier or a pause. RC-5 as the file stands; RC-6 and SIRC with CLKDIV and one number changed. The LED's driver needs a pull-down (note 42) | program and tests by Claude: model tests in `tests/test_ir_pattern_tx.py`: the LED on every clock against patterns of 1 to 256 units; the carrier and the unit at CLKDIV 234; RC-5 frames built from the protocol's definition, and frames one after the other 114.0 ms apart; RC-6 and SIRC frames with the two numbers changed; a byte that comes late; a CLR in a burst; sigrok's ir_rc5 and ir_rc6 decoders, behind a simulated receiver module, naming toggle bit, address and command; a chip-level test with an RC-5 frame at CLKDIV 2 beside rows 41 and 43, every pad as in the model on every clock, and sigrok's ir_rc5 decoder on the chip's pad; 92 versions of the program with one change each, 88 caught and 4 that still meet the header: a tick more before the first frame, and three times two instructions in an order that makes no difference to the LED | proved, for a transmitter |
+| 43 | HDMI CEC (version 1 chip) | Fits in part. An initiator in 31 words that waits for a free line, sends the start bit and blocks of ten bits, and reads the acknowledge bit of each. A message that is not taken ends there and the program stops until the host clears it. Nothing on the chip answers as a follower, and the program does not listen while it sends (note 43) | program and tests by Claude: model tests in `tests/test_cec_tx.py` with a simulated bus and a follower that holds every time to the bus's limits: messages of 1 to 16 blocks to one follower and to all; a message that nobody takes and one to all that is refused, each ending where the bus says; where the acknowledge bit is read, pinned from both sides; the wait for a free line, pinned from both sides; message after message; bytes that come late; a host that does not pop; a CLR in a start bit; a pad left high by another program; sigrok's cec decoder naming three messages; a chip-level test with a message that is acknowledged and one that is not, beside rows 41 and 42, every pad as in the model on every clock, and sigrok's decoder on the chip's line; 147 versions of the program with one change each, 141 caught and 6 that still meet the header: three spare ticks, two changes to the instruction that only fills the start bit's time, and two instructions in an order that makes no difference | proved, for an initiator |
+| 44 | Centronics printer port (version 1 chip) | Fits in 9 words: eight data lines that change in one clock, STROBE, and BUSY to hold the next byte back. It takes all eight bidirectional pads. ACK and the printer's other lines are not read (note 44) | program and tests by Claude: model tests in `tests/test_centronics.py` with a simulated printer that measures every strobe: random bytes with random busy times, more than the FIFO holds; every line by itself; the times before, in and after a strobe; how late BUSY may rise, pinned from both sides; a printer that is busy for 10 ms; four other CLKDIVs down to 1; a byte that comes late; a CLR in a strobe; sigrok's parallel decoder reading the bytes at STROBE's fall; a chip-level test with 15 bytes to a printer that is busy after three of them, every pad as in the model on every clock, and sigrok's decoder on the chip's lines; 50 versions of the program with one change each, 49 caught and 1 that is the same program: the name BUSY on another pin, and no instruction uses the name | proved |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
-stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 40 were added the same day.
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 44 were added the same day.
 
 What each row needs from the chip:
 
@@ -239,6 +249,10 @@ What each row needs from the chip:
 | 38 | 55.6 k each way inside a frame: a byte is 60 ticks, 18 us | the program waits at its PULL with SK low | the program waits at its PUSH with SK low; nothing is lost | CLKDIV 15: SK at 476 kHz, and the part has 540 ns for its bit. CLKDIV 10 for parts on 2.5 V and more | CLKDIV 18: the same times |
 | 39 | 0 / 130 k | not used | the byte is dropped with RX_OVF set; the clock goes on | CLKDIV 6: 1.0417 MHz. CLKDIV 4, 1.5625 MHz, is the fastest whose bytes the host port can take | CLKDIV 7: 1.0714 MHz |
 | 40 | 1 to change the gain / 3 for a conversion, 30 or 240 a second | the gain stays as it was | the program waits at its PUSH with SCK low, so the HX711 does not power down | CLKDIV 25: SCK high for 0.5 us. CLKDIV 10, 0.2 us, is the fastest the HX711 takes | CLKDIV 30: the same; 12 the fastest |
+| 41 | 1 for a reading / 1 for every 8 bits: a reading of 8 bits takes 174 us, one of 16 takes 327 us | the program waits with LATCH low and CLK high | the program waits at its PUSH with CLK high; the register keeps its place and nothing is lost | CLKDIV 150: a tick of 3 us, LATCH high for 12 us as a console makes it. The register has 8.94 us for its bit | CLKDIV 180: the same times |
+| 42 | 1 for every 8 units, 141 a second for RC-5 / 0 | between frames: any length, the pad is not driven. Inside a frame: the program waits with the LED off, so the pause there is longer | not used | CLKDIV 234: 35.61 kHz and a unit of 889.2 us for RC-5. CLKDIV 236 for RC-6, 35.31 kHz and 443.7 us; CLKDIV 211 for SIRC, 39.49 kHz and 599.2 us | CLKDIV 281, 283 and 253: 35.59, 35.34 and 39.53 kHz |
+| 43 | 2 for a block / 1 for a block, 41 blocks a second | between messages: any length, the line is let go. Inside a message: the program waits with the line let go, and the follower gives the message up | the program waits at its PUSH in the acknowledge bit with the line let go, and the follower gives the message up | CLKDIV 7500: a tick of 150 us, a bit of 2.4 ms | CLKDIV 9000: the same times |
+| 44 | 111 k if the printer is never busy / 0 | the program waits with STROBE high and the last byte on the lines | not used | CLKDIV 50: a tick of 1 us, 9 us a byte. Below CLKDIV 22 the host port is the limit, 255 k a second, and every byte is still right down to CLKDIV 1 | CLKDIV 60: the same times |
 
 ## Notes per row
 
@@ -1640,6 +1654,126 @@ pop in time gets a conversion that is old; the gain byte has to be 0, 1 or 2,
 and the program does not check it; powering the part down on purpose is not
 offered; and no HX711 has been on the pins.
 
+**41, gamepads.** An NES or SNES pad is a shift register on three lines. A
+pulse on LATCH takes the buttons in and puts the first on DATA, each rising
+edge of CLK puts out the next, and a pressed button reads 0: 8 bits for an NES
+pad, 16 for an SNES pad, of which the last four read 1. The same three lines
+read any chain of 4021 or 74HC165 registers. programs/gamepad.s, 16 words,
+takes one byte from the host for a reading, the number of bits less one, makes
+the latch pulse, reads and clocks that many bits, and pushes a byte for every
+eight and one more for bits left over. With CLKDIV 150 a tick is 3 us: LATCH is
+high for 12 us and a bit takes 18, as a console makes them, and a reading of 8
+bits takes 174 us. A console reads its pads 60 times a second; here the host
+sets the pace. tests/test_gamepad.py runs the program against a simulated pad
+whose register loads while LATCH is high and shifts on CLK's rising edge. Every
+button comes out in its place, alone and together, for both pads, and chains of
+1 to 256 bits are read whole. Measured and pinned from both sides: the register
+may take 447 clocks, 8.94 us, from an edge to its bit at CLKDIV 150 and not
+448; 27 at CLKDIV 10; 3 at CLKDIV 2. The program waits for the host only with
+CLK high and LATCH low, so the register keeps its place: a host that does not
+pop loses nothing, in a reading or at its end. sigrok's SPI decoder, set as its
+NES gamepad decoder asks, reads CLK and DATA, and that decoder names the
+buttons of three readings. On the RTL, test/test_ports_chip.py reads a SNES pad
+and then an NES pad at CLKDIV 4, beside rows 42 and 43; every pad is the
+model's on every clock. The shortfalls: a 74HC165 loads while its pin is low
+and wants an inverter on LATCH; a pad on 5 V wants a divider or a level shifter
+on DATA; the SNES mouse, the multitap and the other things that plug into the
+port were not tried; and no pad has been on the pins.
+
+**42, infrared remote controls in units.** Row 26 sends NEC frames, whose bits
+are pauses of two lengths. Most other remote controls send bursts and pauses
+that are whole numbers of one unit: 889 us in Philips's RC-5, 444 us in RC-6,
+600 us in Sony's SIRC. programs/ir_pattern_tx.s, 20 words, knows nothing of
+bits. The host pushes the number of units less one and then the pattern in
+bytes, a 1 for a burst and a 0 for a pause, up to 256 units; mockingbird/irp.py
+builds the patterns of the three protocols. Row 26 needed a second pad to
+branch on the bit it sends. This program does not branch: the carrier runs on
+the pad's level all the time, and the unit's bit goes to the pad's enable with
+OUT DIR. So IR has to be a bidirectional pad, and the LED's driver needs a
+pull-down at its input. With CLKDIV 234 the carrier is 35.61 kHz, 1.1 % under
+RC-5's 36 kHz, with a duty cycle of a third, and a unit is 190 ticks, 889.2 us,
+with 31 pulses where RC-5 has 32. tests/test_ir_pattern_tx.py holds the LED on
+every clock to a pattern built from those numbers, for 1 to 256 units, and RC-5
+frames to the protocol's definition: 14 bits of two units, a 1 a pause and then
+a burst. Frames pushed one after the other begin 114.0 ms apart, where a remote
+control with a key held down has 113.8. With CLKDIV 236 and 13 in the loop the
+same words send RC-6, and with CLKDIV 211 and 21 SIRC; tests run both. sigrok's
+ir_rc5 and ir_rc6 decoders, behind a simulated receiver module, name the toggle
+bit, the address and the command. On the RTL the program sends one RC-5 frame
+at CLKDIV 2, beside rows 41 and 43; every pad is the model's on every clock,
+and sigrok's ir_rc5 decoder names the frame from the chip's pad. The
+shortfalls: sending only, where row 35 receives NEC and nothing here receives
+these; sigrok has no decoder for SIRC, so those frames are held only to the
+protocol as Claude wrote it down; where a byte is fetched a unit is 2 ticks, 1
+%, longer, and a byte that comes late makes a pause longer; RC-6's carrier is
+1.9 % under 36 kHz and SIRC's 1.3 % under 40; and no LED or receiver has been
+on the pin.
+
+**43, HDMI CEC.** CEC is the one wire in an HDMI cable over which a TV and its
+players switch each other on and off: an open-drain line with a pull-up, 2.4 ms
+a bit. A message is a start bit and up to 16 blocks of ten bits: eight of data,
+the bit EOM that marks the last block, and the acknowledge bit, which the
+initiator sends as a 1 and the follower that the message is for pulls to a 0.
+In a message to all it is the other way round: a 0 is a follower that refuses.
+programs/cec_tx.s, 31 words, is an initiator. It waits until it has seen the
+line high for 18.3 ms, sends the start bit and the blocks, reads the
+acknowledge bit of each at 1.05 ms and pushes it. The host pushes two bytes for
+a block: a control byte and the data. The control byte says whether the block
+is the last and, if not, which acknowledge bit lets the message go on. After
+any other the message ends there, as the bus asks, and the program stops, with
+the line let go, until the host clears the engine; that also drops the blocks
+that were left, and the host has no time limit for it. Claude's first version
+sent every block whatever the acknowledge bits were, and sigrok's decoder, like
+a real follower, did not take the blocks after one that was not acknowledged;
+its second went on to the next message by itself, 17 ms later, which a host on
+a serial line could not have kept up with. With CLKDIV 7500 a tick is 150 us:
+the start bit is low for 3.6 ms of 4.5, where the bus has 3.7 and 4.5, each
+give or take 0.2; a bit is 2.4 ms, low for 0.6 or 1.5; and the acknowledge bit,
+in which the next block's two bytes are fetched, is 2.55 ms, where a bit may be
+2.4 give or take 0.35. tests/test_cec_tx.py runs the program on a simulated bus
+whose follower holds every time to those limits. Messages of 1 to 16 blocks
+reach one follower and all; a message that nobody takes ends after its header,
+and one to all that is refused ends at the block that was refused. Measured and
+pinned from both sides: a follower that holds the line for 1.03 ms is seen and
+one that holds it for 1.02 is not, where the bus asks 1.5 ms of it; and the
+start bit comes after the line was high for 18.5 ms and not after 18.45.
+sigrok's cec decoder names three messages. On the RTL the program runs at
+CLKDIV 3 with its pad moved to pad 9, beside rows 41 and 42: a message that is
+acknowledged and one that is not, after which it has stopped with the rest in
+its FIFO; every pad is the model's on every clock, and sigrok's decoder reads
+the line. The shortfalls: nothing on the chip is a follower, so it has no
+address of its own and cannot acknowledge what is sent to it; the program does
+not listen while it sends, so an initiator that begins in the same instant is
+not seen and shows only in the acknowledge bits; sending again after a message
+that was not taken is the host's; and no TV has been on the pin.
+
+**44, Centronics printer port.** The parallel port of printers before USB:
+eight data lines, a pulse on STROBE for each byte, and BUSY, high while the
+printer cannot take one. programs/centronics.s, 9 words, makes the eight
+bidirectional pads outputs, and for every byte waits until BUSY is low, puts
+the byte on the lines with one OUT of eight bits, and pulls STROBE low. With
+CLKDIV 50 a tick is 1 us: the lines are still for 2 us before STROBE falls,
+STROBE is low for 2 us, and the lines stay for 5 us after it rises, where
+printers ask for 0.5 us of each and IEEE 1284 for 0.75. A byte takes 9 us, 111
+k a second, if the printer is never busy. tests/test_centronics.py runs the
+program against a simulated printer that measures those three times at every
+strobe and notes every strobe that comes while it is busy. Random bytes with
+random busy times arrive in order, more than the FIFO holds; a 1 and a 0 walk
+through the eight lines. Measured and pinned from both sides: a printer that
+raises BUSY 297 clocks after STROBE fell, 5.94 us, holds the next byte back,
+and one that takes 298 does not; IEEE 1284 gives a printer 0.5 us. Below CLKDIV
+22 the program is faster than the host port, and every byte is still right down
+to CLKDIV 1: it waits with the last byte on the lines. sigrok's parallel
+decoder, clocked by STROBE's fall, reads the bytes. On the RTL the program
+sends 15 bytes at its own CLKDIV to a printer that is busy after three of them;
+every pad is the model's on every clock, and sigrok's decoder reads the chip's
+nine lines. The shortfalls: the program takes all eight bidirectional pads, so
+no program that needs one runs beside it; ACK, paper out, select and error are
+not read; STROBE is low from the chip's reset until the program starts, and a
+CLR in a strobe makes it 1 to 3 us long; a printer's 5 V BUSY wants a divider
+or a level shifter; the other modes of IEEE 1284 were not tried; and no printer
+has been on the pins.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -1680,7 +1814,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39 and 40 and the link pulse of row 13, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43 and 44 and the link pulse of row 13, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -1705,5 +1839,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py tests/test_gamepad.py tests/test_ir_pattern_tx.py tests/test_cec_tx.py tests/test_centronics.py -q
 ```

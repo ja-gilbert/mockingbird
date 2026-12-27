@@ -141,6 +141,10 @@ voltage needs a level shifter.
 | Microwire (93C46) | CS, SK, DI, DO | not checked: a pull-up on DO, which the part lets go while CS is low | not checked | not checked |
 | PDM microphone | CLK, DAT | not checked: the microphone's select pin to ground, so that it drives DAT while CLK is low | not checked | not checked |
 | HX711 | SCK, DOUT | not checked: an HX711 board on the supply of the pins; one on 5 V wants a divider or a level shifter on DOUT | not checked | not checked |
+| Gamepad (NES, SNES, 4021) | LATCH, CLK, DATA | not checked: a pad on 5 V wants a divider or a level shifter on DATA; a 74HC165 wants an inverter on LATCH | not checked | not checked |
+| Infrared remote (RC-5, RC-6, SIRC) | IR, a bidirectional pad | not checked: a transistor and a resistor between the pin and an infrared LED, and a pull-down at the transistor's input; the pin is high for on and not driven for off | not checked | not checked |
+| HDMI CEC | CEC, a bidirectional pad | not checked: the bus's pull-up to 3.3 V, which a TV has; the pad only pulls low | not checked | not checked |
+| Centronics printer port | D0 to D7 on the eight bidirectional pads, STROBE, BUSY | not checked: a printer on 5 V wants a divider or a level shifter on BUSY | not checked | not checked |
 | JTAG | TCK, TMS, TDI, TDO | not checked | not checked | not checked |
 | Manchester, 10BASE-T link pulse | TX, RX, TP | not checked: the programs make and read logic levels; a 10BASE-T port needs a line driver and a transformer | not checked | not checked |
 | MDIO | MDC, MDIO | a pull-up on MDIO, 2.2 kohm for one PHY | the PHY's I/O supply | direct to a PHY with 3.3 V I/O |
