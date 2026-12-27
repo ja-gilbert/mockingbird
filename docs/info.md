@@ -121,6 +121,7 @@ voltage needs a level shifter.
 | SPI | CS, SCK, MOSI, MISO | nothing | the device's supply | direct to a 3.3 V device |
 | I2C | SDA, SCL | a pull-up on each, 967 ohm or more at 3.3 V | the supply of the pull-ups | pull-ups to 3.3 V; a level shifter for a 5 V device |
 | CAN | TX, RX | not checked: a transceiver between the two pins and the bus, TX to its TXD and RX from its RXD. TX is not driven before the program starts, so TXD needs a pull-up; whether a transceiver has one inside is in its data sheet | not checked | not checked |
+| Low-speed USB | D+, D- | not checked: the two pads to the two lines. The pads' edges are faster than the 75 to 300 ns of a low-speed driver, and a device is marked by 1.5 k from D- to 3.3 V; what else a port needs is in the standard | not checked | not checked |
 | JTAG | TCK, TMS, TDI, TDO | not checked | not checked | not checked |
 | Manchester, 10BASE-T link pulse | TX, RX, TP | not checked: the programs make and read logic levels; a 10BASE-T port needs a line driver and a transformer | not checked | not checked |
 | MDIO | MDC, MDIO | a pull-up on MDIO, 2.2 kohm for one PHY | the PHY's I/O supply | direct to a PHY with 3.3 V I/O |
