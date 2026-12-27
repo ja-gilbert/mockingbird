@@ -88,6 +88,13 @@ control protocol, which makes its own 38 kHz carrier. Each is one program in
 one page and the sending side only. Claude wrote the two programs and their
 tests at my request; see docs/ai-use.md.
 
+*Note, 2026-12-27, sensors and SPI devices.* Three more rows are new: 27, a
+reader for the AM2302 (DHT22) humidity and temperature sensor; 28, a pulse
+width meter for an ultrasonic ranger such as the HC-SR04; and 29, four common
+SPI devices on the controller of row 3 with no new program. The sensors and
+devices are simulated. Claude wrote the two programs and all the tests at my
+request; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -148,9 +155,12 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 24 | MIDI, 31250 baud | Fits with the shipped programs of row 1 and no new one: CLKDIV 200 is the rate exactly (note 24) | tests by Claude in `tests/test_midi.py`: the transmitter's bytes on the line; sigrok's midi decoder naming six messages; the receiver with running status and real-time bytes from senders 1 % slow and fast. Model only | proved in the model |
 | 25 | I2S transmitter, 16-bit stereo (version 1 chip) | Fits in 32 words, one page: the bit clock, the word select one bit early and the data, top bit first, at 48.83 kHz. 44.1 kHz is not reached (note 25) | program and tests by Claude: model tests in `tests/test_i2s.py`: the three lines held on every clock to lines built from the format, at CLKDIV 1, 2 and 6; the specification's times for a transmitter; 300 pairs of samples from a paced host with the clock never waiting; the start from any pin levels; sigrok's i2s decoder reading the words; a chip-level test, every pad as in the model on every clock, with the same decoder; 151 versions of the program with one change each, 148 caught and 3 that still meet the header: two instructions in an order that makes no difference | proved, for a transmitter |
 | 26 | NEC infrared remote control transmitter (version 1 chip) | Fits in 31 words, one page: the 38 kHz carrier, the leader, the bits as pulse distances, the last burst and the repeat code. The bit to send goes through a second pad (note 26) | program and tests by Claude: model tests in `tests/test_ir_nec.py`: bursts and pauses counted in ticks for four frames and held to the protocol's times within 2 %; the repeat code; a 16-bit address; a reader of the LED pin that is itself held to a frame built from the protocol's times; sigrok's ir_nec decoder reading a frame and a repeat code at CLKDIV 219; a chip-level test with a frame and a repeat code on two engines at CLKDIV 2, every pad as in the model on every clock; 154 versions of the program with one change each, 151 caught and 3 that still meet the header: a spare tick before the first byte is taken, and two instructions in an order that makes no difference | proved, for a transmitter |
+| 27 | AM2302 (DHT22) humidity and temperature sensor (version 1 chip) | Fits in 19 words: the start, the sensor's answer and 40 bits told apart by how long the wire stays high. The checksum is the host's (note 27) | program and tests by Claude: model tests in `tests/test_dht22.py` with a sensor model in which every time of the data sheet is a parameter: readings at both ends of the data sheet's ranges; how far each time may go, pinned from both sides; a wire that rises slowly; no sensor; a host that does not pop; sigrok's am230x decoder reading the wire and checking the checksum; a chip-level test with a sensor 25 times as fast, every pad as in the model on every clock, with the same decoder; 88 versions of the program with one change each, 80 caught and 8 that still meet the header: spare ticks while the wire holds its level, and two instructions in an order that makes no difference | proved, with a simulated sensor |
+| 28 | Pulse width meter, for an HC-SR04 ultrasonic ranger (version 1 chip) | Fits in 17 words: a trigger pulse, then the width of the pulse that answers as a 16-bit count of looks at the pin, kept in X and Y together (note 28) | program and tests by Claude: model tests in `tests/test_pulse_width.py`: 331 widths, each read to within 1 tick below and 2 above; one metre and four metres at CLKDIV 50; the longest pulse and one past it; no pulse; a host that pops late; a chip-level test with three pulses, every pad as in the model on every clock. No outside decoder was found for this; 76 versions of the program with one change each, 66 caught and 10 that still meet the header: spare ticks outside the measured time, and two instructions in an order that makes no difference | proved, with a simulated sensor |
+| 29 | MAX7219 display driver, 74HC595 shift register, WS2801 and APA102 LED strings | Fit with the shipped mode 0 controller of row 3 and no new program: its CS is the load signal of the first and the latch clock of the second (note 29) | tests by Claude in `tests/test_spi_devices.py`, at CLKDIV 3: thirteen MAX7219 register writes held to the data sheet's times and named by sigrok's max7219 decoder; one 74HC595 and two in a chain; six WS2801 colours named by sigrok's rgb_led_spi decoder; an APA102 frame. Model only | proved in the model |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
-stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 26 were added the same day.
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 29 were added the same day.
 
 What each row needs from the chip:
 
@@ -182,6 +192,9 @@ What each row needs from the chip:
 | 24 | 3.1 k each way, 10 bits a byte | any length: the line idles | 16 bytes of slack, then drop with RX_OVF | CLKDIV 200: 31250 baud exactly | CLKDIV 240: exact |
 | 25 | 195 k / 0: four bytes for a pair of samples, 48.83 k pairs a second | SCK stops high and the bits go on when the byte comes, which is a gap in the sound | not used | CLKDIV 2: a bit clock of 1.5625 MHz, 48.83 kHz, +1.7 %. 44.1 kHz is not reached: 16 ticks a bit give 48.83 or 39.06 kHz | not measured: CLKDIV 2 is 58.59 kHz |
 | 26 | 6 bytes for a frame of 68 ms / 0 | the LED stays off and a pause grows: a receiver drops the frame | not used | CLKDIV 219: a carrier of 38.05 kHz, +0.1 % | CLKDIV 263: 38.02 kHz |
+| 27 | 1 byte / 5 bytes for a reading of 4.5 to 6.3 ms; the sensor allows one in 2 s | the program waits for the byte with the wire released | the byte is dropped with RX_OVF set, and the program stays in step with the sensor | CLKDIV 250: a tick of 5 us exactly | CLKDIV 300: exact |
+| 28 | 1 byte / 2 bytes for a measurement | the program waits for the byte with the trigger low | the program waits at its PUSH and loses nothing; the next trigger is late | CLKDIV 50: a tick of 1 us and a look every 2 us, which is 0.34 mm of distance; pulses up to 131 ms | CLKDIV 60: the same |
+| 29 | host-limited, as row 3: 128 k each way | as row 3 | the clock waits: the host has to pop a byte for every byte sent, also from a device that sends none | CLKDIV 3: SCK 2.78 MHz and every time of the program 60 ns or more | not measured: CLKDIV 3 is 3.33 MHz |
 
 ## Notes per row
 
@@ -1206,6 +1219,84 @@ LED off and stretches a pause, which a receiver drops; other infrared protocols
 were not tried; nothing receives; and no LED or receiver module has been on the
 pins.
 
+**27, AM2302 (DHT22).** programs/dht22.s, 19 words, reads Aosong's humidity and
+temperature sensor on its one open-drain wire. The host pushes any byte. The
+pad pulls the wire low for 258 ticks, 1.29 ms at the program's CLKDIV 250, and
+lets go; the sensor answers with a low and a high of 80 us and then sends 40
+bits, each a low of 50 us and a high of 26 us for a 0 or 70 us for a 1. The
+program waits for each high with WAIT and looks at the wire again 9 ticks, 45
+to 50 us, later: IN takes that level as the bit. Five bytes go to the host: the
+humidity and the temperature, each 16 bits in tenths, and a checksum, their
+sum, which the host checks, since the engine cannot add. tests/test_dht22.py
+has a sensor (mockingbird/dht.py) written from the data sheet with every time a
+parameter. Readings are right at both ends of the data sheet's ranges at once.
+Measured, with the other times typical, and pinned from both sides: the high of
+a 0 may be 16 to 44 us, where the data sheet has 22 to 30; the high of a 1 has
+to be 50 us or more, where it has 68 to 75; the low before a bit has to be 40
+us or more, where it has 48 to 55. The narrow side is a byte boundary, where
+the PUSH, a jump and the reload of X bring the program back to the wire 3 ticks
+later than inside a byte. sigrok's am230x decoder has a table of its own for
+these times, wider than the data sheet's, and both of its ends are read too. A
+wire that takes 20 us to rise after the start is read as the sensor's answer,
+and the reading is wrong; 15 us is right. The PUSH does not wait: a host that
+has left 16 bytes in the FIFO loses the next ones and finds RX_OVF set, and the
+program stays in step with the sensor. A waiting PUSH was tried first and left
+the program parked in the middle of a reading. sigrok's am230x decoder reads
+the wire, start and answer included, and checks the checksum itself. On the
+RTL, test/test_sensors_chip.py runs the program at CLKDIV 10 with a sensor 25
+times as fast, since a reading at its own rate would be about 13 minutes at
+gate level; every pad is the model's on every clock, and the same decoder reads
+the wire with the times scaled back. The shortfalls: WAIT has no time limit, so
+with no sensor the program stays where it is until the host clears the engine
+(gap D); the two seconds between readings are the host's; the DHT11, which
+wants a start of 18 ms, was not tried; and no sensor has been on the pins.
+
+**28, pulse width.** programs/pulse_width.s, 17 words, sends a trigger pulse of
+16 ticks on one pin and measures the pulse that comes back on another, which is
+how an HC-SR04 ultrasonic ranger reports a distance: its echo pin is high for
+the time the sound took, 58 us for each centimetre. The host pushes any byte
+and pops two, a 16-bit count. The count is of looks at the pin: a loop of JMP
+PIN and JMP X-- is a look every 2 ticks, and after 256 looks X is set again and
+Y counts down, which costs 2 ticks more. X and Y start at 255 and the program
+pushes their inverses, so the host gets the number of looks, n, and the width
+is 2 n + 2 (n / 256) + 2 ticks (mockingbird/pulse.py).
+tests/test_pulse_width.py measures 331 widths with a tick of 2 clocks: every
+one is read to within 1 tick below and 2 above. At CLKDIV 50 a tick is 1 us:
+pulses of 5.8 and 23.2 ms read as 100 and 400 cm to within a millimetre. The
+longest pulse that reads right is 131,583 ticks; a longer one ends the count
+and reads as ff 00, which is also the count of a pulse of 131,072 ticks, so
+that one count tells the host nothing. An HC-SR04's longest pulse is 38 ms. The
+PUSH waits, so a host that pops late loses nothing. On the RTL,
+test/test_sensors_chip.py runs it on a second engine beside the reader of row
+27, three pulses at CLKDIV 2: every pad is the model's on every clock. No
+outside decoder was found for this, so the check is the count against the pulse
+that the test itself made. The shortfalls: WAIT has no time limit, so with no
+pulse the program stays where it is until the host clears the engine (gap D); a
+pulse that is already high when the program gets to it is measured from there;
+one pulse a trigger; and no ranger has been on the pins. An HC-SR04 runs on 5
+V, so its echo needs a divider before a 3.3 V pin.
+
+**29, SPI devices.** No new program. programs/spi_master.s holds CS low around
+the bytes of one count, and that is what four common devices need. A MAX7219
+LED display driver takes 16 bits, a register number and a value, and loads them
+when CS rises. A 74HC595 shift register shifts on SCK and copies the bits to
+its eight outputs on the rising edge of its latch clock, which CS is; two in a
+chain take two bytes, and the first byte ends in the second chip. A WS2801 LED
+string takes three bytes for every LED and an APA102 string a start frame, four
+bytes for every LED and an end frame; neither uses CS.
+tests/test_spi_devices.py runs all four at CLKDIV 3, 2.78 MHz. Thirteen MAX7219
+writes are held to the data sheet's times, which the program meets with 60 ns
+where 25 are asked for the data and 180 ns where 50 are asked for the clock,
+and sigrok's max7219 decoder names every register written. The 74HC595 is a few
+lines in the test: a shift register and a latch. sigrok's rgb_led_spi decoder
+names six WS2801 colours; the APA102 frame is compared byte for byte. One thing
+is awkward: the program pushes a received byte for every byte sent, and these
+devices send none, so the host has to pop bytes it does not want; if it does
+not, the clock stops after the seventeenth byte until it does. The shortfalls:
+model only; the devices are sigrok's decoders and a few lines here, not models
+from their makers; a MAX7219 and an APA102 run on 5 V and want a level shifter
+after a 3.3 V pin; and none of the four has been on the pins.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -1215,7 +1306,7 @@ Ranked by how many rows each one blocks or hurts.
 | A. Host throughput and FIFO depth | One byte per 196 clocks, one direction per frame, 4 bytes of buffer | blocks 13 and 12; caps 3, 6 and 7 well below what the pins can do; 14 needs 103 kB/s for a whole frame with 39 us of slack |
 | B. No instruction tests a data bit | OUT can only put OSR bits on pins or directions, and there is no XOR, so no CRC in the engine. A program can still branch on a data bit: JMP PIN on a bit that is on a pin, one word and one tick (row 9), and four words and four ticks on the bit OSR sends next, with X and ISR taken (row 18). Both rows keep a parity that way, in two copies of the bit loop. Manchester coding is built on a branch of the same kind, on the pad read back (row 20). Bit stuffing is built on both, with a count in Y (rows 11 and 12), and NRZI on the pad read back (row 12). Where X and ISR are both taken, the bit goes out on a spare pad and is read back from it, two words (row 26) | 11, 12, 13; the parity of 8 is still the host's |
 | C. 32 words, no subroutines | The I2C write alone is 31 words, and so is the I2C pump | 5 fits only with the host running the transaction; 15 was expected to be tight and takes 23 words; 11 and 12 are far over |
-| D. WAIT watches one pin and never times out | A missing or misbehaving device parks the engine until the host clears it. A program can wait with a time limit in a loop of two JMPs, one on the pin and one that counts down, and then sees the edge up to two ticks late (row 20's receiver) | 6, 9, 10; a stuck clock stretch in 4 and 5. Not 15, which was listed here on paper: its program has no WAIT |
+| D. WAIT watches one pin and never times out | A missing or misbehaving device parks the engine until the host clears it. A program can wait with a time limit in a loop of two JMPs, one on the pin and one that counts down, and then sees the edge up to two ticks late (row 20's receiver) | 6, 9, 10, 27, 28; a stuck clock stretch in 4 and 5. Not 15, which was listed here on paper: its program has no WAIT |
 | E. One engine | UART transmit and receive cannot run together | every row; the page counts concurrency as a plus |
 | F. Bit rate is CLKDIV times ticks per bit | A new rate can mean editing the program's delay fields, not just CLKDIV | 2; 13 at 50 MHz; 14 at 60 MHz |
 | G. Reaction time of four clocks | 2 synchronizer, 1 tick, 1 output register. Measured in row 6, where it sets the speed: with the three clocks of the 50 ns rule the shortest SCK half period is 7 clocks | 6, 12 |
@@ -1245,7 +1336,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25 and 26 and the link pulse of row 13, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27 and 28 and the link pulse of row 13, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -1270,5 +1361,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py -q
 ```
