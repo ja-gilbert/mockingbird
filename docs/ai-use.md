@@ -943,3 +943,301 @@ Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
 Totals: 671 Python and 90 chip tests pass on the branch rebased on main. The
 engine, FIFO, long-module, Hazard3, OpenDAP and sockit_owm benches were not run
 again after the rebase.
+
+## 12-27-2026
+
+On 12-26, after the fast UART pair was merged, I asked Claude what was still
+worth doing before the freeze. Its check of main found that a program can
+branch on a data bit, which docs/flexibility-probe.md and the header of
+programs/ps2_rx.s said the chip could not do. It showed it with two scratch
+programs in the model and on the RTL.
+
+I first asked for a brief, so that I would write the two programs myself. The
+same night another Claude session read the public entries of the competition
+for me, and I changed my mind. At this point in the project, I had learned a
+lot from writing the assembly programs myself, but with about three weeks left
+in the competition, I felt that AI could leverage the workflow that I had
+established to develop more programs in less time, allowing me to focus on the
+FPGA implementation and other aspects of the project. From here on Claude
+writes new programs, proved the way the I2C target and the MDIO controller were
+on 12-18, and I read each one before I push it. The Arty wrapper is the last
+thing I write by hand.
+
+Claude wrote programs/ps2_rx_parity.s and programs/uart_tx_parity.s with their
+headers, mockingbird/uartx.py, tests/test_ps2_parity.py,
+tests/test_uart_parity.py, test/test_parity_chip.py and its line in
+test/Makefile, in a cloud copy of main, and ran every suite there. A script of
+its own made 230 versions of the two programs with one change each; it ran them
+through the tests and judged the 19 that pass by hand. In the probe it rewrote
+gap B and row 9, added row 18 and note 18, and changed the sentences of notes
+9, 11, 12 and 13 that rested on gap B. It changed one sentence in the header of
+programs/ps2_rx.s, whose assembled words are the same, one in a docstring of
+tests/test_ps2.py and one in docs/info.md, and added a dated note to
+docs/onewire-brief.md and docs/ws2812-brief.md. It gave me all of it as one
+patch.
+
+Later the same day, Claude wrote five more programs in the same cloud copy, on
+top of the parity pair: programs/ps2_tx.s, programs/uart_rx_parity.s,
+programs/manchester_tx.s, programs/manchester_rx.s and programs/link_pulse.s,
+each with its header. It chose them from a list it had given me first, of
+protocols that the competition page names and the probe had only on paper or as
+not tried. It also wrote mockingbird/manchester.py, the device for a sending
+host in mockingbird/ps2.py, tests/bench.py, tests/test_ps2_tx.py,
+tests/test_uart_rx_parity.py, tests/test_manchester.py,
+tests/test_link_pulse.py, test/play.py, test/test_play_chip.py,
+test/test_coding_chip.py and their two names in test/Makefile, and ran every
+suite there. Its script made 431 versions of the five programs with one change
+each; it ran them through the model tests, judged by hand the 37 that pass, and
+added eight tests where a version showed a hole. In the probe it rewrote rows
+10 and 13 and their notes, added rows 19 and 20 with notes, and changed gaps B
+and D; in docs/info.md it added a table row and a sentence. It gave me all of
+it as patches.
+
+Later the same day, Claude wrote two more programs in the same cloud copy, on
+top of the first two batches: programs/can_tx.s and programs/can_rx.s, each
+with its header. CAN was next on the list it had given me. It also wrote
+mockingbird/can.py, tests/test_can.py, test/test_can_chip.py and its name in
+test/Makefile, and ran every suite there. Twice it changed a program that
+already passed its tests: the transmitter, when a test showed that it could
+hold the bus, and the listener's stated window, when frames it built for the
+worst case read narrower than random ones. Its script made 387 versions of the
+two programs with one change each; it ran them through the model tests, judged
+by hand the 44 that pass, and added two tests and tightened two where a version
+showed a hole. In the probe it rewrote row 11 and its note, changed a sentence
+in note 12 and one in gap B, and took out a stray word that its parity patch
+had left in note 13; in docs/info.md it added a table row. It gave me all of it
+as patches.
+
+Later the same day, Claude wrote two more programs in the same cloud copy, on
+top of the first three batches: programs/usb_tx.s and programs/usb_rx.s, each
+with its header. Low-speed USB was next on the list it had given me. It also
+wrote mockingbird/usb.py, tests/test_usb.py and test/test_usb_chip.py, added a
+gap between engine starts to its own test/play.py and a name to test/Makefile,
+and ran every suite there. It rewrote each program once before the tests: the
+transmitter, after a first run showed both lines low for a clock at every swap,
+and the listener, whose first draft could not have split packets two bit times
+apart. Its script made 393 versions of the two programs with one change each;
+it ran them through the model tests, judged by hand the 29 that pass, and added
+two tests and tightened two where a version showed a hole. In the probe it
+rewrote row 12 and its note and changed a sentence in gap B; in docs/info.md it
+added a table row. It gave me all of it as patches.
+
+Later the same day, Claude wrote one more program in the same cloud copy, on
+top of the first four batches: programs/uart_tx_frames.s, with its header.
+Buses that are a UART with a break or a driver-enable pin were next on the list
+it had given me. It also wrote mockingbird/framed.py,
+tests/test_uart_tx_frames.py, tests/test_midi.py and
+test/test_uart_tx_frames_chip.py, added a name to test/Makefile, and ran every
+suite there. tests/test_midi.py runs the UART programs that shipped; Claude
+changed nothing in them. Its script made 117 versions of the new program with
+one change each; it ran them through the model tests, read the 2 that pass, and
+added three tests where a version showed a hole. In the probe it added rows 21
+to 24 and their notes; in docs/info.md it added three table rows. It gave me
+all of it as patches.
+
+Later the same day, Claude wrote two more programs in the same cloud copy, on
+top of the first five batches: programs/i2s_tx.s and programs/ir_nec_tx.s, each
+with its header. Sound and infrared were next on the list it had given me. It
+also wrote mockingbird/i2s.py, mockingbird/nec.py, tests/test_i2s.py,
+tests/test_ir_nec.py, test/test_i2s_chip.py and test/test_ir_nec_chip.py, added
+two names to test/Makefile, and ran every suite there. It changed the start of
+the I2S program once, after its own test showed a first word that a receiver
+could not frame. Its script made 305 versions of the two programs with one
+change each; it ran them through the model tests and read the 6 that pass. In
+the probe it added rows 25 and 26 and their notes and a sentence each to gaps B
+and J; in docs/info.md it added two table rows. It gave me all of it as
+patches.
+
+Later the same day, Claude wrote two more programs in the same cloud copy, on
+top of the first six batches: programs/dht22.s and programs/pulse_width.s, each
+with its header. Sensors and common SPI devices were next on the list it had
+given me. It also wrote mockingbird/dht.py and mockingbird/pulse.py, which hold
+the simulated sensor and ranger, tests/test_dht22.py,
+tests/test_pulse_width.py, tests/test_spi_devices.py and
+test/test_sensors_chip.py, added one name to test/Makefile, and ran every suite
+there. The SPI tests use programs/spi_master.s unchanged. Its script made 164
+versions of the two programs with one change each; it ran them through the
+model tests and read the 18 that pass. One version that passed at first made it
+change the reader: its PUSH no longer waits for the host. In the probe it added
+rows 27 to 29 and their notes and two row numbers to gap D; in docs/info.md it
+added three table rows. It gave me all of it as patches.
+
+The times of the AM2302, the HC-SR04 and the MAX7219 in the models and tests
+are the data sheets' as Claude first gave them, from what it knew. Later that
+night it read public copies and reported: the AM2302's times are those of
+Aosong's table and the example reading is the data sheet's; the MAX7219's 25 ns
+and 50 ns are in the maker's data sheet; for the HC-SR04 the trigger of at
+least 10 us and the 58 us for a centimetre are in three sellers' sheets, and
+none of the three gives the 38 ms without an echo, which stays as Claude gave
+it. The AM2302's times also lie inside the ranges that sigrok's am230x decoder
+accepts.
+
+Later the same day, Claude wrote three more programs in the same cloud copy, on
+top of the first seven batches: programs/pwm.s, programs/servo.s and
+programs/stepper.s, each with its header. Motors and lights were next on the
+list it had given me. It also wrote mockingbird/motion.py, tests/test_pwm.py,
+tests/test_servo.py, tests/test_stepper.py and test/test_motion_chip.py, added
+one name to test/Makefile, and ran every suite there. It changed the start of
+the servo program once, after its own test showed that a position could be
+lost. Its script made 209 versions of the three programs with one change each;
+it ran them through the model tests and read the 8 that pass. In the probe it
+added rows 30 to 32 and their notes; in docs/info.md it added three table rows.
+It gave me all of it as patches.
+
+The times of the A4988 and the DRV8825 in the stepper test are as Claude first
+gave them, from what it knew. Later that night it reported that the A4988's are
+in Allegro's data sheet and that both drivers' are in the table of stepper
+drive times in LinuxCNC's documentation; the timing table of the DRV8825's own
+data sheet it could not open.
+
+Later the same day, Claude wrote three more programs in the same cloud copy, on
+top of the first eight batches: programs/wiegand_tx.s, programs/wiegand_rx.s
+and programs/dali_tx.s, each with its header. It also wrote
+mockingbird/wiegand.py, mockingbird/dali.py, tests/test_wiegand_tx.py,
+tests/test_wiegand_rx.py, tests/test_dali.py and
+test/test_wiegand_dali_chip.py, added one name to test/Makefile, and ran every
+suite there. Its script made 266 versions of the three programs with one change
+each; it ran them through the model tests and read the 13 that pass. In the
+probe it added rows 33 and 34 and their notes and a sentence each to gaps B and
+D; in docs/info.md it added two table rows. The decoders of sigrok accept the
+lines. It gave me all of it as patches.
+
+The Wiegand pulse times are as Claude gave them, not held against a document.
+The DALI times it first gave from what it knew. Later that night it held them
+against two makers' pages, not the standard itself, and reported: Silicon Labs'
+AN1220 has the half bit of 416.67 us, the 10 % and the first edition's 9.17 ms
+between forward frames; Beckhoff's documentation of the EL6821 has DALI-2's
+13.5 to 14.7 ms before a forward frame and the 100 ms for a command sent twice.
+That made it lengthen the program's idle time from 211 to 264 ticks before it
+gave me the patches.
+
+Later the same day, Claude wrote two more programs in the same cloud copy, on
+top of the first nine batches: programs/ir_nec_rx.s and programs/quadrature.s,
+each with its header. It also wrote mockingbird/quad.py, two functions in
+mockingbird/nec.py, tests/test_ir_nec_rx.py, tests/test_quadrature.py and
+test/test_ir_nec_rx_chip.py, added one name to test/Makefile, and ran every
+suite there. Its script made 248 versions of the two programs with one change
+each; it ran them through the model tests and read the 23 that pass. In the
+probe it added rows 35 and 36 and their notes and a sentence to gap D; in
+docs/info.md it added two table rows. The decoders of sigrok accept the lines.
+It gave me all of it as patches.
+
+The NEC times are those of row 26's transmitter. Claude held them against one
+public description of the protocol, a page of the CoreELEC project, not against
+a document of NEC's, and reported that they agree. The encoder's two lines are
+built from the definition of quadrature; no encoder's data sheet was read.
+
+Later the same day, Claude wrote four more programs in the same cloud copy, on
+top of the first ten batches: programs/dmx512_rx.s, programs/microwire.s,
+programs/pdm_rx.s and programs/hx711.s, each with its header. It also wrote
+mockingbird/microwire.py, mockingbird/pdm.py and mockingbird/hx711.py, two
+functions and a constant in mockingbird/framed.py, tests/test_dmx512_rx.py,
+tests/test_microwire.py, tests/test_pdm_rx.py, tests/test_hx711.py and
+test/test_readers_chip.py, added one name to test/Makefile, and ran every suite
+there. Its script made 291 versions of the four programs with one change each;
+it ran them through the model tests and read the 18 that pass. In the probe it
+added rows 37 to 40, their notes and gap K; in docs/info.md it added four table
+rows. The decoders of sigrok accept the lines of the DMX512 receiver and of
+Microwire; sigrok has no decoder for a PDM stream or for the HX711. It gave me
+all of it as patches.
+
+The parts in these tests are simulated, and Claude wrote them from data sheets
+that it read on the web and from what it knows. It reported what it took from
+each. The HX711's sheet, in a copy on a forum of Texas Instruments: the times
+of its clock, the 25 to 27 pulses and the 60 us. The sheet of the MP34DT01-M
+microphone, in a copy at a distributor: the clock of 1 to 3.25 MHz with a duty
+cycle of 40 to 60 %, the half of the clock in which the bit is driven, and 18
+ns for the bit to be there. Two sheets of Microchip's, DS20067K for the 93AA46
+and DS20001797N for the 93xx86: the times of the bus, of which the tests quote
+the 1.8 V column of the second. The 93LC46B's own sheet was read for the
+instructions; its table of times was not legible in the copy Claude had. The
+DMX512 times are those of row 21, from ANSI E1.11 as Claude knows it; the
+standard was not read.
+
+Later the same day, Claude wrote four more programs in the same cloud copy, on
+top of the first eleven batches: programs/gamepad.s, programs/ir_pattern_tx.s,
+programs/cec_tx.s and programs/centronics.s, each with its header. It also
+wrote mockingbird/gamepad.py, mockingbird/irp.py, mockingbird/cec.py and
+mockingbird/centronics.py, tests/test_gamepad.py, tests/test_ir_pattern_tx.py,
+tests/test_cec_tx.py, tests/test_centronics.py and test/test_ports_chip.py,
+added one name to test/Makefile, and ran every suite there. Its script made 365
+versions of the four programs with one change each; it ran them through the
+model tests and read the 18 that pass. In the probe it added rows 41 to 44 and
+their notes; in docs/info.md it added four table rows. The decoders of sigrok
+accept the lines of all four, but for SIRC, for which sigrok has none. It gave
+me all of it as patches.
+
+The parts in these tests are simulated, and Claude wrote them from what it
+knows; it read two sources on the web afterwards and reported what each
+confirmed. The CEC chapter of an ST reference manual for the STM32F37, in a
+copy on a documentation site: the start bit of 3.7 ms low in 4.5, the bit of
+2.4 ms with 0.6 or 1.5 ms low, their tolerances, the look at 1.05 ms, 16 blocks
+at most, and that a message which is not acknowledged is given up. The HDMI
+specification itself is not public and was not read; how long the line has to
+be free is from what Claude knows, and the manual counts it another way.
+Wikipedia's page on RC-5: 36 kHz, 32 pulses in half a bit, 1.778 ms a bit, 14
+bits and 113.8 ms from frame to frame. Not read anywhere: the times of RC-6, of
+SIRC, of the gamepads, of Centronics printers and of IEEE 1284.
+
+Later the same day, Claude wrote three more programs in the same cloud copy, on
+top of the first twelve batches: programs/i2s_rx.s, programs/capture.s and
+programs/hd44780.s, each with its header. It also wrote
+mockingbird/spiparts.py, mockingbird/capture.py and mockingbird/lcd.py, added a
+microphone to mockingbird/i2s.py, wrote tests/test_spi_parts.py,
+tests/test_i2s_rx.py, tests/test_capture.py, tests/test_hd44780.py and
+test/test_meters_chip.py, added one name to test/Makefile, and ran every suite
+there. Its script made 265 versions of the three programs with one change each;
+it ran them through the model tests and read the 9 that pass. In the probe it
+added rows 45 to 48 and their notes; in docs/info.md it added four table rows.
+The decoders of sigrok accept the flash and AVR instructions and the I2S words
+and measure the captured line; sigrok has none for SENT or for the display's
+bus. It gave me all of it as patches.
+
+The parts in these tests are simulated, and Claude wrote them. For the display
+it read, before it wrote the program, a copy of Hitachi's HD44780U data sheet
+on a university course site, through a tool that fetches a page and answers
+questions about it: the bus times at both supply ranges, the flow that starts a
+display by instruction with its waits, and the state after power; and
+Wikipedia's page on the controller: 37 us and 1.52 ms for instructions, the
+range they take with the oscillator, the instruction codes and the addresses of
+the lines. For SENT it wrote the host's side first and then read a Microchip
+page on its SENT module and Wikipedia's page: a tick of 3 to 90 us, 20 %
+allowed, the pulse of 56 ticks, nibbles of 12 to 27, 5 ticks low, a pause of 12
+to 768, and the checksum's polynomial, its seed and the 0 after the data. SAE
+J2716 itself was not read. Claude had first set the AVR tests to CLKDIV 25, too
+fast for a part on its factory clock; it saw that while writing the probe row,
+slowed them to CLKDIV 40 with a test of the rule, and then read the rule on a
+copy of a page of the ATmega168 data sheet. Not read anywhere, and from what
+Claude knows: the instruction set of the W25Q80DV, the AVR's other programming
+rules and times, and the INMP441.
+
+Later the same day, Claude wrote two more programs in the same cloud copy, on
+top of the first thirteen batches: programs/lin_slave.s and
+programs/lin_listen.s, each with its header. It also wrote mockingbird/lin.py,
+tests/test_lin_slave.py, tests/test_lin_listen.py and test/test_lin_chip.py,
+added one name to test/Makefile, and ran every suite there. Its script made 283
+versions of the two programs with one change each; it ran them through the
+model tests and read the 33 that pass. In the probe it added rows 49 and 50 and
+their notes; in docs/info.md it added one table row. The lin decoder of sigrok
+accepts the frames. It gave me all of it as patches.
+
+The bus in these tests is simulated, and Claude wrote it. After the programs
+were written Claude read two pages on the web, National Instruments'
+introduction to the LIN bus and Wikipedia's page on it. They give the break of
+13 bit times, the delimiter of one, the sync byte 0x55, the two parity bits,
+the two kinds of checksum, identifiers 60 to 63 with the older kind, the
+response's longest time of 1.4 times its nominal, and 20 kbit/s as the top
+rate, and the tests agree with them. The allowance of 0.5 % for a master and
+1.5 % for a slave is on neither page; it is from what Claude knows. Nobody read
+the LIN specification itself.
+
+I applied the patches with a script that Claude wrote, which stops unless every
+commit has the tree that passed in its cloud copy, ran the suites and read the
+37 programs before I pushed. I changed nothing in them.
+
+Claude drafted this entry and the ones of the same date in docs/decisions.md,
+and its script added them to the two files.
+
+Totals: 1698 Python and 110 chip tests pass. The engine, FIFO, long-module,
+Hazard3, OpenDAP and sockit_owm benches were not run again: nothing they test
+changed.
