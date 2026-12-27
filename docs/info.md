@@ -130,6 +130,9 @@ voltage needs a level shifter.
 | AM2302 (DHT22) | DATA | not checked: a pull-up to the sensor's supply, which can be 3.3 V | not checked | not checked |
 | Pulse width (HC-SR04) | TRIG, ECHO | not checked: the ranger runs on 5 V, so its echo needs a divider or a level shifter before the pin | not checked | not checked |
 | MAX7219, 74HC595, WS2801, APA102 | CS, SCK, MOSI | not checked: a 74HC595 at 3.3 V direct; a MAX7219 and an APA102 run on 5 V and want a level shifter | not checked | not checked |
+| PWM | one pin | not checked: a resistor and an LED, or a transistor or driver for anything that draws more than the pin gives | not checked | not checked |
+| Servo | one pin | not checked: the servo's own supply, 5 V as a rule, with its ground joined to the board's; whether its signal input takes 3.3 V is in its data sheet | not checked | not checked |
+| Stepper | STEP, DIR | not checked: a driver such as an A4988 or a DRV8825 between the pins and the motor | not checked | not checked |
 | JTAG | TCK, TMS, TDI, TDO | not checked | not checked | not checked |
 | Manchester, 10BASE-T link pulse | TX, RX, TP | not checked: the programs make and read logic levels; a 10BASE-T port needs a line driver and a transformer | not checked | not checked |
 | MDIO | MDC, MDIO | a pull-up on MDIO, 2.2 kohm for one PHY | the PHY's I/O supply | direct to a PHY with 3.3 V I/O |

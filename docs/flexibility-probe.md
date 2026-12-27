@@ -95,6 +95,12 @@ SPI devices on the controller of row 3 with no new program. The sensors and
 devices are simulated. Claude wrote the two programs and all the tests at my
 request; see docs/ai-use.md.
 
+*Note, 2026-12-27, motors and lights.* Three more rows are new: 30, PWM with
+256 levels; 31, the pulses of a hobby servo; and 32, step and direction pulses
+for a stepper motor driver. None of them is a bus: each makes a waveform from a
+byte and keeps making it. Claude wrote the three programs and their tests at my
+request; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -158,9 +164,12 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 27 | AM2302 (DHT22) humidity and temperature sensor (version 1 chip) | Fits in 19 words: the start, the sensor's answer and 40 bits told apart by how long the wire stays high. The checksum is the host's (note 27) | program and tests by Claude: model tests in `tests/test_dht22.py` with a sensor model in which every time of the data sheet is a parameter: readings at both ends of the data sheet's ranges; how far each time may go, pinned from both sides; a wire that rises slowly; no sensor; a host that does not pop; sigrok's am230x decoder reading the wire and checking the checksum; a chip-level test with a sensor 25 times as fast, every pad as in the model on every clock, with the same decoder; 88 versions of the program with one change each, 80 caught and 8 that still meet the header: spare ticks while the wire holds its level, and two instructions in an order that makes no difference | proved, with a simulated sensor |
 | 28 | Pulse width meter, for an HC-SR04 ultrasonic ranger (version 1 chip) | Fits in 17 words: a trigger pulse, then the width of the pulse that answers as a 16-bit count of looks at the pin, kept in X and Y together (note 28) | program and tests by Claude: model tests in `tests/test_pulse_width.py`: 331 widths, each read to within 1 tick below and 2 above; one metre and four metres at CLKDIV 50; the longest pulse and one past it; no pulse; a host that pops late; a chip-level test with three pulses, every pad as in the model on every clock. No outside decoder was found for this; 76 versions of the program with one change each, 66 caught and 10 that still meet the header: spare ticks outside the measured time, and two instructions in an order that makes no difference | proved, with a simulated sensor |
 | 29 | MAX7219 display driver, 74HC595 shift register, WS2801 and APA102 LED strings | Fit with the shipped mode 0 controller of row 3 and no new program: its CS is the load signal of the first and the latch clock of the second (note 29) | tests by Claude in `tests/test_spi_devices.py`, at CLKDIV 3: thirteen MAX7219 register writes held to the data sheet's times and named by sigrok's max7219 decoder; one 74HC595 and two in a chain; six WS2801 colours named by sigrok's rgb_led_spi decoder; an APA102 frame. Model only | proved in the model |
+| 30 | PWM, 256 levels, for an LED or a motor driver (version 1 chip) | Fits in 13 words: a constant period of 267 ticks, all low at level 0, all high at 255, and a new level only at the start of a period (note 30) | program and tests by Claude: model tests in `tests/test_pwm.py`: the high and low times of all 256 levels counted in ticks; levels changed at odd times with no pulse cut or stretched; a CLR; sigrok's pwm decoder measuring duty cycle and period; a chip-level test with seven levels, every pad as in the model on every clock; 58 versions of the program with one change each, 55 caught and 3 that still meet the header: a spare tick at the start, and two instructions in an order that makes no difference | proved |
+| 31 | Hobby servo pulses (version 1 chip) | Fits in 18 words: a pulse of 0.5 to 2.54 ms in 256 steps of 8 us, every 19 to 21 ms, repeated with the last position until a new one comes (note 31) | program and tests by Claude: model tests in `tests/test_servo.py`: pulses and the time between them counted in ticks for thirteen positions; positions changed in the middle of a pulse; the program's own rate, with sigrok's pwm decoder measuring the pulse and the period; a chip-level test with two positions, every pad as in the model on every clock; 81 versions of the program with one change each, 77 caught and 4 that still meet the header: spare ticks before the first pulse, and two instructions in an order that makes no difference | proved |
+| 32 | Stepper motor driver, step and direction (version 1 chip) | Fits in 15 words: runs of up to 127 steps, each with its direction and its own speed, so that a row of runs is a ramp. The host counts the position (note 32) | program and tests by Claude: model tests in `tests/test_stepper.py`: every number of steps both ways; high and low times for five speeds; the direction set 4 ticks before the first step; a ramp of seven runs; the times of two common drivers; sigrok's stepper_motor decoder measuring speed and counting the position; a chip-level test with a ramp of 44 steps, every pad as in the model on every clock, with the same decoder; 70 versions of the program with one change each, 69 caught and 1 that still meets the header: a spare tick at the start | proved |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
-stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 29 were added the same day.
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 32 were added the same day.
 
 What each row needs from the chip:
 
@@ -195,6 +204,9 @@ What each row needs from the chip:
 | 27 | 1 byte / 5 bytes for a reading of 4.5 to 6.3 ms; the sensor allows one in 2 s | the program waits for the byte with the wire released | the byte is dropped with RX_OVF set, and the program stays in step with the sensor | CLKDIV 250: a tick of 5 us exactly | CLKDIV 300: exact |
 | 28 | 1 byte / 2 bytes for a measurement | the program waits for the byte with the trigger low | the program waits at its PUSH and loses nothing; the next trigger is late | CLKDIV 50: a tick of 1 us and a look every 2 us, which is 0.34 mm of distance; pulses up to 131 ms | CLKDIV 60: the same |
 | 29 | host-limited, as row 3: 128 k each way | as row 3 | the clock waits: the host has to pop a byte for every byte sent, also from a device that sends none | CLKDIV 3: SCK 2.78 MHz and every time of the program 60 ns or more | not measured: CLKDIV 3 is 3.33 MHz |
+| 30 | 1 byte for a new level / 0 | the level stays: PULL NOBLOCK gives the program its last level again | not used | CLKDIV 9: 20.8 kHz; CLKDIV 187: 1.00 kHz; CLKDIV 1: 187 kHz | CLKDIV 11: 20.4 kHz |
+| 31 | 1 byte for a new position / 0 | the pulses go on with the last position | not used | CLKDIV 200: a tick of 4 us, 8 us for a step of the position, 50.04 Hz at the middle | CLKDIV 240: the same |
+| 32 | 2 bytes for a run of up to 127 steps / 0 | STEP stays low until the next run comes: the motor stops | not used | CLKDIV 50: a tick of 1 us; 1923 to 100,000 steps a second | CLKDIV 60: the same |
 
 ## Notes per row
 
@@ -1297,6 +1309,70 @@ model only; the devices are sigrok's decoders and a few lines here, not models
 from their makers; a MAX7219 and an APA102 run on 5 V and want a level shifter
 after a 3.3 V pin; and none of the four has been on the pins.
 
+**30, PWM.** programs/pwm.s, 13 words, holds one pin high for a part of every
+period: the brightness of an LED or the speed of a motor behind a driver. The
+host pushes a level, 0 to 255, and the level stays until the next byte. A
+period is two counting loops, X for the high part and Y, loaded with the
+level's inverse, for the low part, so it is 267 ticks whatever the level, and
+the pin is high for the level plus 3 of them: 1.5 % at level 1 and 96.3 % at
+level 254, in steps of 0.37 %. Level 0 jumps over the high part and level 255
+over the low part, so the two ends are a steady low and a steady high with no
+sliver of the other. PULL NOBLOCK is what keeps the level: on an empty FIFO it
+loads OSR from X, and since X is counted down in every period, ISR holds the
+level and hands it back to X just before the PULL. A new level is taken only
+there, at the start of a period, so no pulse is cut or stretched by a change.
+tests/test_pwm.py counts the high and low ticks of all 256 levels, changes
+levels at odd times and checks that every rising edge is 267 ticks after the
+last, and gives the program six bytes at once: each is used for one period. At
+CLKDIV 9 the period is 48.06 us, 20.8 kHz, above what a motor makes audible;
+sigrok's pwm decoder measures the duty cycle of three levels to six places and
+that period. On the RTL, test/test_motion_chip.py runs it beside rows 31 and
+32, three engines at once: every pad is the model's on every clock. The
+shortfalls: 8 bits; one pin, so a motor bridge with two inputs and dead time is
+not this; the frequency is CLKDIV's to set, in steps; and no LED or driver has
+been on the pin.
+
+**31, servo.** programs/servo.s, 18 words, makes the pulses that a hobby servo
+or a model speed controller reads as a position: one pulse about every 20 ms, 1
+ms long at one end of the travel and 2 ms at the other. The host pushes a
+position, 0 to 255. With CLKDIV 200 a tick is 4 us and the pulse is 500 us and
+8 us more for every step of the position: 0.5 ms at 0, 1.5 ms at 125, 2.54 ms
+at 255, which also covers servos with a wider range. The low time is a fixed
+4621 ticks, 18.48 ms, so the period goes from 19 to 21 ms with the position and
+is 19.98 ms, 50.04 Hz, in the middle. The position is kept as in row 30. Before
+the first byte there is no pulse, so a servo is not driven to an end at power-
+up. tests/test_servo.py counts pulses and low times in ticks for thirteen
+positions, changes the position in the middle of a pulse, and runs position 125
+once at CLKDIV 200, where sigrok's pwm decoder measures 1.5 ms of 19.984. The
+first version skipped the first position when two bytes were waiting at the
+start; a test showed it and the start now jumps past the second PULL. On the
+RTL, test/test_motion_chip.py makes the pulses for two positions with a tick of
+one clock. The shortfalls: one servo to an engine; the period is not exactly 20
+ms, which a servo does not need but a strict receiver might; and no servo has
+been on the pin.
+
+**32, stepper.** programs/stepper.s, 15 words, makes STEP and DIR for a stepper
+motor driver such as an A4988 or a DRV8825. The host pushes two bytes for a
+run: the direction in bit 7 with the number of steps, up to 127, below it, and
+a speed byte s. OUT puts bit 7 on DIR, and what is left in OSR is twice the
+number of steps, which X counts down, one for every edge of STEP. STEP is high
+for s + 5 ticks and low for s + 5, each a loop of Y. With CLKDIV 50, a tick of
+1 us, that is 100,000 steps a second at s = 0 and 1923 at s = 255. A motor
+cannot start at full speed, so a move is a row of short runs with s going down
+and up again, a ramp in steps; with the next run in the FIFO the low time
+between two runs is 6 ticks longer than inside one. tests/test_stepper.py makes
+every number of steps both ways and counts them, measures the high and low
+times for five speeds, checks that DIR moves 4 ticks before the first step of
+its run and not again, and runs a ramp of seven runs. At CLKDIV 50 the times
+are 5 us high, 5 us low and 4 us from DIR to STEP, where an A4988 asks for 1
+us, 1 us and 200 ns and a DRV8825 for 1.9 us, 1.9 us and 650 ns. sigrok's
+stepper_motor decoder measures 20,000 and 10,000 steps a second and counts the
+position up and down again. On the RTL, test/test_motion_chip.py runs a ramp of
+44 steps, 28 forward and 16 back, and the same decoder counts them. The
+shortfalls: the host counts the position and makes the ramp; an empty FIFO
+stops the motor at once, which at speed loses steps; the driver's enable and
+microstep pins are the host's; and no driver or motor has been on the pins.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -1336,7 +1412,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27 and 28 and the link pulse of row 13, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31 and 32 and the link pulse of row 13, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -1361,5 +1437,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py -q
 ```
