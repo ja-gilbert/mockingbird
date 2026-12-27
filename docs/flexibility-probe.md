@@ -74,6 +74,14 @@ coding, the stuffing and the end of packet, and a listener that syncs on every
 edge, now run on the version 1 chip. Claude wrote the two programs and their
 tests at my request; see docs/ai-use.md.
 
+*Note, 2026-12-27, framed UART.* Four rows are new, 21 to 24, for buses that
+are a UART with something around it: DMX512, Modbus RTU on RS-485, the frames
+of a LIN master, and MIDI. The first three are one new program of 25 words that
+sends a break and holds a driver-enable pin; MIDI is the shipped UART programs
+at another CLKDIV, with no new program. Each is the sending side or the bytes
+only, as its note says. Claude wrote the program and the tests at my request;
+see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -128,9 +136,13 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 18 | UART transmitter, 8E1, the parity bit worked out in the engine (version 1 chip) | Fits in 23 words, one page: every bit is 8 ticks whatever the data, and the host pushes the data byte and nothing else (note 18) | program and tests by Claude: model tests in `tests/test_uart_parity.py` that compare every clock of the line with the 8E1 frame of each byte: all 256 bytes back to back at CLKDIV 54, at CLKDIV 27 and 108, 22 bytes each alone, a slow host, a CLR in a frame, and no pin read; a chip-level test beside row 9's checking receiver, level for level with the model, read by sigrok's uart decoder set to even parity; 107 versions with one change each, 106 caught and one that only starts a tick later | proved |
 | 19 | UART receiver, 8E1, the parity bit and the stop bit checked in the engine (version 1 chip) | Fits in 17 words: a frame with the wrong parity bit or a stop bit of 0 pushes nothing (note 19) | program and tests by Claude: model tests in `tests/test_uart_rx_parity.py`: all 256 bytes sent good, with the wrong parity bit and with a stop bit of 0, every ninth alignment against the tick, the window of senders pinned from both sides, a full FIFO, a CLR in a frame, and 60 bytes from row 18's transmitter on a second engine; a chip-level test of six frames in which sigrok's uart decoder, set to even parity, names the two frames the chip drops; 83 versions with one change each, 82 caught and one that adds a spare tick before the first frame | proved |
 | 20 | Manchester line code, transmitter and receiver (version 1 chip) | Fits in 18 and 17 words: the engine codes and decodes the line with no XOR, 16 ticks a bit, up to 3.125 Mbit/s at CLKDIV 1 (note 20) | programs and tests by Claude: model tests in `tests/test_manchester.py` that compare every clock of the transmitter's line with the code of its bytes: all 256 bytes, CLKDIV 1, 2, 5 and 25, the pad read back late; the receiver with all 256 bytes, every alignment, and its window of senders and its shortest pause between frames pinned from both sides; both programs on two engines; a chip-level test at CLKDIV 1, every pad as in the model on every clock, with sigrok's ook decoder reading the bits of the first frame; 172 versions of the two programs with one change each, 165 caught and 7 that still meet the header: a spare tick before a frame or after a stuck line, two instructions in an order that makes no difference, and one more look for an edge | proved |
+| 21 | DMX512 transmitter (version 1 chip) | Fits in 25 words, one page: the break, the mark after it, the start code and up to 512 slots with two stop bits, at 250 kbaud exactly. Transmit only (note 21) | program and tests by Claude: model tests in `tests/test_uart_tx_frames.py`: bytes and breaks held to the frame on every clock; a frame with all 512 slots from a paced host, with the times of ANSI E1.11 for a transmitter; sigrok's dmx512 decoder reading a frame of 24 slots; a chip-level test with a DMX512 frame and a LIN frame, every pad as in the model on every clock, with sigrok's dmx512 and lin decoders; 117 versions of the program with one change each, 115 caught and 2 that still meet the header: a spare tick before the first count is taken, and a configuration bit that the program does not use | proved, for a transmitter |
+| 22 | Modbus RTU frames on RS-485 (version 1 chip) | Fits, with the same 25 words as row 21: the frame's bytes back to back as 8N2, and a pin that turns the bus driver on one bit time before the frame and off after it. The CRC is the host's, and nothing here receives the answer (note 22) | tests by Claude in the same file: a request at 115200 and 9600 baud with the driver-enable pin's times on every clock; sigrok's modbus decoder, which computes the CRC itself, reading the request's fields and "CRC correct", and not that for a wrong CRC. On the chip only as the program of row 21 | proved in the model, for a transmitter |
+| 23 | LIN master frames (version 1 chip) | Fits, with the same 25 words as row 21: a break of 13 bit times, the delimiter, the sync byte, the identifier, the data and the checksum at 19200 baud. The identifier's parity bits and the checksum are the host's, and a slave's answer is not read (note 23) | tests by Claude in the same file: a frame at CLKDIV 326 with its header inside LIN's limit; sigrok's lin decoder, which computes the checksum itself, reading the frame and naming a wrong checksum; the chip-level test of row 21 sends a LIN frame at 250 kbaud | proved, for frames that the master sends whole |
+| 24 | MIDI, 31250 baud | Fits with the shipped programs of row 1 and no new one: CLKDIV 200 is the rate exactly (note 24) | tests by Claude in `tests/test_midi.py`: the transmitter's bytes on the line; sigrok's midi decoder naming six messages; the receiver with running status and real-time bytes from senders 1 % slow and fast. Model only | proved in the model |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
-stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener.
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 24 were added the same day.
 
 What each row needs from the chip:
 
@@ -156,6 +168,10 @@ What each row needs from the chip:
 | 18 | 10.5 k / 0 at 115200 baud, 11 bits a byte | any length: the line idles | not used | as row 1: 8 ticks per bit, CLKDIV 54 for 115200 baud, +0.47 % | not measured |
 | 19 | 0 / 10.5 k at 115200 baud, 11 bits a byte | not used | 16 bytes of slack, then drop with RX_OVF | as row 18: 8 ticks per bit, CLKDIV 54, +0.47 %; follows a sender 3.2 % fast to 3.7 % slow | not measured |
 | 20 | 78 k each way at CLKDIV 5, 195 k at CLKDIV 2; 391 k on the line at CLKDIV 1, more than the port's 255 k | inside a frame a half bit is stretched until the byte comes; at CLKDIV 1 a frame of at most 15 bytes goes out of a FIFO filled with the engine stopped | drop with RX_OVF | any: a bit is 16 ticks, 3.125 Mbit/s divided by CLKDIV | not measured |
+| 21 | 22.7 k / 0: a slot is 44 us, a frame with all 512 slots 22.7 ms, 44 frames a second | the line stays high and the frame goes on when the byte comes; DMX512 allows up to a second between slots | not used | CLKDIV 25: 250 kbaud exactly | CLKDIV 30: exact |
+| 22 | 10.5 k / 0 at 115200 baud, 873 at 9600, 11 bits a byte | the line stays high with the driver on; a Modbus receiver ends the frame after 1.5 byte times of that, so the host has to keep ahead, which the port does from CLKDIV 3 up | not used | CLKDIV 54 for 115200 baud, +0.47 %; 651 for 9600, +0.01 % | 65, +0.16 %; 781, +0.03 % |
+| 23 | 1.7 k / 0 at 19200 baud | the line stays high; a header may take 47.6 bit times and takes 38.6 with the bytes in the FIFO | not used | CLKDIV 326: 19172 baud, -0.15 % | 391: 19182 baud, -0.10 % |
+| 24 | 3.1 k each way, 10 bits a byte | any length: the line idles | 16 bytes of slack, then drop with RX_OVF | CLKDIV 200: 31250 baud exactly | CLKDIV 240: exact |
 
 ## Notes per row
 
@@ -1050,6 +1066,77 @@ after the first of the first frame; it knows no frames and the test reads no
 further. This is the line code alone, with no preamble, no start of frame and
 no CRC, and 10 Mbit/s stays out of reach (row 13).
 
+**21, DMX512.** programs/uart_tx_frames.s, 25 words, is a UART transmitter for
+buses that send frames: 8 data bits, no parity, two stop bits, a break of any
+length, and a second pin that turns a bus driver on and off. The host pushes a
+count and that many bytes, which go out back to back, or a 0 and one more byte:
+a length L sends a break of L + 1 bit times and a tick, then 3.5 bit times of
+high line; a 0 lets the driver-enable pin go low. A bit is 8 ticks, so CLKDIV
+25 is the 250 kbaud of DMX512 exactly. A frame with all 512 slots is a break of
+100.5 us, where ANSI E1.11 asks a transmitter for 92 or more, a mark of 14 us,
+where it asks for 12 or more, and the start code and the slots at 44 us each; a
+count holds at most 255 bytes, and the two slots where a new count is taken
+come 5.5 us later. That is 22.7 ms a frame, 44 frames a second.
+tests/test_uart_tx_frames.py holds the line to the bytes and to the break on
+every clock, at CLKDIV 25, 3 and 1 and for breaks of 2 to 256 bit times, and
+reads a whole frame from a paced host with its own UART reader
+(mockingbird/framed.py). sigrok's dmx512 decoder reads a frame of 24 slots and
+marks nothing as invalid. For that test the host pushes every slot with a count
+of its own, which puts 5.5 us of mark between slots: with exactly two stop bits
+that decoder takes its last sample of a slot on the edge of the next start bit
+and loses its place. On the RTL, test/test_uart_tx_frames_chip.py sends a
+DMX512 frame with one slot and a LIN frame at CLKDIV 25: every pad is the
+model's on every clock, and sigrok's dmx512 and lin decoders read the two
+frames. The shortfalls: this is the sending side only, since programs/uart_rx.s
+takes bytes but does not see a break; no RS-485 transceiver or fixture has been
+on the pins; and RDM, which turns the line around, was not tried.
+
+**22, Modbus RTU on RS-485.** The same program at CLKDIV 54, 115200 baud, or
+651, 9600 baud. The host pushes the frame's length, its bytes with the CRC, and
+the command that turns the driver off. The driver-enable pin goes high one bit
+time before the first start bit and low 6 ticks after the last stop bit, so the
+device's answer finds the bus free; both are held on every clock by a test. The
+bytes are 8N2, the format the Modbus standard gives for a line without parity;
+its default is even parity, which this program does not make (row 18 does, one
+byte at a time, with no driver-enable pin). The CRC is the host's: the engine
+has no XOR. mockingbird/framed.py has it, held to the catalogue value 0x4B37
+and to a request written out by hand. sigrok's modbus decoder, on top of its
+uart decoder, reads the request's device, function, address and count and
+prints "CRC correct", and does not for a frame with a wrong CRC. The
+shortfalls: a Modbus receiver ends a frame when the line is quiet for 1.5 byte
+times, and this program waits for the host with the line quiet, so the host has
+to keep ahead; the port does from CLKDIV 3 up, by a test, and a late host
+leaves a gap, by another. Nothing reads the answer: uart_rx.s on a second
+engine could take its bytes, which was not tried. The silence of 3.5 byte times
+between frames is the host's to keep. No chip-level test runs at these rates;
+the words are those of row 21.
+
+**23, LIN master frames.** The same program at CLKDIV 326, 19172 baud where
+LIN's fastest rate is 19200. A frame is a break of 13 bit times, here with a
+tick more, a delimiter, here 3.5 bit times, the sync byte 0x55, the protected
+identifier, up to 8 data bytes and a checksum. The header takes 38.6 bit times
+with the bytes in the FIFO, where LIN allows 47.6. The identifier's two parity
+bits and the checksum are the host's; mockingbird/framed.py has both, held to
+the example of the LIN specification. sigrok's lin decoder reads the frame,
+checks the parity bits, computes the checksum itself, and names a checksum with
+one bit turned over as invalid. The shortfalls: the master sends the whole
+frame here. For a frame that a slave answers, the master sends the header and
+uart_rx.s on a second engine could take the answer; that was not tried. Nothing
+checks that the line carries what was sent, which a LIN node does. No LIN
+transceiver or node has been on the pin. The chip-level test of row 21 sends
+its LIN frame at 250 kbaud, to stay short; the model tests run LIN's own rate.
+
+**24, MIDI.** No new program. MIDI is 8N1 at 31250 baud, and programs/uart_tx.s
+and programs/uart_rx.s count 8 ticks a bit, so CLKDIV 200 is that rate exactly.
+tests/test_midi.py reads twenty bytes off the transmitter's line; sigrok's midi
+decoder, on top of its uart decoder, names the six messages in them, a pitch
+bend and a system exclusive message among them; and the receiver takes a stream
+as a keyboard sends it, with status bytes left out and a timing byte in the
+middle of a message, from senders 1 % slow and fast, which is what MIDI allows.
+The messages are the host's to make and to read. MIDI on a cable is a current
+loop with an opto-isolator at every input; none of that is here, and no
+instrument has been on the pins. Model only.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -1089,7 +1176,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19 and 20 and the link pulse of row 13, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21 and 23 and the link pulse of row 13, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -1114,5 +1201,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py -q
 ```
