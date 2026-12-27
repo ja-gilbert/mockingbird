@@ -37,6 +37,12 @@ the I2C target on a 400 kHz bus. Claude wrote the changes; see docs/ai-use.md.
 program on the version 1 chip, written by hand from a brief by Claude, with
 tests by Claude; see docs/ai-use.md.
 
+*Note, 2026-12-25.* Row 2 (UART at 460800 and 921600 baud) rested on one test
+that edits the shipped programs as text. It now has two programs on the
+version 1 chip, written by hand from a brief by Claude, with tests by Claude,
+and its note carries the window of senders the receiver was measured to
+follow; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -72,7 +78,7 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | # | Protocol and setting | Verdict | Evidence | v1 |
 |---|---|---|---|---|
 | 1 | UART, 9600 to 230400 baud | Fits | program and paced test | - |
-| 2 | UART, 460800 and 921600 baud | Fits after the delay fields are retimed | paced test at 921600 | prove |
+| 2 | UART, 460800 and 921600 baud | Fits, in simulation: two programs at 9 ticks per bit, CLKDIV 6 and 12, both +0.47 %. With the frames back to back the receiver follows a sender from 4.25 % slow to 3.93 % fast of the nominal rate (note 2). No real UART has been on the wires | programs written by hand from `docs/uart-fast-brief.md`; paced tests in `tests/test_uart_fast.py`: senders at 97, 100 and 103 % of both rates at every quarter-clock alignment, 400 bytes back to back, a bad stop bit, a full RX FIFO, both programs on two engines of one chip, and the receiver's window pinned from both sides; five chip-level tests: 64 bytes each way at once with cocotbext-uart on both lines, its source 2.95 % fast and slow, the transmitter clock for clock with the model, sigrok's uart decoder on both lines; 20 versions with one change each, 19 caught and one that still meets the brief | proved |
 | 3 | SPI controller, modes 0 to 3 | Fits | four programs, paced loopback test per mode | - |
 | 4 | I2C controller write, 100 and 400 kHz | Fits. In standard mode the shipped CLKDIV 50 (83.3 kHz) holds every time at every rise time the specification allows; CLKDIV 42 (99.2 kHz) only up to a 680 ns rise (note 4) | bus-timing tests: every specification limit with 50 ns to spare, with ideal edges and, in `tests/test_i2c_rise.py`, on a model of an RC rise with the chip's input switching at 0.3, 0.5 and 0.7 VDD; paced tests against a target that answers late in `tests/test_i2c_late_target.py`; writes to Microchip's 24LC256 model on the RTL | - |
 | 5 | I2C read with repeated START | Fits, as a host-driven pump. In standard mode the shipped CLKDIV 40 (89.3 kHz) holds every time at every rise time the specification allows; CLKDIV 36 (99.2 kHz) only up to a 680 ns rise (note 5) | program written by hand; paced tests in `tests/test_i2c_read.py` and, against a target that answers late, in `tests/test_i2c_late_target.py`; the bus times on a model of an RC rise with the chip's input switching at 0.3, 0.5 and 0.7 VDD in `tests/test_i2c_rise.py`; two chip-level tests; reads from Microchip's 24LC256 model on the RTL | proved |
@@ -97,7 +103,7 @@ What each row needs from the chip:
 | # | Bytes per second, TX / RX | Empty TX FIFO | Full RX FIFO | Integer divider at 50 MHz | At 60 MHz |
 |---|---|---|---|---|---|
 | 1 | up to 23 k / 23 k | any length: the line idles | not tolerated: the sender does not wait. 4 bytes of slack, then drop with RX_OVF | yes, within 0.47 % | yes, within 1.36 % |
-| 2 | 46 k and 92 k each way | as row 1 | as row 1 | no at the shipped 8 ticks per bit (-3.1 %); yes at 9 ticks (+0.47 %) | yes at 8 ticks, but +1.73 % |
+| 2 | 46 k and 92 k each way | as row 1 | not tolerated: the sender does not wait. 16 bytes of slack on the version 1 chip, then drop with RX_OVF | no at the shipped 8 ticks per bit (-3.1 %); yes at 9 ticks (+0.47 %) | yes at 8 ticks, but +1.73 % |
 | 3 | host-limited: 128 k each way | any length: the controller owns the clock | any length: a blocking PUSH pauses the clock | no fixed rate. SCK up to clock / 6 = 8.33 MHz at CLKDIV 1, where in modes 0 and 2 MOSI is set up 20 ns before the sampling edge, CS rises 80 ns after the last SCK edge and the device's bit has to be on MISO in less than 60 ns (40, 100 and 40 ns in modes 1 and 3); CLKDIV 3 in modes 0 and 2 (2.78 MHz) and CLKDIV 2 in modes 1 and 3 (4.17 MHz) give each of these 50 ns or more (note 3) | 10 MHz; 153 k each way |
 | 4 | 11 k at 100 kHz (CLKDIV 42; 9.0 k at the shipped CLKDIV 50), 37.5 k at 400 kHz, TX only | any length: SCL is held low | not used | CLKDIV 50, as shipped, gives 83.3 kHz and holds every standard-mode time at every rise time and switching level; CLKDIV 42 gives 99.2 kHz and holds them only up to a 680 ns rise; CLKDIV 12 gives 347.2 kHz and holds fast mode at every rise time (note 4) | CLKDIV 51 gives 98.0 kHz, CLKDIV 14 gives 357.1 kHz. On the RC rise, run once and held by no test: 51 up to 720 ns, 55 (90.9 kHz) and 14 at every rise time |
 | 5 | 8.2 k in standard mode at the shipped CLKDIV 40 (9.1 k at CLKDIV 36), 28 k at 400 kHz, either way, measured over a five-byte read | any length: SCL is held low, or the bus is idle | any length: a blocking PUSH waits with SCL low | CLKDIV 40, as shipped, gives 89.3 kHz and holds every standard-mode time at every rise time and switching level; CLKDIV 36 gives 99.2 kHz and holds them only up to a 680 ns rise; CLKDIV 10 gives 357.1 kHz and holds fast mode at every rise time (note 5) | CLKDIV 44 gives 97.4 kHz, CLKDIV 12 gives 357.1 kHz; 8.9 k and 31 k bytes per second. On the RC rise, run once and held by no test: 44 up to 760 ns, 47 (91.2 kHz, 8.4 k bytes per second) and 12 at every rise time |
@@ -127,6 +133,32 @@ is a property of the program and CLKDIV together, not one host setting. At
 60 MHz the 8-tick programs stay inside 2 % at every rate, but only just at
 the top two. Sustained reception is bounded by the host: one pop per 196
 clocks is 2.55 Mbaud at 50 MHz.
+
+The two rates now have programs of their own on the version 1 chip, written
+by hand at 9 ticks per bit: `programs/uart_tx_fast.s` (8 words) and
+`programs/uart_rx_fast.s` (9 words), with CLKDIV 6 for 921600 baud and
+CLKDIV 12 for 460800. Measured on 2026-12-25 in the model: every level on TX
+is a whole number of bits of exactly 54 (108) clocks, and a frame is 540
+(1080) clocks while a byte is waiting. With the frames back to back the
+receiver takes every byte from a sender whose bit is 52.20 to 56.66 clocks
+long at CLKDIV 6, and 104.40 to 113.33 at CLKDIV 12, at every quarter-clock
+alignment against its ticks. Against the nominal rate that is 3.93 % fast to
+4.25 % slow, where the brief asked for 3 % each way: 0.47 of a clock to
+spare on the fast side and 0.73 on the slow side at 921600. With one idle
+bit between the frames the fast side reaches 51.34 clocks, 5.67 % fast.
+These edges are the inequalities in the receiver's header, 10 b >= 87 CLKDIV
+and 9 b <= 85 CLKDIV, or 9 b >= 77 CLKDIV with an idle bit, and a test holds
+them in whole clocks. On the RTL the pair ran on two engines with
+cocotbext-uart on both lines: 64 bytes each way at once at 921600, 91.7 kB/s
+each way with the host port's frame at 204 clocks, and 20 each way at
+460800. The receiver followed the library's source 2.95 % fast and 2.95 %
+slow, the nearest its whole-nanosecond bit comes to 3 %, and sigrok's uart
+decoder read both lines. All of this is simulation with ideal edges: no
+real UART has been on the wires, and the library's sink reads each bit once
+in the middle and looks at neither the start bit nor the stop bit. The
+receiver reads each bit once too and never looks at the start bit again: in
+the model a low spike of 120 ns on an idle line is always taken as a start
+bit and arrives as the byte 0xFF.
 
 **3, SPI controller.** One program per mode, 16 words each. The programs
 differ only in the idle level of SCK and the order of four instructions.
