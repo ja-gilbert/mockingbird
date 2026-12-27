@@ -18,16 +18,26 @@ gets Misuse, which fails its test.
 
 A device is anything callable with the chip: attach(device) has it called
 once per clock, before the clock edge, where it can read chip.pins.out and
-chip.pins.oe and call chip.set_input()."""
-import heapq
+chip.pins.oe and call chip.set_input().
 
-from mockingbird import isa, model
+The board around the chip, as the brief has it. sw holds the four switches,
+1 for up. With sw[0] or sw[3] up the bridge is not the chip's host: a break
+resets nothing, and a command is Misuse. The pins with a pull-up (jc[0] to
+jc[4] on inputs 0 to 4, ja on pads 8 to 15) read 1 on every clock unless a
+device says otherwise. The board's parts are the devices at the end of this
+file: Wire, Terminal, BoardFlash and BoardPhy, each of which attaches itself
+and follows its switch."""
+import heapq
+from collections import deque
+
+from mockingbird import isa, mdio, model, uart
 
 CLOCK_HZ = 50_000_000
 BYTE = 500              # clocks per serial byte at 1,000,000 baud: ten bits of 50 clocks
 BREAK = 50_000          # the line low for this long is a break: 1 ms
 AFTER_BREAK = 5_000     # a command this long after a break gets its reply: 100 us
 WINDOW = 64             # commands in a row
+PULLUPS = 0xFF1F        # inputs 0 to 4 and pads 8 to 15: a pin with nothing on it reads 1
 
 
 class Misuse(Exception):
@@ -43,7 +53,8 @@ class BridgePort:
         self.frame, self.byte, self.timeout = frame, byte, timeout
         self.latch = frame * model.Host.LATCH // model.Host.FRAME
         self.apply = frame * model.Host.APPLY // model.Host.FRAME
-        self.chip = model.Chip(4)
+        self.sw = [0, 0, 0, 0]      # the four switches, 1 for up
+        self.chip = self._chip()
         self.devices = []
         self.now = 0
         self.breaks = 0             # breaks that reset the chip
@@ -60,11 +71,21 @@ class BridgePort:
     def attach(self, device):
         self.devices.append(device)
 
+    def _chip(self):
+        chip = model.Chip(4)
+        chip.pins.inp = PULLUPS
+        return chip
+
+    def _deaf(self):
+        return self.sw[0] or self.sw[3]
+
     # ---- the port, as pyserial has it
     def write(self, data):
         data = bytes(data)
         if not data or len(data) % 3:
             raise Misuse(f"a write of {len(data)} bytes: not whole commands of three bytes")
+        if self._deaf():
+            raise Misuse(f"a command with sw[{0 if self.sw[0] else 3}] up: the bridge is not the chip's host then")
         flying = -(-self._owed // 3) + len(data) // 3
         if flying > WINDOW:
             raise Misuse(f"{flying} commands on their way: the bridge promises {WINDOW} in a row")
@@ -98,8 +119,11 @@ class BridgePort:
         clocks = round(seconds * CLOCK_HZ)
         if clocks < BREAK:
             raise Misuse(f"a break of {clocks} clocks: the bridge promises a reset from 1 ms (50,000 clocks)")
+        if self._deaf():                # the break resets nothing: time passes
+            self._run(self.now + clocks)
+            return
         self.breaks += 1
-        self.chip = model.Chip(4)       # the model has no reset: a new chip is a chip after reset
+        self.chip = self._chip()        # the model has no reset: a new chip is a chip after reset
         self._events.clear()            # nothing more is sent, and frames on their way are lost
         self._half.clear()              # a half command is forgotten
         self._owed = len(self._rx)
@@ -110,6 +134,9 @@ class BridgePort:
     def reset_input_buffer(self):
         self._owed -= len(self._rx)
         self._rx.clear()
+
+    def close(self):
+        pass
 
     def sleep(self, seconds):
         """For SerialLink(port, sleep=port.sleep): let time pass on the chip."""
@@ -168,9 +195,106 @@ class BridgePort:
             stop = min(until, ev[0][0]) if ev else until
             if self.devices:
                 for _ in range(stop - self.now):
+                    self.chip.pins.inp |= PULLUPS
                     for device in self.devices:
                         device(self.chip)
                     self.chip.clock()
             else:
                 self.chip.clock(stop - self.now)
             self.now = stop
+
+
+# ---- the board's parts, as devices
+class Wire:
+    """A wire from jd[0] to jc[1]: chip output 0 into chip input 1, which is
+    jc[1] only while sw[0] is down."""
+
+    def __init__(self, port):
+        self.port = port
+        port.attach(self)
+
+    def __call__(self, chip):
+        if not self.port.sw[0]:
+            chip.set_input(1, chip.pins.out & 1)
+
+
+class Terminal:
+    """A UART peer at 115200 baud on the PC's end of the serial pins, shaped
+    like a port for board.uart_echo. While sw[0] is up, what it writes reaches
+    chip input 1 and it hears chip output 0. While sw[0] is down the line is
+    the bridge's: it hears an idle line, and a write is Misuse."""
+    CPB = round(CLOCK_HZ / 115200)      # 434 clocks a bit: the PC's rate, where the chip's own is 432
+
+    def __init__(self, port, timeout=0.01):
+        self.port, self.timeout = port, timeout
+        self.heard = []                 # the PC's receive line, one level per clock
+        self._out, self._taken = deque(), 0
+        port.attach(self)
+
+    def __call__(self, chip):
+        up = self.port.sw[0]
+        if up:
+            chip.set_input(1, self._out.popleft() if self._out else 1)
+        self.heard.append(chip.pins.out & 1 if up else 1)
+
+    def write(self, data):
+        if not self.port.sw[0]:
+            raise Misuse("bytes at 115200 baud with sw[0] down: they would reach the bridge")
+        self._out.extend(s for b in bytes(data) for s in uart.waveform(b, self.CPB))
+        return len(data)
+
+    def read(self, n):
+        """Up to n bytes the chip sent; fewer when timeout seconds pass first."""
+        end = self.port.now + round(self.timeout * CLOCK_HZ)
+        while True:
+            got = uart.decode(self.heard, self.CPB)[self._taken:]
+            if len(got) >= n or self.port.now >= end:
+                break
+            self.port.sleep(10 * self.CPB / CLOCK_HZ)
+        out = bytes(got[:n])
+        self._taken += len(out)
+        return out
+
+    def reset_input_buffer(self):
+        self._taken = len(uart.decode(self.heard, self.CPB))
+
+    def close(self):
+        pass
+
+
+class BoardFlash:
+    """The board's flash, a mockingbird.flash.Flash, behind sw[1]. Up: qspi_cs,
+    qspi_sck and qspi_mosi carry outputs 2, 3 and 4 and input 0 gets qspi_miso,
+    which reads 1 here while the flash drives nothing. Down: the flash sees
+    qspi_cs 1 and qspi_sck and qspi_mosi 0, and input 0 is jc[0]."""
+
+    def __init__(self, port, flash):
+        self.port, self.flash = port, flash
+        port.attach(self)
+
+    def __call__(self, chip):
+        out = chip.pins.out
+        if not self.port.sw[1]:
+            self.flash.step(1, 0, 0)
+            return
+        miso = self.flash.step(out >> 2 & 1, out >> 3 & 1, out >> 4 & 1)
+        if miso is not None:
+            chip.set_input(0, miso)
+
+
+class BoardPhy:
+    """The board's PHY, a mockingbird.mdio.Phy, behind sw[2]. Up: eth_mdc
+    carries output 2 and eth_mdio is pad 8, driven while the pad's direction
+    bit is set and read by the pad. Down: eth_mdc is 0, eth_mdio is let go,
+    and pad 8 is ja[0]. The bus raises when the pad and the PHY both drive."""
+
+    def __init__(self, port, phy):
+        self.port, self.bus = port, mdio.Bus(phy)
+        port.attach(self)
+
+    def __call__(self, chip):
+        pins = chip.pins
+        if not self.port.sw[2]:
+            self.bus.clock(0, None)
+            return
+        chip.set_input(8, self.bus.clock(pins.out >> 2 & 1, pins.out >> 8 & 1 if pins.oe & 1 else None))
