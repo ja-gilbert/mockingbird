@@ -190,3 +190,103 @@ def measure(clk, ins, looks=LOOKS):
         elif j < len(rises):
             before.append((rises[j] - seen, t))
     return {"after_fall": (min(after), max(after)), "before_rise": (min(before), max(before))}
+
+
+class Device:
+    """A keyboard or mouse on two open-drain wires, for a host that sends to
+    it (added 12-27 for programs/ps2_tx.s; written by Claude). It takes bytes
+    from the host as Chapweske describes host-to-device, and it can send
+    frames of its own with frame().
+
+    step(clk, dat) is called once a clock with the two wires as the host
+    drives them and returns (clk, dat) as the device drives them: 0 pulls
+    the wire low, 1 lets it go. A wire is low when either end pulls; on_pads()
+    makes the wires for the benches.
+
+    Host to device: the host holds CLK low for at least 100 us, pulls DAT
+    low and lets CLK go. After wait clocks the device clocks eleven times,
+    low for low and high for high clocks. The host puts a bit on DAT while
+    CLK is low and the device takes it at the rising edge: eight data bits,
+    the parity bit, the stop bit. Before the eleventh falling edge it pulls
+    DAT low, the acknowledge, and lets go at the eleventh rising edge;
+    ack=False leaves that out.
+
+    .got lists (byte, parity right, stop bit 1) for every frame taken.
+    .errors lists (clock, text): a request after less than 100 us of CLK
+    low, DAT moving while CLK is high inside a frame, CLK pulled by the host
+    inside a frame."""
+
+    def __init__(self, high=30 * US, low=30 * US, wait=100 * US, before=15 * US, ack=True):
+        self.high, self.low, self.wait, self.before, self.ack = high, low, wait, before, ack
+        self.got, self.errors, self.t = [], [], 0
+        self.state, self.n, self.held, self.bits, self.edge, self.last_dat = "idle", 0, 0, [], 0, 1
+        self.queue = []                             # levels (clk, dat) of frames the device still has to send
+
+    def send(self, byte, idle=50 * US, **more):
+        """Queue a device-to-host frame, after idle clocks of both wires high."""
+        clk, dat = frame(byte, self.high, self.low, self.before, idle, **more)
+        self.queue += list(zip(clk, dat)) + [(1, 1)]
+
+    def step(self, clk, dat):
+        self.t += 1
+        out = (1, 1)
+        if self.state == "idle":
+            if not clk:                             # the host holds CLK low: nothing of ours goes on
+                self.held += 1
+            else:
+                if self.held and not dat:
+                    if self.held < TABLE_HOST["inhibit"] * US:
+                        self.errors.append((self.t, f"request to send after {self.held} clocks of CLK low; at least 100 us"))
+                    self.state, self.n, self.bits, self.edge = "wait", self.wait, [], 0
+                elif self.queue and not self.held:
+                    out = self.queue.pop(0)
+                self.held = 0
+        elif self.state == "wait":
+            self.n -= 1
+            if self.n <= 0:
+                self.state, self.n = "low", self.low
+        elif self.state == "low":
+            out = (0, 0 if self.edge == 10 and self.ack else 1)
+            self.n -= 1
+            if self.n <= 0:
+                self.edge += 1
+                if self.edge <= 10:
+                    self.bits.append(dat)           # taken at the rising edge
+                if self.edge == 11:
+                    byte = sum(bit << k for k, bit in enumerate(self.bits[:8]))
+                    self.got.append((byte, self.bits[8] == parity(byte), self.bits[9] == 1))
+                    self.state = "idle"
+                else:
+                    self.state, self.n = "high", self.high
+        elif self.state == "high":
+            pull = self.edge == 10 and self.ack and self.n <= self.before
+            out = (1, 0 if pull else 1)
+            if not clk:
+                self.errors.append((self.t, f"CLK is low in the high time after bit {self.edge}: the host pulled it inside a frame"))
+                self.state = "idle"
+            elif dat != self.last_dat and not pull and self.n < self.high:
+                self.errors.append((self.t, f"DAT moved {self.high - self.n} clocks after rising edge {self.edge}: only while CLK is low"))
+            self.n -= 1
+            if self.n <= 0:
+                self.state, self.n = "low", self.low
+        self.last_dat = dat
+        return out
+
+
+TABLE_HOST = {"inhibit": 100}   # us the host holds CLK low before a request to send (Chapweske, Host-to-Device, step 1)
+
+
+def on_pads(dev, clk=8, dat=9, also=()):
+    """The two wires between a Device and the chip's open-drain pads clk and
+    dat, as a device function for the benches: called with the chip's
+    outputs and enables after a clock, it returns the level of each wire
+    for the chip's inputs. also: two more inputs that see the same wires,
+    for a receiver on another engine. .levels lists (clk, dat) per clock."""
+    def device(t, out, oe):
+        host = [0 if (oe >> (pin - 8)) & 1 and not (out >> pin) & 1 else 1 for pin in (clk, dat)]
+        mine = dev.step(*host)
+        wire = [h & m for h, m in zip(host, mine)]
+        device.levels.append(tuple(wire))
+        return dict(zip((clk, dat, *also), wire + wire))
+    device.levels = []
+    return device
