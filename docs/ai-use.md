@@ -1263,11 +1263,12 @@ which took about 19 hours of machine time. The reasons for the 37 edits that
 still pass are Claude's reading of the RTL. It also wrote an explanation for me,
 which is not in the repository.
 
-[Keep only what is true when you type this in.] I read the three property files
+I read the three property files
 against docs/isa-v0.md and docs/isa-v1.md and both READMEs, ran the proofs on my
 laptop, and applied the patch and made the commits myself.
 
-Claude drafted this entry and the one in docs/decisions.md, and I typed them in.
+Claude drafted this entry and the one in docs/decisions.md, and a script added
+them.
 
 Totals: the three proofs pass, and 1,759 of the 1,976 wrong edits that compile
 are caught. No test was added or changed: 671 Python, 17 engine, 6 FIFO and 90
