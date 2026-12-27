@@ -111,6 +111,12 @@ NEC infrared protocol of row 26, behind a receiver module; and 36, a decoder
 that keeps the position of an incremental encoder. Claude wrote the two
 programs and their tests at my request; see docs/ai-use.md.
 
+*Note, 2026-12-27, parts.* Four more rows are new: 37, a receiver for the
+DMX512 of row 21; 38, a Microwire controller for the 93C46 family of serial
+EEPROMs; 39, a reader for PDM microphones; and 40, a reader for the HX711, the
+converter of load cells. Claude wrote the four programs and their tests at my
+request; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -181,9 +187,13 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 34 | DALI forward frames, 1200 baud Manchester (version 1 chip) | Fits in 23 words: the start bit, the address byte and the command byte, top bit first, and the idle time before the next frame. Nothing reads a control gear's answer (note 34) | program and tests by Claude: model tests in `tests/test_dali.py`: ten frames held on every clock to lines built from the definition; one frame at the program's own rate; the standard's times; a late second byte; how slow the pad may be, pinned from both sides; sigrok's dali decoder naming the address and the command of six frames; a chip-level test with two frames, every pad as in the model on every clock, with the same decoder; 111 versions of the program with one change each, 108 caught and 3 that still meet the header: a spare tick at the start, twice, and two instructions in an order that makes no difference | proved, for a transmitter |
 | 35 | NEC infrared remote control receiver, behind a receiver module (version 1 chip) | Fits in 32 words: the leader, 32 bits told by when the next burst comes, the repeat code, and a frame that breaks off. Every one is four bytes for the host, which checks the inverted bytes (note 35) | program and tests by Claude: model tests in `tests/test_ir_nec_rx.py`: six frames, a key held down, a 16-bit address; the line of row 26's transmitter; remote controls 15 % fast and slow with bursts 100 us shorter to 160 us longer, and the limits pinned from both sides; how long a leader is; bursts that are no leader; a frame that breaks off after 1 to 32 bursts; a host that does not pop; sigrok's ir_nec decoder reading the line that the program reads; a chip-level test with row 26's transmitter on one engine and this program on another, every pad as in the model on every clock; 150 versions of the program with one change each, 132 caught and 18 that still meet the header: spare ticks where nothing near is timed, four other ways to the same place, and two instructions in an order that makes no difference | proved |
 | 36 | Incremental encoder, quadrature decoder (version 1 chip) | Fits in 22 words: the position as a byte after every edge of A, two for a period, up and down and round the ends of the byte. The edges of B are not counted and there is no index input (note 36) | program and tests by Claude: model tests in `tests/test_quadrature.py`: every byte held to the count of A's edges on walks that turn round at every place of a period; both ends of the byte; the fastest encoder, pinned from both sides; how soon B may follow A; a contact that bounces; a host that does not pop; sigrok's rotary encoder decoder counting the same lines; a chip-level test on a third engine beside row 35's two, every pad as in the model on every clock; 98 versions of the program with one change each, 93 caught and 5 that still meet the header: a tick more on a path that is not the longest | proved |
+| 37 | DMX512 receiver (version 1 chip) | Fits in 15 words: a whole frame from its break to the next, every slot a byte for the host, and the frame's end shown in the status byte. One frame for every two bytes that the host pushes (note 37) | program and tests by Claude: model tests in `tests/test_dmx512_rx.py`: frames of 0 to 512 slots; frame after frame with a host that looks at the status; transmitters fast and slow, the limits pinned from both sides; how long a break is; how soon the host's bytes have to come; slots far apart; a slot without its stop bit; a host that does not pop; the line of row 21's transmitter; sigrok's dmx512 decoder reading the line that the program reads; a chip-level test with row 21's transmitter on one engine and this program on another, every pad as in the model on every clock; 74 versions of the program with one change each, 67 caught and 7 that still meet the header: a tick more where nothing near is timed | proved |
+| 38 | Microwire controller for 93C46 serial EEPROMs (version 1 chip) | Fits in 18 words: frames of 1 to 256 bits with CS high and the start bit first. Read, write, erase, the two instructions that allow and forbid writing, and the status after a write were run; the two that write and erase the whole part were not (note 38) | program and tests by Claude: model tests in `tests/test_microwire.py` with a simulated 93C46: reads of one byte and of all 128; a write, the status and the read back; a write that is not allowed; erase; the organisation of 64 words of 16 bits; every time of the bus measured; the part's latest answer pinned from both sides at three CLKDIVs; a host that does not pop; a CLR with SK high; sigrok's microwire and 93xx EEPROM decoders naming the instructions; a chip-level test with a write and a read, every pad as in the model on every clock, and the same two decoders on the chip's lines; 85 versions of the program with one change each, 80 caught and 5 that still meet the header: three spare ticks, and twice two instructions in an order that makes no difference | proved |
+| 39 | PDM microphone (version 1 chip) | Fits in 11 words: a clock of 1.0417 MHz for the microphone and its bit stream in bytes, 130 kB a second. The filter that makes samples of the bits is the host's (note 39) | program and tests by Claude: model tests in `tests/test_pdm_rx.py` with a simulated microphone: the bits of four streams; the clock's two halves; a tone of 1 kHz back out of the bytes within 2 %; how late the bit may come and how early it may go, pinned from both sides; the fastest clock that the host port follows, pinned from both sides; a host that does not pop; a chip-level test beside rows 37 and 40, every pad as in the model on every clock; 54 versions of the program with one change each, 52 caught and 2 that still meet the header: a tick more before the first bit, and two instructions in an order that makes no difference | proved |
+| 40 | HX711, the 24-bit converter of load cells (version 1 chip) | Fits in 17 words: waits for a conversion, clocks its 24 bits out as three bytes, and 25, 26 or 27 pulses pick input and gain for the next. SCK is never high for more than a tick, so the part is not powered down by accident (note 40) | program and tests by Claude: model tests in `tests/test_hx711.py` with a simulated HX711: conversions at both ends of the range; the three gains, set before the start and while it runs; the pulses' lengths; how late the bit may come, pinned from both sides at two CLKDIVs; a host that does not pop; a CLR with SCK high; a chip-level test beside rows 37 and 39, every pad as in the model on every clock; 78 versions of the program with one change each, 74 caught and 4 that still meet the header: three spare ticks with SCK low, and two instructions in an order that makes no difference | proved |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
-stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 36 were added the same day.
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 40 were added the same day.
 
 What each row needs from the chip:
 
@@ -225,6 +235,10 @@ What each row needs from the chip:
 | 34 | 2 bytes for a frame, 28 ms with its idle time / 0 | between frames the line idles; inside a frame a half bit stretches and the frame is lost | not used | CLKDIV 2604: 1200.08 baud, +0.006 % | CLKDIV 3125: 1200 baud exactly |
 | 35 | 0 / 4 bytes for a frame of 68 ms and 4 for a repeat code | not used | the program waits at its PUSH: frames are lost, the bytes stay in groups of four | CLKDIV 1758: a tick of 35.16 us, 32 to the 1.125 ms of a 0. Remote controls from 16 % fast to 19 % slow are read | CLKDIV 2109: 35.15 us |
 | 36 | 0 / a byte for every edge of A, up to 167 k a second | not used | the byte is dropped with RX_OVF set; the count goes on, so the next byte is the position again | CLKDIV 25: a quarter of a period of 3 us or more, 83,000 periods a second | CLKDIV 30: the same |
+| 37 | 2 for a frame / 22.7 k: a slot every 44 us | the program waits and frames pass unread. With breaks of 88 us, the shortest, a host that looks at the status as fast as its port goes gets every frame | the slot is dropped with RX_OVF set; the frame's end is still marked | CLKDIV 25: 250 kbaud exactly. Transmitters from 5.8 % fast to 3.8 % slow are read | CLKDIV 30: exact |
+| 38 | 55.6 k each way inside a frame: a byte is 60 ticks, 18 us | the program waits at its PULL with SK low | the program waits at its PUSH with SK low; nothing is lost | CLKDIV 15: SK at 476 kHz, and the part has 540 ns for its bit. CLKDIV 10 for parts on 2.5 V and more | CLKDIV 18: the same times |
+| 39 | 0 / 130 k | not used | the byte is dropped with RX_OVF set; the clock goes on | CLKDIV 6: 1.0417 MHz. CLKDIV 4, 1.5625 MHz, is the fastest whose bytes the host port can take | CLKDIV 7: 1.0714 MHz |
+| 40 | 1 to change the gain / 3 for a conversion, 30 or 240 a second | the gain stays as it was | the program waits at its PUSH with SCK low, so the HX711 does not power down | CLKDIV 25: SCK high for 0.5 us. CLKDIV 10, 0.2 us, is the fastest the HX711 takes | CLKDIV 30: the same; 12 the fastest |
 
 ## Notes per row
 
@@ -1512,6 +1526,120 @@ for a period; there is no index input and no filter; a host that wants more
 than a byte adds up the differences and must not miss 128 edges; and no encoder
 has been on the pins.
 
+**37, DMX512 receiver.** programs/dmx512_rx.s, 15 words, is the receiving side
+of row 21. Nothing in a DMX512 frame's bytes says where it begins; only the
+break does, the line low for 88 us or more, and a byte for the host cannot
+carry that. The status byte cannot either: a program that waits for a start bit
+is stalled like one that waits for the host (gap K). So the program takes one
+frame for every two bytes that the host pushes. It takes the first, waits for a
+break and pushes every slot as it comes, the start code first. At the next
+break it takes the second, and the status then shows the TX FIFO empty: the
+frame is over, and what the host has popped since its two bytes is that frame.
+A break is the line low for 40 us without a look that finds it high, with a
+look every 2 ticks; the longest low inside a slot is 36 us. A slot is read like
+a UART byte, 8 ticks a bit from the edge of its start bit, and a first stop bit
+that is low ends the frame: that is the next break, 37.5 us in.
+tests/test_dmx512_rx.py builds the line from these times. Measured and pinned
+from both sides: transmitters from 5.8 % fast to 3.8 % slow are read, at every
+place of their edges between the program's ticks; 40.5 us of low is always a
+break and 40 us never; one tick of mark after the break is enough. Frames of 0
+to 512 slots are read whole, and slots may lie 300 bit times apart. With breaks
+of 88 us a host that looks at the status every 196 clocks and pushes when it
+sees the TX FIFO empty gets every frame; a host whose bytes come later gets
+every other frame, whole. The PUSH does not wait, because the sender owns the
+timing: a host that does not pop loses slots, with RX_OVF set, and the frame's
+end is still marked. One test reads what row 21's transmitter sends, and
+sigrok's dmx512 decoder reads the same line as the program. On the RTL,
+test/test_readers_chip.py runs the transmitter on one engine into this program
+on another at CLKDIV 4, with the bench as the RS-485 pair; every pad is the
+model's on every clock, and sigrok's decoder reads the receiver's pin. The
+shortfalls: two bytes from the host for every frame; the host has to pop while
+the frame comes, a slot every 44 us; a slot whose stop bit is low for any other
+reason ends the frame; RDM, which turns the line around, was not tried; and no
+RS-485 transceiver or fixture has been on the pin.
+
+**38, Microwire.** The 93C46 family of serial EEPROMs has four lines: CS, high
+for a frame; SK, the clock; DI and DO. An instruction is a start bit, two bits
+of opcode and an address, 10 bits and more and not whole bytes, and the start
+bit has to be the first bit clocked. programs/microwire.s, 18 words, is the
+shipped spi_master.s with CS the other way round and a count of bits where that
+has a count of bytes. The host pushes the number of bits less one and then the
+bits; for every eight bits clocked the program pushes a byte of what DO was,
+and one more for the bits left over. mockingbird/microwire.py builds the
+instructions and takes the answers apart. After a write, a frame of one bit of
+0 reads the status: 0 while the part writes, 1 when it is done. A bit is 7
+ticks. With CLKDIV 15 SK is 476 kHz, high for 900 ns and low for 1200; DI is
+there 300 ns before the rising edge and stays 1800 after it; CS is high 1.8 us
+before the first rising edge and low 1.8 us between frames; and DO is read 540
+ns after SK rose on the pad. Microchip's tables for the family ask, in their
+slowest column, 1.8 V, for 450 ns of each half of the clock and 250 ns of
+setup, of hold and of CS, and give the part 400 ns for its bit.
+tests/test_microwire.py measures those times and runs the program against a
+simulated 93C46 with its write protection and its busy time. Pinned from both
+sides: the part's answer may come 27 clocks after SK rose at CLKDIV 15, 17 at
+CLKDIV 10 and 7 at CLKDIV 5, and not one later. The program waits for the host
+only with SK low, which the part does not mind, also at the last byte of a
+frame with a full FIFO. sigrok's microwire decoder finds the start bits and the
+status, and its 93xx EEPROM decoder names the instructions, the address and the
+data. On the RTL the program allows writing, writes a byte, reads the status
+twice and reads the byte back; every pad is the model's on every clock, and the
+same two decoders read the chip's four lines. The shortfalls: the wait for a
+write, milliseconds, is the host's, with status frames; the instructions that
+write and erase the whole part are frames like the others and were not run; a
+frame is 256 bits at most; other parts on Microwire were not tried; DO needs a
+pull-up, since the part lets it go while CS is low; and no part has been on the
+pins.
+
+**39, PDM microphone.** A digital MEMS microphone is a one-bit converter: it
+gets a clock of 1 to 3.25 MHz and puts out a 1 or a 0 at every period, and the
+share of 1s is the sound pressure. With its select pin at ground it drives its
+bit while the clock is low. programs/pdm_rx.s, 11 words, makes the clock, 4
+ticks low and 4 high, reads the bit one tick before the clock rises and pushes
+eight bits as a byte. With CLKDIV 6 the clock is 1.0417 MHz, with a duty cycle
+of 50 % where the MP34DT01-M asks for 40 to 60, and the host gets 130 kB a
+second, a byte every 384 clocks where its port takes one in 196. The PUSH does
+not wait, since the clock must not stop: a host that falls behind loses whole
+bytes, with RX_OVF set. Making samples of the bits, a low-pass filter and a
+slower rate, is the host's; mockingbird/pdm.py has one of three running sums
+and three differences. tests/test_pdm_rx.py runs the program against a
+simulated microphone. A tone of 1 kHz, put through a one-bit modulator, the
+program and that filter, comes back within 2 % with everything else 30 dB below
+it. Measured and pinned from both sides: the bit has to be on the line 300 ns
+after the clock fell on the pad, where the MP34DT01-M takes 18, and may go 320
+ns after it, 160 ns before the pad rises; and with CLKDIV 4, 1.5625 MHz, a host
+that pops as fast as its port goes still gets every byte, with CLKDIV 3 it does
+not. On the RTL the program runs beside rows 37 and 40 and reads 15 bytes;
+every pad is the model's on every clock. The shortfalls: one microphone, where
+two can share the line on the two halves of the clock; the filter is the
+host's, and so is keeping up, 130 kB a second without a pause; 1.0417 MHz is
+not the 1.024 MHz of a 16 kHz sample rate; and no microphone has been on the
+pins.
+
+**40, HX711.** The HX711 is the 24-bit converter on most load cells and kitchen
+scales. It has no bus: DOUT goes low when a conversion is ready, 10 or 80 times
+a second; every rising edge of SCK then puts out the next bit, the top bit
+first; and the number of pulses, 25, 26 or 27, sets the input and the gain of
+the next conversion. SCK high for 60 us powers the part down. programs/hx711.s,
+17 words, waits for DOUT low, takes a new gain from the host if a byte is
+there, and reads three bytes of eight bits: SCK high for one tick, low for
+three, DOUT read two ticks after the rise. Then it makes the one to three
+pulses more. With CLKDIV 25 SCK is high for 0.5 us, where the HX711 takes 0.2
+to 50, and the bit is read 0.94 us after the pad rose, where the HX711 needs
+0.1. The program waits for the host only at its PUSH, with SCK low, and its
+first word puts SCK low: after a CLR the pad may be high. tests/test_hx711.py
+runs the program against a simulated HX711 that counts the pulses and measures
+them. Both ends of the range come out as the three bytes of a number in two's
+complement; a gain byte pushed before the start or while conversions come
+counts from the next read; and pinned from both sides, the bit may come 47
+clocks after the rise at CLKDIV 25 and 17 at CLKDIV 10, the fastest that keeps
+SCK high for 0.2 us. A host that does not pop stops the program with SCK low,
+and SCK was never high for more than a tick. On the RTL the program reads four
+conversions at CLKDIV 10 with 26 and then 27 pulses, beside rows 37 and 39;
+every pad is the model's on every clock. The shortfalls: a host that does not
+pop in time gets a conversion that is old; the gain byte has to be 0, 1 or 2,
+and the program does not check it; powering the part down on purpose is not
+offered; and no HX711 has been on the pins.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -1528,6 +1656,7 @@ Ranked by how many rows each one blocks or hurts.
 | H. RX_OVF clears only with a full engine clear | Found while fixing the UART receiver: clearing restarts the program and empties both FIFOs | 1, 2, 9 |
 | I. 8-bit data path | Frames that are not a multiple of 8 bits are packed and unpacked by the host | 7, 8, 9 |
 | J. Refilling OSR costs three ticks at every byte boundary | The jump, the PULL and the counter reload stretch the last low time of each byte. In row 14 that ruled out any tick above 100 ns and caps the margin at 80 ns. The spec's deferred autopull item names word count as its trigger; here the pressure is timing | 14; in 26 the first bit of every byte is 2 ticks longer |
+| K. The status byte does not say where a program waits | A program is stalled at a WAIT as it is at a PULL or a PUSH, so a receiver cannot show the host that a frame is over by stopping. Row 37 takes a byte from the host at the frame's end instead, and the empty TX FIFO is the mark | 37: two bytes from the host for every frame |
 
 What worked in the chip's favour: the delay field made retiming a bit rate a
 matter of editing numbers; OUT to a pin group made JTAG's two outputs one
@@ -1551,7 +1680,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35 and 36 and the link pulse of row 13, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39 and 40 and the link pulse of row 13, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -1576,5 +1705,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py -q
 ```

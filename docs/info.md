@@ -137,6 +137,10 @@ voltage needs a level shifter.
 | DALI | TX | not checked: a DALI interface circuit between the pin and the bus, which is 16 V and current-limited; one that inverts wants the levels the other way round | not checked | not checked |
 | NEC infrared receiver | IR | not checked: an infrared receiver module for 38 kHz, whose output is low during a burst; modules for 5 V want a divider or a level shifter | not checked | not checked |
 | Incremental encoder | A, B | not checked: a pull-up on each line for an encoder with open outputs or contacts | not checked | not checked |
+| DMX512 receiver | RX | not checked: an RS-485 transceiver between the bus and the pin, its receiver output to RX, and the bus's termination | not checked | not checked |
+| Microwire (93C46) | CS, SK, DI, DO | not checked: a pull-up on DO, which the part lets go while CS is low | not checked | not checked |
+| PDM microphone | CLK, DAT | not checked: the microphone's select pin to ground, so that it drives DAT while CLK is low | not checked | not checked |
+| HX711 | SCK, DOUT | not checked: an HX711 board on the supply of the pins; one on 5 V wants a divider or a level shifter on DOUT | not checked | not checked |
 | JTAG | TCK, TMS, TDI, TDO | not checked | not checked | not checked |
 | Manchester, 10BASE-T link pulse | TX, RX, TP | not checked: the programs make and read logic levels; a 10BASE-T port needs a line driver and a transformer | not checked | not checked |
 | MDIO | MDC, MDIO | a pull-up on MDIO, 2.2 kohm for one PHY | the PHY's I/O supply | direct to a PHY with 3.3 V I/O |
