@@ -82,6 +82,12 @@ at another CLKDIV, with no new program. Each is the sending side or the bytes
 only, as its note says. Claude wrote the program and the tests at my request;
 see docs/ai-use.md.
 
+*Note, 2026-12-27, sound and infrared.* Two more rows are new: 25, an I2S
+transmitter for a DAC, and 26, a transmitter for the NEC infrared remote
+control protocol, which makes its own 38 kHz carrier. Each is one program in
+one page and the sending side only. Claude wrote the two programs and their
+tests at my request; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -140,9 +146,11 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 22 | Modbus RTU frames on RS-485 (version 1 chip) | Fits, with the same 25 words as row 21: the frame's bytes back to back as 8N2, and a pin that turns the bus driver on one bit time before the frame and off after it. The CRC is the host's, and nothing here receives the answer (note 22) | tests by Claude in the same file: a request at 115200 and 9600 baud with the driver-enable pin's times on every clock; sigrok's modbus decoder, which computes the CRC itself, reading the request's fields and "CRC correct", and not that for a wrong CRC. On the chip only as the program of row 21 | proved in the model, for a transmitter |
 | 23 | LIN master frames (version 1 chip) | Fits, with the same 25 words as row 21: a break of 13 bit times, the delimiter, the sync byte, the identifier, the data and the checksum at 19200 baud. The identifier's parity bits and the checksum are the host's, and a slave's answer is not read (note 23) | tests by Claude in the same file: a frame at CLKDIV 326 with its header inside LIN's limit; sigrok's lin decoder, which computes the checksum itself, reading the frame and naming a wrong checksum; the chip-level test of row 21 sends a LIN frame at 250 kbaud | proved, for frames that the master sends whole |
 | 24 | MIDI, 31250 baud | Fits with the shipped programs of row 1 and no new one: CLKDIV 200 is the rate exactly (note 24) | tests by Claude in `tests/test_midi.py`: the transmitter's bytes on the line; sigrok's midi decoder naming six messages; the receiver with running status and real-time bytes from senders 1 % slow and fast. Model only | proved in the model |
+| 25 | I2S transmitter, 16-bit stereo (version 1 chip) | Fits in 32 words, one page: the bit clock, the word select one bit early and the data, top bit first, at 48.83 kHz. 44.1 kHz is not reached (note 25) | program and tests by Claude: model tests in `tests/test_i2s.py`: the three lines held on every clock to lines built from the format, at CLKDIV 1, 2 and 6; the specification's times for a transmitter; 300 pairs of samples from a paced host with the clock never waiting; the start from any pin levels; sigrok's i2s decoder reading the words; a chip-level test, every pad as in the model on every clock, with the same decoder; 151 versions of the program with one change each, 148 caught and 3 that still meet the header: two instructions in an order that makes no difference | proved, for a transmitter |
+| 26 | NEC infrared remote control transmitter (version 1 chip) | Fits in 31 words, one page: the 38 kHz carrier, the leader, the bits as pulse distances, the last burst and the repeat code. The bit to send goes through a second pad (note 26) | program and tests by Claude: model tests in `tests/test_ir_nec.py`: bursts and pauses counted in ticks for four frames and held to the protocol's times within 2 %; the repeat code; a 16-bit address; a reader of the LED pin that is itself held to a frame built from the protocol's times; sigrok's ir_nec decoder reading a frame and a repeat code at CLKDIV 219; a chip-level test with a frame and a repeat code on two engines at CLKDIV 2, every pad as in the model on every clock; 154 versions of the program with one change each, 151 caught and 3 that still meet the header: a spare tick before the first byte is taken, and two instructions in an order that makes no difference | proved, for a transmitter |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
-stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 24 were added the same day.
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 26 were added the same day.
 
 What each row needs from the chip:
 
@@ -172,6 +180,8 @@ What each row needs from the chip:
 | 22 | 10.5 k / 0 at 115200 baud, 873 at 9600, 11 bits a byte | the line stays high with the driver on; a Modbus receiver ends the frame after 1.5 byte times of that, so the host has to keep ahead, which the port does from CLKDIV 3 up | not used | CLKDIV 54 for 115200 baud, +0.47 %; 651 for 9600, +0.01 % | 65, +0.16 %; 781, +0.03 % |
 | 23 | 1.7 k / 0 at 19200 baud | the line stays high; a header may take 47.6 bit times and takes 38.6 with the bytes in the FIFO | not used | CLKDIV 326: 19172 baud, -0.15 % | 391: 19182 baud, -0.10 % |
 | 24 | 3.1 k each way, 10 bits a byte | any length: the line idles | 16 bytes of slack, then drop with RX_OVF | CLKDIV 200: 31250 baud exactly | CLKDIV 240: exact |
+| 25 | 195 k / 0: four bytes for a pair of samples, 48.83 k pairs a second | SCK stops high and the bits go on when the byte comes, which is a gap in the sound | not used | CLKDIV 2: a bit clock of 1.5625 MHz, 48.83 kHz, +1.7 %. 44.1 kHz is not reached: 16 ticks a bit give 48.83 or 39.06 kHz | not measured: CLKDIV 2 is 58.59 kHz |
+| 26 | 6 bytes for a frame of 68 ms / 0 | the LED stays off and a pause grows: a receiver drops the frame | not used | CLKDIV 219: a carrier of 38.05 kHz, +0.1 % | CLKDIV 263: 38.02 kHz |
 
 ## Notes per row
 
@@ -1137,6 +1147,65 @@ The messages are the host's to make and to read. MIDI on a cable is a current
 loop with an opto-isolator at every input; none of that is here, and no
 instrument has been on the pins. Model only.
 
+**25, I2S.** programs/i2s_tx.s, 32 words, sends 16-bit stereo sound in the
+Philips format to a DAC or an amplifier that takes its clocks from the chip.
+Three pins: SCK, the bit clock; WS, low for the left word and high for the
+right; SD, the data, top bit first. The host pushes four bytes for every pair
+of samples. A bit is 16 ticks, SCK low for 8 and high for 8, whichever way the
+program goes; the PULL of the next byte and the reload of the bit count sit in
+the high half of a byte's last bit. WS has to change one bit before a word's
+first bit, so the low byte's loop ends one bit early and the last bit is
+written out twice, once for each level of WS, with Y remembering which word it
+is. With CLKDIV 2 a bit is 32 clocks: 48.83 kHz, 1.7 % above 48 kHz, which a
+DAC follows: the sound is 1.7 % fast, a third of a semitone high. A byte then
+lasts 256 clocks and the host port pushes one in 196, so the host keeps ahead;
+when it does not, SCK stops high until the byte comes. 44.1 kHz is not reached:
+16 ticks a bit give 48.83 or 39.06 kHz. tests/test_i2s.py holds the three lines
+on every clock to lines built from the format's definition
+(mockingbird/i2s.py), at CLKDIV 1, 2 and 6, and its reader takes the words
+back. Measured against the I2S specification's times for a transmitter: SD and
+WS change 9 or 10 ticks after a rising edge of SCK, which holds them past it
+and has them settled at 0.625 of a period, where 0.8 is the limit. At the start
+the program sends one bit with WS high and one in which WS goes low, whatever
+an earlier program left on the pins, so the first word is framed like every
+other. sigrok's i2s decoder reads the words and warns of none. On the RTL,
+test/test_i2s_chip.py sends four pairs of samples: every pad is the model's on
+every clock, and sigrok reads the words again. The shortfalls: 16 bits only; no
+master clock, which some DACs need; no receiver; and no DAC has been on the
+pins.
+
+**26, NEC infrared.** programs/ir_nec_tx.s, 31 words, drives an infrared LED,
+through a transistor, with the frames of the NEC remote control protocol. The
+program makes the carrier itself: a loop of three instructions is one cycle of
+6 ticks with the LED on for 2, and CLKDIV 219 makes that 38.05 kHz. A frame is
+a leader of 342 cycles, 9 ms, a pause, 32 bits and a last burst; a bit is a
+burst of 21 cycles and a pause, and its value is the time to the next burst,
+257 ticks, 1.126 ms, for a 0 and 514 ticks, 2.251 ms, for a 1. The host pushes
+the pause after the leader, the number of bits and the bytes: 127 and 32 and
+four bytes for a frame, 63 and 0 for a repeat code, which is the leader, half
+the pause and one burst. X counts cycles and ticks, Y the bits of a byte, and
+ISR the bits still to send, so the bit test of row 18, which needs X and ISR,
+has no room. The bit goes out on a second pad instead, and JMP PIN reads it
+back 4 ticks later: two words, no register, and a pad that nothing else may
+use. tests/test_ir_nec.py counts bursts and pauses in ticks at CLKDIV 4, where
+a frame is 60,000 clocks; every time of the program is a number of ticks, so
+they are the times of CLKDIV 219 too. Against the protocol's times all are
+within 2 %. The first bit of every byte is 2 ticks, 9 us, longer than the
+others, for the PULL and the reload of Y (gap J). The reader of
+mockingbird/nec.py, itself held to a frame built from the protocol's times,
+reads frames with 8-bit and 16-bit addresses and repeat codes from a paced
+host. At CLKDIV 219 itself, 4.3 million clocks, sigrok's ir_nec decoder names
+the leader, the four bytes, the stop bit and the repeat code; it checks each
+byte against its inverse and accepts 5 % on every time. On the RTL,
+test/test_ir_nec_chip.py runs the program on two engines at once, a frame on
+one and a repeat code on the other, at CLKDIV 2: at the protocol's rate the
+frame alone would be two and a half hours at gate level. Every pad is the
+model's on every clock. The shortfalls: the program does not keep two frames
+apart, so the host pushes the next one when it is due; a late byte leaves the
+LED off and stretches a pause, which a receiver drops; other infrared protocols
+were not tried; nothing receives; and no LED or receiver module has been on the
+pins.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -1144,7 +1213,7 @@ Ranked by how many rows each one blocks or hurts.
 | Gap | What the probe saw | Rows |
 |---|---|---|
 | A. Host throughput and FIFO depth | One byte per 196 clocks, one direction per frame, 4 bytes of buffer | blocks 13 and 12; caps 3, 6 and 7 well below what the pins can do; 14 needs 103 kB/s for a whole frame with 39 us of slack |
-| B. No instruction tests a data bit | OUT can only put OSR bits on pins or directions, and there is no XOR, so no CRC in the engine. A program can still branch on a data bit: JMP PIN on a bit that is on a pin, one word and one tick (row 9), and four words and four ticks on the bit OSR sends next, with X and ISR taken (row 18). Both rows keep a parity that way, in two copies of the bit loop. Manchester coding is built on a branch of the same kind, on the pad read back (row 20). Bit stuffing is built on both, with a count in Y (rows 11 and 12), and NRZI on the pad read back (row 12) | 11, 12, 13; the parity of 8 is still the host's |
+| B. No instruction tests a data bit | OUT can only put OSR bits on pins or directions, and there is no XOR, so no CRC in the engine. A program can still branch on a data bit: JMP PIN on a bit that is on a pin, one word and one tick (row 9), and four words and four ticks on the bit OSR sends next, with X and ISR taken (row 18). Both rows keep a parity that way, in two copies of the bit loop. Manchester coding is built on a branch of the same kind, on the pad read back (row 20). Bit stuffing is built on both, with a count in Y (rows 11 and 12), and NRZI on the pad read back (row 12). Where X and ISR are both taken, the bit goes out on a spare pad and is read back from it, two words (row 26) | 11, 12, 13; the parity of 8 is still the host's |
 | C. 32 words, no subroutines | The I2C write alone is 31 words, and so is the I2C pump | 5 fits only with the host running the transaction; 15 was expected to be tight and takes 23 words; 11 and 12 are far over |
 | D. WAIT watches one pin and never times out | A missing or misbehaving device parks the engine until the host clears it. A program can wait with a time limit in a loop of two JMPs, one on the pin and one that counts down, and then sees the edge up to two ticks late (row 20's receiver) | 6, 9, 10; a stuck clock stretch in 4 and 5. Not 15, which was listed here on paper: its program has no WAIT |
 | E. One engine | UART transmit and receive cannot run together | every row; the page counts concurrency as a plus |
@@ -1152,7 +1221,7 @@ Ranked by how many rows each one blocks or hurts.
 | G. Reaction time of four clocks | 2 synchronizer, 1 tick, 1 output register. Measured in row 6, where it sets the speed: with the three clocks of the 50 ns rule the shortest SCK half period is 7 clocks | 6, 12 |
 | H. RX_OVF clears only with a full engine clear | Found while fixing the UART receiver: clearing restarts the program and empties both FIFOs | 1, 2, 9 |
 | I. 8-bit data path | Frames that are not a multiple of 8 bits are packed and unpacked by the host | 7, 8, 9 |
-| J. Refilling OSR costs three ticks at every byte boundary | The jump, the PULL and the counter reload stretch the last low time of each byte. In row 14 that ruled out any tick above 100 ns and caps the margin at 80 ns. The spec's deferred autopull item names word count as its trigger; here the pressure is timing | 14 |
+| J. Refilling OSR costs three ticks at every byte boundary | The jump, the PULL and the counter reload stretch the last low time of each byte. In row 14 that ruled out any tick above 100 ns and caps the margin at 80 ns. The spec's deferred autopull item names word count as its trigger; here the pressure is timing | 14; in 26 the first bit of every byte is 2 ticks longer |
 
 What worked in the chip's favour: the delay field made retiming a bit rate a
 matter of editing numbers; OUT to a pin group made JTAG's two outputs one
@@ -1176,7 +1245,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21 and 23 and the link pulse of row 13, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25 and 26 and the link pulse of row 13, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -1201,5 +1270,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py -q
 ```

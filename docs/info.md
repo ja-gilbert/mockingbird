@@ -125,6 +125,8 @@ voltage needs a level shifter.
 | DMX512, Modbus RTU | TX, DE | not checked: an RS-485 transceiver between the pins and the bus, TX to its driver input and DE to its driver enable, and the bus's termination | not checked | not checked |
 | LIN | TX | not checked: a LIN transceiver; the bus is one wire at the battery's voltage | not checked | not checked |
 | MIDI | TX, RX | not checked: MIDI is a current loop, with an opto-isolator at every input | not checked | not checked |
+| I2S | SCK, WS, SD | not checked: direct to a DAC or amplifier with 3.3 V inputs that needs no master clock | not checked | not checked |
+| NEC infrared | IR, and a second pad left open | not checked: a transistor and a resistor between the pin and an infrared LED; the pin is high for on | not checked | not checked |
 | JTAG | TCK, TMS, TDI, TDO | not checked | not checked | not checked |
 | Manchester, 10BASE-T link pulse | TX, RX, TP | not checked: the programs make and read logic levels; a 10BASE-T port needs a line driver and a transformer | not checked | not checked |
 | MDIO | MDC, MDIO | a pull-up on MDIO, 2.2 kohm for one PHY | the PHY's I/O supply | direct to a PHY with 3.3 V I/O |
