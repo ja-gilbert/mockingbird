@@ -21,11 +21,13 @@ module engine (
     output wire        rx_push,     // pulse: FIFO stores rx_wdata at this edge
     output wire [7:0]  rx_wdata,
     output wire        rx_drop,     // pulse: non-blocking PUSH hit a full FIFO
+    input wire  [15:0] poly,        // CRC polynomial
     output reg         stalled      // status bit 3
 );
     // ---- state (docs/isa-v0.md "Engine state", with the version 1 changes
     //      in docs/isa-v1.md)
     reg [7:0] x, y, isr, osr;
+    reg [15:0] crc;
     reg [3:0] delay;
 
     // ---- decode (docs/isa-v0.md, "Instruction format")
@@ -35,7 +37,7 @@ module engine (
     
     // ---- opcodes (docs/isa-v0.md, instruction table; same numbers as isa.py)
     localparam [3:0] JMP = 4'd0, WAIT = 4'd1, IN = 4'd2, OUT = 4'd3, PUSH = 4'd4,
-                     PULL = 4'd5, MOV = 4'd6, SET = 4'd7, SETP = 4'd8;
+                     PULL = 4'd5, MOV = 4'd6, SET = 4'd7, SETP = 4'd8, OP_CRC = 4'd9;
     
     // ---- argument fields . Bit 7 means something different per opcode, 
     //      so it gets one name per meaning, they are all the same wire.
@@ -52,7 +54,7 @@ module engine (
     wire [2:0] dst     = arg[7:5];     // MOV
     wire [1:0] mop     = arg[4:3];     // MOV
     wire [2:0] src     = arg[2:0];     // MOV
-    wire       mov_ok  = (dst <= 3'd3) && (src <= 3'd4) && (mop != 2'd3);  // else NOP
+    wire       mov_ok  = (dst <= 3'd3) && (src != 3'd5) && (mop != 2'd3);  // else NOP
     wire [6:0] imm     = arg[6:0];     // SET
     wire       sval    = arg[6];       // SETP: value to write
 
@@ -97,9 +99,32 @@ module engine (
     wire [7:0]  osr_out = out_right ? (osr >> n) : (osr << n);               // sent bits leave
     wire [7:0]  osr_in  = tx_empty  ? x : tx_rdata;                          // PULL; empty => NOBLOCK
 
+    // ---- CRC: select the data bit for a single CRC step.
+    wire crc_data = (arg[1:0] == 2'd0) ? (out_right ? osr[0] : osr[7])
+                  : (arg[1:0] == 2'd1) ? (in_right ? isr[7] : isr[0])
+                  : (arg[1:0] == 2'd2) ? in_pins[jmppin]
+                  : crc[0];
+
+    // ---- CRC step: shift right, XOR with poly when the data bit differs from crc[0].
+    wire [15:0] crc_step = (crc >> 1) ^ ((crc[0] != crc_data) ? poly : 16'd0);
+
+    // ---- CRC ONES: propagate the highest set bit of poly down to bit 0.
+    wire [15:0] mask1 = poly | (poly >> 1);
+    wire [15:0] mask2 = mask1 | (mask1 >> 2);
+    wire [15:0] mask4 = mask2 | (mask2 >> 4);
+    wire [15:0] mask8 = mask4 | (mask4 >> 8);
+
+    // ---- CRC: bit 7 selects initialization, otherwise perform one CRC step.
+    wire [15:0] crc_next = arg[7] ? (arg[0] ? mask8 : 16'd0) : crc_step;
+
     // ---- MOV: pick the source, then apply the op
-    wire [7:0]  msrc = (src == 3'd0) ? x   : (src == 3'd1) ? y
-                     : (src == 3'd2) ? isr : (src == 3'd3) ? osr : 8'd0;     // 4 = NULL
+    wire [7:0] msrc = (src == 3'd0) ? x
+                    : (src == 3'd1) ? y
+                    : (src == 3'd2) ? isr
+                    : (src == 3'd3) ? osr
+                    : (src == 3'd6) ? crc[7:0]
+                    : (src == 3'd7) ? crc[15:8]
+                    : 8'd0;                          // 4 = NULL, 5 = invalid
     wire [7:0]  mrev = {msrc[0], msrc[1], msrc[2], msrc[3], msrc[4], msrc[5], msrc[6], msrc[7]};
     wire [7:0]  mval = (mop == 2'd1) ? ~msrc : (mop == 2'd2) ? mrev : msrc;
 
@@ -124,6 +149,7 @@ module engine (
             y       <= 8'd0;
             isr     <= 8'd0;
             osr     <= 8'd0;
+            crc     <= 16'd0;
             delay   <= 4'd0;
             stalled <= 1'b0;
         end else if (clr) begin
@@ -132,6 +158,7 @@ module engine (
             y       <= 8'd0;
             isr     <= 8'd0;
             osr     <= 8'd0;
+            crc     <= 16'd0;
             delay   <= 4'd0;
             stalled <= 1'b0;
         end else if (tick) begin
@@ -160,6 +187,7 @@ module engine (
                               endcase
                     SET:  if (sreg) y <= {1'b0, imm};
                           else      x <= {1'b0, imm};
+                    OP_CRC: crc <= crc_next;
                     default: ;                  // WAIT, SETP, reserved: no register changes
                 endcase
             end
