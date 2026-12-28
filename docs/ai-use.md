@@ -1403,3 +1403,30 @@ write.
 
 Claude drafted this entry and the one of the same date in docs/decisions.md,
 and its script added them to the two files.
+
+## 12-28-2026
+
+On the evening of 12-27 a Claude Code session reviewed my RTL for the CRC
+instruction against the brief. It found no fault, ran every suite and the
+proofs, which all pass, and proposed two comments. I put them into src/engine.v
+and pushed (dbcd73d). The hardening of that push failed. The reason is in
+docs/decisions.md under this date.
+
+In a cloud session Claude read the log, repeated the synthesis and found the
+cause. It put 21 versions of the text through synthesis and five through the
+layout, and gave me two ways out: go back to the text that had hardened, or keep
+the pads out of synthesis with a setting. In the morning I did the first, so
+that I could merge the CRC instruction. Then I decided to add the setting too.
+
+Claude wrote the setting and its comment in src/config.json, and a script that
+makes the branch from main, takes the two comments from dbcd73d, checks that
+nothing else in src/ differs, runs the engine tests, shows me the change and
+pushes it. I ran it and read the change before I let it push.
+
+Claude drafted this entry and the one in docs/decisions.md, and its script added
+them to the two files.
+
+Totals for the CRC instruction, from the review: 1913 Python, 26 engine, 6 FIFO
+and 114 chip tests pass, and so do the long runs and the benches against outside
+models. For the setting: the 26 engine tests again. The other suites run on
+GitHub with the push.
