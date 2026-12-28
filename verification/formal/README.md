@@ -262,8 +262,10 @@ deliberate fault each. "Caught" means the proof no longer passes.
 | Set | Real faults | Caught | Edits that change nothing | Pass, as they must |
 |---|---|---|---|---|
 | fifo8 | 16 | 16 | 1 (the same full flag written another way) | 1 |
-| engine | 27 | 27 | 3 (see the MOV note below) | 3 |
+| engine | 53 | 53 | 3 (see the MOV note below) | 3 |
 | chip | 31 | 31 | 0 | 0 |
+
+Of the engine's 53, 26 are faults of the CRC instruction.
 
 This check found one weakness, in the proofs and not in the RTL: the first
 set of chip properties passed a host port that took `eng` from the wrong
