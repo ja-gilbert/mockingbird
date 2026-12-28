@@ -196,6 +196,15 @@ def test_a_line_that_stays_low():
     assert irp.rc5_frames(r.rx) == FRAMES[:1] and len(r.rx) == 3
 
 
+def test_the_longest_burst():
+    """A burst of 23 ticks, 2.6 ms, still counts as part of a frame: the
+    program goes on and pushes two bits. One of 24 ticks never does, and
+    it pushes the one bit it had. Tried from every clock of a tick."""
+    for lead in range(50, 50 + DIV):
+        for ticks, pushed in ((23, 0b01), (24, 0b0)):
+            assert run([1] * lead + [0] * (ticks * DIV) + [1] * (60 * DIV)).rx == [pushed], (lead, ticks)
+
+
 def test_a_burst_too_long_inside_a_frame():
     """A frame whose second burst lasts 40 ticks, 4.4 ms, is not a frame,
     though 14 bits with their edges are there: the host's reader finds
