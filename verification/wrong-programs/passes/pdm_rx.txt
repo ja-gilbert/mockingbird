@@ -1,0 +1,3 @@
+# Wrong versions of programs/pdm_rx.s that no test catches: what is wrong | why it may pass
+word 0, SET X, 6: one tick more | only at the start: the clock begins one tick later
+word 8, PUSH NOBLOCK: changes places with word 9 | SET X, 6 leaves ISR alone: the same byte goes out one tick later

@@ -1,0 +1,11 @@
+# Wrong versions of programs/pulse_width.s that no test catches: what is wrong | why it may pass
+word 0, SETP PIN TRIG, 0: one tick more | only at the start: the first byte is taken one tick later
+word 1, PULL: one tick more | the trigger pulse comes one tick later and is as long as before
+word 3, SETP PIN TRIG, 0: one tick more | the program begins to wait for the echo one tick later; the sensor sends its burst first
+word 5, MOV X, ~NULL: changes places with word 6 | both set a register to 255, in either order
+word 8, JMP done: one tick more | the count is over: the bytes go out one tick later
+word 12, MOV ISR, ~Y: one tick more | the count is over: the bytes go out one tick later
+word 13, PUSH: one tick more | the count is over: the second byte goes out one tick later
+word 14, MOV ISR, ~X: one tick more | the count is over: the second byte goes out one tick later
+word 15, PUSH: one tick more | both bytes are out: the next byte from the host is taken one tick later
+word 16, JMP idle: one tick more | both bytes are out: the next byte from the host is taken one tick later
