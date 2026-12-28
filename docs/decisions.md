@@ -2191,3 +2191,35 @@
   minimum counts, because the new instruction changes every random program.
 - **When it is dropped.** If the branch is not green on January 1 it is not
   merged, and the chip stays as it is on main.
+
+## 12-28-2026 (CRC instruction hardened; I/O pads kept out of synthesis)
+
+- **The CRC instruction is hardened and merged, and the freeze is back.** The
+  run on 576908e, against main before it: 65.62 % fill (64.12), 2.3 % more cell
+  area, 5,834 flip-flops (5,706), 7.02 ns of slack at the slow corner (6.50), no
+  set-up or hold miss. At gate level 102 chip tests pass and the same 12 as
+  before are skipped. It was GitHub's first gate-level run of the 22 tests that
+  came with the programs of 12-27.
+- **src/config.json gets one setting, EXTRA_EXCLUDED_CELLS, with the pattern
+  sg13cmos5l_IOPad*.** Two comments come back to src/engine.v with it. The logic
+  does not change.
+- **What went wrong.** I had pushed these two comments after the RTL (dbcd73d),
+  and the hardening stopped after five minutes: "[GRT-0010] Instance _39555_ is
+  not placed". The text without them (576908e) went through, and I merged that.
+- **Why.** LibreLane 3.1.0 gives ABC, which picks the cells, the I/O pads of the
+  process together with the standard cells. ABC took a pad of 80 by 180 um as a
+  large buffer, and a pad cannot be placed among standard cells. Which text
+  draws one is chance, because an edit in src/, even a comment, can change the
+  order in which ABC works. Of 21 versions that differ only in blank lines, 2
+  drew one, and both stopped the same way. No bad chip comes of it, but every
+  later edit would have drawn again.
+- **Cost: none to be seen.** Three trial layouts by Claude with the setting fill
+  65.6 to 66.8 % and reach 72 to 87 MHz at the slow corner. Without it, two
+  trial layouts and GitHub's run on 576908e give 65.6 to 67.2 % and 67 to 77
+  MHz. The text alone moves a layout that much.
+- **Merged only when green.** The netlist is a new one, so the hardening run of
+  this branch decides. The proof and the simulation of the final netlist wait
+  for it.
+- **Still not checked.** Precheck and gate level with the setting: this branch's
+  run is the first. The pattern goes by the names of the pads. If the process
+  files rename them, the fault can come back, as loud as before.
