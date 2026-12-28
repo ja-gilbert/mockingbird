@@ -2210,8 +2210,8 @@
   cores.** The test job on GitHub ran them one after another. With the tests of
   12-27 that took 22 to 45 minutes, and since today main refuses a merge until
   this job and four others are green. Each file of Python tests and each bench
-  is now a process of its own. In a cloud session with 4 cores all of it takes
-  about 12 minutes. GitHub's own time is known after the first run.
+  is now a process of its own. The first run on GitHub took 13 minutes. In a
+  cloud session with 4 cores it is 11 to 12.
 - **Nothing is left out.** That was my condition. On main at 47af30a the old job
   and the new one ran the same 2,183 tests by name, with the same result for
   each: 2,175 pass and 8 are skipped. New are the 12 tests of the script itself.
