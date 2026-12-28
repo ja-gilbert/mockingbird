@@ -110,776 +110,776 @@ E0108,src/engine.v,40,CONST,constant 4'd8 becomes 4'd7,caught,engine bench: test
 E0109,src/engine.v,40,CONST,constant 4'd8 becomes 4'd9,caught,engine bench: test_engine.loop_count_and_delay,,,
 E0110,src/engine.v,40,CONST,constant 4'd9 becomes 4'd10,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
 E0111,src/engine.v,40,CONST,constant 4'd9 becomes 4'd8,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0112,src/engine.v,44,INT,number 2 becomes 1,caught,engine bench: test_engine.jump_conditions,,E0102,caught
-E0113,src/engine.v,44,INT,number 2 becomes 3,proven equal,the edited file alone,,E0103,proven equal
-E0114,src/engine.v,44,INT,number 0 becomes 1,caught,engine bench: test_engine.jump_conditions,,E0104,caught
-E0115,src/engine.v,44,STUCK,cond stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0105,caught
-E0116,src/engine.v,44,STUCK,cond stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0106,caught
-E0117,src/engine.v,44,INT,number 7 becomes 6,caught,engine bench: test_engine.jump_conditions,,E0107,caught
-E0118,src/engine.v,44,INT,number 7 becomes 8,proven equal,the edited file alone,,E0108,proven equal
-E0119,src/engine.v,44,INT,number 5 becomes 4,caught,engine bench: test_engine.loop_count_and_delay,,E0109,caught
-E0120,src/engine.v,44,INT,number 5 becomes 6,caught,engine bench: test_engine.loop_count_and_delay,,E0110,caught
-E0121,src/engine.v,45,INT,number 4 becomes 3,caught,engine bench: test_engine.jump_conditions,,E0111,caught
-E0122,src/engine.v,45,INT,number 4 becomes 5,caught,engine bench: test_engine.pc_runs_through_two_pages,,E0112,caught
-E0123,src/engine.v,45,INT,number 0 becomes 1,caught,engine bench: test_engine.jump_conditions,,E0113,caught
-E0124,src/engine.v,45,SWAP,target replaced by imm,does not compile,,,E0114,does not compile
-E0125,src/engine.v,45,STUCK,target stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0115,caught
-E0126,src/engine.v,45,STUCK,target stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0116,caught
-E0127,src/engine.v,45,INT,number 4 becomes 3,caught,engine bench: test_engine.jump_conditions,,E0117,caught
-E0128,src/engine.v,45,INT,number 4 becomes 5,proven equal,the edited file alone,,E0118,proven equal
-E0129,src/engine.v,45,INT,number 0 becomes 1,caught,engine bench: test_engine.loop_count_and_delay,,E0119,caught
-E0130,src/engine.v,46,STUCK,pol stuck at 0,caught,engine bench: test_engine.wait_stalls_then_delays,,E0120,caught
-E0131,src/engine.v,46,STUCK,pol stuck at all ones,caught,engine bench: test_engine_random.random_programs,,E0121,caught
-E0132,src/engine.v,46,INT,number 7 becomes 6,caught,engine bench: test_engine.wait_stalls_then_delays,,E0122,caught
-E0133,src/engine.v,46,INT,number 7 becomes 8,caught,engine bench: test_engine.wait_stalls_then_delays,,E0123,caught
-E0134,src/engine.v,47,SWAP,blk replaced by tx_empty,does not compile,,,E0124,does not compile
-E0135,src/engine.v,47,STUCK,blk stuck at 0,caught,engine bench: test_engine.pull_blocking_stalls,,E0125,caught
-E0136,src/engine.v,47,STUCK,blk stuck at all ones,caught,engine bench: test_engine.pull_noblock_takes_x,,E0126,caught
-E0137,src/engine.v,47,INT,number 7 becomes 6,caught,engine bench: test_engine.pull_blocking_stalls,,E0127,caught
-E0138,src/engine.v,47,INT,number 7 becomes 8,caught,engine bench: test_engine.pull_blocking_stalls,,E0128,caught
-E0139,src/engine.v,48,SWAP,dir replaced by sval,does not compile,,,E0129,does not compile
-E0140,src/engine.v,48,STUCK,dir stuck at 0,caught,engine bench: test_engine.setp_and_out_direction,,E0130,caught
-E0141,src/engine.v,48,STUCK,dir stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0131,caught
-E0142,src/engine.v,48,INT,number 7 becomes 6,caught,engine bench: test_engine.loop_count_and_delay,,E0132,caught
-E0143,src/engine.v,48,INT,number 7 becomes 8,caught,engine bench: test_engine.loop_count_and_delay,,E0133,caught
-E0144,src/engine.v,49,STUCK,in_null stuck at 0,caught,engine bench: test_engine_random.random_programs,,E0134,caught
-E0145,src/engine.v,49,STUCK,in_null stuck at all ones,caught,engine bench: test_engine.in_lsb_first,,E0135,caught
-E0146,src/engine.v,49,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0136,caught
-E0147,src/engine.v,49,INT,number 7 becomes 8,caught,engine bench: test_engine.in_lsb_first,,E0137,caught
-E0148,src/engine.v,50,STUCK,sreg stuck at 0,caught,engine bench: test_engine.jump_conditions,,E0138,caught
-E0149,src/engine.v,50,STUCK,sreg stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0139,caught
-E0150,src/engine.v,50,INT,number 7 becomes 6,caught,engine bench: test_engine.pull_noblock_takes_x,,E0140,caught
-E0151,src/engine.v,50,INT,number 7 becomes 8,caught,engine bench: test_engine.jump_conditions,,E0141,caught
-E0152,src/engine.v,51,INT,number 3 becomes 2,caught,engine bench: test_engine.setp_and_out_direction,,E0142,caught
-E0153,src/engine.v,51,INT,number 3 becomes 4,proven equal,the edited file alone,,E0143,proven equal
-E0154,src/engine.v,51,INT,number 0 becomes 1,caught,engine bench: test_engine.setp_and_out_direction,,E0144,caught
-E0155,src/engine.v,51,SWAP,pidx replaced by gidx,does not compile,,,E0145,does not compile
-E0156,src/engine.v,51,SWAP,pidx replaced by jmppin,does not compile,,,E0146,does not compile
-E0157,src/engine.v,51,STUCK,pidx stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0147,caught
-E0158,src/engine.v,51,STUCK,pidx stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0148,caught
-E0159,src/engine.v,51,INT,number 3 becomes 2,caught,engine bench: test_engine.setp_and_out_direction,,E0149,caught
-E0160,src/engine.v,51,INT,number 3 becomes 4,proven equal,the edited file alone,,E0150,proven equal
-E0161,src/engine.v,51,INT,number 0 becomes 1,caught,engine bench: test_engine.loop_count_and_delay,,E0151,caught
-E0162,src/engine.v,52,INT,number 3 becomes 2,caught,engine bench: test_engine.out_lsb_first,,E0152,caught
-E0163,src/engine.v,52,INT,number 3 becomes 4,proven equal,the edited file alone,,E0153,proven equal
-E0164,src/engine.v,52,INT,number 0 becomes 1,caught,engine bench: test_engine.out_lsb_first,,E0154,caught
-E0165,src/engine.v,52,SWAP,gidx replaced by pidx,does not compile,,,E0155,does not compile
-E0166,src/engine.v,52,STUCK,gidx stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0156,caught
-E0167,src/engine.v,52,STUCK,gidx stuck at all ones,caught,engine bench: test_engine.out_lsb_first,,E0157,caught
-E0168,src/engine.v,52,INT,number 6 becomes 5,caught,engine bench: test_engine.out_lsb_first,,E0158,caught
-E0169,src/engine.v,52,INT,number 6 becomes 7,proven equal,the edited file alone,,E0159,proven equal
-E0170,src/engine.v,52,INT,number 3 becomes 2,caught,engine bench: test_engine.out_lsb_first,,E0160,caught
-E0171,src/engine.v,52,INT,number 3 becomes 4,caught,engine bench: test_engine.out_lsb_first,,E0161,caught
-E0172,src/engine.v,53,INT,number 3 becomes 2,caught,engine bench: test_engine.pull_noblock_takes_x,,E0162,caught
-E0173,src/engine.v,53,INT,number 3 becomes 4,proven equal,the edited file alone,,E0163,proven equal
-E0174,src/engine.v,53,INT,number 0 becomes 1,caught,engine bench: test_engine.pull_noblock_takes_x,,E0164,caught
-E0175,src/engine.v,53,STUCK,n stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0165,caught
-E0176,src/engine.v,53,STUCK,n stuck at all ones,caught,engine bench: test_engine.out_lsb_first,,E0166,caught
-E0177,src/engine.v,53,INT,number 2 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0167,caught
-E0178,src/engine.v,53,INT,number 2 becomes 3,caught,engine bench: test_engine_random.random_programs,,E0168,caught
-E0179,src/engine.v,53,INT,number 0 becomes 1,caught,engine bench: test_engine.out_lsb_first,,E0169,caught
-E0180,src/engine.v,53,REL,== becomes !=,caught,engine bench: test_engine.out_lsb_first,,E0170,caught
-E0181,src/engine.v,53,CONST,constant 3'd0 becomes 3'd1,caught,engine bench: test_engine.out_lsb_first,,E0171,caught
-E0182,src/engine.v,53,CONST,constant 4'd8 becomes 4'd7,caught,engine bench: test_engine.pull_noblock_takes_x,,E0172,caught
-E0183,src/engine.v,53,CONST,constant 4'd8 becomes 4'd9,caught,engine bench: test_engine.pull_noblock_takes_x,,E0173,caught
-E0184,src/engine.v,53,CONST,constant 1'b0 becomes 1'b1,caught,engine bench: test_engine.out_lsb_first,,E0174,caught
-E0185,src/engine.v,53,INT,number 2 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0175,caught
-E0186,src/engine.v,53,INT,number 2 becomes 3,caught,engine bench: test_engine.in_lsb_first,,E0176,caught
-E0187,src/engine.v,53,INT,number 0 becomes 1,caught,engine bench: test_engine.out_lsb_first,,E0177,caught
-E0188,src/engine.v,54,INT,number 2 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0178,caught
-E0189,src/engine.v,54,INT,number 2 becomes 3,proven equal,the edited file alone,,E0179,proven equal
-E0190,src/engine.v,54,INT,number 0 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0180,caught
-E0191,src/engine.v,54,STUCK,dst stuck at 0,caught,engine bench: test_engine.mov_ops,,E0181,caught
-E0192,src/engine.v,54,STUCK,dst stuck at all ones,caught,engine bench: test_engine.mov_ops,,E0182,caught
-E0193,src/engine.v,54,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0183,caught
-E0194,src/engine.v,54,INT,number 7 becomes 8,proven equal,the edited file alone,,E0184,proven equal
-E0195,src/engine.v,54,INT,number 5 becomes 4,caught,engine bench: test_engine.mov_ops,,E0185,caught
-E0196,src/engine.v,54,INT,number 5 becomes 6,caught,engine bench: test_engine.mov_ops,,E0186,caught
-E0197,src/engine.v,55,INT,number 1 becomes 0,caught,engine bench: test_engine.mov_ops,,E0187,caught
-E0198,src/engine.v,55,INT,number 1 becomes 2,proven equal,the edited file alone,,E0188,proven equal
-E0199,src/engine.v,55,INT,number 0 becomes 1,caught,engine bench: test_engine.mov_ops,,E0189,caught
-E0200,src/engine.v,55,STUCK,mop stuck at 0,caught,engine bench: test_engine.mov_ops,,E0190,caught
-E0201,src/engine.v,55,STUCK,mop stuck at all ones,caught,engine bench: test_engine.mov_ops,,E0191,caught
-E0202,src/engine.v,55,INT,number 4 becomes 3,caught,engine bench: test_engine.mov_ops,,E0192,caught
-E0203,src/engine.v,55,INT,number 4 becomes 5,proven equal,the edited file alone,,E0193,proven equal
-E0204,src/engine.v,55,INT,number 3 becomes 2,caught,engine bench: test_engine.mov_ops,,E0194,caught
-E0205,src/engine.v,55,INT,number 3 becomes 4,caught,engine bench: test_engine.mov_ops,,E0195,caught
-E0206,src/engine.v,56,INT,number 2 becomes 1,caught,engine bench: test_engine.mov_ops,,E0196,caught
-E0207,src/engine.v,56,INT,number 2 becomes 3,proven equal,the edited file alone,,E0197,proven equal
-E0208,src/engine.v,56,INT,number 0 becomes 1,caught,engine bench: test_engine.mov_ops,,E0198,caught
-E0209,src/engine.v,56,STUCK,src stuck at 0,caught,engine bench: test_engine.mov_ops,,E0199,caught
-E0210,src/engine.v,56,STUCK,src stuck at all ones,caught,engine bench: test_engine.mov_ops,,E0200,caught
-E0211,src/engine.v,56,INT,number 2 becomes 1,caught,engine bench: test_engine.mov_ops,,E0201,caught
-E0212,src/engine.v,56,INT,number 2 becomes 3,proven equal,the edited file alone,,E0202,proven equal
-E0213,src/engine.v,56,INT,number 0 becomes 1,caught,engine bench: test_engine.mov_ops,,E0203,caught
-E0214,src/engine.v,57,STUCK,mov_ok stuck at 0,caught,engine bench: test_engine.mov_ops,,,
-E0215,src/engine.v,57,STUCK,mov_ok stuck at all ones,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0216,src/engine.v,57,REL,<= (compare) becomes <,caught,engine bench: test_engine.mov_ops,,,
-E0217,src/engine.v,57,REL,<= (compare) becomes ==,caught,engine bench: test_engine.mov_ops,,,
-E0218,src/engine.v,57,CONST,constant 3'd3 becomes 3'd2,caught,engine bench: test_engine.mov_ops,,,
-E0219,src/engine.v,57,CONST,constant 3'd3 becomes 3'd4,proven equal,the edited file alone,,,
-E0220,src/engine.v,57,LOGIC,&& becomes ||,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0221,src/engine.v,57,REL,!= becomes ==,caught,engine bench: test_engine.mov_ops,,,
-E0222,src/engine.v,57,CONST,constant 3'd5 becomes 3'd4,caught,engine bench: test_engine.mov_ops,,,
-E0223,src/engine.v,57,CONST,constant 3'd5 becomes 3'd6,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0224,src/engine.v,57,LOGIC,&& becomes ||,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0225,src/engine.v,57,REL,!= becomes ==,caught,engine bench: test_engine.mov_ops,,,
-E0226,src/engine.v,57,CONST,constant 2'd3 becomes 2'd2,caught,engine bench: test_engine.mov_ops,,,
-E0227,src/engine.v,58,INT,number 6 becomes 5,caught,engine bench: test_engine.pull_noblock_takes_x,,E0218,caught
-E0228,src/engine.v,58,INT,number 6 becomes 7,proven equal,the edited file alone,,E0219,proven equal
-E0229,src/engine.v,58,INT,number 0 becomes 1,caught,engine bench: test_engine.pull_noblock_takes_x,,E0220,caught
-E0230,src/engine.v,58,STUCK,imm stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0221,caught
-E0231,src/engine.v,58,STUCK,imm stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0222,caught
-E0232,src/engine.v,58,INT,number 6 becomes 5,caught,engine bench: test_engine.pull_noblock_takes_x,,E0223,caught
-E0233,src/engine.v,58,INT,number 6 becomes 7,proven equal,the edited file alone,,E0224,proven equal
-E0234,src/engine.v,58,INT,number 0 becomes 1,caught,engine bench: test_engine.loop_count_and_delay,,E0225,caught
-E0235,src/engine.v,59,SWAP,sval replaced by dir,does not compile,,,E0226,does not compile
-E0236,src/engine.v,59,STUCK,sval stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0227,caught
-E0237,src/engine.v,59,STUCK,sval stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0228,caught
-E0238,src/engine.v,59,INT,number 6 becomes 5,caught,engine bench: test_engine.loop_count_and_delay,,E0229,caught
-E0239,src/engine.v,59,INT,number 6 becomes 7,caught,engine bench: test_engine.loop_count_and_delay,,E0230,caught
-E0240,src/engine.v,62,SWAP,stall replaced by stalled,does not compile,,,E0231,does not compile
-E0241,src/engine.v,62,STUCK,stall stuck at 0,caught,engine bench: test_engine.wait_stalls_then_delays,,E0232,caught
-E0242,src/engine.v,62,STUCK,stall stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0233,caught
-E0243,src/engine.v,62,REL,== becomes !=,caught,engine bench: test_engine.out_lsb_first,,E0234,caught
-E0244,src/engine.v,62,LOGIC,&& becomes ||,caught,engine bench: test_engine.out_lsb_first,,E0235,caught
-E0245,src/engine.v,62,SWAP,pidx replaced by gidx,caught,engine bench: test_engine.wait_stalls_then_delays,,E0236,caught
-E0246,src/engine.v,62,SWAP,pidx replaced by jmppin,caught,engine bench: test_engine.wait_stalls_then_delays,,E0237,caught
-E0247,src/engine.v,62,REL,!= becomes ==,caught,engine bench: test_engine.wait_stalls_then_delays,,E0238,caught
-E0248,src/engine.v,63,LOGIC,|| becomes &&,caught,engine bench: test_engine.wait_stalls_then_delays,,E0239,caught
-E0249,src/engine.v,63,REL,== becomes !=,caught,engine bench: test_engine.in_lsb_first,,E0240,caught
-E0250,src/engine.v,63,LOGIC,&& becomes ||,caught,engine bench: test_engine.out_lsb_first,,E0241,caught
-E0251,src/engine.v,63,SWAP,blk replaced by tx_empty,caught,engine bench: test_engine.pull_noblock_takes_x,,E0242,caught
-E0252,src/engine.v,63,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0243,caught
-E0253,src/engine.v,63,SWAP,tx_empty replaced by rx_full,caught,engine bench: test_engine.pull_blocking_stalls,,E0244,caught
-E0254,src/engine.v,64,LOGIC,|| becomes &&,caught,engine bench: test_engine.pull_blocking_stalls,,E0245,caught
-E0255,src/engine.v,64,REL,== becomes !=,caught,engine bench: test_engine.push_drop_then_block,,E0246,caught
-E0256,src/engine.v,64,LOGIC,&& becomes ||,caught,engine bench: test_engine.in_lsb_first,,E0247,caught
-E0257,src/engine.v,64,SWAP,blk replaced by tx_empty,caught,engine bench: test_engine.push_drop_then_block,,E0248,caught
-E0258,src/engine.v,64,LOGIC,&& becomes ||,caught,engine bench: test_engine.in_lsb_first,,E0249,caught
-E0259,src/engine.v,64,SWAP,rx_full replaced by tx_empty,caught,engine bench: test_engine.in_lsb_first,,E0250,caught
-E0260,src/engine.v,65,SWAP,exec replaced by tick,does not compile,,,E0251,does not compile
-E0261,src/engine.v,65,SWAP,tick replaced by exec,caught,engine bench: test_engine.loop_count_and_delay,,E0252,caught
-E0262,src/engine.v,65,STUCK,exec stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0253,caught
-E0263,src/engine.v,65,STUCK,exec stuck at all ones,caught,engine bench: test_engine.sparse_ticks,,E0254,caught
-E0264,src/engine.v,65,LOGIC,&& becomes ||,caught,engine bench: test_engine.sparse_ticks,,E0255,caught
-E0265,src/engine.v,65,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0256,caught
-E0266,src/engine.v,65,CONST,constant 4'd0 becomes 4'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0257,caught
-E0267,src/engine.v,66,SWAP,fire replaced by exec,does not compile,,,E0258,does not compile
-E0268,src/engine.v,66,SWAP,exec replaced by tick,caught,engine bench: test_engine.wait_stalls_then_delays,,E0259,caught
-E0269,src/engine.v,66,STUCK,fire stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0260,caught
-E0270,src/engine.v,66,STUCK,fire stuck at all ones,caught,engine bench: test_engine.sparse_ticks,,E0261,caught
-E0271,src/engine.v,66,LOGIC,&& becomes ||,caught,engine bench: test_engine.sparse_ticks,,E0262,caught
-E0272,src/engine.v,66,NEG,! removed,caught,engine bench: test_engine.loop_count_and_delay,,E0263,caught
-E0273,src/engine.v,66,SWAP,stall replaced by stalled,caught,engine bench: test_engine.push_drop_then_block,,E0264,caught
-E0274,src/engine.v,66,LOGIC,&& becomes ||,caught,engine bench: test_engine.sparse_ticks,,E0265,caught
-E0275,src/engine.v,66,NEG,! removed,caught,engine bench: test_engine.loop_count_and_delay,,E0266,caught
-E0276,src/engine.v,70,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0267,caught
-E0277,src/engine.v,70,INT,number 7 becomes 8,proven equal,the edited file alone,,E0268,proven equal
-E0278,src/engine.v,70,INT,number 0 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0269,caught
-E0279,src/engine.v,70,SWAP,omask replaced by odata,does not compile,,,E0270,does not compile
-E0280,src/engine.v,70,NEG,~ removed,caught,engine bench: test_engine.out_lsb_first,,E0271,caught
-E0281,src/engine.v,70,STUCK,omask stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0272,caught
-E0282,src/engine.v,70,STUCK,omask stuck at all ones,caught,engine bench: test_engine.out_lsb_first,,E0273,caught
-E0283,src/engine.v,70,CONST,constant 8'hFF becomes 8'h7F,proven equal,the edited file alone,,E0274,proven equal
-E0284,src/engine.v,70,CONST,constant 8'hFF becomes 8'hFE,caught,engine bench: test_engine.out_lsb_first,,E0275,caught
-E0285,src/engine.v,70,ARITH,<< becomes >>,caught,engine bench: test_engine.out_lsb_first,,E0276,caught
-E0286,src/engine.v,71,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0277,caught
-E0287,src/engine.v,71,INT,number 7 becomes 8,proven equal,the edited file alone,,E0278,proven equal
-E0288,src/engine.v,71,INT,number 0 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0279,caught
-E0289,src/engine.v,71,SWAP,out_right replaced by in_right,caught,engine bench: test_engine.out_lsb_first,,E0280,caught
-E0290,src/engine.v,71,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.out_lsb_first,,E0281,caught
-E0291,src/engine.v,71,STUCK,odata stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0282,caught
-E0292,src/engine.v,71,STUCK,odata stuck at all ones,caught,engine bench: test_engine.out_lsb_first,,E0283,caught
-E0293,src/engine.v,71,SWAP,osr replaced by isr,caught,engine bench: test_engine.out_lsb_first,,E0284,caught
-E0294,src/engine.v,71,LOGIC,& becomes |,caught,engine bench: test_engine.out_lsb_first,,E0285,caught
-E0295,src/engine.v,71,SWAP,omask replaced by odata,caught,engine bench: test_engine.out_lsb_first,,E0286,caught
-E0296,src/engine.v,71,SWAP,osr replaced by isr,caught,engine bench: test_engine.out_msb_first,,E0287,caught
-E0297,src/engine.v,71,ARITH,>> becomes <<,caught,engine bench: test_engine.out_msb_first,,E0288,caught
-E0298,src/engine.v,71,CONST,constant 4'd8 becomes 4'd7,caught,engine bench: test_engine.out_msb_first,,E0289,caught
-E0299,src/engine.v,71,CONST,constant 4'd8 becomes 4'd9,caught,engine bench: test_engine.out_msb_first,,E0290,caught
-E0300,src/engine.v,71,ARITH,- becomes +,caught,engine bench: test_engine.out_msb_first,,E0291,caught
-E0301,src/engine.v,71,LOGIC,& becomes |,caught,engine bench: test_engine.out_msb_first,,E0292,caught
-E0302,src/engine.v,71,SWAP,omask replaced by odata,caught,engine bench: test_engine.out_msb_first,,E0293,caught
-E0303,src/engine.v,75,SWAP,fire replaced by exec,caught,engine bench: test_engine.clr_restarts_at_start_pc,,E0294,caught
-E0304,src/engine.v,75,STUCK,pin_wr stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0295,caught
-E0305,src/engine.v,75,STUCK,pin_wr stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0296,caught
-E0306,src/engine.v,75,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0297,caught
-E0307,src/engine.v,75,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0298,caught
-E0308,src/engine.v,75,LOGIC,|| becomes &&,caught,engine bench: test_engine.loop_count_and_delay,,E0299,caught
-E0309,src/engine.v,75,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0300,caught
-E0310,src/engine.v,76,INT,number 15 becomes 14,caught,engine bench: test_engine.setp_and_out_direction,,E0301,caught
-E0311,src/engine.v,76,INT,number 15 becomes 16,proven equal,the edited file alone,,E0302,proven equal
-E0312,src/engine.v,76,INT,number 0 becomes 1,caught,engine bench: test_engine.setp_and_out_direction,,E0303,caught
-E0313,src/engine.v,76,SWAP,pin_we replaced by pin_wd,does not compile,,,E0304,does not compile
-E0314,src/engine.v,76,STUCK,pin_we stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0305,caught
-E0315,src/engine.v,76,STUCK,pin_we stuck at all ones,caught,engine bench: test_engine.push_drop_then_block,,E0306,caught
-E0316,src/engine.v,76,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0307,caught
-E0317,src/engine.v,76,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0308,caught
-E0318,src/engine.v,76,SWAP,omask replaced by odata,caught,engine bench: test_engine.out_lsb_first,,E0309,caught
-E0319,src/engine.v,76,ARITH,<< becomes >>,caught,engine bench: test_engine.out_lsb_first,,E0310,caught
-E0320,src/engine.v,76,SWAP,gidx replaced by pidx,caught,engine bench: test_engine.out_lsb_first,,E0311,caught
-E0321,src/engine.v,76,CONST,constant 16'd1 becomes 16'd0,caught,engine bench: test_engine.loop_count_and_delay,,E0312,caught
-E0322,src/engine.v,76,CONST,constant 16'd1 becomes 16'd2,caught,engine bench: test_engine.loop_count_and_delay,,E0313,caught
-E0323,src/engine.v,76,ARITH,<< becomes >>,caught,engine bench: test_engine.loop_count_and_delay,,E0314,caught
-E0324,src/engine.v,76,SWAP,pidx replaced by gidx,caught,engine bench: test_engine.loop_count_and_delay,,E0315,caught
-E0325,src/engine.v,76,SWAP,pidx replaced by jmppin,caught,engine bench: test_engine.loop_count_and_delay,,E0316,caught
-E0326,src/engine.v,77,INT,number 15 becomes 14,caught,engine bench: test_engine.setp_and_out_direction,,E0317,caught
-E0327,src/engine.v,77,INT,number 15 becomes 16,proven equal,the edited file alone,,E0318,proven equal
-E0328,src/engine.v,77,INT,number 0 becomes 1,caught,engine bench: test_engine.setp_and_out_direction,,E0319,caught
-E0329,src/engine.v,77,SWAP,pin_wd replaced by pin_we,does not compile,,,E0320,does not compile
-E0330,src/engine.v,77,STUCK,pin_wd stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0321,caught
-E0331,src/engine.v,77,STUCK,pin_wd stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0322,caught
-E0332,src/engine.v,77,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0323,caught
-E0333,src/engine.v,77,CONST,constant 8'd0 becomes 8'd1,proven equal,whole chip,,E0324,proven equal
-E0334,src/engine.v,77,ARITH,<< becomes >>,caught,engine bench: test_engine.out_lsb_first,,E0325,caught
-E0335,src/engine.v,77,SWAP,gidx replaced by pidx,caught,engine bench: test_engine.out_lsb_first,,E0326,caught
-E0336,src/engine.v,77,CONST,constant 15'd0 becomes 15'd1,proven equal,whole chip,,E0327,proven equal
-E0337,src/engine.v,77,SWAP,sval replaced by dir,caught,engine bench: test_engine.loop_count_and_delay,,E0328,caught
-E0338,src/engine.v,77,ARITH,<< becomes >>,caught,engine bench: test_engine.loop_count_and_delay,,E0329,caught
-E0339,src/engine.v,77,SWAP,pidx replaced by gidx,caught,engine bench: test_engine.loop_count_and_delay,,E0330,caught
-E0340,src/engine.v,77,SWAP,pidx replaced by jmppin,caught,engine bench: test_engine.loop_count_and_delay,,E0331,caught
-E0341,src/engine.v,79,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.loop_count_and_delay,,E0332,caught
-E0342,src/engine.v,79,STUCK,out_we stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0333,caught
-E0343,src/engine.v,79,STUCK,out_we stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0334,caught
-E0344,src/engine.v,79,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0335,caught
-E0345,src/engine.v,79,NEG,! removed,caught,engine bench: test_engine.loop_count_and_delay,,E0336,caught
-E0346,src/engine.v,79,SWAP,dir replaced by sval,caught,engine bench: test_engine.loop_count_and_delay,,E0337,caught
-E0347,src/engine.v,79,SWAP,pin_we replaced by pin_wd,caught,engine bench: test_engine.loop_count_and_delay,,E0338,caught
-E0348,src/engine.v,79,CONST,constant 16'd0 becomes 16'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0339,caught
-E0349,src/engine.v,80,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.loop_count_and_delay,,E0340,caught
-E0350,src/engine.v,80,STUCK,oe_we stuck at 0,caught,engine bench: test_engine.setp_and_out_direction,,E0341,caught
-E0351,src/engine.v,80,STUCK,oe_we stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0342,caught
-E0352,src/engine.v,80,LOGIC,&& becomes ||,caught,engine bench: test_engine.out_lsb_first,,E0343,caught
-E0353,src/engine.v,80,SWAP,dir replaced by sval,caught,engine bench: test_engine.out_lsb_first,,E0344,caught
-E0354,src/engine.v,80,SWAP,pin_we replaced by pin_wd,caught,engine bench: test_engine.setp_and_out_direction,,E0345,caught
-E0355,src/engine.v,80,CONST,constant 16'd0 becomes 16'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0346,caught
-E0356,src/engine.v,81,STUCK,out_wdata stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0347,caught
-E0357,src/engine.v,81,STUCK,out_wdata stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0348,caught
-E0358,src/engine.v,81,SWAP,pin_wd replaced by pin_we,caught,engine bench: test_engine.loop_count_and_delay,,E0349,caught
-E0359,src/engine.v,82,STUCK,oe_wdata stuck at 0,caught,engine bench: test_engine.setp_and_out_direction,,E0350,caught
-E0360,src/engine.v,82,STUCK,oe_wdata stuck at all ones,caught,engine bench: test_engine.setp_and_out_direction,,E0351,caught
-E0361,src/engine.v,82,SWAP,pin_wd replaced by pin_we,caught,engine bench: test_engine.setp_and_out_direction,,E0352,caught
-E0362,src/engine.v,86,SWAP,fire replaced by exec,caught,engine bench: test_engine_random.random_programs,,E0353,caught
-E0363,src/engine.v,86,STUCK,tx_pop stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0354,caught
-E0364,src/engine.v,86,STUCK,tx_pop stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0355,caught
-E0365,src/engine.v,86,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0356,caught
-E0366,src/engine.v,86,REL,== becomes !=,caught,engine bench: test_engine.out_lsb_first,,E0357,caught
-E0367,src/engine.v,86,LOGIC,&& becomes ||,caught,engine bench: test_engine.pull_noblock_takes_x,,E0358,caught
-E0368,src/engine.v,86,NEG,! removed,caught,engine bench: test_engine.out_lsb_first,,E0359,caught
-E0369,src/engine.v,86,SWAP,tx_empty replaced by rx_full,caught,engine bench: test_engine.pull_noblock_takes_x,,E0360,caught
-E0370,src/engine.v,87,SWAP,fire replaced by exec,caught,engine bench: test_engine_random.random_programs,,E0361,caught
-E0371,src/engine.v,87,STUCK,rx_push stuck at 0,caught,engine bench: test_engine.in_lsb_first,,E0362,caught
-E0372,src/engine.v,87,STUCK,rx_push stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0363,caught
-E0373,src/engine.v,87,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0364,caught
-E0374,src/engine.v,87,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0365,caught
-E0375,src/engine.v,87,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0366,caught
-E0376,src/engine.v,87,NEG,! removed,caught,engine bench: test_engine.in_lsb_first,,E0367,caught
-E0377,src/engine.v,87,SWAP,rx_full replaced by tx_empty,caught,engine bench: test_engine.in_lsb_first,,E0368,caught
-E0378,src/engine.v,88,SWAP,fire replaced by exec,caught,engine bench: test_engine.push_drop_then_block,,E0369,caught
-E0379,src/engine.v,88,STUCK,rx_drop stuck at 0,caught,engine bench: test_engine.push_drop_then_block,,E0370,caught
-E0380,src/engine.v,88,STUCK,rx_drop stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0371,caught
-E0381,src/engine.v,88,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0372,caught
-E0382,src/engine.v,88,REL,== becomes !=,caught,engine bench: test_engine.push_drop_then_block,,E0373,caught
-E0383,src/engine.v,88,LOGIC,&& becomes ||,caught,engine bench: test_engine.in_lsb_first,,E0374,caught
-E0384,src/engine.v,88,SWAP,rx_full replaced by tx_empty,caught,engine bench: test_engine.in_lsb_first,,E0375,caught
-E0385,src/engine.v,89,STUCK,rx_wdata stuck at 0,caught,engine bench: test_engine.in_lsb_first,,E0376,caught
-E0386,src/engine.v,89,STUCK,rx_wdata stuck at all ones,caught,engine bench: test_engine.in_lsb_first,,E0377,caught
-E0387,src/engine.v,89,SWAP,isr replaced by osr,caught,engine bench: test_engine.in_lsb_first,,E0378,caught
-E0388,src/engine.v,93,INT,number 15 becomes 14,proven equal,the edited file alone,,E0379,proven equal
-E0389,src/engine.v,93,INT,number 15 becomes 16,proven equal,the edited file alone,,E0380,proven equal
-E0390,src/engine.v,93,INT,number 0 becomes 1,caught,engine bench: test_engine.in_lsb_first,,E0381,caught
-E0391,src/engine.v,93,SWAP,in_sh replaced by in_pins,does not compile,,,E0382,does not compile
-E0392,src/engine.v,93,STUCK,in_sh stuck at 0,caught,engine bench: test_engine.in_lsb_first,,E0383,caught
-E0393,src/engine.v,93,STUCK,in_sh stuck at all ones,caught,engine bench: test_engine.in_lsb_first,,E0384,caught
-E0394,src/engine.v,93,ARITH,>> becomes <<,caught,engine bench: test_engine.in_lsb_first,,E0385,caught
-E0395,src/engine.v,93,SWAP,gidx replaced by pidx,caught,engine bench: test_engine.in_lsb_first,,E0386,caught
-E0396,src/engine.v,94,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0387,caught
-E0397,src/engine.v,94,INT,number 7 becomes 8,proven equal,the edited file alone,,E0388,proven equal
-E0398,src/engine.v,94,INT,number 0 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0389,caught
-E0399,src/engine.v,94,SWAP,idata replaced by omask,does not compile,,,E0390,does not compile
-E0400,src/engine.v,94,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.in_lsb_first,,E0391,caught
-E0401,src/engine.v,94,STUCK,idata stuck at 0,caught,engine bench: test_engine.in_lsb_first,,E0392,caught
-E0402,src/engine.v,94,STUCK,idata stuck at all ones,caught,engine bench: test_engine.in_lsb_first,,E0393,caught
-E0403,src/engine.v,94,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0394,caught
-E0404,src/engine.v,94,SWAP,in_sh replaced by in_pins,caught,engine bench: test_engine.in_lsb_first,,E0395,caught
-E0405,src/engine.v,94,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0396,caught
-E0406,src/engine.v,94,INT,number 7 becomes 8,proven equal,the edited file alone,,E0397,proven equal
-E0407,src/engine.v,94,INT,number 0 becomes 1,caught,engine bench: test_engine.in_lsb_first,,E0398,caught
-E0408,src/engine.v,94,LOGIC,& becomes |,caught,engine bench: test_engine.in_lsb_first,,E0399,caught
-E0409,src/engine.v,94,SWAP,omask replaced by odata,caught,engine bench: test_engine.in_lsb_first,,E0400,caught
-E0410,src/engine.v,97,INT,number 7 becomes 6,caught,engine bench: test_engine.in_lsb_first,,E0401,caught
-E0411,src/engine.v,97,INT,number 7 becomes 8,proven equal,the edited file alone,,E0402,proven equal
-E0412,src/engine.v,97,INT,number 0 becomes 1,caught,engine bench: test_engine.in_lsb_first,,E0403,caught
-E0413,src/engine.v,97,SWAP,isr_in replaced by osr_out,does not compile,,,E0404,does not compile
-E0414,src/engine.v,97,SWAP,in_right replaced by out_right,caught,engine bench: test_engine.in_lsb_first,,E0405,caught
-E0415,src/engine.v,97,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.in_lsb_first,,E0406,caught
-E0416,src/engine.v,97,STUCK,isr_in stuck at 0,caught,engine bench: test_engine.in_lsb_first,,E0407,caught
-E0417,src/engine.v,97,STUCK,isr_in stuck at all ones,caught,engine bench: test_engine.in_lsb_first,,E0408,caught
-E0418,src/engine.v,97,SWAP,isr replaced by osr,caught,engine bench: test_engine.in_lsb_first,,E0409,caught
-E0419,src/engine.v,97,ARITH,>> becomes <<,caught,engine bench: test_engine.in_lsb_first,,E0410,caught
-E0420,src/engine.v,97,LOGIC,| becomes &,caught,engine bench: test_engine.in_lsb_first,,E0411,caught
-E0421,src/engine.v,97,SWAP,idata replaced by omask,caught,engine bench: test_engine.in_lsb_first,,E0412,caught
-E0422,src/engine.v,97,ARITH,<< becomes >>,caught,engine bench: test_engine.in_lsb_first,,E0413,caught
-E0423,src/engine.v,97,CONST,constant 4'd8 becomes 4'd7,caught,engine bench: test_engine.in_lsb_first,,E0414,caught
-E0424,src/engine.v,97,CONST,constant 4'd8 becomes 4'd9,caught,engine bench: test_engine.in_lsb_first,,E0415,caught
-E0425,src/engine.v,97,ARITH,- becomes +,caught,engine bench: test_engine.in_lsb_first,,E0416,caught
-E0426,src/engine.v,98,SWAP,isr replaced by osr,caught,engine bench: test_engine.in_msb_first,,E0417,caught
-E0427,src/engine.v,98,ARITH,<< becomes >>,caught,engine bench: test_engine.in_msb_first,,E0418,caught
-E0428,src/engine.v,98,LOGIC,| becomes &,caught,engine bench: test_engine.in_msb_first,,E0419,caught
-E0429,src/engine.v,98,SWAP,idata replaced by omask,caught,engine bench: test_engine.in_msb_first,,E0420,caught
-E0430,src/engine.v,99,INT,number 7 becomes 6,caught,engine bench: test_engine.out_msb_first,,E0421,caught
-E0431,src/engine.v,99,INT,number 7 becomes 8,proven equal,the edited file alone,,E0422,proven equal
-E0432,src/engine.v,99,INT,number 0 becomes 1,caught,engine bench: test_engine.out_msb_first,,E0423,caught
-E0433,src/engine.v,99,SWAP,osr_out replaced by osr_in,does not compile,,,E0424,does not compile
-E0434,src/engine.v,99,SWAP,out_right replaced by in_right,caught,engine bench: test_engine.out_lsb_first,,E0425,caught
-E0435,src/engine.v,99,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.out_lsb_first,,E0426,caught
-E0436,src/engine.v,99,STUCK,osr_out stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0427,caught
-E0437,src/engine.v,99,STUCK,osr_out stuck at all ones,caught,engine bench: test_engine.out_lsb_first,,E0428,caught
-E0438,src/engine.v,99,SWAP,osr replaced by isr,caught,engine bench: test_engine.out_lsb_first,,E0429,caught
-E0439,src/engine.v,99,ARITH,>> becomes <<,caught,engine bench: test_engine.out_lsb_first,,E0430,caught
-E0440,src/engine.v,99,SWAP,osr replaced by isr,caught,engine bench: test_engine.out_msb_first,,E0431,caught
-E0441,src/engine.v,99,ARITH,<< becomes >>,caught,engine bench: test_engine.out_msb_first,,E0432,caught
-E0442,src/engine.v,100,INT,number 7 becomes 6,caught,engine bench: test_engine.out_lsb_first,,E0433,caught
-E0443,src/engine.v,100,INT,number 7 becomes 8,proven equal,the edited file alone,,E0434,proven equal
-E0444,src/engine.v,100,INT,number 0 becomes 1,caught,engine bench: test_engine.out_lsb_first,,E0435,caught
-E0445,src/engine.v,100,SWAP,osr_in replaced by isr_in,does not compile,,,E0436,does not compile
-E0446,src/engine.v,100,SWAP,tx_empty replaced by rx_full,caught,engine bench: test_engine.pull_noblock_takes_x,,E0437,caught
-E0447,src/engine.v,100,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.out_lsb_first,,E0438,caught
-E0448,src/engine.v,100,STUCK,osr_in stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0439,caught
-E0449,src/engine.v,100,STUCK,osr_in stuck at all ones,caught,engine bench: test_engine.out_lsb_first,,E0440,caught
-E0450,src/engine.v,100,SWAP,x replaced by isr,caught,engine bench: test_engine.pull_noblock_takes_x,,E0441,caught
-E0451,src/engine.v,100,SWAP,x replaced by y,caught,engine bench: test_engine.pull_noblock_takes_x,,E0442,caught
-E0452,src/engine.v,100,SWAP,tx_rdata replaced by isr,caught,engine bench: test_engine.out_lsb_first,,E0443,caught
-E0453,src/engine.v,103,STUCK,crc_data stuck at 0,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0454,src/engine.v,103,STUCK,crc_data stuck at all ones,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0455,src/engine.v,103,INT,number 1 becomes 0,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
-E0456,src/engine.v,103,INT,number 1 becomes 2,caught,engine bench: test_engine.crc_ignores_the_spare_bits_of_arg,,,
-E0457,src/engine.v,103,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_isr_in_right,,,
-E0458,src/engine.v,103,REL,== becomes !=,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0459,src/engine.v,103,CONST,constant 2'd0 becomes 2'd1,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0460,src/engine.v,103,SWAP,out_right replaced by in_right,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0461,src/engine.v,103,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0462,src/engine.v,103,SWAP,osr replaced by isr,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0463,src/engine.v,103,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0464,src/engine.v,103,SWAP,osr replaced by isr,caught,engine bench: test_engine.crc_osr_msb_first,,,
-E0465,src/engine.v,103,INT,number 7 becomes 6,caught,engine bench: test_engine.crc_osr_msb_first,,,
-E0466,src/engine.v,103,INT,number 7 becomes 8,caught,engine bench: test_engine.crc_osr_msb_first,,,
-E0467,src/engine.v,104,INT,number 1 becomes 0,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,,
-E0468,src/engine.v,104,INT,number 1 becomes 2,caught,engine bench: test_engine.crc_ignores_the_spare_bits_of_arg,,,
-E0469,src/engine.v,104,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_isr_in_right,,,
-E0470,src/engine.v,104,REL,== becomes !=,caught,engine bench: test_engine.crc_isr_in_right,,,
-E0471,src/engine.v,104,CONST,constant 2'd1 becomes 2'd0,caught,engine bench: test_engine.crc_isr_in_right,,,
-E0472,src/engine.v,104,CONST,constant 2'd1 becomes 2'd2,caught,engine bench: test_engine.crc_isr_in_right,,,
-E0473,src/engine.v,104,SWAP,in_right replaced by out_right,caught,engine bench: test_engine.crc_isr_in_right,,,
-E0474,src/engine.v,104,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.crc_isr_in_right,,,
-E0475,src/engine.v,104,SWAP,isr replaced by osr,caught,engine bench: test_engine.crc_isr_in_right,,,
-E0476,src/engine.v,104,INT,number 7 becomes 6,caught,engine bench: test_engine.crc_isr_in_right,,,
-E0477,src/engine.v,104,INT,number 7 becomes 8,caught,engine bench: test_engine.crc_isr_in_right,,,
-E0478,src/engine.v,104,SWAP,isr replaced by osr,caught,engine bench: test_engine.crc_isr_in_left,,,
-E0479,src/engine.v,104,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_isr_in_left,,,
-E0480,src/engine.v,105,INT,number 1 becomes 0,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
-E0481,src/engine.v,105,INT,number 1 becomes 2,caught,engine bench: test_engine.crc_ignores_the_spare_bits_of_arg,,,
-E0482,src/engine.v,105,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
-E0483,src/engine.v,105,REL,== becomes !=,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
-E0484,src/engine.v,105,CONST,constant 2'd2 becomes 2'd1,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
-E0485,src/engine.v,105,CONST,constant 2'd2 becomes 2'd3,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
-E0486,src/engine.v,105,SWAP,jmppin replaced by pidx,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
-E0487,src/engine.v,106,SWAP,crc replaced by poly,caught,engine bench: test_engine.crc_ignores_the_spare_bits_of_arg,,,
-E0488,src/engine.v,106,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_ignores_the_spare_bits_of_arg,,,
-E0489,src/engine.v,109,INT,number 15 becomes 14,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0490,src/engine.v,109,INT,number 15 becomes 16,proven equal,the edited file alone,,,
-E0491,src/engine.v,109,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0492,src/engine.v,109,SWAP,crc_step replaced by crc_next,does not compile,,,,
-E0493,src/engine.v,109,STUCK,crc_step stuck at 0,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0494,src/engine.v,109,STUCK,crc_step stuck at all ones,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0495,src/engine.v,109,SWAP,crc replaced by poly,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0496,src/engine.v,109,ARITH,>> becomes <<,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0497,src/engine.v,109,INT,number 1 becomes 0,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0498,src/engine.v,109,INT,number 1 becomes 2,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0499,src/engine.v,109,SWAP,crc replaced by poly,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0500,src/engine.v,109,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0501,src/engine.v,109,REL,!= becomes ==,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0502,src/engine.v,109,SWAP,poly replaced by crc,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0503,src/engine.v,109,CONST,constant 16'd0 becomes 16'd1,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0504,src/engine.v,112,INT,number 15 becomes 14,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0505,src/engine.v,112,INT,number 15 becomes 16,proven equal,the edited file alone,,,
-E0506,src/engine.v,112,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0507,src/engine.v,112,SWAP,mask1 replaced by mask2,does not compile,,,,
-E0508,src/engine.v,112,SWAP,poly replaced by crc,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0509,src/engine.v,112,STUCK,mask1 stuck at 0,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0510,src/engine.v,112,STUCK,mask1 stuck at all ones,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,,
-E0511,src/engine.v,112,LOGIC,| becomes &,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0512,src/engine.v,112,SWAP,poly replaced by crc,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0513,src/engine.v,112,ARITH,>> becomes <<,caught,engine bench: test_engine.crc_osr_msb_first,,,
-E0514,src/engine.v,112,INT,number 1 becomes 0,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0515,src/engine.v,112,INT,number 1 becomes 2,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0516,src/engine.v,113,INT,number 15 becomes 14,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0517,src/engine.v,113,INT,number 15 becomes 16,proven equal,the edited file alone,,,
-E0518,src/engine.v,113,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0519,src/engine.v,113,SWAP,mask2 replaced by mask1,does not compile,,,,
-E0520,src/engine.v,113,SWAP,mask2 replaced by mask4,does not compile,,,,
-E0521,src/engine.v,113,SWAP,mask1 replaced by mask2,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0522,src/engine.v,113,STUCK,mask2 stuck at 0,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0523,src/engine.v,113,STUCK,mask2 stuck at all ones,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,,
-E0524,src/engine.v,113,LOGIC,| becomes &,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0525,src/engine.v,113,SWAP,mask1 replaced by mask2,proven equal,the edited file alone,,,
-E0526,src/engine.v,113,ARITH,>> becomes <<,caught,engine bench: test_engine.crc_osr_msb_first,,,
-E0527,src/engine.v,113,INT,number 2 becomes 1,caught,engine bench: test_engine.crc_osr_msb_first,,,
-E0528,src/engine.v,113,INT,number 2 becomes 3,caught,engine bench: test_engine.crc_osr_msb_first,,,
-E0529,src/engine.v,114,INT,number 15 becomes 14,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0530,src/engine.v,114,INT,number 15 becomes 16,proven equal,the edited file alone,,,
-E0531,src/engine.v,114,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0532,src/engine.v,114,SWAP,mask4 replaced by mask2,does not compile,,,,
-E0533,src/engine.v,114,SWAP,mask4 replaced by mask8,does not compile,,,,
-E0534,src/engine.v,114,SWAP,mask2 replaced by mask1,caught,engine bench: test_engine.crc_osr_msb_first,,,
-E0535,src/engine.v,114,SWAP,mask2 replaced by mask4,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0536,src/engine.v,114,STUCK,mask4 stuck at 0,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0537,src/engine.v,114,STUCK,mask4 stuck at all ones,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,,
-E0538,src/engine.v,114,LOGIC,| becomes &,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0539,src/engine.v,114,SWAP,mask2 replaced by mask1,caught,engine bench: test_engine_random.random_programs,,,
-E0540,src/engine.v,114,SWAP,mask2 replaced by mask4,proven equal,the edited file alone,,,
-E0541,src/engine.v,114,ARITH,>> becomes <<,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0542,src/engine.v,114,INT,number 4 becomes 3,caught,engine bench: test_engine_random.random_programs,,,
-E0543,src/engine.v,114,INT,number 4 becomes 5,caught,engine bench: test_engine.crc_osr_msb_first,,,
-E0544,src/engine.v,115,INT,number 15 becomes 14,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0545,src/engine.v,115,INT,number 15 becomes 16,proven equal,the edited file alone,,,
-E0546,src/engine.v,115,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0547,src/engine.v,115,SWAP,mask8 replaced by mask4,does not compile,,,,
-E0548,src/engine.v,115,SWAP,mask4 replaced by mask2,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0549,src/engine.v,115,SWAP,mask4 replaced by mask8,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0550,src/engine.v,115,STUCK,mask8 stuck at 0,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0551,src/engine.v,115,STUCK,mask8 stuck at all ones,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,,
-E0552,src/engine.v,115,LOGIC,| becomes &,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0553,src/engine.v,115,SWAP,mask4 replaced by mask2,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0554,src/engine.v,115,SWAP,mask4 replaced by mask8,proven equal,the edited file alone,,,
-E0555,src/engine.v,115,ARITH,>> becomes <<,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0556,src/engine.v,115,INT,number 8 becomes 7,caught,engine bench: test_engine_random.random_programs,,,
-E0557,src/engine.v,115,INT,number 8 becomes 9,caught,engine bench: test_engine_random.random_programs,,,
-E0558,src/engine.v,118,INT,number 15 becomes 14,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0559,src/engine.v,118,INT,number 15 becomes 16,proven equal,the edited file alone,,,
-E0560,src/engine.v,118,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0561,src/engine.v,118,SWAP,crc_next replaced by crc_step,does not compile,,,,
-E0562,src/engine.v,118,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0563,src/engine.v,118,STUCK,crc_next stuck at 0,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0564,src/engine.v,118,STUCK,crc_next stuck at all ones,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0565,src/engine.v,118,INT,number 7 becomes 6,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0566,src/engine.v,118,INT,number 7 becomes 8,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0567,src/engine.v,118,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0568,src/engine.v,118,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0569,src/engine.v,118,SWAP,mask8 replaced by mask4,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0570,src/engine.v,118,CONST,constant 16'd0 becomes 16'd1,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0571,src/engine.v,118,SWAP,crc_step replaced by crc_next,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0572,src/engine.v,121,INT,number 7 becomes 6,caught,engine bench: test_engine.mov_ops,,,
-E0573,src/engine.v,121,INT,number 7 becomes 8,proven equal,the edited file alone,,,
-E0574,src/engine.v,121,INT,number 0 becomes 1,caught,engine bench: test_engine.mov_ops,,,
-E0575,src/engine.v,121,SWAP,msrc replaced by mrev,does not compile,,,,
-E0576,src/engine.v,121,STUCK,msrc stuck at 0,caught,engine bench: test_engine.mov_ops,,,
-E0577,src/engine.v,121,STUCK,msrc stuck at all ones,caught,engine bench: test_engine.mov_ops,,,
-E0578,src/engine.v,121,REL,== becomes !=,caught,engine bench: test_engine.mov_ops,,,
-E0579,src/engine.v,121,CONST,constant 3'd0 becomes 3'd1,caught,engine bench: test_engine.mov_ops,,,
-E0580,src/engine.v,121,SWAP,x replaced by isr,caught,engine bench: test_engine.mov_ops,,,
-E0581,src/engine.v,121,SWAP,x replaced by y,caught,engine bench: test_engine.mov_ops,,,
-E0582,src/engine.v,122,REL,== becomes !=,caught,engine bench: test_engine.mov_ops,,,
-E0583,src/engine.v,122,CONST,constant 3'd1 becomes 3'd0,caught,engine bench: test_engine.mov_ops,,,
-E0584,src/engine.v,122,CONST,constant 3'd1 becomes 3'd2,caught,engine bench: test_engine.mov_ops,,,
-E0585,src/engine.v,122,SWAP,y replaced by osr,caught,engine bench: test_engine.mov_ops,,,
-E0586,src/engine.v,122,SWAP,y replaced by x,caught,engine bench: test_engine.mov_ops,,,
-E0587,src/engine.v,123,REL,== becomes !=,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0588,src/engine.v,123,CONST,constant 3'd2 becomes 3'd1,caught,engine bench: test_engine_random.random_programs,,,
-E0589,src/engine.v,123,CONST,constant 3'd2 becomes 3'd3,caught,engine bench: test_engine_random.random_programs,,,
-E0590,src/engine.v,123,SWAP,isr replaced by osr,caught,engine bench: test_engine_random.random_programs,,,
-E0591,src/engine.v,124,REL,== becomes !=,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0592,src/engine.v,124,CONST,constant 3'd3 becomes 3'd2,caught,engine bench: test_engine_random.random_programs,,,
-E0593,src/engine.v,124,CONST,constant 3'd3 becomes 3'd4,caught,engine bench: test_engine_random.random_programs,,,
-E0594,src/engine.v,124,SWAP,osr replaced by isr,caught,engine bench: test_engine_random.random_programs,,,
-E0595,src/engine.v,125,REL,== becomes !=,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0596,src/engine.v,125,CONST,constant 3'd6 becomes 3'd5,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0597,src/engine.v,125,CONST,constant 3'd6 becomes 3'd7,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0598,src/engine.v,125,SWAP,crc replaced by poly,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0599,src/engine.v,125,INT,number 7 becomes 6,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0600,src/engine.v,125,INT,number 7 becomes 8,proven equal,the edited file alone,,,
-E0601,src/engine.v,125,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0602,src/engine.v,126,REL,== becomes !=,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0603,src/engine.v,126,CONST,constant 3'd7 becomes 3'd6,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0604,src/engine.v,126,SWAP,crc replaced by poly,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0605,src/engine.v,126,INT,number 15 becomes 14,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0606,src/engine.v,126,INT,number 15 becomes 16,proven equal,the edited file alone,,,
-E0607,src/engine.v,126,INT,number 8 becomes 7,caught,engine bench: test_engine.crc_osr_lsb_first,,,
-E0608,src/engine.v,126,INT,number 8 becomes 9,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0609,src/engine.v,127,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.mov_ops,,,
-E0610,src/engine.v,128,INT,number 7 becomes 6,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,E0468,caught
-E0611,src/engine.v,128,INT,number 7 becomes 8,proven equal,the edited file alone,,E0469,proven equal
-E0612,src/engine.v,128,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,E0470,caught
-E0613,src/engine.v,128,STUCK,mrev stuck at 0,caught,engine bench: test_engine.mov_ops,,E0471,caught
-E0614,src/engine.v,128,STUCK,mrev stuck at all ones,caught,engine bench: test_engine.mov_ops,,E0472,caught
-E0615,src/engine.v,128,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0473,caught
-E0616,src/engine.v,128,INT,number 0 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0474,caught
-E0617,src/engine.v,128,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0475,caught
-E0618,src/engine.v,128,INT,number 1 becomes 0,caught,engine bench: test_engine_random.random_programs,,E0476,caught
-E0619,src/engine.v,128,INT,number 1 becomes 2,caught,engine bench: test_engine.mov_ops,,E0477,caught
-E0620,src/engine.v,128,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0478,caught
-E0621,src/engine.v,128,INT,number 2 becomes 1,caught,engine bench: test_engine.mov_ops,,E0479,caught
-E0622,src/engine.v,128,INT,number 2 becomes 3,caught,engine bench: test_engine_random.random_programs,,E0480,caught
-E0623,src/engine.v,128,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0481,caught
-E0624,src/engine.v,128,INT,number 3 becomes 2,caught,engine bench: test_engine_random.random_programs,,E0482,caught
-E0625,src/engine.v,128,INT,number 3 becomes 4,caught,engine bench: test_engine.mov_ops,,E0483,caught
-E0626,src/engine.v,128,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0484,caught
-E0627,src/engine.v,128,INT,number 4 becomes 3,caught,engine bench: test_engine.mov_ops,,E0485,caught
-E0628,src/engine.v,128,INT,number 4 becomes 5,caught,engine bench: test_engine_random.random_programs,,E0486,caught
-E0629,src/engine.v,128,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0487,caught
-E0630,src/engine.v,128,INT,number 5 becomes 4,caught,engine bench: test_engine_random.random_programs,,E0488,caught
-E0631,src/engine.v,128,INT,number 5 becomes 6,caught,engine bench: test_engine.mov_ops,,E0489,caught
-E0632,src/engine.v,128,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0490,caught
-E0633,src/engine.v,128,INT,number 6 becomes 5,caught,engine bench: test_engine.mov_ops,,E0491,caught
-E0634,src/engine.v,128,INT,number 6 becomes 7,caught,engine bench: test_engine_random.random_programs,,E0492,caught
-E0635,src/engine.v,128,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0493,caught
-E0636,src/engine.v,128,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0494,caught
-E0637,src/engine.v,128,INT,number 7 becomes 8,caught,engine bench: test_engine.mov_ops,,E0495,caught
-E0638,src/engine.v,129,INT,number 7 becomes 6,caught,engine bench: test_engine.mov_ops,,E0496,caught
-E0639,src/engine.v,129,INT,number 7 becomes 8,proven equal,the edited file alone,,E0497,proven equal
-E0640,src/engine.v,129,INT,number 0 becomes 1,caught,engine bench: test_engine.mov_ops,,E0498,caught
-E0641,src/engine.v,129,SWAP,mval replaced by msrc,does not compile,,,E0499,does not compile
-E0642,src/engine.v,129,STUCK,mval stuck at 0,caught,engine bench: test_engine.mov_ops,,E0500,caught
-E0643,src/engine.v,129,STUCK,mval stuck at all ones,caught,engine bench: test_engine.mov_ops,,E0501,caught
-E0644,src/engine.v,129,REL,== becomes !=,caught,engine bench: test_engine.mov_ops,,E0502,caught
-E0645,src/engine.v,129,CONST,constant 2'd1 becomes 2'd0,caught,engine bench: test_engine.mov_ops,,E0503,caught
-E0646,src/engine.v,129,CONST,constant 2'd1 becomes 2'd2,caught,engine bench: test_engine.mov_ops,,E0504,caught
-E0647,src/engine.v,129,NEG,~ removed,caught,engine bench: test_engine.mov_ops,,E0505,caught
-E0648,src/engine.v,129,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0506,caught
-E0649,src/engine.v,129,REL,== becomes !=,caught,engine bench: test_engine.mov_ops,,E0507,caught
-E0650,src/engine.v,129,CONST,constant 2'd2 becomes 2'd1,caught,engine bench: test_engine.mov_ops,,E0508,caught
-E0651,src/engine.v,129,CONST,constant 2'd2 becomes 2'd3,caught,engine bench: test_engine.mov_ops,,E0509,caught
-E0652,src/engine.v,129,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0510,caught
-E0653,src/engine.v,132,STUCK,jpin stuck at 0,caught,engine bench: test_engine.jump_conditions,,E0511,caught
-E0654,src/engine.v,132,STUCK,jpin stuck at all ones,caught,engine bench: test_engine_random.random_programs,,E0512,caught
-E0655,src/engine.v,132,SWAP,jmppin replaced by pidx,caught,engine bench: test_engine.jump_conditions,,E0513,caught
-E0656,src/engine.v,133,SWAP,taken replaced by jpin,does not compile,,,E0514,does not compile
-E0657,src/engine.v,133,STUCK,taken stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0515,caught
-E0658,src/engine.v,133,STUCK,taken stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0516,caught
-E0659,src/engine.v,133,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0517,caught
-E0660,src/engine.v,133,CONST,constant 3'd0 becomes 3'd1,caught,engine bench: test_engine.jump_conditions,,E0518,caught
-E0661,src/engine.v,133,CONST,constant 1'b1 becomes 1'b0,caught,engine bench: test_engine.loop_count_and_delay,,E0519,caught
-E0662,src/engine.v,134,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0520,caught
-E0663,src/engine.v,134,CONST,constant 3'd1 becomes 3'd0,caught,engine bench: test_engine.jump_conditions,,E0521,caught
-E0664,src/engine.v,134,CONST,constant 3'd1 becomes 3'd2,caught,engine bench: test_engine.loop_count_and_delay,,E0522,caught
-E0665,src/engine.v,134,SWAP,x replaced by isr,caught,engine bench: test_engine.jump_conditions,,E0523,caught
-E0666,src/engine.v,134,SWAP,x replaced by y,caught,engine bench: test_engine.jump_conditions,,E0524,caught
-E0667,src/engine.v,134,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0525,caught
-E0668,src/engine.v,134,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.jump_conditions,,E0526,caught
-E0669,src/engine.v,135,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0527,caught
-E0670,src/engine.v,135,CONST,constant 3'd2 becomes 3'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0528,caught
-E0671,src/engine.v,135,CONST,constant 3'd2 becomes 3'd3,caught,engine bench: test_engine.loop_count_and_delay,,E0529,caught
-E0672,src/engine.v,135,SWAP,x replaced by isr,caught,engine bench: test_engine.loop_count_and_delay,,E0530,caught
-E0673,src/engine.v,135,SWAP,x replaced by y,caught,engine bench: test_engine.loop_count_and_delay,,E0531,caught
-E0674,src/engine.v,135,REL,!= becomes ==,caught,engine bench: test_engine.loop_count_and_delay,,E0532,caught
-E0675,src/engine.v,135,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0533,caught
-E0676,src/engine.v,136,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0534,caught
-E0677,src/engine.v,136,CONST,constant 3'd3 becomes 3'd2,caught,engine bench: test_engine.jump_conditions,,E0535,caught
-E0678,src/engine.v,136,CONST,constant 3'd3 becomes 3'd4,caught,engine bench: test_engine.jump_conditions,,E0536,caught
-E0679,src/engine.v,136,SWAP,y replaced by osr,caught,engine bench: test_engine_random.random_programs,,E0537,caught
-E0680,src/engine.v,136,SWAP,y replaced by x,caught,engine bench: test_engine_random.random_programs,,E0538,caught
-E0681,src/engine.v,136,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0539,caught
-E0682,src/engine.v,136,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.jump_conditions,,E0540,caught
-E0683,src/engine.v,137,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0541,caught
-E0684,src/engine.v,137,CONST,constant 3'd4 becomes 3'd3,caught,engine bench: test_engine.jump_conditions,,E0542,caught
-E0685,src/engine.v,137,CONST,constant 3'd4 becomes 3'd5,caught,engine bench: test_engine.jump_conditions,,E0543,caught
-E0686,src/engine.v,137,SWAP,y replaced by osr,caught,engine bench: test_engine.jump_conditions,,E0544,caught
-E0687,src/engine.v,137,SWAP,y replaced by x,caught,engine bench: test_engine.jump_conditions,,E0545,caught
-E0688,src/engine.v,137,REL,!= becomes ==,caught,engine bench: test_engine.jump_conditions,,E0546,caught
-E0689,src/engine.v,137,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.jump_conditions,,E0547,caught
-E0690,src/engine.v,138,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0548,caught
-E0691,src/engine.v,138,CONST,constant 3'd5 becomes 3'd4,caught,engine bench: test_engine_random.random_programs,,E0549,caught
-E0692,src/engine.v,138,CONST,constant 3'd5 becomes 3'd6,caught,engine bench: test_engine_random.random_programs,,E0550,caught
-E0693,src/engine.v,138,SWAP,x replaced by isr,caught,engine bench: test_engine.jump_conditions,,E0551,caught
-E0694,src/engine.v,138,SWAP,x replaced by y,caught,engine bench: test_engine_random.random_programs,,E0552,caught
-E0695,src/engine.v,138,REL,!= becomes ==,caught,engine bench: test_engine.jump_conditions,,E0553,caught
-E0696,src/engine.v,138,SWAP,y replaced by osr,caught,engine bench: test_engine.jump_conditions,,E0554,caught
-E0697,src/engine.v,138,SWAP,y replaced by x,caught,engine bench: test_engine_random.random_programs,,E0555,caught
-E0698,src/engine.v,139,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0556,caught
-E0699,src/engine.v,139,CONST,constant 3'd6 becomes 3'd5,caught,engine bench: test_engine.jump_conditions,,E0557,caught
-E0700,src/engine.v,139,CONST,constant 3'd6 becomes 3'd7,caught,engine bench: test_engine.jump_conditions,,E0558,caught
-E0701,src/engine.v,139,NEG,! removed,caught,engine bench: test_engine.jump_conditions,,E0559,caught
-E0702,src/engine.v,141,INT,number 5 becomes 4,caught,engine bench: test_engine.pc_runs_through_two_pages,,E0560,caught
-E0703,src/engine.v,141,INT,number 5 becomes 6,proven equal,the edited file alone,,E0561,proven equal
-E0704,src/engine.v,141,INT,number 0 becomes 1,caught,engine bench: test_engine.pc_runs_through_two_pages,,E0562,caught
-E0705,src/engine.v,141,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.loop_count_and_delay,,E0563,caught
-E0706,src/engine.v,141,STUCK,pc_next stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0564,caught
-E0707,src/engine.v,141,STUCK,pc_next stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0565,caught
-E0708,src/engine.v,141,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0566,caught
-E0709,src/engine.v,141,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0567,caught
-E0710,src/engine.v,141,SWAP,taken replaced by jpin,caught,engine bench: test_engine.loop_count_and_delay,,E0568,caught
-E0711,src/engine.v,141,SWAP,pc replaced by pc_next,caught,engine bench: test_engine_random.random_programs,,E0569,caught
-E0712,src/engine.v,141,INT,number 5 becomes 4,caught,engine bench: test_engine.jump_conditions,,E0570,caught
-E0713,src/engine.v,141,INT,number 5 becomes 6,caught,engine bench: test_engine.loop_count_and_delay,,E0571,caught
-E0714,src/engine.v,141,SWAP,target replaced by imm,caught,engine bench: test_engine.jump_conditions,,E0572,caught
-E0715,src/engine.v,141,SWAP,pc replaced by pc_next,caught,engine bench (the simulation hangs),,E0573,caught
-E0716,src/engine.v,141,ARITH,+ becomes -,caught,engine bench: test_engine.loop_count_and_delay,,E0574,caught
-E0717,src/engine.v,141,CONST,constant 6'd1 becomes 6'd0,caught,engine bench: test_engine.loop_count_and_delay,,E0575,caught
-E0718,src/engine.v,141,CONST,constant 6'd1 becomes 6'd2,caught,engine bench: test_engine.loop_count_and_delay,,E0576,caught
-E0719,src/engine.v,145,EDGE,posedge becomes negedge,caught,engine bench: test_engine.loop_count_and_delay,,E0577,caught
-E0720,src/engine.v,146,NEG,! removed,caught,engine bench: test_engine.loop_count_and_delay,,E0578,caught
-E0721,src/engine.v,146,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0579,caught
-E0722,src/engine.v,146,COND,if condition always false,caught,engine bench: test_engine.loop_count_and_delay,,E0580,caught
-E0723,src/engine.v,146,COND,if condition always true,caught,engine bench: test_engine.loop_count_and_delay,,E0581,caught
-E0724,src/engine.v,147,SWAP,pc replaced by pc_next,does not compile,,,E0582,does not compile
-E0725,src/engine.v,147,DEL,assignment to pc deleted,caught,engine bench: test_engine.loop_count_and_delay,,E0583,caught
-E0726,src/engine.v,147,CONST,constant 6'd0 becomes 6'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0584,caught
-E0727,src/engine.v,148,SWAP,x replaced by isr,caught,engine bench: test_engine_random.random_programs,,E0585,caught
-E0728,src/engine.v,148,SWAP,x replaced by y,caught,engine bench: test_engine_random.random_programs,,E0586,caught
-E0729,src/engine.v,148,DEL,assignment to x deleted,caught,engine bench: test_engine_random.random_programs,,E0587,caught
-E0730,src/engine.v,148,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0588,caught
-E0731,src/engine.v,149,SWAP,y replaced by osr,caught,engine bench: test_engine_random.random_programs,,E0589,caught
-E0732,src/engine.v,149,SWAP,y replaced by x,caught,engine bench: test_engine_random.random_programs,,E0590,caught
-E0733,src/engine.v,149,DEL,assignment to y deleted,caught,engine bench: test_engine_random.random_programs,,E0591,caught
-E0734,src/engine.v,149,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0592,caught
-E0735,src/engine.v,150,SWAP,isr replaced by osr,caught,engine bench: test_engine_random.random_programs,,E0593,caught
-E0736,src/engine.v,150,DEL,assignment to isr deleted,caught,engine bench: test_engine_random.random_programs,,E0594,caught
-E0737,src/engine.v,150,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.crc_ignores_the_spare_bits_of_arg,,E0595,caught
-E0738,src/engine.v,151,SWAP,osr replaced by isr,caught,engine bench: test_engine_random.random_programs,,E0596,caught
-E0739,src/engine.v,151,DEL,assignment to osr deleted,caught,engine bench: test_engine_random.random_programs,,E0597,caught
-E0740,src/engine.v,151,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0598,caught
-E0741,src/engine.v,152,SWAP,crc replaced by poly,does not compile,,,,
-E0742,src/engine.v,152,DEL,assignment to crc deleted,caught,engine bench: test_engine.loop_count_and_delay,,,
-E0743,src/engine.v,152,CONST,constant 16'd0 becomes 16'd1,caught,engine bench: test_engine.loop_count_and_delay,,,
-E0744,src/engine.v,153,DEL,assignment to delay deleted,caught,engine bench: test_engine_random.random_programs,,E0599,caught
-E0745,src/engine.v,153,CONST,constant 4'd0 becomes 4'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0600,caught
-E0746,src/engine.v,154,DEL,assignment to stalled deleted,caught,engine bench: test_engine_random.random_programs,,E0601,caught
-E0747,src/engine.v,154,CONST,constant 1'b0 becomes 1'b1,caught,engine bench: test_engine.sparse_ticks,,E0602,caught
-E0748,src/engine.v,155,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0603,caught
-E0749,src/engine.v,155,COND,if condition always false,caught,engine bench: test_engine.clr_restarts_at_start_pc,,E0604,caught
-E0750,src/engine.v,155,COND,if condition always true,caught,engine bench: test_engine.loop_count_and_delay,,E0605,caught
-E0751,src/engine.v,156,SWAP,pc replaced by pc_next,does not compile,,,E0606,does not compile
-E0752,src/engine.v,156,DEL,assignment to pc deleted,caught,engine bench: test_engine.clr_restarts_at_start_pc,,E0607,caught
-E0753,src/engine.v,156,SWAP,start_pc replaced by pc,caught,engine bench: test_engine.clr_restarts_at_start_pc,,E0608,caught
-E0754,src/engine.v,157,SWAP,x replaced by isr,caught,engine bench: test_engine_random.random_programs,,E0609,caught
-E0755,src/engine.v,157,SWAP,x replaced by y,caught,engine bench: test_engine_random.random_programs,,E0610,caught
-E0756,src/engine.v,157,DEL,assignment to x deleted,caught,engine bench: test_engine_random.random_programs,,E0611,caught
-E0757,src/engine.v,157,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0612,caught
-E0758,src/engine.v,158,SWAP,y replaced by osr,caught,engine bench: test_engine_random.random_programs,,E0613,caught
-E0759,src/engine.v,158,SWAP,y replaced by x,caught,engine bench: test_engine_random.random_programs,,E0614,caught
-E0760,src/engine.v,158,DEL,assignment to y deleted,caught,engine bench: test_engine_random.random_programs,,E0615,caught
-E0761,src/engine.v,158,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0616,caught
-E0762,src/engine.v,159,SWAP,isr replaced by osr,caught,engine bench: test_engine_random.random_programs,,E0617,caught
-E0763,src/engine.v,159,DEL,assignment to isr deleted,caught,engine bench: test_engine_random.random_programs,,E0618,caught
-E0764,src/engine.v,159,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0619,caught
-E0765,src/engine.v,160,SWAP,osr replaced by isr,caught,engine bench: test_engine_random.random_programs,,E0620,caught
-E0766,src/engine.v,160,DEL,assignment to osr deleted,caught,engine bench: test_engine_random.random_programs,,E0621,caught
-E0767,src/engine.v,160,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0622,caught
-E0768,src/engine.v,161,SWAP,crc replaced by poly,does not compile,,,,
-E0769,src/engine.v,161,DEL,assignment to crc deleted,caught,engine bench: test_engine.clr_clears_crc_also_in_the_clock_of_a_crc_instruction,,,
-E0770,src/engine.v,161,CONST,constant 16'd0 becomes 16'd1,caught,engine bench: test_engine.clr_restarts_at_start_pc,,,
-E0771,src/engine.v,162,DEL,assignment to delay deleted,caught,engine bench: test_engine_random.random_programs,,E0623,caught
-E0772,src/engine.v,162,CONST,constant 4'd0 becomes 4'd1,caught,engine bench: test_engine.clr_restarts_at_start_pc,,E0624,caught
-E0773,src/engine.v,163,DEL,assignment to stalled deleted,caught,engine bench: test_engine_random.random_programs,,E0625,caught
-E0774,src/engine.v,163,CONST,constant 1'b0 becomes 1'b1,caught,engine bench: test_engine.clr_restarts_at_start_pc,,E0626,caught
-E0775,src/engine.v,164,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0627,caught
-E0776,src/engine.v,164,COND,if condition always false,caught,engine bench: test_engine.loop_count_and_delay,,E0628,caught
-E0777,src/engine.v,164,COND,if condition always true,caught,engine bench: test_engine.sparse_ticks,,E0629,caught
-E0778,src/engine.v,164,SWAP,tick replaced by exec,caught,engine bench: test_engine.loop_count_and_delay,,E0630,caught
-E0779,src/engine.v,165,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0631,caught
-E0780,src/engine.v,165,COND,if condition always false,caught,engine bench: test_engine.loop_count_and_delay,,E0632,caught
-E0781,src/engine.v,165,COND,if condition always true,caught,engine bench: test_engine.loop_count_and_delay,,E0633,caught
-E0782,src/engine.v,165,REL,!= becomes ==,caught,engine bench: test_engine.loop_count_and_delay,,E0634,caught
-E0783,src/engine.v,165,CONST,constant 4'd0 becomes 4'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0635,caught
-E0784,src/engine.v,166,DEL,assignment to delay deleted,caught,engine bench: test_engine.loop_count_and_delay,,E0636,caught
-E0785,src/engine.v,166,ARITH,- becomes +,caught,engine bench: test_engine.loop_count_and_delay,,E0637,caught
-E0786,src/engine.v,166,CONST,constant 4'd1 becomes 4'd0,caught,engine bench: test_engine.loop_count_and_delay,,E0638,caught
-E0787,src/engine.v,166,CONST,constant 4'd1 becomes 4'd2,caught,engine bench: test_engine.loop_count_and_delay,,E0639,caught
-E0788,src/engine.v,167,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0640,caught
-E0789,src/engine.v,167,COND,if condition always false,caught,engine bench: test_engine.wait_stalls_then_delays,,E0641,caught
-E0790,src/engine.v,167,COND,if condition always true,caught,engine bench: test_engine.loop_count_and_delay,,E0642,caught
-E0791,src/engine.v,167,SWAP,stall replaced by stalled,caught,engine bench: test_engine.wait_stalls_then_delays,,E0643,caught
-E0792,src/engine.v,168,DEL,assignment to stalled deleted,caught,engine bench: test_engine.wait_stalls_then_delays,,E0644,caught
-E0793,src/engine.v,168,CONST,constant 1'b1 becomes 1'b0,caught,engine bench: test_engine.wait_stalls_then_delays,,E0645,caught
-E0794,src/engine.v,170,DEL,assignment to stalled deleted,caught,engine bench: test_engine.wait_stalls_then_delays,,E0646,caught
-E0795,src/engine.v,170,CONST,constant 1'b0 becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,E0647,caught
-E0796,src/engine.v,171,SWAP,pc replaced by pc_next,does not compile,,,E0648,does not compile
-E0797,src/engine.v,171,DEL,assignment to pc deleted,caught,engine bench: test_engine.loop_count_and_delay,,E0649,caught
-E0798,src/engine.v,172,DEL,assignment to delay deleted,caught,engine bench: test_engine.loop_count_and_delay,,E0650,caught
-E0799,src/engine.v,172,SWAP,dly replaced by delay,caught,engine bench: test_engine.loop_count_and_delay,,E0651,caught
-E0800,src/engine.v,174,SWAP,taken replaced by jpin,caught,engine bench: test_engine.loop_count_and_delay,,E0652,caught
-E0801,src/engine.v,174,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0653,caught
-E0802,src/engine.v,174,COND,if condition always false,caught,engine bench: test_engine.loop_count_and_delay,,E0654,caught
-E0803,src/engine.v,174,COND,if condition always true,caught,engine bench: test_engine.jump_conditions,,E0655,caught
-E0804,src/engine.v,174,LOGIC,&& becomes ||,caught,engine bench: test_engine.jump_conditions,,E0656,caught
-E0805,src/engine.v,174,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0657,caught
-E0806,src/engine.v,174,CONST,constant 3'd2 becomes 3'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0658,caught
-E0807,src/engine.v,174,CONST,constant 3'd2 becomes 3'd3,caught,engine bench: test_engine.loop_count_and_delay,,E0659,caught
-E0808,src/engine.v,174,SWAP,x replaced by isr,caught,engine bench: test_engine.loop_count_and_delay,,E0660,caught
-E0809,src/engine.v,174,SWAP,x replaced by y,caught,engine bench: test_engine.loop_count_and_delay,,E0661,caught
-E0810,src/engine.v,174,DEL,assignment to x deleted,caught,engine bench: test_engine.loop_count_and_delay,,E0662,caught
-E0811,src/engine.v,174,SWAP,x replaced by isr,caught,engine bench: test_engine.loop_count_and_delay,,E0663,caught
-E0812,src/engine.v,174,SWAP,x replaced by y,caught,engine bench: test_engine.loop_count_and_delay,,E0664,caught
-E0813,src/engine.v,174,ARITH,- becomes +,caught,engine bench: test_engine.loop_count_and_delay,,E0665,caught
-E0814,src/engine.v,174,CONST,constant 8'd1 becomes 8'd0,caught,engine bench: test_engine.loop_count_and_delay,,E0666,caught
-E0815,src/engine.v,174,CONST,constant 8'd1 becomes 8'd2,caught,engine bench: test_engine.loop_count_and_delay,,E0667,caught
-E0816,src/engine.v,175,SWAP,taken replaced by jpin,caught,engine bench: test_engine.jump_conditions,,E0668,caught
-E0817,src/engine.v,175,COND,if condition negated,caught,engine bench: test_engine.jump_conditions,,E0669,caught
-E0818,src/engine.v,175,COND,if condition always false,caught,engine bench: test_engine.jump_conditions,,E0670,caught
-E0819,src/engine.v,175,COND,if condition always true,caught,engine bench: test_engine.jump_conditions,,E0671,caught
-E0820,src/engine.v,175,LOGIC,&& becomes ||,caught,engine bench: test_engine.jump_conditions,,E0672,caught
-E0821,src/engine.v,175,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0673,caught
-E0822,src/engine.v,175,CONST,constant 3'd4 becomes 3'd3,caught,engine bench: test_engine.jump_conditions,,E0674,caught
-E0823,src/engine.v,175,CONST,constant 3'd4 becomes 3'd5,caught,engine bench: test_engine.jump_conditions,,E0675,caught
-E0824,src/engine.v,175,SWAP,y replaced by osr,caught,engine bench: test_engine.jump_conditions,,E0676,caught
-E0825,src/engine.v,175,SWAP,y replaced by x,caught,engine bench: test_engine.jump_conditions,,E0677,caught
-E0826,src/engine.v,175,DEL,assignment to y deleted,caught,engine bench: test_engine.jump_conditions,,E0678,caught
-E0827,src/engine.v,175,SWAP,y replaced by osr,caught,engine bench: test_engine.jump_conditions,,E0679,caught
-E0828,src/engine.v,175,SWAP,y replaced by x,caught,engine bench: test_engine.jump_conditions,,E0680,caught
-E0829,src/engine.v,175,ARITH,- becomes +,caught,engine bench: test_engine.jump_conditions,,E0681,caught
-E0830,src/engine.v,175,CONST,constant 8'd1 becomes 8'd0,caught,engine bench: test_engine.jump_conditions,,E0682,caught
-E0831,src/engine.v,175,CONST,constant 8'd1 becomes 8'd2,caught,engine bench: test_engine.jump_conditions,,E0683,caught
-E0832,src/engine.v,176,SWAP,isr replaced by osr,caught,engine bench: test_engine.in_lsb_first,,E0684,caught
-E0833,src/engine.v,176,DEL,assignment to isr deleted,caught,engine bench: test_engine.in_lsb_first,,E0685,caught
-E0834,src/engine.v,176,SWAP,isr_in replaced by osr_out,caught,engine bench: test_engine.in_lsb_first,,E0686,caught
-E0835,src/engine.v,177,SWAP,osr replaced by isr,caught,engine bench: test_engine.out_lsb_first,,E0687,caught
-E0836,src/engine.v,177,DEL,assignment to osr deleted,caught,engine bench: test_engine.out_lsb_first,,E0688,caught
-E0837,src/engine.v,177,SWAP,osr_out replaced by osr_in,caught,engine bench: test_engine.out_lsb_first,,E0689,caught
-E0838,src/engine.v,178,SWAP,isr replaced by osr,caught,engine bench: test_engine.push_drop_then_block,,E0690,caught
-E0839,src/engine.v,178,DEL,assignment to isr deleted,caught,engine bench: test_engine.push_drop_then_block,,E0691,caught
-E0840,src/engine.v,178,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.push_drop_then_block,,E0692,caught
-E0841,src/engine.v,179,SWAP,osr replaced by isr,caught,engine bench: test_engine.out_lsb_first,,E0693,caught
-E0842,src/engine.v,179,DEL,assignment to osr deleted,caught,engine bench: test_engine.out_lsb_first,,E0694,caught
-E0843,src/engine.v,179,SWAP,osr_in replaced by isr_in,caught,engine bench: test_engine.out_lsb_first,,E0695,caught
-E0844,src/engine.v,180,COND,if condition negated,caught,engine bench: test_engine.mov_ops,,E0696,caught
-E0845,src/engine.v,180,COND,if condition always false,caught,engine bench: test_engine.mov_ops,,E0697,caught
-E0846,src/engine.v,180,COND,if condition always true,caught,engine bench: test_engine.reserved_encodings_are_nops,,E0698,caught
-E0847,src/engine.v,182,CONST,constant 3'd0 becomes 3'd1,caught,engine bench: test_engine.mov_ops,,E0699,caught
-E0848,src/engine.v,182,SWAP,x replaced by isr,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,E0700,caught
-E0849,src/engine.v,182,SWAP,x replaced by y,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,E0701,caught
-E0850,src/engine.v,182,DEL,assignment to x deleted,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,E0702,caught
-E0851,src/engine.v,182,SWAP,mval replaced by msrc,caught,engine bench: test_engine_random.random_programs,,E0703,caught
-E0852,src/engine.v,183,CONST,constant 3'd1 becomes 3'd0,caught,engine bench: test_engine.mov_ops,,E0704,caught
-E0853,src/engine.v,183,CONST,constant 3'd1 becomes 3'd2,caught,engine bench: test_engine.mov_ops,,E0705,caught
-E0854,src/engine.v,183,SWAP,y replaced by osr,caught,engine bench: test_engine.mov_ops,,E0706,caught
-E0855,src/engine.v,183,SWAP,y replaced by x,caught,engine bench: test_engine.mov_ops,,E0707,caught
-E0856,src/engine.v,183,DEL,assignment to y deleted,caught,engine bench: test_engine.mov_ops,,E0708,caught
-E0857,src/engine.v,183,SWAP,mval replaced by msrc,caught,engine bench: test_engine.mov_ops,,E0709,caught
-E0858,src/engine.v,184,CONST,constant 3'd2 becomes 3'd1,caught,engine bench: test_engine.mov_ops,,E0710,caught
-E0859,src/engine.v,184,CONST,constant 3'd2 becomes 3'd3,caught,engine bench: test_engine.mov_ops,,E0711,caught
-E0860,src/engine.v,184,SWAP,isr replaced by osr,caught,engine bench: test_engine.mov_ops,,E0712,caught
-E0861,src/engine.v,184,DEL,assignment to isr deleted,caught,engine bench: test_engine.mov_ops,,E0713,caught
-E0862,src/engine.v,184,SWAP,mval replaced by msrc,caught,engine bench: test_engine.mov_ops,,E0714,caught
-E0863,src/engine.v,185,CONST,constant 3'd3 becomes 3'd2,caught,engine bench: test_engine.mov_ops,,E0715,caught
-E0864,src/engine.v,185,CONST,constant 3'd3 becomes 3'd4,caught,engine bench: test_engine.mov_ops,,E0716,caught
-E0865,src/engine.v,185,SWAP,osr replaced by isr,caught,engine bench: test_engine.mov_ops,,E0717,caught
-E0866,src/engine.v,185,DEL,assignment to osr deleted,caught,engine bench: test_engine.mov_ops,,E0718,caught
-E0867,src/engine.v,185,SWAP,mval replaced by msrc,caught,engine bench: test_engine.mov_ops,,E0719,caught
-E0868,src/engine.v,188,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0720,caught
-E0869,src/engine.v,188,COND,if condition always false,caught,engine bench: test_engine.jump_conditions,,E0721,caught
-E0870,src/engine.v,188,COND,if condition always true,caught,engine bench: test_engine.loop_count_and_delay,,E0722,caught
-E0871,src/engine.v,188,SWAP,y replaced by osr,caught,engine bench: test_engine.jump_conditions,,E0723,caught
-E0872,src/engine.v,188,SWAP,y replaced by x,caught,engine bench: test_engine.jump_conditions,,E0724,caught
-E0873,src/engine.v,188,DEL,assignment to y deleted,caught,engine bench: test_engine.jump_conditions,,E0725,caught
-E0874,src/engine.v,188,CONST,constant 1'b0 becomes 1'b1,caught,engine bench: test_engine.jump_conditions,,E0726,caught
-E0875,src/engine.v,189,SWAP,x replaced by isr,caught,engine bench: test_engine.loop_count_and_delay,,E0727,caught
-E0876,src/engine.v,189,SWAP,x replaced by y,caught,engine bench: test_engine.loop_count_and_delay,,E0728,caught
-E0877,src/engine.v,189,DEL,assignment to x deleted,caught,engine bench: test_engine.loop_count_and_delay,,E0729,caught
-E0878,src/engine.v,189,CONST,constant 1'b0 becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,E0730,caught
-E0879,src/engine.v,190,SWAP,crc replaced by poly,does not compile,,,,
-E0880,src/engine.v,190,DEL,assignment to crc deleted,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-E0881,src/engine.v,190,SWAP,crc_next replaced by crc_step,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0112,src/engine.v,45,INT,number 2 becomes 1,caught,engine bench: test_engine.jump_conditions,,E0102,caught
+E0113,src/engine.v,45,INT,number 2 becomes 3,proven equal,the edited file alone,,E0103,proven equal
+E0114,src/engine.v,45,INT,number 0 becomes 1,caught,engine bench: test_engine.jump_conditions,,E0104,caught
+E0115,src/engine.v,45,STUCK,cond stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0105,caught
+E0116,src/engine.v,45,STUCK,cond stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0106,caught
+E0117,src/engine.v,45,INT,number 7 becomes 6,caught,engine bench: test_engine.jump_conditions,,E0107,caught
+E0118,src/engine.v,45,INT,number 7 becomes 8,proven equal,the edited file alone,,E0108,proven equal
+E0119,src/engine.v,45,INT,number 5 becomes 4,caught,engine bench: test_engine.loop_count_and_delay,,E0109,caught
+E0120,src/engine.v,45,INT,number 5 becomes 6,caught,engine bench: test_engine.loop_count_and_delay,,E0110,caught
+E0121,src/engine.v,46,INT,number 4 becomes 3,caught,engine bench: test_engine.jump_conditions,,E0111,caught
+E0122,src/engine.v,46,INT,number 4 becomes 5,caught,engine bench: test_engine.pc_runs_through_two_pages,,E0112,caught
+E0123,src/engine.v,46,INT,number 0 becomes 1,caught,engine bench: test_engine.jump_conditions,,E0113,caught
+E0124,src/engine.v,46,SWAP,target replaced by imm,does not compile,,,E0114,does not compile
+E0125,src/engine.v,46,STUCK,target stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0115,caught
+E0126,src/engine.v,46,STUCK,target stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0116,caught
+E0127,src/engine.v,46,INT,number 4 becomes 3,caught,engine bench: test_engine.jump_conditions,,E0117,caught
+E0128,src/engine.v,46,INT,number 4 becomes 5,proven equal,the edited file alone,,E0118,proven equal
+E0129,src/engine.v,46,INT,number 0 becomes 1,caught,engine bench: test_engine.loop_count_and_delay,,E0119,caught
+E0130,src/engine.v,47,STUCK,pol stuck at 0,caught,engine bench: test_engine.wait_stalls_then_delays,,E0120,caught
+E0131,src/engine.v,47,STUCK,pol stuck at all ones,caught,engine bench: test_engine_random.random_programs,,E0121,caught
+E0132,src/engine.v,47,INT,number 7 becomes 6,caught,engine bench: test_engine.wait_stalls_then_delays,,E0122,caught
+E0133,src/engine.v,47,INT,number 7 becomes 8,caught,engine bench: test_engine.wait_stalls_then_delays,,E0123,caught
+E0134,src/engine.v,48,SWAP,blk replaced by tx_empty,does not compile,,,E0124,does not compile
+E0135,src/engine.v,48,STUCK,blk stuck at 0,caught,engine bench: test_engine.pull_blocking_stalls,,E0125,caught
+E0136,src/engine.v,48,STUCK,blk stuck at all ones,caught,engine bench: test_engine.pull_noblock_takes_x,,E0126,caught
+E0137,src/engine.v,48,INT,number 7 becomes 6,caught,engine bench: test_engine.pull_blocking_stalls,,E0127,caught
+E0138,src/engine.v,48,INT,number 7 becomes 8,caught,engine bench: test_engine.pull_blocking_stalls,,E0128,caught
+E0139,src/engine.v,49,SWAP,dir replaced by sval,does not compile,,,E0129,does not compile
+E0140,src/engine.v,49,STUCK,dir stuck at 0,caught,engine bench: test_engine.setp_and_out_direction,,E0130,caught
+E0141,src/engine.v,49,STUCK,dir stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0131,caught
+E0142,src/engine.v,49,INT,number 7 becomes 6,caught,engine bench: test_engine.loop_count_and_delay,,E0132,caught
+E0143,src/engine.v,49,INT,number 7 becomes 8,caught,engine bench: test_engine.loop_count_and_delay,,E0133,caught
+E0144,src/engine.v,50,STUCK,in_null stuck at 0,caught,engine bench: test_engine_random.random_programs,,E0134,caught
+E0145,src/engine.v,50,STUCK,in_null stuck at all ones,caught,engine bench: test_engine.in_lsb_first,,E0135,caught
+E0146,src/engine.v,50,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0136,caught
+E0147,src/engine.v,50,INT,number 7 becomes 8,caught,engine bench: test_engine.in_lsb_first,,E0137,caught
+E0148,src/engine.v,51,STUCK,sreg stuck at 0,caught,engine bench: test_engine.jump_conditions,,E0138,caught
+E0149,src/engine.v,51,STUCK,sreg stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0139,caught
+E0150,src/engine.v,51,INT,number 7 becomes 6,caught,engine bench: test_engine.pull_noblock_takes_x,,E0140,caught
+E0151,src/engine.v,51,INT,number 7 becomes 8,caught,engine bench: test_engine.jump_conditions,,E0141,caught
+E0152,src/engine.v,52,INT,number 3 becomes 2,caught,engine bench: test_engine.setp_and_out_direction,,E0142,caught
+E0153,src/engine.v,52,INT,number 3 becomes 4,proven equal,the edited file alone,,E0143,proven equal
+E0154,src/engine.v,52,INT,number 0 becomes 1,caught,engine bench: test_engine.setp_and_out_direction,,E0144,caught
+E0155,src/engine.v,52,SWAP,pidx replaced by gidx,does not compile,,,E0145,does not compile
+E0156,src/engine.v,52,SWAP,pidx replaced by jmppin,does not compile,,,E0146,does not compile
+E0157,src/engine.v,52,STUCK,pidx stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0147,caught
+E0158,src/engine.v,52,STUCK,pidx stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0148,caught
+E0159,src/engine.v,52,INT,number 3 becomes 2,caught,engine bench: test_engine.setp_and_out_direction,,E0149,caught
+E0160,src/engine.v,52,INT,number 3 becomes 4,proven equal,the edited file alone,,E0150,proven equal
+E0161,src/engine.v,52,INT,number 0 becomes 1,caught,engine bench: test_engine.loop_count_and_delay,,E0151,caught
+E0162,src/engine.v,53,INT,number 3 becomes 2,caught,engine bench: test_engine.out_lsb_first,,E0152,caught
+E0163,src/engine.v,53,INT,number 3 becomes 4,proven equal,the edited file alone,,E0153,proven equal
+E0164,src/engine.v,53,INT,number 0 becomes 1,caught,engine bench: test_engine.out_lsb_first,,E0154,caught
+E0165,src/engine.v,53,SWAP,gidx replaced by pidx,does not compile,,,E0155,does not compile
+E0166,src/engine.v,53,STUCK,gidx stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0156,caught
+E0167,src/engine.v,53,STUCK,gidx stuck at all ones,caught,engine bench: test_engine.out_lsb_first,,E0157,caught
+E0168,src/engine.v,53,INT,number 6 becomes 5,caught,engine bench: test_engine.out_lsb_first,,E0158,caught
+E0169,src/engine.v,53,INT,number 6 becomes 7,proven equal,the edited file alone,,E0159,proven equal
+E0170,src/engine.v,53,INT,number 3 becomes 2,caught,engine bench: test_engine.out_lsb_first,,E0160,caught
+E0171,src/engine.v,53,INT,number 3 becomes 4,caught,engine bench: test_engine.out_lsb_first,,E0161,caught
+E0172,src/engine.v,54,INT,number 3 becomes 2,caught,engine bench: test_engine.pull_noblock_takes_x,,E0162,caught
+E0173,src/engine.v,54,INT,number 3 becomes 4,proven equal,the edited file alone,,E0163,proven equal
+E0174,src/engine.v,54,INT,number 0 becomes 1,caught,engine bench: test_engine.pull_noblock_takes_x,,E0164,caught
+E0175,src/engine.v,54,STUCK,n stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0165,caught
+E0176,src/engine.v,54,STUCK,n stuck at all ones,caught,engine bench: test_engine.out_lsb_first,,E0166,caught
+E0177,src/engine.v,54,INT,number 2 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0167,caught
+E0178,src/engine.v,54,INT,number 2 becomes 3,caught,engine bench: test_engine_random.random_programs,,E0168,caught
+E0179,src/engine.v,54,INT,number 0 becomes 1,caught,engine bench: test_engine.out_lsb_first,,E0169,caught
+E0180,src/engine.v,54,REL,== becomes !=,caught,engine bench: test_engine.out_lsb_first,,E0170,caught
+E0181,src/engine.v,54,CONST,constant 3'd0 becomes 3'd1,caught,engine bench: test_engine.out_lsb_first,,E0171,caught
+E0182,src/engine.v,54,CONST,constant 4'd8 becomes 4'd7,caught,engine bench: test_engine.pull_noblock_takes_x,,E0172,caught
+E0183,src/engine.v,54,CONST,constant 4'd8 becomes 4'd9,caught,engine bench: test_engine.pull_noblock_takes_x,,E0173,caught
+E0184,src/engine.v,54,CONST,constant 1'b0 becomes 1'b1,caught,engine bench: test_engine.out_lsb_first,,E0174,caught
+E0185,src/engine.v,54,INT,number 2 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0175,caught
+E0186,src/engine.v,54,INT,number 2 becomes 3,caught,engine bench: test_engine.in_lsb_first,,E0176,caught
+E0187,src/engine.v,54,INT,number 0 becomes 1,caught,engine bench: test_engine.out_lsb_first,,E0177,caught
+E0188,src/engine.v,55,INT,number 2 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0178,caught
+E0189,src/engine.v,55,INT,number 2 becomes 3,proven equal,the edited file alone,,E0179,proven equal
+E0190,src/engine.v,55,INT,number 0 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0180,caught
+E0191,src/engine.v,55,STUCK,dst stuck at 0,caught,engine bench: test_engine.mov_ops,,E0181,caught
+E0192,src/engine.v,55,STUCK,dst stuck at all ones,caught,engine bench: test_engine.mov_ops,,E0182,caught
+E0193,src/engine.v,55,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0183,caught
+E0194,src/engine.v,55,INT,number 7 becomes 8,proven equal,the edited file alone,,E0184,proven equal
+E0195,src/engine.v,55,INT,number 5 becomes 4,caught,engine bench: test_engine.mov_ops,,E0185,caught
+E0196,src/engine.v,55,INT,number 5 becomes 6,caught,engine bench: test_engine.mov_ops,,E0186,caught
+E0197,src/engine.v,56,INT,number 1 becomes 0,caught,engine bench: test_engine.mov_ops,,E0187,caught
+E0198,src/engine.v,56,INT,number 1 becomes 2,proven equal,the edited file alone,,E0188,proven equal
+E0199,src/engine.v,56,INT,number 0 becomes 1,caught,engine bench: test_engine.mov_ops,,E0189,caught
+E0200,src/engine.v,56,STUCK,mop stuck at 0,caught,engine bench: test_engine.mov_ops,,E0190,caught
+E0201,src/engine.v,56,STUCK,mop stuck at all ones,caught,engine bench: test_engine.mov_ops,,E0191,caught
+E0202,src/engine.v,56,INT,number 4 becomes 3,caught,engine bench: test_engine.mov_ops,,E0192,caught
+E0203,src/engine.v,56,INT,number 4 becomes 5,proven equal,the edited file alone,,E0193,proven equal
+E0204,src/engine.v,56,INT,number 3 becomes 2,caught,engine bench: test_engine.mov_ops,,E0194,caught
+E0205,src/engine.v,56,INT,number 3 becomes 4,caught,engine bench: test_engine.mov_ops,,E0195,caught
+E0206,src/engine.v,57,INT,number 2 becomes 1,caught,engine bench: test_engine.mov_ops,,E0196,caught
+E0207,src/engine.v,57,INT,number 2 becomes 3,proven equal,the edited file alone,,E0197,proven equal
+E0208,src/engine.v,57,INT,number 0 becomes 1,caught,engine bench: test_engine.mov_ops,,E0198,caught
+E0209,src/engine.v,57,STUCK,src stuck at 0,caught,engine bench: test_engine.mov_ops,,E0199,caught
+E0210,src/engine.v,57,STUCK,src stuck at all ones,caught,engine bench: test_engine.mov_ops,,E0200,caught
+E0211,src/engine.v,57,INT,number 2 becomes 1,caught,engine bench: test_engine.mov_ops,,E0201,caught
+E0212,src/engine.v,57,INT,number 2 becomes 3,proven equal,the edited file alone,,E0202,proven equal
+E0213,src/engine.v,57,INT,number 0 becomes 1,caught,engine bench: test_engine.mov_ops,,E0203,caught
+E0214,src/engine.v,58,STUCK,mov_ok stuck at 0,caught,engine bench: test_engine.mov_ops,,,
+E0215,src/engine.v,58,STUCK,mov_ok stuck at all ones,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0216,src/engine.v,58,REL,<= (compare) becomes <,caught,engine bench: test_engine.mov_ops,,,
+E0217,src/engine.v,58,REL,<= (compare) becomes ==,caught,engine bench: test_engine.mov_ops,,,
+E0218,src/engine.v,58,CONST,constant 3'd3 becomes 3'd2,caught,engine bench: test_engine.mov_ops,,,
+E0219,src/engine.v,58,CONST,constant 3'd3 becomes 3'd4,proven equal,the edited file alone,,,
+E0220,src/engine.v,58,LOGIC,&& becomes ||,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0221,src/engine.v,58,REL,!= becomes ==,caught,engine bench: test_engine.mov_ops,,,
+E0222,src/engine.v,58,CONST,constant 3'd5 becomes 3'd4,caught,engine bench: test_engine.mov_ops,,,
+E0223,src/engine.v,58,CONST,constant 3'd5 becomes 3'd6,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0224,src/engine.v,58,LOGIC,&& becomes ||,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0225,src/engine.v,58,REL,!= becomes ==,caught,engine bench: test_engine.mov_ops,,,
+E0226,src/engine.v,58,CONST,constant 2'd3 becomes 2'd2,caught,engine bench: test_engine.mov_ops,,,
+E0227,src/engine.v,59,INT,number 6 becomes 5,caught,engine bench: test_engine.pull_noblock_takes_x,,E0218,caught
+E0228,src/engine.v,59,INT,number 6 becomes 7,proven equal,the edited file alone,,E0219,proven equal
+E0229,src/engine.v,59,INT,number 0 becomes 1,caught,engine bench: test_engine.pull_noblock_takes_x,,E0220,caught
+E0230,src/engine.v,59,STUCK,imm stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0221,caught
+E0231,src/engine.v,59,STUCK,imm stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0222,caught
+E0232,src/engine.v,59,INT,number 6 becomes 5,caught,engine bench: test_engine.pull_noblock_takes_x,,E0223,caught
+E0233,src/engine.v,59,INT,number 6 becomes 7,proven equal,the edited file alone,,E0224,proven equal
+E0234,src/engine.v,59,INT,number 0 becomes 1,caught,engine bench: test_engine.loop_count_and_delay,,E0225,caught
+E0235,src/engine.v,60,SWAP,sval replaced by dir,does not compile,,,E0226,does not compile
+E0236,src/engine.v,60,STUCK,sval stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0227,caught
+E0237,src/engine.v,60,STUCK,sval stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0228,caught
+E0238,src/engine.v,60,INT,number 6 becomes 5,caught,engine bench: test_engine.loop_count_and_delay,,E0229,caught
+E0239,src/engine.v,60,INT,number 6 becomes 7,caught,engine bench: test_engine.loop_count_and_delay,,E0230,caught
+E0240,src/engine.v,63,SWAP,stall replaced by stalled,does not compile,,,E0231,does not compile
+E0241,src/engine.v,63,STUCK,stall stuck at 0,caught,engine bench: test_engine.wait_stalls_then_delays,,E0232,caught
+E0242,src/engine.v,63,STUCK,stall stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0233,caught
+E0243,src/engine.v,63,REL,== becomes !=,caught,engine bench: test_engine.out_lsb_first,,E0234,caught
+E0244,src/engine.v,63,LOGIC,&& becomes ||,caught,engine bench: test_engine.out_lsb_first,,E0235,caught
+E0245,src/engine.v,63,SWAP,pidx replaced by gidx,caught,engine bench: test_engine.wait_stalls_then_delays,,E0236,caught
+E0246,src/engine.v,63,SWAP,pidx replaced by jmppin,caught,engine bench: test_engine.wait_stalls_then_delays,,E0237,caught
+E0247,src/engine.v,63,REL,!= becomes ==,caught,engine bench: test_engine.wait_stalls_then_delays,,E0238,caught
+E0248,src/engine.v,64,LOGIC,|| becomes &&,caught,engine bench: test_engine.wait_stalls_then_delays,,E0239,caught
+E0249,src/engine.v,64,REL,== becomes !=,caught,engine bench: test_engine.in_lsb_first,,E0240,caught
+E0250,src/engine.v,64,LOGIC,&& becomes ||,caught,engine bench: test_engine.out_lsb_first,,E0241,caught
+E0251,src/engine.v,64,SWAP,blk replaced by tx_empty,caught,engine bench: test_engine.pull_noblock_takes_x,,E0242,caught
+E0252,src/engine.v,64,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0243,caught
+E0253,src/engine.v,64,SWAP,tx_empty replaced by rx_full,caught,engine bench: test_engine.pull_blocking_stalls,,E0244,caught
+E0254,src/engine.v,65,LOGIC,|| becomes &&,caught,engine bench: test_engine.pull_blocking_stalls,,E0245,caught
+E0255,src/engine.v,65,REL,== becomes !=,caught,engine bench: test_engine.push_drop_then_block,,E0246,caught
+E0256,src/engine.v,65,LOGIC,&& becomes ||,caught,engine bench: test_engine.in_lsb_first,,E0247,caught
+E0257,src/engine.v,65,SWAP,blk replaced by tx_empty,caught,engine bench: test_engine.push_drop_then_block,,E0248,caught
+E0258,src/engine.v,65,LOGIC,&& becomes ||,caught,engine bench: test_engine.in_lsb_first,,E0249,caught
+E0259,src/engine.v,65,SWAP,rx_full replaced by tx_empty,caught,engine bench: test_engine.in_lsb_first,,E0250,caught
+E0260,src/engine.v,66,SWAP,exec replaced by tick,does not compile,,,E0251,does not compile
+E0261,src/engine.v,66,SWAP,tick replaced by exec,caught,engine bench: test_engine.loop_count_and_delay,,E0252,caught
+E0262,src/engine.v,66,STUCK,exec stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0253,caught
+E0263,src/engine.v,66,STUCK,exec stuck at all ones,caught,engine bench: test_engine.sparse_ticks,,E0254,caught
+E0264,src/engine.v,66,LOGIC,&& becomes ||,caught,engine bench: test_engine.sparse_ticks,,E0255,caught
+E0265,src/engine.v,66,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0256,caught
+E0266,src/engine.v,66,CONST,constant 4'd0 becomes 4'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0257,caught
+E0267,src/engine.v,67,SWAP,fire replaced by exec,does not compile,,,E0258,does not compile
+E0268,src/engine.v,67,SWAP,exec replaced by tick,caught,engine bench: test_engine.wait_stalls_then_delays,,E0259,caught
+E0269,src/engine.v,67,STUCK,fire stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0260,caught
+E0270,src/engine.v,67,STUCK,fire stuck at all ones,caught,engine bench: test_engine.sparse_ticks,,E0261,caught
+E0271,src/engine.v,67,LOGIC,&& becomes ||,caught,engine bench: test_engine.sparse_ticks,,E0262,caught
+E0272,src/engine.v,67,NEG,! removed,caught,engine bench: test_engine.loop_count_and_delay,,E0263,caught
+E0273,src/engine.v,67,SWAP,stall replaced by stalled,caught,engine bench: test_engine.push_drop_then_block,,E0264,caught
+E0274,src/engine.v,67,LOGIC,&& becomes ||,caught,engine bench: test_engine.sparse_ticks,,E0265,caught
+E0275,src/engine.v,67,NEG,! removed,caught,engine bench: test_engine.loop_count_and_delay,,E0266,caught
+E0276,src/engine.v,71,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0267,caught
+E0277,src/engine.v,71,INT,number 7 becomes 8,proven equal,the edited file alone,,E0268,proven equal
+E0278,src/engine.v,71,INT,number 0 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0269,caught
+E0279,src/engine.v,71,SWAP,omask replaced by odata,does not compile,,,E0270,does not compile
+E0280,src/engine.v,71,NEG,~ removed,caught,engine bench: test_engine.out_lsb_first,,E0271,caught
+E0281,src/engine.v,71,STUCK,omask stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0272,caught
+E0282,src/engine.v,71,STUCK,omask stuck at all ones,caught,engine bench: test_engine.out_lsb_first,,E0273,caught
+E0283,src/engine.v,71,CONST,constant 8'hFF becomes 8'h7F,proven equal,the edited file alone,,E0274,proven equal
+E0284,src/engine.v,71,CONST,constant 8'hFF becomes 8'hFE,caught,engine bench: test_engine.out_lsb_first,,E0275,caught
+E0285,src/engine.v,71,ARITH,<< becomes >>,caught,engine bench: test_engine.out_lsb_first,,E0276,caught
+E0286,src/engine.v,72,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0277,caught
+E0287,src/engine.v,72,INT,number 7 becomes 8,proven equal,the edited file alone,,E0278,proven equal
+E0288,src/engine.v,72,INT,number 0 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0279,caught
+E0289,src/engine.v,72,SWAP,out_right replaced by in_right,caught,engine bench: test_engine.out_lsb_first,,E0280,caught
+E0290,src/engine.v,72,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.out_lsb_first,,E0281,caught
+E0291,src/engine.v,72,STUCK,odata stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0282,caught
+E0292,src/engine.v,72,STUCK,odata stuck at all ones,caught,engine bench: test_engine.out_lsb_first,,E0283,caught
+E0293,src/engine.v,72,SWAP,osr replaced by isr,caught,engine bench: test_engine.out_lsb_first,,E0284,caught
+E0294,src/engine.v,72,LOGIC,& becomes |,caught,engine bench: test_engine.out_lsb_first,,E0285,caught
+E0295,src/engine.v,72,SWAP,omask replaced by odata,caught,engine bench: test_engine.out_lsb_first,,E0286,caught
+E0296,src/engine.v,72,SWAP,osr replaced by isr,caught,engine bench: test_engine.out_msb_first,,E0287,caught
+E0297,src/engine.v,72,ARITH,>> becomes <<,caught,engine bench: test_engine.out_msb_first,,E0288,caught
+E0298,src/engine.v,72,CONST,constant 4'd8 becomes 4'd7,caught,engine bench: test_engine.out_msb_first,,E0289,caught
+E0299,src/engine.v,72,CONST,constant 4'd8 becomes 4'd9,caught,engine bench: test_engine.out_msb_first,,E0290,caught
+E0300,src/engine.v,72,ARITH,- becomes +,caught,engine bench: test_engine.out_msb_first,,E0291,caught
+E0301,src/engine.v,72,LOGIC,& becomes |,caught,engine bench: test_engine.out_msb_first,,E0292,caught
+E0302,src/engine.v,72,SWAP,omask replaced by odata,caught,engine bench: test_engine.out_msb_first,,E0293,caught
+E0303,src/engine.v,76,SWAP,fire replaced by exec,caught,engine bench: test_engine.clr_restarts_at_start_pc,,E0294,caught
+E0304,src/engine.v,76,STUCK,pin_wr stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0295,caught
+E0305,src/engine.v,76,STUCK,pin_wr stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0296,caught
+E0306,src/engine.v,76,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0297,caught
+E0307,src/engine.v,76,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0298,caught
+E0308,src/engine.v,76,LOGIC,|| becomes &&,caught,engine bench: test_engine.loop_count_and_delay,,E0299,caught
+E0309,src/engine.v,76,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0300,caught
+E0310,src/engine.v,77,INT,number 15 becomes 14,caught,engine bench: test_engine.setp_and_out_direction,,E0301,caught
+E0311,src/engine.v,77,INT,number 15 becomes 16,proven equal,the edited file alone,,E0302,proven equal
+E0312,src/engine.v,77,INT,number 0 becomes 1,caught,engine bench: test_engine.setp_and_out_direction,,E0303,caught
+E0313,src/engine.v,77,SWAP,pin_we replaced by pin_wd,does not compile,,,E0304,does not compile
+E0314,src/engine.v,77,STUCK,pin_we stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0305,caught
+E0315,src/engine.v,77,STUCK,pin_we stuck at all ones,caught,engine bench: test_engine.push_drop_then_block,,E0306,caught
+E0316,src/engine.v,77,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0307,caught
+E0317,src/engine.v,77,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0308,caught
+E0318,src/engine.v,77,SWAP,omask replaced by odata,caught,engine bench: test_engine.out_lsb_first,,E0309,caught
+E0319,src/engine.v,77,ARITH,<< becomes >>,caught,engine bench: test_engine.out_lsb_first,,E0310,caught
+E0320,src/engine.v,77,SWAP,gidx replaced by pidx,caught,engine bench: test_engine.out_lsb_first,,E0311,caught
+E0321,src/engine.v,77,CONST,constant 16'd1 becomes 16'd0,caught,engine bench: test_engine.loop_count_and_delay,,E0312,caught
+E0322,src/engine.v,77,CONST,constant 16'd1 becomes 16'd2,caught,engine bench: test_engine.loop_count_and_delay,,E0313,caught
+E0323,src/engine.v,77,ARITH,<< becomes >>,caught,engine bench: test_engine.loop_count_and_delay,,E0314,caught
+E0324,src/engine.v,77,SWAP,pidx replaced by gidx,caught,engine bench: test_engine.loop_count_and_delay,,E0315,caught
+E0325,src/engine.v,77,SWAP,pidx replaced by jmppin,caught,engine bench: test_engine.loop_count_and_delay,,E0316,caught
+E0326,src/engine.v,78,INT,number 15 becomes 14,caught,engine bench: test_engine.setp_and_out_direction,,E0317,caught
+E0327,src/engine.v,78,INT,number 15 becomes 16,proven equal,the edited file alone,,E0318,proven equal
+E0328,src/engine.v,78,INT,number 0 becomes 1,caught,engine bench: test_engine.setp_and_out_direction,,E0319,caught
+E0329,src/engine.v,78,SWAP,pin_wd replaced by pin_we,does not compile,,,E0320,does not compile
+E0330,src/engine.v,78,STUCK,pin_wd stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0321,caught
+E0331,src/engine.v,78,STUCK,pin_wd stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0322,caught
+E0332,src/engine.v,78,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0323,caught
+E0333,src/engine.v,78,CONST,constant 8'd0 becomes 8'd1,proven equal,whole chip,,E0324,proven equal
+E0334,src/engine.v,78,ARITH,<< becomes >>,caught,engine bench: test_engine.out_lsb_first,,E0325,caught
+E0335,src/engine.v,78,SWAP,gidx replaced by pidx,caught,engine bench: test_engine.out_lsb_first,,E0326,caught
+E0336,src/engine.v,78,CONST,constant 15'd0 becomes 15'd1,proven equal,whole chip,,E0327,proven equal
+E0337,src/engine.v,78,SWAP,sval replaced by dir,caught,engine bench: test_engine.loop_count_and_delay,,E0328,caught
+E0338,src/engine.v,78,ARITH,<< becomes >>,caught,engine bench: test_engine.loop_count_and_delay,,E0329,caught
+E0339,src/engine.v,78,SWAP,pidx replaced by gidx,caught,engine bench: test_engine.loop_count_and_delay,,E0330,caught
+E0340,src/engine.v,78,SWAP,pidx replaced by jmppin,caught,engine bench: test_engine.loop_count_and_delay,,E0331,caught
+E0341,src/engine.v,80,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.loop_count_and_delay,,E0332,caught
+E0342,src/engine.v,80,STUCK,out_we stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0333,caught
+E0343,src/engine.v,80,STUCK,out_we stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0334,caught
+E0344,src/engine.v,80,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0335,caught
+E0345,src/engine.v,80,NEG,! removed,caught,engine bench: test_engine.loop_count_and_delay,,E0336,caught
+E0346,src/engine.v,80,SWAP,dir replaced by sval,caught,engine bench: test_engine.loop_count_and_delay,,E0337,caught
+E0347,src/engine.v,80,SWAP,pin_we replaced by pin_wd,caught,engine bench: test_engine.loop_count_and_delay,,E0338,caught
+E0348,src/engine.v,80,CONST,constant 16'd0 becomes 16'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0339,caught
+E0349,src/engine.v,81,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.loop_count_and_delay,,E0340,caught
+E0350,src/engine.v,81,STUCK,oe_we stuck at 0,caught,engine bench: test_engine.setp_and_out_direction,,E0341,caught
+E0351,src/engine.v,81,STUCK,oe_we stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0342,caught
+E0352,src/engine.v,81,LOGIC,&& becomes ||,caught,engine bench: test_engine.out_lsb_first,,E0343,caught
+E0353,src/engine.v,81,SWAP,dir replaced by sval,caught,engine bench: test_engine.out_lsb_first,,E0344,caught
+E0354,src/engine.v,81,SWAP,pin_we replaced by pin_wd,caught,engine bench: test_engine.setp_and_out_direction,,E0345,caught
+E0355,src/engine.v,81,CONST,constant 16'd0 becomes 16'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0346,caught
+E0356,src/engine.v,82,STUCK,out_wdata stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0347,caught
+E0357,src/engine.v,82,STUCK,out_wdata stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0348,caught
+E0358,src/engine.v,82,SWAP,pin_wd replaced by pin_we,caught,engine bench: test_engine.loop_count_and_delay,,E0349,caught
+E0359,src/engine.v,83,STUCK,oe_wdata stuck at 0,caught,engine bench: test_engine.setp_and_out_direction,,E0350,caught
+E0360,src/engine.v,83,STUCK,oe_wdata stuck at all ones,caught,engine bench: test_engine.setp_and_out_direction,,E0351,caught
+E0361,src/engine.v,83,SWAP,pin_wd replaced by pin_we,caught,engine bench: test_engine.setp_and_out_direction,,E0352,caught
+E0362,src/engine.v,87,SWAP,fire replaced by exec,caught,engine bench: test_engine_random.random_programs,,E0353,caught
+E0363,src/engine.v,87,STUCK,tx_pop stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0354,caught
+E0364,src/engine.v,87,STUCK,tx_pop stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0355,caught
+E0365,src/engine.v,87,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0356,caught
+E0366,src/engine.v,87,REL,== becomes !=,caught,engine bench: test_engine.out_lsb_first,,E0357,caught
+E0367,src/engine.v,87,LOGIC,&& becomes ||,caught,engine bench: test_engine.pull_noblock_takes_x,,E0358,caught
+E0368,src/engine.v,87,NEG,! removed,caught,engine bench: test_engine.out_lsb_first,,E0359,caught
+E0369,src/engine.v,87,SWAP,tx_empty replaced by rx_full,caught,engine bench: test_engine.pull_noblock_takes_x,,E0360,caught
+E0370,src/engine.v,88,SWAP,fire replaced by exec,caught,engine bench: test_engine_random.random_programs,,E0361,caught
+E0371,src/engine.v,88,STUCK,rx_push stuck at 0,caught,engine bench: test_engine.in_lsb_first,,E0362,caught
+E0372,src/engine.v,88,STUCK,rx_push stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0363,caught
+E0373,src/engine.v,88,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0364,caught
+E0374,src/engine.v,88,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0365,caught
+E0375,src/engine.v,88,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0366,caught
+E0376,src/engine.v,88,NEG,! removed,caught,engine bench: test_engine.in_lsb_first,,E0367,caught
+E0377,src/engine.v,88,SWAP,rx_full replaced by tx_empty,caught,engine bench: test_engine.in_lsb_first,,E0368,caught
+E0378,src/engine.v,89,SWAP,fire replaced by exec,caught,engine bench: test_engine.push_drop_then_block,,E0369,caught
+E0379,src/engine.v,89,STUCK,rx_drop stuck at 0,caught,engine bench: test_engine.push_drop_then_block,,E0370,caught
+E0380,src/engine.v,89,STUCK,rx_drop stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0371,caught
+E0381,src/engine.v,89,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0372,caught
+E0382,src/engine.v,89,REL,== becomes !=,caught,engine bench: test_engine.push_drop_then_block,,E0373,caught
+E0383,src/engine.v,89,LOGIC,&& becomes ||,caught,engine bench: test_engine.in_lsb_first,,E0374,caught
+E0384,src/engine.v,89,SWAP,rx_full replaced by tx_empty,caught,engine bench: test_engine.in_lsb_first,,E0375,caught
+E0385,src/engine.v,90,STUCK,rx_wdata stuck at 0,caught,engine bench: test_engine.in_lsb_first,,E0376,caught
+E0386,src/engine.v,90,STUCK,rx_wdata stuck at all ones,caught,engine bench: test_engine.in_lsb_first,,E0377,caught
+E0387,src/engine.v,90,SWAP,isr replaced by osr,caught,engine bench: test_engine.in_lsb_first,,E0378,caught
+E0388,src/engine.v,94,INT,number 15 becomes 14,proven equal,the edited file alone,,E0379,proven equal
+E0389,src/engine.v,94,INT,number 15 becomes 16,proven equal,the edited file alone,,E0380,proven equal
+E0390,src/engine.v,94,INT,number 0 becomes 1,caught,engine bench: test_engine.in_lsb_first,,E0381,caught
+E0391,src/engine.v,94,SWAP,in_sh replaced by in_pins,does not compile,,,E0382,does not compile
+E0392,src/engine.v,94,STUCK,in_sh stuck at 0,caught,engine bench: test_engine.in_lsb_first,,E0383,caught
+E0393,src/engine.v,94,STUCK,in_sh stuck at all ones,caught,engine bench: test_engine.in_lsb_first,,E0384,caught
+E0394,src/engine.v,94,ARITH,>> becomes <<,caught,engine bench: test_engine.in_lsb_first,,E0385,caught
+E0395,src/engine.v,94,SWAP,gidx replaced by pidx,caught,engine bench: test_engine.in_lsb_first,,E0386,caught
+E0396,src/engine.v,95,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0387,caught
+E0397,src/engine.v,95,INT,number 7 becomes 8,proven equal,the edited file alone,,E0388,proven equal
+E0398,src/engine.v,95,INT,number 0 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0389,caught
+E0399,src/engine.v,95,SWAP,idata replaced by omask,does not compile,,,E0390,does not compile
+E0400,src/engine.v,95,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.in_lsb_first,,E0391,caught
+E0401,src/engine.v,95,STUCK,idata stuck at 0,caught,engine bench: test_engine.in_lsb_first,,E0392,caught
+E0402,src/engine.v,95,STUCK,idata stuck at all ones,caught,engine bench: test_engine.in_lsb_first,,E0393,caught
+E0403,src/engine.v,95,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0394,caught
+E0404,src/engine.v,95,SWAP,in_sh replaced by in_pins,caught,engine bench: test_engine.in_lsb_first,,E0395,caught
+E0405,src/engine.v,95,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0396,caught
+E0406,src/engine.v,95,INT,number 7 becomes 8,proven equal,the edited file alone,,E0397,proven equal
+E0407,src/engine.v,95,INT,number 0 becomes 1,caught,engine bench: test_engine.in_lsb_first,,E0398,caught
+E0408,src/engine.v,95,LOGIC,& becomes |,caught,engine bench: test_engine.in_lsb_first,,E0399,caught
+E0409,src/engine.v,95,SWAP,omask replaced by odata,caught,engine bench: test_engine.in_lsb_first,,E0400,caught
+E0410,src/engine.v,98,INT,number 7 becomes 6,caught,engine bench: test_engine.in_lsb_first,,E0401,caught
+E0411,src/engine.v,98,INT,number 7 becomes 8,proven equal,the edited file alone,,E0402,proven equal
+E0412,src/engine.v,98,INT,number 0 becomes 1,caught,engine bench: test_engine.in_lsb_first,,E0403,caught
+E0413,src/engine.v,98,SWAP,isr_in replaced by osr_out,does not compile,,,E0404,does not compile
+E0414,src/engine.v,98,SWAP,in_right replaced by out_right,caught,engine bench: test_engine.in_lsb_first,,E0405,caught
+E0415,src/engine.v,98,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.in_lsb_first,,E0406,caught
+E0416,src/engine.v,98,STUCK,isr_in stuck at 0,caught,engine bench: test_engine.in_lsb_first,,E0407,caught
+E0417,src/engine.v,98,STUCK,isr_in stuck at all ones,caught,engine bench: test_engine.in_lsb_first,,E0408,caught
+E0418,src/engine.v,98,SWAP,isr replaced by osr,caught,engine bench: test_engine.in_lsb_first,,E0409,caught
+E0419,src/engine.v,98,ARITH,>> becomes <<,caught,engine bench: test_engine.in_lsb_first,,E0410,caught
+E0420,src/engine.v,98,LOGIC,| becomes &,caught,engine bench: test_engine.in_lsb_first,,E0411,caught
+E0421,src/engine.v,98,SWAP,idata replaced by omask,caught,engine bench: test_engine.in_lsb_first,,E0412,caught
+E0422,src/engine.v,98,ARITH,<< becomes >>,caught,engine bench: test_engine.in_lsb_first,,E0413,caught
+E0423,src/engine.v,98,CONST,constant 4'd8 becomes 4'd7,caught,engine bench: test_engine.in_lsb_first,,E0414,caught
+E0424,src/engine.v,98,CONST,constant 4'd8 becomes 4'd9,caught,engine bench: test_engine.in_lsb_first,,E0415,caught
+E0425,src/engine.v,98,ARITH,- becomes +,caught,engine bench: test_engine.in_lsb_first,,E0416,caught
+E0426,src/engine.v,99,SWAP,isr replaced by osr,caught,engine bench: test_engine.in_msb_first,,E0417,caught
+E0427,src/engine.v,99,ARITH,<< becomes >>,caught,engine bench: test_engine.in_msb_first,,E0418,caught
+E0428,src/engine.v,99,LOGIC,| becomes &,caught,engine bench: test_engine.in_msb_first,,E0419,caught
+E0429,src/engine.v,99,SWAP,idata replaced by omask,caught,engine bench: test_engine.in_msb_first,,E0420,caught
+E0430,src/engine.v,100,INT,number 7 becomes 6,caught,engine bench: test_engine.out_msb_first,,E0421,caught
+E0431,src/engine.v,100,INT,number 7 becomes 8,proven equal,the edited file alone,,E0422,proven equal
+E0432,src/engine.v,100,INT,number 0 becomes 1,caught,engine bench: test_engine.out_msb_first,,E0423,caught
+E0433,src/engine.v,100,SWAP,osr_out replaced by osr_in,does not compile,,,E0424,does not compile
+E0434,src/engine.v,100,SWAP,out_right replaced by in_right,caught,engine bench: test_engine.out_lsb_first,,E0425,caught
+E0435,src/engine.v,100,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.out_lsb_first,,E0426,caught
+E0436,src/engine.v,100,STUCK,osr_out stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0427,caught
+E0437,src/engine.v,100,STUCK,osr_out stuck at all ones,caught,engine bench: test_engine.out_lsb_first,,E0428,caught
+E0438,src/engine.v,100,SWAP,osr replaced by isr,caught,engine bench: test_engine.out_lsb_first,,E0429,caught
+E0439,src/engine.v,100,ARITH,>> becomes <<,caught,engine bench: test_engine.out_lsb_first,,E0430,caught
+E0440,src/engine.v,100,SWAP,osr replaced by isr,caught,engine bench: test_engine.out_msb_first,,E0431,caught
+E0441,src/engine.v,100,ARITH,<< becomes >>,caught,engine bench: test_engine.out_msb_first,,E0432,caught
+E0442,src/engine.v,101,INT,number 7 becomes 6,caught,engine bench: test_engine.out_lsb_first,,E0433,caught
+E0443,src/engine.v,101,INT,number 7 becomes 8,proven equal,the edited file alone,,E0434,proven equal
+E0444,src/engine.v,101,INT,number 0 becomes 1,caught,engine bench: test_engine.out_lsb_first,,E0435,caught
+E0445,src/engine.v,101,SWAP,osr_in replaced by isr_in,does not compile,,,E0436,does not compile
+E0446,src/engine.v,101,SWAP,tx_empty replaced by rx_full,caught,engine bench: test_engine.pull_noblock_takes_x,,E0437,caught
+E0447,src/engine.v,101,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.out_lsb_first,,E0438,caught
+E0448,src/engine.v,101,STUCK,osr_in stuck at 0,caught,engine bench: test_engine.out_lsb_first,,E0439,caught
+E0449,src/engine.v,101,STUCK,osr_in stuck at all ones,caught,engine bench: test_engine.out_lsb_first,,E0440,caught
+E0450,src/engine.v,101,SWAP,x replaced by isr,caught,engine bench: test_engine.pull_noblock_takes_x,,E0441,caught
+E0451,src/engine.v,101,SWAP,x replaced by y,caught,engine bench: test_engine.pull_noblock_takes_x,,E0442,caught
+E0452,src/engine.v,101,SWAP,tx_rdata replaced by isr,caught,engine bench: test_engine.out_lsb_first,,E0443,caught
+E0453,src/engine.v,104,STUCK,crc_data stuck at 0,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0454,src/engine.v,104,STUCK,crc_data stuck at all ones,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0455,src/engine.v,104,INT,number 1 becomes 0,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
+E0456,src/engine.v,104,INT,number 1 becomes 2,caught,engine bench: test_engine.crc_ignores_the_spare_bits_of_arg,,,
+E0457,src/engine.v,104,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_isr_in_right,,,
+E0458,src/engine.v,104,REL,== becomes !=,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0459,src/engine.v,104,CONST,constant 2'd0 becomes 2'd1,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0460,src/engine.v,104,SWAP,out_right replaced by in_right,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0461,src/engine.v,104,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0462,src/engine.v,104,SWAP,osr replaced by isr,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0463,src/engine.v,104,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0464,src/engine.v,104,SWAP,osr replaced by isr,caught,engine bench: test_engine.crc_osr_msb_first,,,
+E0465,src/engine.v,104,INT,number 7 becomes 6,caught,engine bench: test_engine.crc_osr_msb_first,,,
+E0466,src/engine.v,104,INT,number 7 becomes 8,caught,engine bench: test_engine.crc_osr_msb_first,,,
+E0467,src/engine.v,105,INT,number 1 becomes 0,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,,
+E0468,src/engine.v,105,INT,number 1 becomes 2,caught,engine bench: test_engine.crc_ignores_the_spare_bits_of_arg,,,
+E0469,src/engine.v,105,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_isr_in_right,,,
+E0470,src/engine.v,105,REL,== becomes !=,caught,engine bench: test_engine.crc_isr_in_right,,,
+E0471,src/engine.v,105,CONST,constant 2'd1 becomes 2'd0,caught,engine bench: test_engine.crc_isr_in_right,,,
+E0472,src/engine.v,105,CONST,constant 2'd1 becomes 2'd2,caught,engine bench: test_engine.crc_isr_in_right,,,
+E0473,src/engine.v,105,SWAP,in_right replaced by out_right,caught,engine bench: test_engine.crc_isr_in_right,,,
+E0474,src/engine.v,105,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.crc_isr_in_right,,,
+E0475,src/engine.v,105,SWAP,isr replaced by osr,caught,engine bench: test_engine.crc_isr_in_right,,,
+E0476,src/engine.v,105,INT,number 7 becomes 6,caught,engine bench: test_engine.crc_isr_in_right,,,
+E0477,src/engine.v,105,INT,number 7 becomes 8,caught,engine bench: test_engine.crc_isr_in_right,,,
+E0478,src/engine.v,105,SWAP,isr replaced by osr,caught,engine bench: test_engine.crc_isr_in_left,,,
+E0479,src/engine.v,105,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_isr_in_left,,,
+E0480,src/engine.v,106,INT,number 1 becomes 0,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
+E0481,src/engine.v,106,INT,number 1 becomes 2,caught,engine bench: test_engine.crc_ignores_the_spare_bits_of_arg,,,
+E0482,src/engine.v,106,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
+E0483,src/engine.v,106,REL,== becomes !=,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
+E0484,src/engine.v,106,CONST,constant 2'd2 becomes 2'd1,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
+E0485,src/engine.v,106,CONST,constant 2'd2 becomes 2'd3,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
+E0486,src/engine.v,106,SWAP,jmppin replaced by pidx,caught,engine bench: test_engine.crc_pin_takes_the_jmppin_input,,,
+E0487,src/engine.v,107,SWAP,crc replaced by poly,caught,engine bench: test_engine.crc_ignores_the_spare_bits_of_arg,,,
+E0488,src/engine.v,107,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_ignores_the_spare_bits_of_arg,,,
+E0489,src/engine.v,110,INT,number 15 becomes 14,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0490,src/engine.v,110,INT,number 15 becomes 16,proven equal,the edited file alone,,,
+E0491,src/engine.v,110,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0492,src/engine.v,110,SWAP,crc_step replaced by crc_next,does not compile,,,,
+E0493,src/engine.v,110,STUCK,crc_step stuck at 0,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0494,src/engine.v,110,STUCK,crc_step stuck at all ones,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0495,src/engine.v,110,SWAP,crc replaced by poly,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0496,src/engine.v,110,ARITH,>> becomes <<,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0497,src/engine.v,110,INT,number 1 becomes 0,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0498,src/engine.v,110,INT,number 1 becomes 2,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0499,src/engine.v,110,SWAP,crc replaced by poly,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0500,src/engine.v,110,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0501,src/engine.v,110,REL,!= becomes ==,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0502,src/engine.v,110,SWAP,poly replaced by crc,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0503,src/engine.v,110,CONST,constant 16'd0 becomes 16'd1,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0504,src/engine.v,113,INT,number 15 becomes 14,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0505,src/engine.v,113,INT,number 15 becomes 16,proven equal,the edited file alone,,,
+E0506,src/engine.v,113,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0507,src/engine.v,113,SWAP,mask1 replaced by mask2,does not compile,,,,
+E0508,src/engine.v,113,SWAP,poly replaced by crc,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0509,src/engine.v,113,STUCK,mask1 stuck at 0,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0510,src/engine.v,113,STUCK,mask1 stuck at all ones,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,,
+E0511,src/engine.v,113,LOGIC,| becomes &,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0512,src/engine.v,113,SWAP,poly replaced by crc,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0513,src/engine.v,113,ARITH,>> becomes <<,caught,engine bench: test_engine.crc_osr_msb_first,,,
+E0514,src/engine.v,113,INT,number 1 becomes 0,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0515,src/engine.v,113,INT,number 1 becomes 2,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0516,src/engine.v,114,INT,number 15 becomes 14,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0517,src/engine.v,114,INT,number 15 becomes 16,proven equal,the edited file alone,,,
+E0518,src/engine.v,114,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0519,src/engine.v,114,SWAP,mask2 replaced by mask1,does not compile,,,,
+E0520,src/engine.v,114,SWAP,mask2 replaced by mask4,does not compile,,,,
+E0521,src/engine.v,114,SWAP,mask1 replaced by mask2,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0522,src/engine.v,114,STUCK,mask2 stuck at 0,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0523,src/engine.v,114,STUCK,mask2 stuck at all ones,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,,
+E0524,src/engine.v,114,LOGIC,| becomes &,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0525,src/engine.v,114,SWAP,mask1 replaced by mask2,proven equal,the edited file alone,,,
+E0526,src/engine.v,114,ARITH,>> becomes <<,caught,engine bench: test_engine.crc_osr_msb_first,,,
+E0527,src/engine.v,114,INT,number 2 becomes 1,caught,engine bench: test_engine.crc_osr_msb_first,,,
+E0528,src/engine.v,114,INT,number 2 becomes 3,caught,engine bench: test_engine.crc_osr_msb_first,,,
+E0529,src/engine.v,115,INT,number 15 becomes 14,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0530,src/engine.v,115,INT,number 15 becomes 16,proven equal,the edited file alone,,,
+E0531,src/engine.v,115,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0532,src/engine.v,115,SWAP,mask4 replaced by mask2,does not compile,,,,
+E0533,src/engine.v,115,SWAP,mask4 replaced by mask8,does not compile,,,,
+E0534,src/engine.v,115,SWAP,mask2 replaced by mask1,caught,engine bench: test_engine.crc_osr_msb_first,,,
+E0535,src/engine.v,115,SWAP,mask2 replaced by mask4,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0536,src/engine.v,115,STUCK,mask4 stuck at 0,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0537,src/engine.v,115,STUCK,mask4 stuck at all ones,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,,
+E0538,src/engine.v,115,LOGIC,| becomes &,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0539,src/engine.v,115,SWAP,mask2 replaced by mask1,caught,engine bench: test_engine_random.random_programs,,,
+E0540,src/engine.v,115,SWAP,mask2 replaced by mask4,proven equal,the edited file alone,,,
+E0541,src/engine.v,115,ARITH,>> becomes <<,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0542,src/engine.v,115,INT,number 4 becomes 3,caught,engine bench: test_engine_random.random_programs,,,
+E0543,src/engine.v,115,INT,number 4 becomes 5,caught,engine bench: test_engine.crc_osr_msb_first,,,
+E0544,src/engine.v,116,INT,number 15 becomes 14,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0545,src/engine.v,116,INT,number 15 becomes 16,proven equal,the edited file alone,,,
+E0546,src/engine.v,116,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0547,src/engine.v,116,SWAP,mask8 replaced by mask4,does not compile,,,,
+E0548,src/engine.v,116,SWAP,mask4 replaced by mask2,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0549,src/engine.v,116,SWAP,mask4 replaced by mask8,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0550,src/engine.v,116,STUCK,mask8 stuck at 0,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0551,src/engine.v,116,STUCK,mask8 stuck at all ones,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,,
+E0552,src/engine.v,116,LOGIC,| becomes &,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0553,src/engine.v,116,SWAP,mask4 replaced by mask2,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0554,src/engine.v,116,SWAP,mask4 replaced by mask8,proven equal,the edited file alone,,,
+E0555,src/engine.v,116,ARITH,>> becomes <<,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0556,src/engine.v,116,INT,number 8 becomes 7,caught,engine bench: test_engine_random.random_programs,,,
+E0557,src/engine.v,116,INT,number 8 becomes 9,caught,engine bench: test_engine_random.random_programs,,,
+E0558,src/engine.v,119,INT,number 15 becomes 14,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0559,src/engine.v,119,INT,number 15 becomes 16,proven equal,the edited file alone,,,
+E0560,src/engine.v,119,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0561,src/engine.v,119,SWAP,crc_next replaced by crc_step,does not compile,,,,
+E0562,src/engine.v,119,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0563,src/engine.v,119,STUCK,crc_next stuck at 0,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0564,src/engine.v,119,STUCK,crc_next stuck at all ones,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0565,src/engine.v,119,INT,number 7 becomes 6,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0566,src/engine.v,119,INT,number 7 becomes 8,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0567,src/engine.v,119,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0568,src/engine.v,119,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0569,src/engine.v,119,SWAP,mask8 replaced by mask4,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0570,src/engine.v,119,CONST,constant 16'd0 becomes 16'd1,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0571,src/engine.v,119,SWAP,crc_step replaced by crc_next,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0572,src/engine.v,122,INT,number 7 becomes 6,caught,engine bench: test_engine.mov_ops,,,
+E0573,src/engine.v,122,INT,number 7 becomes 8,proven equal,the edited file alone,,,
+E0574,src/engine.v,122,INT,number 0 becomes 1,caught,engine bench: test_engine.mov_ops,,,
+E0575,src/engine.v,122,SWAP,msrc replaced by mrev,does not compile,,,,
+E0576,src/engine.v,122,STUCK,msrc stuck at 0,caught,engine bench: test_engine.mov_ops,,,
+E0577,src/engine.v,122,STUCK,msrc stuck at all ones,caught,engine bench: test_engine.mov_ops,,,
+E0578,src/engine.v,122,REL,== becomes !=,caught,engine bench: test_engine.mov_ops,,,
+E0579,src/engine.v,122,CONST,constant 3'd0 becomes 3'd1,caught,engine bench: test_engine.mov_ops,,,
+E0580,src/engine.v,122,SWAP,x replaced by isr,caught,engine bench: test_engine.mov_ops,,,
+E0581,src/engine.v,122,SWAP,x replaced by y,caught,engine bench: test_engine.mov_ops,,,
+E0582,src/engine.v,123,REL,== becomes !=,caught,engine bench: test_engine.mov_ops,,,
+E0583,src/engine.v,123,CONST,constant 3'd1 becomes 3'd0,caught,engine bench: test_engine.mov_ops,,,
+E0584,src/engine.v,123,CONST,constant 3'd1 becomes 3'd2,caught,engine bench: test_engine.mov_ops,,,
+E0585,src/engine.v,123,SWAP,y replaced by osr,caught,engine bench: test_engine.mov_ops,,,
+E0586,src/engine.v,123,SWAP,y replaced by x,caught,engine bench: test_engine.mov_ops,,,
+E0587,src/engine.v,124,REL,== becomes !=,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0588,src/engine.v,124,CONST,constant 3'd2 becomes 3'd1,caught,engine bench: test_engine_random.random_programs,,,
+E0589,src/engine.v,124,CONST,constant 3'd2 becomes 3'd3,caught,engine bench: test_engine_random.random_programs,,,
+E0590,src/engine.v,124,SWAP,isr replaced by osr,caught,engine bench: test_engine_random.random_programs,,,
+E0591,src/engine.v,125,REL,== becomes !=,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0592,src/engine.v,125,CONST,constant 3'd3 becomes 3'd2,caught,engine bench: test_engine_random.random_programs,,,
+E0593,src/engine.v,125,CONST,constant 3'd3 becomes 3'd4,caught,engine bench: test_engine_random.random_programs,,,
+E0594,src/engine.v,125,SWAP,osr replaced by isr,caught,engine bench: test_engine_random.random_programs,,,
+E0595,src/engine.v,126,REL,== becomes !=,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0596,src/engine.v,126,CONST,constant 3'd6 becomes 3'd5,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0597,src/engine.v,126,CONST,constant 3'd6 becomes 3'd7,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0598,src/engine.v,126,SWAP,crc replaced by poly,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0599,src/engine.v,126,INT,number 7 becomes 6,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0600,src/engine.v,126,INT,number 7 becomes 8,proven equal,the edited file alone,,,
+E0601,src/engine.v,126,INT,number 0 becomes 1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0602,src/engine.v,127,REL,== becomes !=,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0603,src/engine.v,127,CONST,constant 3'd7 becomes 3'd6,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0604,src/engine.v,127,SWAP,crc replaced by poly,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0605,src/engine.v,127,INT,number 15 becomes 14,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0606,src/engine.v,127,INT,number 15 becomes 16,proven equal,the edited file alone,,,
+E0607,src/engine.v,127,INT,number 8 becomes 7,caught,engine bench: test_engine.crc_osr_lsb_first,,,
+E0608,src/engine.v,127,INT,number 8 becomes 9,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0609,src/engine.v,128,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.mov_ops,,,
+E0610,src/engine.v,129,INT,number 7 becomes 6,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,E0468,caught
+E0611,src/engine.v,129,INT,number 7 becomes 8,proven equal,the edited file alone,,E0469,proven equal
+E0612,src/engine.v,129,INT,number 0 becomes 1,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,E0470,caught
+E0613,src/engine.v,129,STUCK,mrev stuck at 0,caught,engine bench: test_engine.mov_ops,,E0471,caught
+E0614,src/engine.v,129,STUCK,mrev stuck at all ones,caught,engine bench: test_engine.mov_ops,,E0472,caught
+E0615,src/engine.v,129,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0473,caught
+E0616,src/engine.v,129,INT,number 0 becomes 1,caught,engine bench: test_engine_random.random_programs,,E0474,caught
+E0617,src/engine.v,129,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0475,caught
+E0618,src/engine.v,129,INT,number 1 becomes 0,caught,engine bench: test_engine_random.random_programs,,E0476,caught
+E0619,src/engine.v,129,INT,number 1 becomes 2,caught,engine bench: test_engine.mov_ops,,E0477,caught
+E0620,src/engine.v,129,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0478,caught
+E0621,src/engine.v,129,INT,number 2 becomes 1,caught,engine bench: test_engine.mov_ops,,E0479,caught
+E0622,src/engine.v,129,INT,number 2 becomes 3,caught,engine bench: test_engine_random.random_programs,,E0480,caught
+E0623,src/engine.v,129,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0481,caught
+E0624,src/engine.v,129,INT,number 3 becomes 2,caught,engine bench: test_engine_random.random_programs,,E0482,caught
+E0625,src/engine.v,129,INT,number 3 becomes 4,caught,engine bench: test_engine.mov_ops,,E0483,caught
+E0626,src/engine.v,129,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0484,caught
+E0627,src/engine.v,129,INT,number 4 becomes 3,caught,engine bench: test_engine.mov_ops,,E0485,caught
+E0628,src/engine.v,129,INT,number 4 becomes 5,caught,engine bench: test_engine_random.random_programs,,E0486,caught
+E0629,src/engine.v,129,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0487,caught
+E0630,src/engine.v,129,INT,number 5 becomes 4,caught,engine bench: test_engine_random.random_programs,,E0488,caught
+E0631,src/engine.v,129,INT,number 5 becomes 6,caught,engine bench: test_engine.mov_ops,,E0489,caught
+E0632,src/engine.v,129,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0490,caught
+E0633,src/engine.v,129,INT,number 6 becomes 5,caught,engine bench: test_engine.mov_ops,,E0491,caught
+E0634,src/engine.v,129,INT,number 6 becomes 7,caught,engine bench: test_engine_random.random_programs,,E0492,caught
+E0635,src/engine.v,129,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0493,caught
+E0636,src/engine.v,129,INT,number 7 becomes 6,caught,engine bench: test_engine_random.random_programs,,E0494,caught
+E0637,src/engine.v,129,INT,number 7 becomes 8,caught,engine bench: test_engine.mov_ops,,E0495,caught
+E0638,src/engine.v,130,INT,number 7 becomes 6,caught,engine bench: test_engine.mov_ops,,E0496,caught
+E0639,src/engine.v,130,INT,number 7 becomes 8,proven equal,the edited file alone,,E0497,proven equal
+E0640,src/engine.v,130,INT,number 0 becomes 1,caught,engine bench: test_engine.mov_ops,,E0498,caught
+E0641,src/engine.v,130,SWAP,mval replaced by msrc,does not compile,,,E0499,does not compile
+E0642,src/engine.v,130,STUCK,mval stuck at 0,caught,engine bench: test_engine.mov_ops,,E0500,caught
+E0643,src/engine.v,130,STUCK,mval stuck at all ones,caught,engine bench: test_engine.mov_ops,,E0501,caught
+E0644,src/engine.v,130,REL,== becomes !=,caught,engine bench: test_engine.mov_ops,,E0502,caught
+E0645,src/engine.v,130,CONST,constant 2'd1 becomes 2'd0,caught,engine bench: test_engine.mov_ops,,E0503,caught
+E0646,src/engine.v,130,CONST,constant 2'd1 becomes 2'd2,caught,engine bench: test_engine.mov_ops,,E0504,caught
+E0647,src/engine.v,130,NEG,~ removed,caught,engine bench: test_engine.mov_ops,,E0505,caught
+E0648,src/engine.v,130,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0506,caught
+E0649,src/engine.v,130,REL,== becomes !=,caught,engine bench: test_engine.mov_ops,,E0507,caught
+E0650,src/engine.v,130,CONST,constant 2'd2 becomes 2'd1,caught,engine bench: test_engine.mov_ops,,E0508,caught
+E0651,src/engine.v,130,CONST,constant 2'd2 becomes 2'd3,caught,engine bench: test_engine.mov_ops,,E0509,caught
+E0652,src/engine.v,130,SWAP,msrc replaced by mrev,caught,engine bench: test_engine.mov_ops,,E0510,caught
+E0653,src/engine.v,133,STUCK,jpin stuck at 0,caught,engine bench: test_engine.jump_conditions,,E0511,caught
+E0654,src/engine.v,133,STUCK,jpin stuck at all ones,caught,engine bench: test_engine_random.random_programs,,E0512,caught
+E0655,src/engine.v,133,SWAP,jmppin replaced by pidx,caught,engine bench: test_engine.jump_conditions,,E0513,caught
+E0656,src/engine.v,134,SWAP,taken replaced by jpin,does not compile,,,E0514,does not compile
+E0657,src/engine.v,134,STUCK,taken stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0515,caught
+E0658,src/engine.v,134,STUCK,taken stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0516,caught
+E0659,src/engine.v,134,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0517,caught
+E0660,src/engine.v,134,CONST,constant 3'd0 becomes 3'd1,caught,engine bench: test_engine.jump_conditions,,E0518,caught
+E0661,src/engine.v,134,CONST,constant 1'b1 becomes 1'b0,caught,engine bench: test_engine.loop_count_and_delay,,E0519,caught
+E0662,src/engine.v,135,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0520,caught
+E0663,src/engine.v,135,CONST,constant 3'd1 becomes 3'd0,caught,engine bench: test_engine.jump_conditions,,E0521,caught
+E0664,src/engine.v,135,CONST,constant 3'd1 becomes 3'd2,caught,engine bench: test_engine.loop_count_and_delay,,E0522,caught
+E0665,src/engine.v,135,SWAP,x replaced by isr,caught,engine bench: test_engine.jump_conditions,,E0523,caught
+E0666,src/engine.v,135,SWAP,x replaced by y,caught,engine bench: test_engine.jump_conditions,,E0524,caught
+E0667,src/engine.v,135,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0525,caught
+E0668,src/engine.v,135,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.jump_conditions,,E0526,caught
+E0669,src/engine.v,136,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0527,caught
+E0670,src/engine.v,136,CONST,constant 3'd2 becomes 3'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0528,caught
+E0671,src/engine.v,136,CONST,constant 3'd2 becomes 3'd3,caught,engine bench: test_engine.loop_count_and_delay,,E0529,caught
+E0672,src/engine.v,136,SWAP,x replaced by isr,caught,engine bench: test_engine.loop_count_and_delay,,E0530,caught
+E0673,src/engine.v,136,SWAP,x replaced by y,caught,engine bench: test_engine.loop_count_and_delay,,E0531,caught
+E0674,src/engine.v,136,REL,!= becomes ==,caught,engine bench: test_engine.loop_count_and_delay,,E0532,caught
+E0675,src/engine.v,136,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0533,caught
+E0676,src/engine.v,137,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0534,caught
+E0677,src/engine.v,137,CONST,constant 3'd3 becomes 3'd2,caught,engine bench: test_engine.jump_conditions,,E0535,caught
+E0678,src/engine.v,137,CONST,constant 3'd3 becomes 3'd4,caught,engine bench: test_engine.jump_conditions,,E0536,caught
+E0679,src/engine.v,137,SWAP,y replaced by osr,caught,engine bench: test_engine_random.random_programs,,E0537,caught
+E0680,src/engine.v,137,SWAP,y replaced by x,caught,engine bench: test_engine_random.random_programs,,E0538,caught
+E0681,src/engine.v,137,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0539,caught
+E0682,src/engine.v,137,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.jump_conditions,,E0540,caught
+E0683,src/engine.v,138,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0541,caught
+E0684,src/engine.v,138,CONST,constant 3'd4 becomes 3'd3,caught,engine bench: test_engine.jump_conditions,,E0542,caught
+E0685,src/engine.v,138,CONST,constant 3'd4 becomes 3'd5,caught,engine bench: test_engine.jump_conditions,,E0543,caught
+E0686,src/engine.v,138,SWAP,y replaced by osr,caught,engine bench: test_engine.jump_conditions,,E0544,caught
+E0687,src/engine.v,138,SWAP,y replaced by x,caught,engine bench: test_engine.jump_conditions,,E0545,caught
+E0688,src/engine.v,138,REL,!= becomes ==,caught,engine bench: test_engine.jump_conditions,,E0546,caught
+E0689,src/engine.v,138,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.jump_conditions,,E0547,caught
+E0690,src/engine.v,139,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0548,caught
+E0691,src/engine.v,139,CONST,constant 3'd5 becomes 3'd4,caught,engine bench: test_engine_random.random_programs,,E0549,caught
+E0692,src/engine.v,139,CONST,constant 3'd5 becomes 3'd6,caught,engine bench: test_engine_random.random_programs,,E0550,caught
+E0693,src/engine.v,139,SWAP,x replaced by isr,caught,engine bench: test_engine.jump_conditions,,E0551,caught
+E0694,src/engine.v,139,SWAP,x replaced by y,caught,engine bench: test_engine_random.random_programs,,E0552,caught
+E0695,src/engine.v,139,REL,!= becomes ==,caught,engine bench: test_engine.jump_conditions,,E0553,caught
+E0696,src/engine.v,139,SWAP,y replaced by osr,caught,engine bench: test_engine.jump_conditions,,E0554,caught
+E0697,src/engine.v,139,SWAP,y replaced by x,caught,engine bench: test_engine_random.random_programs,,E0555,caught
+E0698,src/engine.v,140,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0556,caught
+E0699,src/engine.v,140,CONST,constant 3'd6 becomes 3'd5,caught,engine bench: test_engine.jump_conditions,,E0557,caught
+E0700,src/engine.v,140,CONST,constant 3'd6 becomes 3'd7,caught,engine bench: test_engine.jump_conditions,,E0558,caught
+E0701,src/engine.v,140,NEG,! removed,caught,engine bench: test_engine.jump_conditions,,E0559,caught
+E0702,src/engine.v,142,INT,number 5 becomes 4,caught,engine bench: test_engine.pc_runs_through_two_pages,,E0560,caught
+E0703,src/engine.v,142,INT,number 5 becomes 6,proven equal,the edited file alone,,E0561,proven equal
+E0704,src/engine.v,142,INT,number 0 becomes 1,caught,engine bench: test_engine.pc_runs_through_two_pages,,E0562,caught
+E0705,src/engine.v,142,TERN,ternary condition negated (arms swapped),caught,engine bench: test_engine.loop_count_and_delay,,E0563,caught
+E0706,src/engine.v,142,STUCK,pc_next stuck at 0,caught,engine bench: test_engine.loop_count_and_delay,,E0564,caught
+E0707,src/engine.v,142,STUCK,pc_next stuck at all ones,caught,engine bench: test_engine.loop_count_and_delay,,E0565,caught
+E0708,src/engine.v,142,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0566,caught
+E0709,src/engine.v,142,LOGIC,&& becomes ||,caught,engine bench: test_engine.loop_count_and_delay,,E0567,caught
+E0710,src/engine.v,142,SWAP,taken replaced by jpin,caught,engine bench: test_engine.loop_count_and_delay,,E0568,caught
+E0711,src/engine.v,142,SWAP,pc replaced by pc_next,caught,engine bench: test_engine_random.random_programs,,E0569,caught
+E0712,src/engine.v,142,INT,number 5 becomes 4,caught,engine bench: test_engine.jump_conditions,,E0570,caught
+E0713,src/engine.v,142,INT,number 5 becomes 6,caught,engine bench: test_engine.loop_count_and_delay,,E0571,caught
+E0714,src/engine.v,142,SWAP,target replaced by imm,caught,engine bench: test_engine.jump_conditions,,E0572,caught
+E0715,src/engine.v,142,SWAP,pc replaced by pc_next,caught,engine bench (the simulation hangs),,E0573,caught
+E0716,src/engine.v,142,ARITH,+ becomes -,caught,engine bench: test_engine.loop_count_and_delay,,E0574,caught
+E0717,src/engine.v,142,CONST,constant 6'd1 becomes 6'd0,caught,engine bench: test_engine.loop_count_and_delay,,E0575,caught
+E0718,src/engine.v,142,CONST,constant 6'd1 becomes 6'd2,caught,engine bench: test_engine.loop_count_and_delay,,E0576,caught
+E0719,src/engine.v,146,EDGE,posedge becomes negedge,caught,engine bench: test_engine.loop_count_and_delay,,E0577,caught
+E0720,src/engine.v,147,NEG,! removed,caught,engine bench: test_engine.loop_count_and_delay,,E0578,caught
+E0721,src/engine.v,147,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0579,caught
+E0722,src/engine.v,147,COND,if condition always false,caught,engine bench: test_engine.loop_count_and_delay,,E0580,caught
+E0723,src/engine.v,147,COND,if condition always true,caught,engine bench: test_engine.loop_count_and_delay,,E0581,caught
+E0724,src/engine.v,148,SWAP,pc replaced by pc_next,does not compile,,,E0582,does not compile
+E0725,src/engine.v,148,DEL,assignment to pc deleted,caught,engine bench: test_engine.loop_count_and_delay,,E0583,caught
+E0726,src/engine.v,148,CONST,constant 6'd0 becomes 6'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0584,caught
+E0727,src/engine.v,149,SWAP,x replaced by isr,caught,engine bench: test_engine_random.random_programs,,E0585,caught
+E0728,src/engine.v,149,SWAP,x replaced by y,caught,engine bench: test_engine_random.random_programs,,E0586,caught
+E0729,src/engine.v,149,DEL,assignment to x deleted,caught,engine bench: test_engine_random.random_programs,,E0587,caught
+E0730,src/engine.v,149,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0588,caught
+E0731,src/engine.v,150,SWAP,y replaced by osr,caught,engine bench: test_engine_random.random_programs,,E0589,caught
+E0732,src/engine.v,150,SWAP,y replaced by x,caught,engine bench: test_engine_random.random_programs,,E0590,caught
+E0733,src/engine.v,150,DEL,assignment to y deleted,caught,engine bench: test_engine_random.random_programs,,E0591,caught
+E0734,src/engine.v,150,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0592,caught
+E0735,src/engine.v,151,SWAP,isr replaced by osr,caught,engine bench: test_engine_random.random_programs,,E0593,caught
+E0736,src/engine.v,151,DEL,assignment to isr deleted,caught,engine bench: test_engine_random.random_programs,,E0594,caught
+E0737,src/engine.v,151,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.crc_ignores_the_spare_bits_of_arg,,E0595,caught
+E0738,src/engine.v,152,SWAP,osr replaced by isr,caught,engine bench: test_engine_random.random_programs,,E0596,caught
+E0739,src/engine.v,152,DEL,assignment to osr deleted,caught,engine bench: test_engine_random.random_programs,,E0597,caught
+E0740,src/engine.v,152,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0598,caught
+E0741,src/engine.v,153,SWAP,crc replaced by poly,does not compile,,,,
+E0742,src/engine.v,153,DEL,assignment to crc deleted,caught,engine bench: test_engine.loop_count_and_delay,,,
+E0743,src/engine.v,153,CONST,constant 16'd0 becomes 16'd1,caught,engine bench: test_engine.loop_count_and_delay,,,
+E0744,src/engine.v,154,DEL,assignment to delay deleted,caught,engine bench: test_engine_random.random_programs,,E0599,caught
+E0745,src/engine.v,154,CONST,constant 4'd0 becomes 4'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0600,caught
+E0746,src/engine.v,155,DEL,assignment to stalled deleted,caught,engine bench: test_engine_random.random_programs,,E0601,caught
+E0747,src/engine.v,155,CONST,constant 1'b0 becomes 1'b1,caught,engine bench: test_engine.sparse_ticks,,E0602,caught
+E0748,src/engine.v,156,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0603,caught
+E0749,src/engine.v,156,COND,if condition always false,caught,engine bench: test_engine.clr_restarts_at_start_pc,,E0604,caught
+E0750,src/engine.v,156,COND,if condition always true,caught,engine bench: test_engine.loop_count_and_delay,,E0605,caught
+E0751,src/engine.v,157,SWAP,pc replaced by pc_next,does not compile,,,E0606,does not compile
+E0752,src/engine.v,157,DEL,assignment to pc deleted,caught,engine bench: test_engine.clr_restarts_at_start_pc,,E0607,caught
+E0753,src/engine.v,157,SWAP,start_pc replaced by pc,caught,engine bench: test_engine.clr_restarts_at_start_pc,,E0608,caught
+E0754,src/engine.v,158,SWAP,x replaced by isr,caught,engine bench: test_engine_random.random_programs,,E0609,caught
+E0755,src/engine.v,158,SWAP,x replaced by y,caught,engine bench: test_engine_random.random_programs,,E0610,caught
+E0756,src/engine.v,158,DEL,assignment to x deleted,caught,engine bench: test_engine_random.random_programs,,E0611,caught
+E0757,src/engine.v,158,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0612,caught
+E0758,src/engine.v,159,SWAP,y replaced by osr,caught,engine bench: test_engine_random.random_programs,,E0613,caught
+E0759,src/engine.v,159,SWAP,y replaced by x,caught,engine bench: test_engine_random.random_programs,,E0614,caught
+E0760,src/engine.v,159,DEL,assignment to y deleted,caught,engine bench: test_engine_random.random_programs,,E0615,caught
+E0761,src/engine.v,159,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0616,caught
+E0762,src/engine.v,160,SWAP,isr replaced by osr,caught,engine bench: test_engine_random.random_programs,,E0617,caught
+E0763,src/engine.v,160,DEL,assignment to isr deleted,caught,engine bench: test_engine_random.random_programs,,E0618,caught
+E0764,src/engine.v,160,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0619,caught
+E0765,src/engine.v,161,SWAP,osr replaced by isr,caught,engine bench: test_engine_random.random_programs,,E0620,caught
+E0766,src/engine.v,161,DEL,assignment to osr deleted,caught,engine bench: test_engine_random.random_programs,,E0621,caught
+E0767,src/engine.v,161,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine_random.random_programs,,E0622,caught
+E0768,src/engine.v,162,SWAP,crc replaced by poly,does not compile,,,,
+E0769,src/engine.v,162,DEL,assignment to crc deleted,caught,engine bench: test_engine.clr_clears_crc_also_in_the_clock_of_a_crc_instruction,,,
+E0770,src/engine.v,162,CONST,constant 16'd0 becomes 16'd1,caught,engine bench: test_engine.clr_restarts_at_start_pc,,,
+E0771,src/engine.v,163,DEL,assignment to delay deleted,caught,engine bench: test_engine_random.random_programs,,E0623,caught
+E0772,src/engine.v,163,CONST,constant 4'd0 becomes 4'd1,caught,engine bench: test_engine.clr_restarts_at_start_pc,,E0624,caught
+E0773,src/engine.v,164,DEL,assignment to stalled deleted,caught,engine bench: test_engine_random.random_programs,,E0625,caught
+E0774,src/engine.v,164,CONST,constant 1'b0 becomes 1'b1,caught,engine bench: test_engine.clr_restarts_at_start_pc,,E0626,caught
+E0775,src/engine.v,165,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0627,caught
+E0776,src/engine.v,165,COND,if condition always false,caught,engine bench: test_engine.loop_count_and_delay,,E0628,caught
+E0777,src/engine.v,165,COND,if condition always true,caught,engine bench: test_engine.sparse_ticks,,E0629,caught
+E0778,src/engine.v,165,SWAP,tick replaced by exec,caught,engine bench: test_engine.loop_count_and_delay,,E0630,caught
+E0779,src/engine.v,166,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0631,caught
+E0780,src/engine.v,166,COND,if condition always false,caught,engine bench: test_engine.loop_count_and_delay,,E0632,caught
+E0781,src/engine.v,166,COND,if condition always true,caught,engine bench: test_engine.loop_count_and_delay,,E0633,caught
+E0782,src/engine.v,166,REL,!= becomes ==,caught,engine bench: test_engine.loop_count_and_delay,,E0634,caught
+E0783,src/engine.v,166,CONST,constant 4'd0 becomes 4'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0635,caught
+E0784,src/engine.v,167,DEL,assignment to delay deleted,caught,engine bench: test_engine.loop_count_and_delay,,E0636,caught
+E0785,src/engine.v,167,ARITH,- becomes +,caught,engine bench: test_engine.loop_count_and_delay,,E0637,caught
+E0786,src/engine.v,167,CONST,constant 4'd1 becomes 4'd0,caught,engine bench: test_engine.loop_count_and_delay,,E0638,caught
+E0787,src/engine.v,167,CONST,constant 4'd1 becomes 4'd2,caught,engine bench: test_engine.loop_count_and_delay,,E0639,caught
+E0788,src/engine.v,168,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0640,caught
+E0789,src/engine.v,168,COND,if condition always false,caught,engine bench: test_engine.wait_stalls_then_delays,,E0641,caught
+E0790,src/engine.v,168,COND,if condition always true,caught,engine bench: test_engine.loop_count_and_delay,,E0642,caught
+E0791,src/engine.v,168,SWAP,stall replaced by stalled,caught,engine bench: test_engine.wait_stalls_then_delays,,E0643,caught
+E0792,src/engine.v,169,DEL,assignment to stalled deleted,caught,engine bench: test_engine.wait_stalls_then_delays,,E0644,caught
+E0793,src/engine.v,169,CONST,constant 1'b1 becomes 1'b0,caught,engine bench: test_engine.wait_stalls_then_delays,,E0645,caught
+E0794,src/engine.v,171,DEL,assignment to stalled deleted,caught,engine bench: test_engine.wait_stalls_then_delays,,E0646,caught
+E0795,src/engine.v,171,CONST,constant 1'b0 becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,E0647,caught
+E0796,src/engine.v,172,SWAP,pc replaced by pc_next,does not compile,,,E0648,does not compile
+E0797,src/engine.v,172,DEL,assignment to pc deleted,caught,engine bench: test_engine.loop_count_and_delay,,E0649,caught
+E0798,src/engine.v,173,DEL,assignment to delay deleted,caught,engine bench: test_engine.loop_count_and_delay,,E0650,caught
+E0799,src/engine.v,173,SWAP,dly replaced by delay,caught,engine bench: test_engine.loop_count_and_delay,,E0651,caught
+E0800,src/engine.v,175,SWAP,taken replaced by jpin,caught,engine bench: test_engine.loop_count_and_delay,,E0652,caught
+E0801,src/engine.v,175,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0653,caught
+E0802,src/engine.v,175,COND,if condition always false,caught,engine bench: test_engine.loop_count_and_delay,,E0654,caught
+E0803,src/engine.v,175,COND,if condition always true,caught,engine bench: test_engine.jump_conditions,,E0655,caught
+E0804,src/engine.v,175,LOGIC,&& becomes ||,caught,engine bench: test_engine.jump_conditions,,E0656,caught
+E0805,src/engine.v,175,REL,== becomes !=,caught,engine bench: test_engine.loop_count_and_delay,,E0657,caught
+E0806,src/engine.v,175,CONST,constant 3'd2 becomes 3'd1,caught,engine bench: test_engine.loop_count_and_delay,,E0658,caught
+E0807,src/engine.v,175,CONST,constant 3'd2 becomes 3'd3,caught,engine bench: test_engine.loop_count_and_delay,,E0659,caught
+E0808,src/engine.v,175,SWAP,x replaced by isr,caught,engine bench: test_engine.loop_count_and_delay,,E0660,caught
+E0809,src/engine.v,175,SWAP,x replaced by y,caught,engine bench: test_engine.loop_count_and_delay,,E0661,caught
+E0810,src/engine.v,175,DEL,assignment to x deleted,caught,engine bench: test_engine.loop_count_and_delay,,E0662,caught
+E0811,src/engine.v,175,SWAP,x replaced by isr,caught,engine bench: test_engine.loop_count_and_delay,,E0663,caught
+E0812,src/engine.v,175,SWAP,x replaced by y,caught,engine bench: test_engine.loop_count_and_delay,,E0664,caught
+E0813,src/engine.v,175,ARITH,- becomes +,caught,engine bench: test_engine.loop_count_and_delay,,E0665,caught
+E0814,src/engine.v,175,CONST,constant 8'd1 becomes 8'd0,caught,engine bench: test_engine.loop_count_and_delay,,E0666,caught
+E0815,src/engine.v,175,CONST,constant 8'd1 becomes 8'd2,caught,engine bench: test_engine.loop_count_and_delay,,E0667,caught
+E0816,src/engine.v,176,SWAP,taken replaced by jpin,caught,engine bench: test_engine.jump_conditions,,E0668,caught
+E0817,src/engine.v,176,COND,if condition negated,caught,engine bench: test_engine.jump_conditions,,E0669,caught
+E0818,src/engine.v,176,COND,if condition always false,caught,engine bench: test_engine.jump_conditions,,E0670,caught
+E0819,src/engine.v,176,COND,if condition always true,caught,engine bench: test_engine.jump_conditions,,E0671,caught
+E0820,src/engine.v,176,LOGIC,&& becomes ||,caught,engine bench: test_engine.jump_conditions,,E0672,caught
+E0821,src/engine.v,176,REL,== becomes !=,caught,engine bench: test_engine.jump_conditions,,E0673,caught
+E0822,src/engine.v,176,CONST,constant 3'd4 becomes 3'd3,caught,engine bench: test_engine.jump_conditions,,E0674,caught
+E0823,src/engine.v,176,CONST,constant 3'd4 becomes 3'd5,caught,engine bench: test_engine.jump_conditions,,E0675,caught
+E0824,src/engine.v,176,SWAP,y replaced by osr,caught,engine bench: test_engine.jump_conditions,,E0676,caught
+E0825,src/engine.v,176,SWAP,y replaced by x,caught,engine bench: test_engine.jump_conditions,,E0677,caught
+E0826,src/engine.v,176,DEL,assignment to y deleted,caught,engine bench: test_engine.jump_conditions,,E0678,caught
+E0827,src/engine.v,176,SWAP,y replaced by osr,caught,engine bench: test_engine.jump_conditions,,E0679,caught
+E0828,src/engine.v,176,SWAP,y replaced by x,caught,engine bench: test_engine.jump_conditions,,E0680,caught
+E0829,src/engine.v,176,ARITH,- becomes +,caught,engine bench: test_engine.jump_conditions,,E0681,caught
+E0830,src/engine.v,176,CONST,constant 8'd1 becomes 8'd0,caught,engine bench: test_engine.jump_conditions,,E0682,caught
+E0831,src/engine.v,176,CONST,constant 8'd1 becomes 8'd2,caught,engine bench: test_engine.jump_conditions,,E0683,caught
+E0832,src/engine.v,177,SWAP,isr replaced by osr,caught,engine bench: test_engine.in_lsb_first,,E0684,caught
+E0833,src/engine.v,177,DEL,assignment to isr deleted,caught,engine bench: test_engine.in_lsb_first,,E0685,caught
+E0834,src/engine.v,177,SWAP,isr_in replaced by osr_out,caught,engine bench: test_engine.in_lsb_first,,E0686,caught
+E0835,src/engine.v,178,SWAP,osr replaced by isr,caught,engine bench: test_engine.out_lsb_first,,E0687,caught
+E0836,src/engine.v,178,DEL,assignment to osr deleted,caught,engine bench: test_engine.out_lsb_first,,E0688,caught
+E0837,src/engine.v,178,SWAP,osr_out replaced by osr_in,caught,engine bench: test_engine.out_lsb_first,,E0689,caught
+E0838,src/engine.v,179,SWAP,isr replaced by osr,caught,engine bench: test_engine.push_drop_then_block,,E0690,caught
+E0839,src/engine.v,179,DEL,assignment to isr deleted,caught,engine bench: test_engine.push_drop_then_block,,E0691,caught
+E0840,src/engine.v,179,CONST,constant 8'd0 becomes 8'd1,caught,engine bench: test_engine.push_drop_then_block,,E0692,caught
+E0841,src/engine.v,180,SWAP,osr replaced by isr,caught,engine bench: test_engine.out_lsb_first,,E0693,caught
+E0842,src/engine.v,180,DEL,assignment to osr deleted,caught,engine bench: test_engine.out_lsb_first,,E0694,caught
+E0843,src/engine.v,180,SWAP,osr_in replaced by isr_in,caught,engine bench: test_engine.out_lsb_first,,E0695,caught
+E0844,src/engine.v,181,COND,if condition negated,caught,engine bench: test_engine.mov_ops,,E0696,caught
+E0845,src/engine.v,181,COND,if condition always false,caught,engine bench: test_engine.mov_ops,,E0697,caught
+E0846,src/engine.v,181,COND,if condition always true,caught,engine bench: test_engine.reserved_encodings_are_nops,,E0698,caught
+E0847,src/engine.v,183,CONST,constant 3'd0 becomes 3'd1,caught,engine bench: test_engine.mov_ops,,E0699,caught
+E0848,src/engine.v,183,SWAP,x replaced by isr,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,E0700,caught
+E0849,src/engine.v,183,SWAP,x replaced by y,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,E0701,caught
+E0850,src/engine.v,183,DEL,assignment to x deleted,caught,engine bench: test_engine.crc_ones_width_shift_and_mov_sources,,E0702,caught
+E0851,src/engine.v,183,SWAP,mval replaced by msrc,caught,engine bench: test_engine_random.random_programs,,E0703,caught
+E0852,src/engine.v,184,CONST,constant 3'd1 becomes 3'd0,caught,engine bench: test_engine.mov_ops,,E0704,caught
+E0853,src/engine.v,184,CONST,constant 3'd1 becomes 3'd2,caught,engine bench: test_engine.mov_ops,,E0705,caught
+E0854,src/engine.v,184,SWAP,y replaced by osr,caught,engine bench: test_engine.mov_ops,,E0706,caught
+E0855,src/engine.v,184,SWAP,y replaced by x,caught,engine bench: test_engine.mov_ops,,E0707,caught
+E0856,src/engine.v,184,DEL,assignment to y deleted,caught,engine bench: test_engine.mov_ops,,E0708,caught
+E0857,src/engine.v,184,SWAP,mval replaced by msrc,caught,engine bench: test_engine.mov_ops,,E0709,caught
+E0858,src/engine.v,185,CONST,constant 3'd2 becomes 3'd1,caught,engine bench: test_engine.mov_ops,,E0710,caught
+E0859,src/engine.v,185,CONST,constant 3'd2 becomes 3'd3,caught,engine bench: test_engine.mov_ops,,E0711,caught
+E0860,src/engine.v,185,SWAP,isr replaced by osr,caught,engine bench: test_engine.mov_ops,,E0712,caught
+E0861,src/engine.v,185,DEL,assignment to isr deleted,caught,engine bench: test_engine.mov_ops,,E0713,caught
+E0862,src/engine.v,185,SWAP,mval replaced by msrc,caught,engine bench: test_engine.mov_ops,,E0714,caught
+E0863,src/engine.v,186,CONST,constant 3'd3 becomes 3'd2,caught,engine bench: test_engine.mov_ops,,E0715,caught
+E0864,src/engine.v,186,CONST,constant 3'd3 becomes 3'd4,caught,engine bench: test_engine.mov_ops,,E0716,caught
+E0865,src/engine.v,186,SWAP,osr replaced by isr,caught,engine bench: test_engine.mov_ops,,E0717,caught
+E0866,src/engine.v,186,DEL,assignment to osr deleted,caught,engine bench: test_engine.mov_ops,,E0718,caught
+E0867,src/engine.v,186,SWAP,mval replaced by msrc,caught,engine bench: test_engine.mov_ops,,E0719,caught
+E0868,src/engine.v,189,COND,if condition negated,caught,engine bench: test_engine.loop_count_and_delay,,E0720,caught
+E0869,src/engine.v,189,COND,if condition always false,caught,engine bench: test_engine.jump_conditions,,E0721,caught
+E0870,src/engine.v,189,COND,if condition always true,caught,engine bench: test_engine.loop_count_and_delay,,E0722,caught
+E0871,src/engine.v,189,SWAP,y replaced by osr,caught,engine bench: test_engine.jump_conditions,,E0723,caught
+E0872,src/engine.v,189,SWAP,y replaced by x,caught,engine bench: test_engine.jump_conditions,,E0724,caught
+E0873,src/engine.v,189,DEL,assignment to y deleted,caught,engine bench: test_engine.jump_conditions,,E0725,caught
+E0874,src/engine.v,189,CONST,constant 1'b0 becomes 1'b1,caught,engine bench: test_engine.jump_conditions,,E0726,caught
+E0875,src/engine.v,190,SWAP,x replaced by isr,caught,engine bench: test_engine.loop_count_and_delay,,E0727,caught
+E0876,src/engine.v,190,SWAP,x replaced by y,caught,engine bench: test_engine.loop_count_and_delay,,E0728,caught
+E0877,src/engine.v,190,DEL,assignment to x deleted,caught,engine bench: test_engine.loop_count_and_delay,,E0729,caught
+E0878,src/engine.v,190,CONST,constant 1'b0 becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,E0730,caught
+E0879,src/engine.v,191,SWAP,crc replaced by poly,does not compile,,,,
+E0880,src/engine.v,191,DEL,assignment to crc deleted,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+E0881,src/engine.v,191,SWAP,crc_next replaced by crc_step,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
 P0001,src/project.v,14,INT,number 4 becomes 3,caught,make: test_reach_chip.clkdiv_counts_with_all_sixteen_bits,,P0001,caught
 P0002,src/project.v,14,INT,number 4 becomes 5,proven harmless,harmless.py,"a fifth engine is built that no 2-bit address reaches, so it never runs (the layout would grow)",P0002,passes every suite
 P0003,src/project.v,16,INT,number 7 becomes 6,caught,make: test_reach_chip.clkdiv_counts_with_all_sixteen_bits,,P0003,caught
@@ -912,8 +912,8 @@ P0029,src/project.v,29,COND,if condition always true,caught,make: test_reach_chi
 P0030,src/project.v,30,SWAP,in_s1 replaced by in_s2,proven harmless,harmless.py,first synchronizer stage not reset: one old sample reaches the host port two clocks after reset; with CS high and SCK low during reset nothing differs,P0030,passes every suite
 P0031,src/project.v,30,DEL,assignment to in_s1 deleted,proven harmless,harmless.py,first synchronizer stage not reset: one old sample reaches the host port two clocks after reset; with CS high and SCK low during reset nothing differs,P0031,passes every suite
 P0032,src/project.v,30,CONST,constant 16'd0 becomes 16'd1,proven harmless,harmless.py,"input 0 reads 1 in the second clock after reset, when no engine runs yet",P0032,passes every suite
-P0033,src/project.v,31,SWAP,in_s2 replaced by in_s1,passes every suite,,"A gap in the tests. The second synchronizer stage keeps its value through a reset. If that was CS low and SCK high, as in a frame that the reset breaks off, MISO reads 1 for one clock after the reset, with CS high",P0033,passes every suite
-P0034,src/project.v,31,DEL,assignment to in_s2 deleted,passes every suite,,The same as P0033,P0034,passes every suite
+P0033,src/project.v,31,SWAP,in_s2 replaced by in_s1,caught,make: test_host_timing_chip.miso_reads_0_from_the_reset_of_a_frame_on,,P0033,passes every suite
+P0034,src/project.v,31,DEL,assignment to in_s2 deleted,caught,make: test_host_timing_chip.miso_reads_0_from_the_reset_of_a_frame_on,,P0034,passes every suite
 P0035,src/project.v,31,CONST,constant 16'd0 becomes 16'd1,proven harmless,harmless.py,"input 0 reads 1 in the first clock after reset, when no engine runs yet",P0035,passes every suite
 P0036,src/project.v,33,SWAP,in_s1 replaced by in_s2,caught,make: test_reach_chip.clkdiv_counts_with_all_sixteen_bits,,P0036,caught
 P0037,src/project.v,33,DEL,assignment to in_s1 deleted,caught,make: test_reach_chip.clkdiv_counts_with_all_sixteen_bits,,P0037,caught
@@ -941,7 +941,7 @@ P0058,src/project.v,43,INT,number 7 becomes 8,proven equal,whole chip,,P0058,pro
 P0059,src/project.v,43,INT,number 0 becomes 1,caught,make: test_reach_chip.links_take_every_engine_as_a_source,,P0059,caught
 P0060,src/project.v,43,SWAP,status_sel replaced by rx_head_sel,does not compile,,,P0060,does not compile
 P0061,src/project.v,43,SWAP,rx_head_sel replaced by status_sel,does not compile,,,P0061,does not compile
-P0062,src/project.v,47,SWAP,in_s2 replaced by in_s1,passes every suite,,"A gap in the tests. CS reaches the host port one clock before SCK does. A host may lower SCK 2 clocks before CS, and the synchronizer may take that edge one clock late. Then the port sees SCK fall inside the frame, and the reply comes one bit early. The benches move a pin only between clock edges, where nothing is taken late",P0062,passes every suite
+P0062,src/project.v,47,SWAP,in_s2 replaced by in_s1,caught,make: test_host_timing_chip.an_sck_fall_before_cs_falls_is_no_part_of_the_frame,,P0062,passes every suite
 P0063,src/project.v,47,INT,number 5 becomes 4,caught,make: test_reach_chip.clkdiv_counts_with_all_sixteen_bits,,P0063,caught
 P0064,src/project.v,47,INT,number 5 becomes 6,caught,make: test_reach_chip.clkdiv_counts_with_all_sixteen_bits,,P0064,caught
 P0065,src/project.v,47,SWAP,in_s2 replaced by in_s1,caught,make: test_reach_chip.clkdiv_counts_with_all_sixteen_bits,,P0065,caught
@@ -1774,16 +1774,16 @@ H0080,src/host_port.v,38,INT,number 0 becomes 1,caught,make: test_reach_chip.clk
 H0081,src/host_port.v,40,EDGE,posedge becomes negedge,caught,make: test_reach_chip.clkdiv_counts_with_all_sixteen_bits,,H0081,caught
 H0082,src/host_port.v,41,NEG,! removed,caught,make: test_reach_chip.clkdiv_counts_with_all_sixteen_bits,,H0082,caught
 H0083,src/host_port.v,41,COND,if condition negated,caught,make: test_reach_chip.clkdiv_counts_with_all_sixteen_bits,,H0083,caught
-H0084,src/host_port.v,41,COND,if condition always false,caught,long random run: test_random.random_traffic,,H0084,caught
+H0084,src/host_port.v,41,COND,if condition always false,caught,make: test_host_timing_chip.miso_reads_0_from_the_reset_of_a_frame_on,,H0084,caught
 H0085,src/host_port.v,41,COND,if condition always true,caught,make: test_reach_chip.clkdiv_counts_with_all_sixteen_bits,,H0085,caught
 H0086,src/host_port.v,42,SWAP,sck_d replaced by sck,does not compile,,,H0086,does not compile
-H0087,src/host_port.v,42,DEL,assignment to sck_d deleted,caught,long random run: test_random.random_traffic,,H0087,caught
-H0088,src/host_port.v,42,CONST,constant 1'b0 becomes 1'b1,passes every suite,,"A gap in the tests. The port takes the first clock after a reset for the end of an SCK pulse and shifts the reply by one bit. MISO reads 1 for two clocks with CS high, where docs/isa-v1.md says 0. A host reads MISO only in a frame, and no test looks at it there",H0088,passes every suite
+H0087,src/host_port.v,42,DEL,assignment to sck_d deleted,caught,make: test_host_timing_chip.miso_reads_0_from_the_reset_of_a_frame_on,,H0087,caught
+H0088,src/host_port.v,42,CONST,constant 1'b0 becomes 1'b1,caught,make: test_host_timing_chip.miso_reads_0_from_the_reset_of_a_frame_on,,H0088,passes every suite
 H0089,src/host_port.v,43,SWAP,sh_in replaced by sh_out,caught,long random run: test_random.random_traffic,,H0089,caught
 H0090,src/host_port.v,43,DEL,assignment to sh_in deleted,caught,long random run: test_random.random_traffic,,H0090,caught
 H0091,src/host_port.v,43,CONST,constant 24'd0 becomes 24'd1,proven harmless,harmless.py,"sh_in is replaced by the 24 bits of a frame before cmd, eng or data are used",H0091,passes every suite
-H0092,src/host_port.v,44,SWAP,sh_out replaced by sh_in,caught,long random run: test_random.random_traffic,,H0092,caught
-H0093,src/host_port.v,44,DEL,assignment to sh_out deleted,caught,long random run: test_random.random_traffic,,H0093,caught
+H0092,src/host_port.v,44,SWAP,sh_out replaced by sh_in,caught,make: test_host_timing_chip.miso_reads_0_from_the_reset_of_a_frame_on,,H0092,caught
+H0093,src/host_port.v,44,DEL,assignment to sh_out deleted,caught,make: test_host_timing_chip.miso_reads_0_from_the_reset_of_a_frame_on,,H0093,caught
 H0094,src/host_port.v,44,CONST,constant 16'd0 becomes 16'd1,proven harmless,harmless.py,the 1 in bit 0 of the reply register is overwritten by the status latch at bit 8 before it can reach MISO,H0094,passes every suite
 H0095,src/host_port.v,45,DEL,assignment to cnt deleted,caught,long random run: test_random.random_traffic,,H0095,caught
 H0096,src/host_port.v,45,CONST,constant 5'd0 becomes 5'd1,proven harmless,harmless.py,bit counter starts at 1 after reset; CS high (required for 8 clocks after reset) clears it,H0096,passes every suite
@@ -2208,48 +2208,48 @@ F0310,src/fifo8.v,67,CONST,constant 4'd15 becomes 4'd14,caught,FIFO bench: test_
 F0311,src/fifo8.v,67,SWAP,m15 replaced by m0,caught,FIFO bench: test_fifo.fills_to_its_depth_and_keeps_the_order,,F0311,caught
 F0312,src/fifo8.v,67,DEL,assignment to m15 deleted,caught,FIFO bench: test_fifo.fills_to_its_depth_and_keeps_the_order,,F0312,caught
 F0313,src/fifo8.v,67,SWAP,wdata replaced by rdata,caught,FIFO bench: test_fifo.fills_to_its_depth_and_keeps_the_order,,F0313,caught
-ET01,src/engine.v,57,TERM,operand of && dropped: (dst <= 3'd3) becomes 1'b1,proven equal,the edited file alone,,,
-ET02,src/engine.v,57,TERM,operand of && dropped: (src != 3'd5) becomes 1'b1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
-ET03,src/engine.v,57,TERM,operand of && dropped: (mop != 2'd3) becomes 1'b1,caught,engine bench: test_engine_random.random_programs,,,
-ET04,src/engine.v,62,TERM,operand of || dropped: (op == WAIT && in_pins[pidx] != pol) becomes 1'b0,caught,engine bench: test_engine.wait_stalls_then_delays,,ET04,caught
-ET05,src/engine.v,62,TERM,operand of && dropped: op == WAIT becomes 1'b1,caught,engine bench: test_engine.out_lsb_first,,ET05,caught
-ET06,src/engine.v,62,TERM,operand of && dropped: in_pins[pidx] != pol becomes 1'b1,caught,engine bench: test_engine.wait_stalls_then_delays,,ET06,caught
-ET07,src/engine.v,63,TERM,operand of || dropped: (op == PULL && blk && tx_empty) becomes 1'b0,caught,engine bench: test_engine.pull_blocking_stalls,,ET07,caught
-ET08,src/engine.v,63,TERM,operand of && dropped: op == PULL becomes 1'b1,caught,engine bench: test_engine.in_lsb_first,,ET08,caught
-ET09,src/engine.v,63,TERM,operand of && dropped: blk becomes 1'b1,caught,engine bench: test_engine.pull_noblock_takes_x,,ET09,caught
-ET10,src/engine.v,63,TERM,operand of && dropped: tx_empty becomes 1'b1,caught,engine bench: test_engine.out_lsb_first,,ET10,caught
-ET11,src/engine.v,64,TERM,operand of || dropped: (op == PUSH && blk && rx_full) becomes 1'b0,caught,engine bench: test_engine.push_drop_then_block,,ET11,caught
-ET12,src/engine.v,64,TERM,operand of && dropped: op == PUSH becomes 1'b1,caught,engine bench: test_engine_random.random_programs,,ET12,caught
-ET13,src/engine.v,64,TERM,operand of && dropped: blk becomes 1'b1,caught,engine bench: test_engine.push_drop_then_block,,ET13,caught
-ET14,src/engine.v,64,TERM,operand of && dropped: rx_full becomes 1'b1,caught,engine bench: test_engine.in_lsb_first,,ET14,caught
-ET15,src/engine.v,65,TERM,operand of && dropped: tick becomes 1'b1,caught,engine bench: test_engine.sparse_ticks,,ET15,caught
-ET16,src/engine.v,65,TERM,operand of && dropped: (delay == 4'd0) becomes 1'b1,caught,engine bench: test_engine.wait_stalls_then_delays,,ET16,caught
-ET17,src/engine.v,66,TERM,operand of && dropped: exec becomes 1'b1,caught,engine bench: test_engine.sparse_ticks,,ET17,caught
-ET18,src/engine.v,66,TERM,operand of && dropped: !stall becomes 1'b1,caught,engine bench: test_engine.push_drop_then_block,,ET18,caught
-ET19,src/engine.v,66,TERM,operand of && dropped: !clr becomes 1'b1,caught,engine bench: test_engine.clr_restarts_at_start_pc,,ET19,caught
-ET20,src/engine.v,75,TERM,operand of && dropped: fire becomes 1'b1,caught,engine bench: test_engine.sparse_ticks,,ET20,caught
-ET21,src/engine.v,75,TERM,operand of && dropped: (op == OUT || op == SETP) becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,ET21,caught
-ET22,src/engine.v,75,TERM,operand of || dropped: op == OUT becomes 1'b0,caught,engine bench: test_engine.out_lsb_first,,ET22,caught
-ET23,src/engine.v,75,TERM,operand of || dropped: op == SETP becomes 1'b0,caught,engine bench: test_engine.loop_count_and_delay,,ET23,caught
-ET24,src/engine.v,79,TERM,operand of && dropped: pin_wr becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,ET24,caught
-ET25,src/engine.v,79,TERM,operand of && dropped: !dir becomes 1'b1,caught,engine bench: test_engine.setp_and_out_direction,,ET25,caught
-ET26,src/engine.v,80,TERM,operand of && dropped: pin_wr becomes 1'b1,caught,engine bench: test_engine.jump_conditions,,ET26,caught
-ET27,src/engine.v,80,TERM,operand of && dropped: dir becomes 1'b1,caught,engine bench: test_engine.out_lsb_first,,ET27,caught
-ET28,src/engine.v,86,TERM,operand of && dropped: fire becomes 1'b1,caught,engine bench: test_engine.crc_keeps_still_in_a_delay_a_stall_and_between_ticks,,ET28,caught
-ET29,src/engine.v,86,TERM,operand of && dropped: (op == PULL) becomes 1'b1,caught,engine bench: test_engine.crc_osr_lsb_first,,ET29,caught
-ET30,src/engine.v,86,TERM,operand of && dropped: !tx_empty becomes 1'b1,caught,engine bench: test_engine.pull_noblock_takes_x,,ET30,caught
-ET31,src/engine.v,87,TERM,operand of && dropped: fire becomes 1'b1,caught,engine bench: test_engine_random.random_programs,,ET31,caught
-ET32,src/engine.v,87,TERM,operand of && dropped: (op == PUSH) becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,ET32,caught
-ET33,src/engine.v,87,TERM,operand of && dropped: !rx_full becomes 1'b1,caught,engine bench: test_engine.push_drop_then_block,,ET33,caught
-ET34,src/engine.v,88,TERM,operand of && dropped: fire becomes 1'b1,caught,engine bench: test_engine.push_drop_then_block,,ET34,caught
-ET35,src/engine.v,88,TERM,operand of && dropped: (op == PUSH) becomes 1'b1,caught,engine bench: test_engine.push_drop_then_block,,ET35,caught
-ET36,src/engine.v,88,TERM,operand of && dropped: rx_full becomes 1'b1,caught,engine bench: test_engine.in_lsb_first,,ET36,caught
-ET37,src/engine.v,141,TERM,operand of && dropped: op == JMP becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,ET37,caught
-ET38,src/engine.v,141,TERM,operand of && dropped: taken becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,ET38,caught
-ET39,src/engine.v,174,TERM,operand of && dropped: taken becomes 1'b1,caught,engine bench: test_engine_random.random_programs,,ET39,caught
-ET40,src/engine.v,174,TERM,operand of && dropped: cond == 3'd2 becomes 1'b1,caught,engine bench: test_engine.jump_conditions,,ET40,caught
-ET41,src/engine.v,175,TERM,operand of && dropped: taken becomes 1'b1,caught,engine bench: test_engine.jump_conditions,,ET41,caught
-ET42,src/engine.v,175,TERM,operand of && dropped: cond == 3'd4 becomes 1'b1,caught,engine bench: test_engine_random.random_programs,,ET42,caught
+ET01,src/engine.v,58,TERM,operand of && dropped: (dst <= 3'd3) becomes 1'b1,proven equal,the edited file alone,,,
+ET02,src/engine.v,58,TERM,operand of && dropped: (src != 3'd5) becomes 1'b1,caught,engine bench: test_engine.reserved_encodings_are_nops,,,
+ET03,src/engine.v,58,TERM,operand of && dropped: (mop != 2'd3) becomes 1'b1,caught,engine bench: test_engine_random.random_programs,,,
+ET04,src/engine.v,63,TERM,operand of || dropped: (op == WAIT && in_pins[pidx] != pol) becomes 1'b0,caught,engine bench: test_engine.wait_stalls_then_delays,,ET04,caught
+ET05,src/engine.v,63,TERM,operand of && dropped: op == WAIT becomes 1'b1,caught,engine bench: test_engine.out_lsb_first,,ET05,caught
+ET06,src/engine.v,63,TERM,operand of && dropped: in_pins[pidx] != pol becomes 1'b1,caught,engine bench: test_engine.wait_stalls_then_delays,,ET06,caught
+ET07,src/engine.v,64,TERM,operand of || dropped: (op == PULL && blk && tx_empty) becomes 1'b0,caught,engine bench: test_engine.pull_blocking_stalls,,ET07,caught
+ET08,src/engine.v,64,TERM,operand of && dropped: op == PULL becomes 1'b1,caught,engine bench: test_engine.in_lsb_first,,ET08,caught
+ET09,src/engine.v,64,TERM,operand of && dropped: blk becomes 1'b1,caught,engine bench: test_engine.pull_noblock_takes_x,,ET09,caught
+ET10,src/engine.v,64,TERM,operand of && dropped: tx_empty becomes 1'b1,caught,engine bench: test_engine.out_lsb_first,,ET10,caught
+ET11,src/engine.v,65,TERM,operand of || dropped: (op == PUSH && blk && rx_full) becomes 1'b0,caught,engine bench: test_engine.push_drop_then_block,,ET11,caught
+ET12,src/engine.v,65,TERM,operand of && dropped: op == PUSH becomes 1'b1,caught,engine bench: test_engine_random.random_programs,,ET12,caught
+ET13,src/engine.v,65,TERM,operand of && dropped: blk becomes 1'b1,caught,engine bench: test_engine.push_drop_then_block,,ET13,caught
+ET14,src/engine.v,65,TERM,operand of && dropped: rx_full becomes 1'b1,caught,engine bench: test_engine.in_lsb_first,,ET14,caught
+ET15,src/engine.v,66,TERM,operand of && dropped: tick becomes 1'b1,caught,engine bench: test_engine.sparse_ticks,,ET15,caught
+ET16,src/engine.v,66,TERM,operand of && dropped: (delay == 4'd0) becomes 1'b1,caught,engine bench: test_engine.wait_stalls_then_delays,,ET16,caught
+ET17,src/engine.v,67,TERM,operand of && dropped: exec becomes 1'b1,caught,engine bench: test_engine.sparse_ticks,,ET17,caught
+ET18,src/engine.v,67,TERM,operand of && dropped: !stall becomes 1'b1,caught,engine bench: test_engine.push_drop_then_block,,ET18,caught
+ET19,src/engine.v,67,TERM,operand of && dropped: !clr becomes 1'b1,caught,engine bench: test_engine.clr_restarts_at_start_pc,,ET19,caught
+ET20,src/engine.v,76,TERM,operand of && dropped: fire becomes 1'b1,caught,engine bench: test_engine.sparse_ticks,,ET20,caught
+ET21,src/engine.v,76,TERM,operand of && dropped: (op == OUT || op == SETP) becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,ET21,caught
+ET22,src/engine.v,76,TERM,operand of || dropped: op == OUT becomes 1'b0,caught,engine bench: test_engine.out_lsb_first,,ET22,caught
+ET23,src/engine.v,76,TERM,operand of || dropped: op == SETP becomes 1'b0,caught,engine bench: test_engine.loop_count_and_delay,,ET23,caught
+ET24,src/engine.v,80,TERM,operand of && dropped: pin_wr becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,ET24,caught
+ET25,src/engine.v,80,TERM,operand of && dropped: !dir becomes 1'b1,caught,engine bench: test_engine.setp_and_out_direction,,ET25,caught
+ET26,src/engine.v,81,TERM,operand of && dropped: pin_wr becomes 1'b1,caught,engine bench: test_engine.jump_conditions,,ET26,caught
+ET27,src/engine.v,81,TERM,operand of && dropped: dir becomes 1'b1,caught,engine bench: test_engine.out_lsb_first,,ET27,caught
+ET28,src/engine.v,87,TERM,operand of && dropped: fire becomes 1'b1,caught,engine bench: test_engine.crc_keeps_still_in_a_delay_a_stall_and_between_ticks,,ET28,caught
+ET29,src/engine.v,87,TERM,operand of && dropped: (op == PULL) becomes 1'b1,caught,engine bench: test_engine.crc_osr_lsb_first,,ET29,caught
+ET30,src/engine.v,87,TERM,operand of && dropped: !tx_empty becomes 1'b1,caught,engine bench: test_engine.pull_noblock_takes_x,,ET30,caught
+ET31,src/engine.v,88,TERM,operand of && dropped: fire becomes 1'b1,caught,engine bench: test_engine_random.random_programs,,ET31,caught
+ET32,src/engine.v,88,TERM,operand of && dropped: (op == PUSH) becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,ET32,caught
+ET33,src/engine.v,88,TERM,operand of && dropped: !rx_full becomes 1'b1,caught,engine bench: test_engine.push_drop_then_block,,ET33,caught
+ET34,src/engine.v,89,TERM,operand of && dropped: fire becomes 1'b1,caught,engine bench: test_engine.push_drop_then_block,,ET34,caught
+ET35,src/engine.v,89,TERM,operand of && dropped: (op == PUSH) becomes 1'b1,caught,engine bench: test_engine.push_drop_then_block,,ET35,caught
+ET36,src/engine.v,89,TERM,operand of && dropped: rx_full becomes 1'b1,caught,engine bench: test_engine.in_lsb_first,,ET36,caught
+ET37,src/engine.v,142,TERM,operand of && dropped: op == JMP becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,ET37,caught
+ET38,src/engine.v,142,TERM,operand of && dropped: taken becomes 1'b1,caught,engine bench: test_engine.loop_count_and_delay,,ET38,caught
+ET39,src/engine.v,175,TERM,operand of && dropped: taken becomes 1'b1,caught,engine bench: test_engine_random.random_programs,,ET39,caught
+ET40,src/engine.v,175,TERM,operand of && dropped: cond == 3'd2 becomes 1'b1,caught,engine bench: test_engine.jump_conditions,,ET40,caught
+ET41,src/engine.v,176,TERM,operand of && dropped: taken becomes 1'b1,caught,engine bench: test_engine.jump_conditions,,ET41,caught
+ET42,src/engine.v,176,TERM,operand of && dropped: cond == 3'd4 becomes 1'b1,caught,engine bench: test_engine_random.random_programs,,ET42,caught
 PT01,src/project.v,84,TERM,operand of && dropped: link[d][2] becomes 1'b1,caught,make: test_reach_chip.links_take_every_engine_as_a_source,,PT01,caught
 PT02,src/project.v,85,TERM,"operand of && dropped: ({30'd0, link[d][1:0]} < NENGINES) becomes 1'b1",proven equal,whole chip,,PT02,proven equal
 PT03,src/project.v,86,TERM,operand of && dropped: !rx_linked[link[d][EB-1:0]] becomes 1'b1,caught,make: test_reach_chip.links_take_every_engine_as_a_source,,PT03,caught

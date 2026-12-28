@@ -469,3 +469,40 @@ async def a_prog_word_on_the_reset_clock_is_written_at_the_old_ptr(dut):
     await host.idle(IDLE)
     moved(pins, k, [0x20, 0x22, 0x32], "engine 3 run after PTR = 2, a PROG of SETP PIN 4, 1 with a reset on its command clock, and a PROG of "
           "SETP PIN 5, 1: outputs 5, 1 and 4 rise in that order (words 0, 1 and 2)", spec)
+
+
+@cocotb.test(timeout_time=1, timeout_unit="ms")
+async def an_sck_fall_before_cs_falls_is_no_part_of_the_frame(dut):
+    """docs/isa-v1.md, "Rules for the host's pins": SCK is low for at least 2
+    clocks before CS falls. When that fall comes too close to a clock edge the
+    first synchronizer stage may take it one clock late, and the port sees it
+    only 1 clock before CS. A simulator takes no edge late, so the pins give
+    that case themselves: SCK falls 3, 2 and 1 clocks before CS. The frame
+    that follows returns the ID 0x4D and a stopped, empty engine. If the port
+    counted the fall as one of the frame's, the ID would read 0x9A."""
+    host, _ = await up(dut)
+    for early in (3, 2, 1):
+        await host.play([CS | SCK] * 4 + [CS] * early)
+        await reply(host, f"SCK fell {early} clocks before CS", 0, TX_EMPTY,
+                    spec='docs/isa-v1.md, "Rules for the host\'s pins"')
+
+
+@cocotb.test(timeout_time=1, timeout_unit="ms")
+async def miso_reads_0_from_the_reset_of_a_frame_on(dut):
+    """docs/isa-v1.md lines 155 and 156: MISO reads 0 while CS is high. Lines
+    189 to 195: a frame in progress when rst_n goes low is lost, and the host
+    holds CS high and SCK low from there. The reset comes in the second SCK
+    pulse of a frame, 3 clocks after SCK rose: MISO shows bit 6 of the ID
+    then, a 1. MISO is read in every clock from the first one with rst_n low
+    to the last one before the next frame may start."""
+    host, _ = await up(dut)
+    w = wave(isa.host_frame(isa.CMD_STATUS, 0, 0, 0))
+    await host.play(w[:rises(w)[1] + 4])
+    if not miso(dut):
+        fail("MISO is 0 in the second bit of a frame, where the ID 0x4D has a 1: this test would show nothing")
+    for clock in range(2 + AFTER_RESET):
+        dut.ui_in.value, dut.rst_n.value = CS, int(clock >= 2)
+        await RisingEdge(dut.clk)
+        await Timer(CLOCK // 2, "ns")
+        if miso(dut):
+            fail(f"MISO is 1 with CS high in clock {clock} from the reset on: docs/isa-v1.md lines 155 and 156")
