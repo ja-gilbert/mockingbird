@@ -33,6 +33,12 @@
 ; from a sender more than 1 % fast or 1.25 % slow. A packet read wrong there
 ; can have a right CRC.
 ;
+; Start it with RUN and CLR together. CLR sets PC to word 0 and OSR to 0, and
+; the first word lets go of the two lines with the 0s in OSR. With RUN alone
+; an engine goes on where the program before it stood (docs/isa-v1.md, "PC and
+; START"). If that was word 0, with 1s left in OSR, the first word drives the
+; lines instead.
+;
 ; After a start it waits until D+ has been low for 96 looks 3 ticks apart,
 ; more than 8 bit times, so a packet that is under way is left out. Both
 ; lines low with no packet before it, a keep-alive or a bus reset, pushes
@@ -43,7 +49,7 @@
 .cfg JMPPIN 8              ; JMP PIN looks at D+
 .cfg CLKDIV 1
 
-       OUT  DIR DP, 2          ; let go of both lines: OSR is 0 at the start
+       OUT  DIR DP, 2          ; let go of both lines: OSR is 0 after CLR
 begin: SET  X, 95 [1]
 look:  JMP  PIN, begin         ; D+ is high: a packet. Count again
        JMP  X--, look [1]

@@ -443,6 +443,21 @@ def test_rx_lets_go_of_the_two_lines_and_of_no_other():
     assert r.chip.pins.oe == 0xFC
 
 
+@pytest.mark.parametrize("ctrl, driven", [(isa.CTRL_RUN | isa.CTRL_CLR, 0), (isa.CTRL_RUN, 3)])
+def test_rx_has_to_be_started_with_clr(ctrl, driven):
+    """The program before it waits at word 0 with 1s in OSR and drives
+    nothing. Started with CLR the listener never drives a line. A shortfall:
+    with RUN alone PC and OSR stay, and its first word drives both."""
+    r = Run("wait: PULL\n      JMP wait", idle={DP: 0, DM: 1}).send(0xFF).clock(2 * model.Host.FRAME)
+    assert (r.e.pc, r.e.osr, r.chip.pins.oe) == (0, 0xFF, 0)
+    r.e.host_cfg(isa.CFG["CTRL"], 0)
+    r.chip.load(asm.assemble(RX))
+    r.e.host_cfg(isa.CFG["CTRL"], ctrl)
+    before = len(r.chip.trace)
+    r.clock(1000)
+    assert {oe for _, oe in r.chip.trace[before + 2:]} == {driven}
+
+
 def test_rx_started_in_the_middle_of_a_packet():
     """The engine starts while a packet is on the lines: the program waits
     until D+ has been low for 8 bit times, and the first packet it gives is

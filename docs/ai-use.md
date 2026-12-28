@@ -1005,7 +1005,7 @@ again with scripts of its own and wrote the changes. For the encoder it tried
 longer walks and came to 8 ticks where the other had said 7. For the listener it
 found a cure in one word where the other had two. It wrote the new first word
 and the shorter start loop of programs/usb_rx.s, both headers, notes 12 and 36
-and their rows, nine tests, one line in tests/test_wrong_programs.py and the
+and their rows, eleven tests, one line in tests/test_wrong_programs.py and the
 reasons in the two lists of wrong versions.
 
 Claude drafted this part and the entry in docs/decisions.md and opened the pull

@@ -2245,9 +2245,12 @@
   program, and the listener never let go of D+ and D-: after can_tx.s,
   manchester_tx.s, wiegand_tx.s or centronics.s the chip went on driving the
   lines that it was to listen to. Now its first word is OUT DIR DP, 2, which
-  takes two 0s from the cleared OSR. The wait for idle lines does the same as
-  before in a word less, so the program is still 32 words in one page. A new
-  test fails with the old program.
+  takes two 0s from the OSR that CLR has cleared. Started with RUN alone, where
+  the program before stood at word 0 with 1s in OSR, it drives the lines; the
+  header says so and a test shows it. Two SETP DIR would not need OSR. They fit
+  in the 32 words in two ways, and each made the range of senders narrower. The
+  wait for idle lines does the same as before in a word less, so the program is
+  still 32 words in one page. A new test fails with the old program.
 - **programs/usb_rx.s and edges that are not on time.** Its tests had every edge
   of a sender in its place. The standard also has a receiver take edges that are
   off by 75 ns in a device and by 152 ns in a hub's port. With every second edge
@@ -2271,7 +2274,7 @@
 - **One line in tests/test_wrong_programs.py.** It took the first program that
   has a list and rewrites a SET in it. programs/quadrature.s is now the first
   and has no SET, so the test takes the first that has one.
-- **Tests.** Nine more: 2006 Python and 114 chip tests pass, and so do the
+- **Tests.** Eleven more: 2008 Python and 114 chip tests pass, and so do the
   engine, FIFO, long and outside benches.
 - **Still not checked.** The listener was not changed to take 152 ns at 1.5 %;
   nobody has looked whether it could in 32 words. Table 7-10 of USB 2.0 itself

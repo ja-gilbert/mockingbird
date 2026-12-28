@@ -870,13 +870,14 @@ are let go. OUT takes its bits from OSR, where the packet is, so the packet
 waits in ISR meanwhile: the loop is 32 words and all four registers are in use.
 
 `programs/usb_rx.s`, 32 words, drives nothing: its first word lets go of both
-pads, which keep their direction from an earlier program. It syncs on every edge
-of D+, in a loop of JMP PIN after a J and one of JMP !PIN after a K, reads both
-lines in every bit to see the end of a packet, and pushes the level of D+ in
-each bit time, eight to a byte, with a 0x00 after a packet. The host undoes the
-NRZI coding and the stuffing and checks the CRC; mockingbird/usb.py does all
-three. D+ alone does not show which of the last levels were still bits; a packet
-is whole bytes, and the host finds its end by that.
+pads, which keep their direction from an earlier program, and counts on the 0s
+that CLR leaves in OSR. It syncs on every edge of D+, in a loop of JMP PIN after
+a J and one of JMP !PIN after a K, reads both lines in every bit to see the end
+of a packet, and pushes the level of D+ in each bit time, eight to a byte, with
+a 0x00 after a packet. The host undoes the NRZI coding and the stuffing and
+checks the CRC; mockingbird/usb.py does all three. D+ alone does not show which
+of the last levels were still bits; a packet is whole bytes, and the host finds
+its end by that.
 
 tests/test_usb.py holds the transmitter to the line states of each packet on
 every clock, for 38 packets put in the FIFO with RUN = 0 and for 38 pushed by a
