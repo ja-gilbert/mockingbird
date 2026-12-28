@@ -1,11 +1,11 @@
-# Formal proofs of the FIFO, the engine and the chip's byte handoffs
+# Formal proofs of the FIFO, the engine, the byte handoffs and the host port
 
-Three proofs of the RTL in src/, run by SymbiYosys with the Yices solver.
+Four proofs of the RTL in src/, run by SymbiYosys with the Yices solver.
 Each one is a full proof by induction: the statements hold on every clock,
 for ever, for every possible input, not for the inputs of a test and not for
-a bounded number of clocks. CI runs all three on every push, with the quick
-reachability runs (.github/workflows/formal.yaml, `make prove` and `make
-reach`).
+a bounded number of clocks. CI runs all four on every push, with the quick
+searches (.github/workflows/formal.yaml: `make prove`, `make reach` and
+`make rules`).
 
 Everything in this folder was written by Claude; docs/ai-use.md has the
 record. No line of src/ was changed for the proofs: the RTL is read from
@@ -18,10 +18,12 @@ src/ byte for byte.
 | `fifo.sby prove` | src/fifo8.v behaves exactly like a 16-byte queue for every input sequence: nothing lost, nothing duplicated, order kept | 82 s |
 | `engine.sby prove` | src/engine.v does what docs/isa-v0.md and docs/isa-v1.md say for every instruction word, every state and every input; it can only wait for the three documented reasons; a delay always runs out; clr recovers it from any state | 2 s |
 | `chip.sby prove` | the whole chip with 4 engines: no FIFO is ever pushed while full or popped while empty; the host's accept flags are always right; a link never copies or loses a byte; a dropped byte always sets RX_OVF; the tick divider always ticks | 10 s |
+| `host.sby prove` | src/host_port.v from the pins: for a host that keeps the timing rules, at any phase to the core clock, every frame of 24 bits gives its command once with the bits the host sent, and the host reads the right reply on MISO | 2 s |
 
-All three pass on main at 9e1dfc7 (2026-12-26). src/ has not changed since
-the proofs were first run on 2026-12-22. Times are from a 4-core cloud
-machine with Yosys 0.33, SymbiYosys at tag yosys-0.33 and Yices 2.6.5.
+All four pass on isa/crc at 576908e (2026-12-28), the RTL with the CRC
+instruction. The first three were first run on 2026-12-22, before that
+instruction, and passed then too. Times are from a 4-core cloud machine
+with Yosys 0.33, SymbiYosys at tag yosys-0.33 and Yices 2.6.5.
 
 No fault was found in the RTL. What the proofs did turn up is in "What the
 proofs turned up" below.
@@ -33,10 +35,11 @@ On Ubuntu 24.04 or WSL2:
 ```
 sh verification/formal/install-tools.sh    # about three minutes, uses sudo
 cd verification/formal
-make prove       # the three proofs; each must end in DONE (PASS, rc=0)
-make reach       # the FIFO and engine situations below are reachable, 20 s
+make prove       # the four proofs; each must end in DONE (PASS, rc=0)
+make reach       # the FIFO, engine and host port situations below are reachable, 2 minutes
+make rules       # the host port with one timing rule relaxed: a wrong frame has to turn up, 40 s
 make cover       # reach, and the same for the chip, about 15 minutes
-make broken      # the proofs on designs broken on purpose, about 10 minutes
+make broken      # the proofs on designs broken on purpose, about 12 minutes
 make pdr         # FIFO and engine again with a second proof engine, about 15 minutes
 ```
 
@@ -57,9 +60,9 @@ is a proof for all inputs at once.
 **Induction.** The tool asks two questions.
 
 1. Base case: starting from reset, can any property be false in the first 2
-   or 3 clocks, for any inputs? Answer: no.
+   or 3 clocks (10 for the host port), for any inputs? Answer: no.
 2. Step: take any contents of the registers for which all the properties
-   have held for 2 or 3 clocks in a row (not only states the chip can
+   have held for that many clocks in a row (not only states the chip can
    reach, any bit pattern), and any inputs. Can a property be false one
    clock later? Answer: no.
 
@@ -75,7 +78,8 @@ by the same two questions. They are not assumptions. The tables below mark
 them "helper".
 
 **Seeing inside the modules without changing them.** A wrapper module
-(fifo8_formal.v, engine_formal.v, chip_formal.v) instantiates the design,
+(fifo8_formal.v, engine_formal.v, chip_formal.v, host_pins.v) instantiates
+the design,
 and Yosys's `expose` command turns the internal registers the properties
 need into extra outputs, so the wrapper can read them. For the chip proof
 src/project.v is read with `-mem2reg`, which stores each array as separate
@@ -231,15 +235,65 @@ Host control and the tick divider:
 | D4 | in every case: counted from the last tick, start, CLR or CLKDIV write, a running engine never waits more than 65,535 clocks, so its next tick comes within 65,536 (with a helper: time waited plus time still to go is at most 65,535) |
 | D5 | helper: the compare value is CLKDIV - 1, or 0 for CLKDIV 0 and 1 |
 
+## The host port: every frame, at any phase
+
+host_pins.v. src/host_port.v behind the two-flop synchronizer of
+src/project.v, and in front of it a host that may do anything the timing
+rules allow (docs/isa-v0.md, "Electrical rules"; docs/isa-v1.md, "Host port
+timing in core clocks" and "Rules for the host's pins"). Its clock has
+nothing to do with the core clock: CS, SCK and MOSI change at any moment
+between two core clock edges, and a change very close to an edge is sampled
+at that edge or at the next, for each pin on its own. Frames have any
+length and any pauses, a frame can be broken off at any bit, and status and
+rx_head can change in every clock. A reset can come in any clock, also in
+the middle of a frame, and the pins may do anything while it lasts. After
+it the host rests for 8 clocks (docs/isa-v1.md, "Reset").
+
+| Property | Statement |
+|---|---|
+| P1 | the command pulse comes once for each frame with at least 24 SCK rises, at edge 3 of the 24th (docs/isa-v1.md, "Command"), and at no other time. So a frame that is broken off gives none |
+| P2 | cmd, eng, reg and data are then the 24 bits that were on MOSI at those rises |
+| P3 | at each of its first 24 rises the host finds the right bit on MISO: the ID 0x4D, then status, then rx_head, both as they stood before edge 3 of the 8th rise |
+| P4 | the accept flags that go with the command are those of the status byte the host has read |
+| P5 | the status and rx_head of the reply are those of the engine that the frame names |
+| P6 | after 24 bits MISO reads 0 |
+| P7 | MISO is 0 while CS is high, from 4 clocks after CS rose |
+| N1 to N7 | helpers: what the port's registers hold, given the host's own count of SCK rises and falls |
+
+P2 and P4 are what the chip proof builds on: it shows what happens to a byte
+once the port has given the command (G4 and K2 to K7).
+
+**Is every rule needed?** `make rules` relaxes one at a time. The tool then
+has to find a run from reset in which a claim is false, so each run has to
+end in DONE (FAIL, rc=0):
+
+| Relaxed rule | What goes wrong | Found after |
+|---|---|---|
+| SCK low for 3 clocks, not 4 | the host reads a wrong bit | 20 clocks |
+| SCK high for 2 clocks, not 4 | the host reads a wrong bit | 61 clocks |
+| SCK low for 1 clock before CS falls, not 2 | the host reads the ID one bit early | 18 clocks |
+| MOSI may change before the port has sampled the SCK rise | a wrong bit is taken in | 72 clocks |
+| SCK may rise together with CS | a frame with 23 bits runs its command | 197 clocks |
+
+The numbers count the core clock edges between two changes of a pin, as the
+proof does. Three edges are a real width between 2 and 4 clocks, so the
+table shows that some width in that range fails, not that exactly 3 does.
+The rules of the spec lie above these ranges, and there the proof passes.
+
+The proof still passes with SCK high for 3 clocks, CS low for 2 before the
+first rise or after the last one, and CS high for 3 between frames. The
+spec asks for 4 in all of these, so there is a margin of a clock or two.
+
 ## The end-to-end sentences, and which proofs carry them
 
-- "A byte the host pushes reaches OSR once, in order": G4 (the frame is
-  decoded right), K2, K4, K7 (it is stored, not refused or overwritten),
+- "A byte the host pushes reaches OSR once, in order": P1, P2 and G4 (the
+  frame is taken in and decoded right), K2, K4, K7 (it is stored, not refused or overwritten),
   F1 to F3 (kept in order), E8 and E11 (a PULL pops exactly one byte and it
   lands in OSR).
 - "A byte an engine pushes reaches the host once, in order": E8 and K8
   (stored, or dropped with rx_drop), O1 (a drop is flagged), F1 to F3, K3,
-  K5, K6 (the host removes exactly the byte it was shown).
+  K5, K6 (the host removes exactly the byte it was shown), P3 (it reads
+  that byte on MISO).
 - "A byte crosses a link once": L1 to L5 with K2, K3 and the FIFO proof.
 - "An engine never gets stuck": D1 to D4 (a running engine gets ticks), E3
   to E7 (every tick makes progress or waits for one of three outside
@@ -248,7 +302,8 @@ Host control and the tick divider:
 Each sentence is a chain of separately proven links. The chains are
 reasoning written here; no single run of the tool proves a whole chain. The
 proofs of fifo8 and engine leave every input free, so they hold inside the
-chip whatever the chip does to them.
+chip whatever the chip does to them. The proof of the host port leaves
+status and rx_head free in the same way.
 
 ## Checks that the proofs are not empty
 
@@ -264,8 +319,12 @@ deliberate fault each. "Caught" means the proof no longer passes.
 | fifo8 | 16 | 16 | 1 (the same full flag written another way) | 1 |
 | engine | 53 | 53 | 3 (see the MOV note below) | 3 |
 | chip | 31 | 31 | 0 | 0 |
+| host port | 18 | 18 | 1 (an edge that cannot come in that clock) | 1 |
 
-Of the engine's 53, 26 are faults of the CRC instruction.
+Of the engine's 53, 26 are faults of the CRC instruction. Most broken host
+ports already fail at a helper. A search from reset (not kept here) also
+gave a run for each of the 18 in which one of P1 to P7 is false, so the
+claims themselves notice every one.
 
 This check found one weakness, in the proofs and not in the RTL: the first
 set of chip properties passed a host port that took `eng` from the wrong
@@ -273,7 +332,7 @@ frame bits. The accept flags stayed consistent, only for the wrong engine.
 Properties G1 to G4 were added for that and catch it.
 
 **Reachability** (`make cover`). The tool searches from reset for an input
-sequence that reaches each situation the properties talk about. All 22 are
+sequence that reaches each situation the properties talk about. All 26 are
 reached:
 
 - fifo8, 5: full; full again after 20 pops (the pointers have wrapped);
@@ -287,6 +346,9 @@ reached:
   with the byte 0xA5 in the reply; a host POP refused; a byte crossing a
   link; a dropped byte; a tick with CLKDIV 7; a PULL that pops a byte; a
   link move in the clock of the source engine's CLR.
+- host port, 4: a whole frame with a given command and reply, one SCK rise
+  sampled late and one on time; the first bit of a second frame after a
+  command; a 26th SCK rise in one frame; a frame broken off after 23 bits.
 
 The chip search holds CS and SCK to one fixed pattern, a 24-bit frame every
 50 clocks, because with a free waveform it slowed to minutes per clock past
@@ -295,7 +357,9 @@ free. This narrowing (`F_GUIDE` in props/chip_props.vh) is compiled into
 the `cover` and `limit` searches only. The proofs do not have it:
 `chip.sby prove` leaves SCK and CS free. A situation the narrowed search
 reaches is a real run of the chip; the narrowing could only make it miss
-one.
+one. The searches on the host port are narrowed in the same way (`SEARCH`
+and `ONE_FRAME` in host_pins.v): the host moves SCK as soon as the rules
+allow it.
 
 **Second proof engine** (`make pdr`). The FIFO and engine proofs pass again
 with ABC's PDR algorithm, which shares nothing with Yices (about 14 minutes
@@ -307,6 +371,12 @@ the 31 broken chips.
 
 None of these is a fault, and none needed a change to src/.
 
+- **Two rules for the host that the spec left out.** SCK has to be low for
+  2 clocks before CS falls, and must not rise together with CS. The proof
+  of the host port did not close without them, and `make rules` shows what
+  happens. Every ordinary mode 0 host keeps both. They are now in
+  docs/isa-v1.md, "Rules for the host's pins", with a tighter form of a
+  third, how long MOSI has to hold.
 - **A link in the clock of the source engine's CLR.** The link's decision
   does not look at CLR (L1). In the clock of the source engine's CLR the
   head byte of its RX FIFO still crosses into the destination's TX FIFO
@@ -334,14 +404,18 @@ None of these is a fault, and none needed a change to src/.
 ## What the proofs rely on
 
 1. **The first clock is a reset clock** (rst_n low at one rising edge).
-   This is the only `assume` in the proofs. After that rst_n is free, so a
-   reset at any later moment is covered. (props/chip_props.vh has three
-   more under `F_GUIDE`, for the searches only, see above.)
+   In the first three proofs this is the only `assume`. After that rst_n is
+   free, so a reset at any later moment is covered. (props/chip_props.vh
+   has three more under `F_GUIDE`, for the searches only, see above.) The
+   proof of the host port also assumes that the host keeps its timing
+   rules. They are the block "the rules" of host_pins.v, a dozen lines.
 2. **RTL, one clock, as Yosys reads the Verilog.** Nothing here is about
    timing, the gate-level netlist or silicon. The hardening run and the
    gate-level tests cover those.
-3. **The two-flop synchronizer is taken as ideal.** The pins are free, but
-   a flip-flop going metastable is not something RTL can express.
+3. **The two-flop synchronizer is taken as ideal.** The pins are free, and
+   the proof of the host port lets the first flop take a change one clock
+   late. But a flip-flop that is still undecided after a whole clock is not
+   something RTL can express.
 4. **NENGINES = 4**, the value in src/project.v, for the chip proof.
 5. **Registers without a reset start with any value** (FIFO bytes, program
    memory). The tool tries all of them. This is stronger than simulation,
@@ -351,14 +425,10 @@ None of these is a fault, and none needed a change to src/.
 7. **The reference queue and the properties are a reading of the spec.** A
    proof shows the RTL matches the properties, so a property that says the
    wrong thing proves the wrong thing. They are short enough to read: 81,
-   178 and 228 lines.
+   207, 228 and 206 lines.
 
 ## What is not proven
 
-- The reply on MISO: that ID, status and rx_head are shifted out on the
-  right SCK edges. K6 is about the byte loaded into the reply register. The
-  SCK high and low times of docs/isa-v1.md belong here; tests hold them
-  (test/test_host_timing_chip.py).
 - The pin register file (which engine wins a pin, out and oe), PROG and the
   program memory, and the CFG registers other than CTRL, LINK and CLKDIV.
 - That the Python model equals the RTL. The random tests do that by
@@ -368,13 +438,15 @@ None of these is a fault, and none needed a change to src/.
 
 ## Files
 
-- fifo.sby, engine.sby, chip.sby: what SymbiYosys runs.
+- fifo.sby, engine.sby, chip.sby, host.sby: what SymbiYosys runs.
 - fifo8_formal.v, engine_formal.v, chip_formal.v: the wrappers. gen_chip.py
   writes chip_formal.v and the `expose` line of chip.sby.
+- host_pins.v: the wrapper of the host port, with the synchronizer, the
+  host's rules and the properties in one file.
 - props/fifo8_props.vh, props/engine_props.vh, props/chip_props.vh: the
   properties, with the names used here.
-- mutate.py, mutants_fifo.py, mutants_engine.py, mutants_chip.py: the
-  broken designs.
+- mutate.py, mutants_fifo.py, mutants_engine.py, mutants_chip.py,
+  mutants_host.py: the broken designs.
 - trace_summary.py: prints the host commands in a chip trace.
 - install-tools.sh, Makefile: setup and the runs named above.
 
