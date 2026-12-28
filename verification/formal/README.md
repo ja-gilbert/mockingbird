@@ -129,12 +129,12 @@ docs/isa-v0.md, without using any of the engine's own decode wires.
 
 | Property | Statement |
 |---|---|
-| E1 | the clock after a reset: PC, X, Y, ISR, OSR and delay are 0, STALLED is 0 |
-| E2 | the clock after a clr, from any state: PC is START, the registers and delay are 0, STALLED is 0 |
+| E1 | the clock after a reset: PC, X, Y, ISR, OSR, CRC and delay are 0, STALLED is 0 |
+| E2 | the clock after a clr, from any state: PC is START, the registers (CRC among them) and delay are 0, STALLED is 0 |
 | E3 | with no tick nothing changes |
 | E4 | on a tick with delay not 0: delay goes down by one and nothing else changes |
 | E5 | on a tick with delay 0 where the instruction is blocked: STALLED is 1 and nothing else changes. "Blocked" is exactly the three documented cases: WAIT with the pin at the wrong level, blocking PULL with TX empty, blocking PUSH with RX full |
-| E6 | on a tick with delay 0 where it is not blocked: the instruction completes at that edge. STALLED is 0, delay is the instruction's delay field, PC is the documented next PC (page-relative jump, or PC + 1 with wrap at 64), and X, Y, ISR, OSR are what the instruction table says, for every opcode including the reserved ones (no change) |
+| E6 | on a tick with delay 0 where it is not blocked: the instruction completes at that edge. STALLED is 0, delay is the instruction's delay field, PC is the documented next PC (page-relative jump, or PC + 1 with wrap at 64), and X, Y, ISR, OSR and CRC are what the instruction table says, for every opcode including the reserved ones (no change). For the CRC instruction that is the load or the one-bit step of docs/isa-v1.md, "CRC register", with any value on poly; MOV reads either byte of the register |
 | E7 | the engine is never more than 15 ticks away from trying an instruction (with a helper: ticks spent in delay plus delay left is at most 15) |
 | E8 | tx_pop, rx_push and rx_drop are given exactly when a PULL or PUSH completes; never a pop of an empty FIFO, never a push into a full one, never push and drop together, never a drop from a blocking PUSH; the byte pushed is ISR |
 | E9 | the pin write strobes and data of OUT and SETP are exactly the documented ones, for out and oe |
@@ -271,14 +271,16 @@ frame bits. The accept flags stayed consistent, only for the wrong engine.
 Properties G1 to G4 were added for that and catch it.
 
 **Reachability** (`make cover`). The tool searches from reset for an input
-sequence that reaches each situation the properties talk about. All 20 are
+sequence that reaches each situation the properties talk about. All 22 are
 reached:
 
 - fifo8, 5: full; full again after 20 pops (the pointers have wrapped);
   push and pop in one clock on a full FIFO; the same in mid-fill after 18
   pops; empty after 33 pops (two laps).
-- engine, 6: a stall that resolves; 15 ticks of delay; a taken `X--` jump;
-  a drop; an 8-bit OUT of 0xA5 to pins 12 and up; PC wrapping from 63 to 0.
+- engine, 8: a stall that resolves; 15 ticks of delay; a taken `X--` jump;
+  a drop; an 8-bit OUT of 0xA5 to pins 12 and up; PC wrapping from 63 to 0;
+  a CRC step that xors CAN's polynomial into a register of 0x7FFF; a MOV
+  that reads the high byte of a CRC register of 0xB001.
 - chip, 9: a host PUSH accepted; a host PUSH refused; a host POP accepted
   with the byte 0xA5 in the reply; a host POP refused; a byte crossing a
   link; a dropped byte; a tick with CLKDIV 7; a PULL that pops a byte; a

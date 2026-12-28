@@ -23,7 +23,7 @@ pdr: abc pdr
 read_verilog engine.v
 hierarchy -top engine
 proc
-expose engine/w:x engine/w:y engine/w:isr engine/w:osr engine/w:delay
+expose engine/w:x engine/w:y engine/w:isr engine/w:osr engine/w:crc engine/w:delay
 read_verilog -formal -I. engine_formal.v
 prep -flatten -top engine_formal
 

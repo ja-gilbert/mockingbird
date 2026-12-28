@@ -40,7 +40,7 @@ jobs:
           # make will return success even if the tests fail, so check results.xml for failed tests
           python -m cocotb_tools.check_results results.xml
           # random chip test, long run: three seeds at RTL, the model compared on every clock
-          make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=11,4,3 COCOTB_RESULTS_FILE=results_random.xml
+          make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=12,4,3 COCOTB_RESULTS_FILE=results_random.xml
           python -m cocotb_tools.check_results results_random.xml
           make COCOTB_TEST_MODULES=test_promises_long COCOTB_RESULTS_FILE=results_promises_long.xml
           python -m cocotb_tools.check_results results_promises_long.xml

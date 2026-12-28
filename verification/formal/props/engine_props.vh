@@ -1,9 +1,10 @@
 // Formal properties for src/engine.v, E1 to E11 of README.md.  Written by
 // Claude (docs/ai-use.md).  Every f_ name is written from docs/isa-v0.md
-// and docs/isa-v1.md, decoding `instr` again from its bits; none of the
+// and docs/isa-v1.md (the CRC instruction from its "CRC register" section),
+// decoding `instr` again from its bits; none of the
 // engine's own decode wires (op, stall, fire, exec, taken, ...) is used.
 // The engine's inputs are left completely free: any instruction word, any
-// pins, any FIFO flags, tick and clr in any clock.
+// pins, any FIFO flags, any poly, tick and clr in any clock.
     reg f_pv = 1'b0;                       // 0 only in clock 0
     always @(posedge clk) f_pv <= 1'b1;
     always @(*) if (!f_pv) assume (!rst_n);       // the first clock is a reset clock
@@ -71,13 +72,34 @@
             3'd1: f_msrc = y;
             3'd2: f_msrc = isr;
             3'd3: f_msrc = osr;
-            default: f_msrc = 8'd0;                    // 4 = NULL
+            3'd6: f_msrc = crc[7:0];                   // CRCL
+            3'd7: f_msrc = crc[15:8];                  // CRCH
+            default: f_msrc = 8'd0;                    // 4 = NULL; 5 is reserved and f_mov keeps it out
         endcase
         f_mval = f_msrc;
         if (f_mop == 2'd1) f_mval = ~f_msrc;
         if (f_mop == 2'd2) for (fm = 0; fm < 8; fm = fm + 1) f_mval[fm] = f_msrc[7 - fm];
     end
-    wire f_mov = (f_op == 4'd6) && (f_dst <= 3'd4) && (f_src <= 3'd4) && (f_mop != 2'd3);
+    wire f_mov = (f_op == 4'd6) && (f_dst <= 3'd4) && (f_src != 3'd5) && (f_mop != 2'd3);
+
+    // ---- CRC (isa-v1.md, "CRC register") -----------------------------------
+    reg f_cbit;                                        // the bit the source gives
+    always @(*) case (f_a[1:0])
+        2'd0: f_cbit = out_right ? osr[0] : osr[7];    // OSR: the bit the next OUT of one bit sends
+        2'd1: f_cbit = in_right  ? isr[7] : isr[0];    // ISR: the bit the last IN of one bit put there
+        2'd2: f_cbit = in_pins[jmppin];                // PIN
+        2'd3: f_cbit = crc[0];                         // SHIFT
+    endcase
+    reg [15:0] f_ones;                                 // a 1 in every bit up to the highest set bit of poly
+    integer fc;
+    always @(*) begin
+        f_ones = 16'd0;
+        for (fc = 0; fc < 16; fc = fc + 1)
+            if ((poly >> fc) != 16'd0) f_ones[fc] = 1'b1;
+    end
+    wire [15:0] f_crc_bit  = {1'b0, crc[15:1]} ^ ((crc[0] ^ f_cbit) ? poly : 16'd0);
+    wire [15:0] f_crc_load = f_a[0] ? f_ones : 16'd0;
+    wire [15:0] f_crc      = (f_op != 4'd9) ? crc : f_a[7] ? f_crc_load : f_crc_bit;
 
     // ---- the registers after an instruction that completes -----------------
     reg [7:0] f_x, f_y, f_isr, f_osr;
@@ -99,17 +121,17 @@
                 if (f_dst == 3'd3) f_osr = f_mval;
             end
             4'd7: if (f_a[7]) f_y = {1'b0, f_a[6:0]}; else f_x = {1'b0, f_a[6:0]};
-            default: ;                                  // WAIT, SETP, 9..15
+            default: ;                                  // WAIT, SETP, CRC, 10..15
         endcase
     end
 
     // ---- E1..E6: what the next clock edge does, case by case ---------------
-    wire [37:0] f_regs = {pc, x, y, isr, osr};
+    wire [53:0] f_regs = {pc, x, y, isr, osr, crc};
     always @(posedge clk) if (f_pv) begin
         if ($past(!rst_n)) begin
-            E1_reset:  assert (f_regs == 38'd0 && delay == 4'd0 && !stalled);
+            E1_reset:  assert (f_regs == 54'd0 && delay == 4'd0 && !stalled);
         end else if ($past(clr)) begin
-            E2_clr:    assert (pc == $past(start_pc) && f_regs[31:0] == 32'd0
+            E2_clr:    assert (pc == $past(start_pc) && f_regs[47:0] == 48'd0
                                && delay == 4'd0 && !stalled);
         end else if ($past(!tick)) begin
             E3_frozen: assert (f_regs == $past(f_regs) && delay == $past(delay)
@@ -123,6 +145,7 @@
             E6_done_ctl:  assert (!stalled && delay == $past(f_dly) && pc == $past(f_pc_next));
             E6_done_regs: assert (x == $past(f_x) && y == $past(f_y)
                                   && isr == $past(f_isr) && osr == $past(f_osr));
+            E6_done_crc:  assert (crc == $past(f_crc));
         end
     end
 
@@ -175,4 +198,10 @@
         C4_drop:          cover (rx_drop);
         C5_out8:          cover (f_out && f_n == 4'd8 && osr == 8'hA5 && !f_a[7] && f_grp == 4'd12);
         C6_wrap_pc:       cover ($past(pc) == 6'd63 && pc == 6'd0 && $past(rst_n && !clr));
+        // CAN's polynomial: ONES gives 0x7FFF, and a 0 from the pin then shifts and xors
+        C7_crc_can:       cover ($past(rst_n && f_done && f_op == 4'd9 && f_a[7:0] == 8'h02)
+                                 && $past(crc) == 16'h7FFF && $past(poly) == 16'h4CD1 && crc == 16'h732E);
+        // the register read by MOV: CRCH of 0xB001, the remainder of a good USB data packet
+        C8_mov_crch:      cover ($past(rst_n && f_done && f_op == 4'd6 && f_a == 8'h07) && $past(crc) == 16'hB001
+                                 && x == 8'hB0);
     end

@@ -2,9 +2,9 @@
 
 Version 1 is version 0 (docs/isa-v0.md, frozen 2026-11-20) with the changes
 on this page. Anything not mentioned here is as in version 0. Written by
-Claude from the decisions of 2026-11-29, 2026-11-30, 2026-12-10 and
-2026-12-20 in docs/decisions.md; see docs/ai-use.md. This page grows into
-the full version 1 spec later.
+Claude from the decisions of 2026-11-29, 2026-11-30, 2026-12-10,
+2026-12-20 and 2026-12-27 in docs/decisions.md; see docs/ai-use.md. This
+page grows into the full version 1 spec later.
 
 ## Parameters
 
@@ -14,7 +14,7 @@ the full version 1 spec later.
 | DEPTH | 64 | program words per engine, in two pages of 32 words; 32 in v0 |
 | FIFO_DEPTH | 16 | bytes in each TX and each RX FIFO; 4 in v0 |
 
-The instruction set and the host frame format are unchanged.
+The host frame format is unchanged. One instruction is new: CRC, below.
 
 Host command 5 stays reserved in version 1 and is ignored, like 6 and 7:
 there is no PEEK. The frame still returns the ID, the status and rx_head.
@@ -27,7 +27,7 @@ there is no PEEK. The frame still returns the ID, the status and rx_head.
 | 2 | START | 5:0 | PC loaded by CLR; bits 4:0 in v0 |
 | 5 | PTR | 5:0 | program load pointer, auto-increments on PROG; bits 4:0 in v0 |
 | 6 | LINK | 2 EN, 1:0 SRC | while EN = 1, this engine's TX FIFO is fed from engine SRC's RX FIFO |
-| 7 | reserved | | ignored |
+| 7 | POLY | 15:0 | the polynomial of this engine's CRC register, see "CRC register" |
 
 CLKDIV is written while the engine is stopped, or the write is followed by a
 CLR. The divider compares its running count with CLKDIV on every clock, so
@@ -245,3 +245,61 @@ each rule in both directions.
   that hold anything but one number, or that are not at the end of the line.
   An operand after `NOP`. A `MOV` with both `~` and `::`. A `.cfg` value wider
   than its register. A `.pin` name or a label defined twice.
+
+## CRC register
+
+Added 2026-12-27 (docs/decisions.md). Each engine has a 16-bit register,
+CRC, and one instruction that works on it. Opcodes 10 to 15 stay reserved
+and execute as NOPs.
+
+| op | Mnemonic | arg | Effect |
+|---|---|---|---|
+| 9 | CRC | `[7] load, [1:0] source` (load 0), `[7] load, [0] ones` (load 1) | load 1: the register is loaded, with zeros (ZEROS) or with ones (ONES). load 0: the register takes in one bit from the source: 0 OSR, 1 ISR, 2 PIN, 3 SHIFT. The other bits of arg are ignored; the assembler writes 0. |
+
+- **Taking in a bit.** With d the bit from the source: if `CRC[0] xor d` is
+  1, `CRC <= (CRC >> 1) xor POLY`; if it is 0, `CRC <= CRC >> 1`. A 0 comes
+  in at bit 15.
+- **The sources.** OSR is the bit the next OUT of one bit would send:
+  OSR[0] with OUT_RIGHT = 1, OSR[7] with 0. ISR is the bit the last IN of
+  one bit put there: ISR[7] with IN_RIGHT = 1, ISR[0] with 0. PIN is the
+  synchronized input that JMPPIN selects, as JMP PIN reads it. SHIFT is
+  CRC[0] itself, so the register moves one place to the right and nothing
+  else happens.
+- **POLY** is config register 7: 16 bits for each engine, 0 after reset,
+  written at any time like LINK. CLR does not change it. It holds the
+  polynomial with its bits in reverse order and its top term left out. The
+  highest bit that is set marks the width of the CRC: 0xA001 is the 16-bit
+  polynomial usually written 0x8005, 0x4CD1 is CAN's 15-bit 0x4599 and
+  0x14 is USB's 5-bit 0x05. `isa.crc_poly` turns one form into the other.
+  A width above 16 does not fit.
+- **ZEROS and ONES.** ZEROS makes the register 0. ONES puts a 1 into every
+  bit from bit 0 up to the highest set bit of POLY and a 0 into the bits
+  above it, which is the all-ones start of a CRC of that width. With POLY =
+  0, ONES loads 0.
+- **The order of bits.** The register takes the bits of a message in the
+  order they are on the line, whichever end of a byte goes first. After
+  the last one, CRC[0] is the first bit of the CRC to send, CRC[1] the
+  second, and so on.
+- **Reading it.** MOV has two more sources: 6, CRCL, is CRC[7:0] and 7,
+  CRCH, is CRC[15:8]. Copy, invert and bit reverse work on them as on any
+  source. Source 5 stays reserved, and 6 and 7 as a destination do nothing,
+  like 4 and 5.
+- **Sending it.** `MOV OSR, CRCL` with OUT_RIGHT = 1, or `MOV OSR, ::CRCL`
+  with OUT_RIGHT = 0, puts the next eight bits of the CRC into OSR in the
+  order OUT sends them. For each bit, OUT of one bit and `CRC SHIFT`: the
+  register moves on, so the same MOV brings the next eight. A loop that
+  sends data with `CRC OSR` before each OUT can send the CRC as it is
+  without change: the bit it takes in is CRC[0], which shifts the register
+  too. A CRC that is sent inverted takes `~` in the MOV and `CRC SHIFT`.
+- **Checking one.** The receiver takes in the bits of the CRC after those
+  of the message. A CRC sent as it is leaves 0 in the register. One that
+  is sent inverted leaves a fixed value: 0xB001 for USB's CRC16, 0x06 for
+  its CRC5. A program compares CRCL and CRCH with that value by MOV and
+  JMP.
+- **Timing.** CRC never stalls. Like every instruction it executes on a
+  tick with the delay counter at 0, and its delay field follows. The
+  register changes in that clock and in no other, except that reset and
+  CLR set it to 0.
+- **The engine's port.** `poly` is read in the clock a CRC instruction
+  executes, like out_right, in_right and jmppin. The chip changes it only
+  at a command edge, and the instruction at that edge uses the old value.

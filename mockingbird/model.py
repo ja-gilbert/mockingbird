@@ -52,6 +52,7 @@ class Engine:
         self.out_right = self.in_right = False
         self.jmppin = 0
         self.ptr = 0
+        self.poly = 0                     # POLY register: the CRC polynomial, bit-reversed
         self.link = 0                     # LINK register: bit 2 enable, bits 1:0 source engine
         self.index, self.peers = 0, [self]  # set by Chip: this engine's number, all engines
         self.tx, self.rx = deque(), deque()
@@ -61,6 +62,7 @@ class Engine:
     def clr(self):
         self.pc = self.start
         self.x = self.y = self.isr = self.osr = 0
+        self.crc = 0
         self.delay = 0
         self.cnt = 0
         self.tx.clear()
@@ -95,6 +97,8 @@ class Engine:
             self.ptr = val & (isa.DEPTH - 1)
         elif reg == isa.CFG["LINK"]:
             self.link = val & 7
+        elif reg == isa.CFG["POLY"]:
+            self.poly = val
 
     def tx_linked(self):
         """This engine's TX FIFO is fed by a link, so it is closed to the host."""
@@ -199,8 +203,8 @@ class Engine:
                 self.osr = self.tx.popleft()
         elif op == isa.MOV:
             dst, mop, src = arg >> 5, (arg >> 3) & 3, arg & 7
-            if dst <= 3 and src <= 4 and mop <= 2:   # anything else is a NOP
-                val = (self.x, self.y, self.isr, self.osr, 0)[src]
+            if dst <= 3 and src != 5 and mop <= 2:   # anything else is a NOP
+                val = (self.x, self.y, self.isr, self.osr, 0, 0, self.crc & M8, self.crc >> 8)[src]
                 if mop == 1:
                     val = ~val & M8
                 elif mop == 2:
@@ -220,6 +224,15 @@ class Engine:
                 self.x = arg & 0x7F
         elif op == isa.SETP:
             self.pins.write(arg >> 7, arg & 15, (arg >> 6) & 1)
+        elif op == isa.CRC:
+            if arg & isa.CRC_LOAD:
+                self.crc = isa.crc_ones(self.poly) if arg & isa.CRC_ONES else 0
+            else:
+                bit = (self.osr & 1 if self.out_right else self.osr >> 7,    # the bit the next OUT of one bit sends
+                       self.isr >> 7 if self.in_right else self.isr & 1,     # the bit the last IN of one bit took
+                       (inp >> self.jmppin) & 1,
+                       self.crc & 1)[arg & 3]                                # itself: a plain shift
+                self.crc = isa.crc_step(self.crc, self.poly, bit)
         # reserved opcodes execute as NOP
         self.pc = nxt
         return True
