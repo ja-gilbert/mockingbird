@@ -23,53 +23,21 @@ jobs:
         shell: bash
         run: pip install -r test/requirements.txt
 
+      # every suite, as many at once as the machine has cores: test/run_all.py has the list
       - name: Run tests
-        run: |
-          # assembler, reference model and protocol decoders (no simulator)
-          python -m pytest tests -q
-          cd test
-          make clean
-          # engine unit tests: src/engine.v against the model, clock for clock
-          make UNIT=engine COCOTB_RESULTS_FILE=results_engine.xml
-          python -m cocotb_tools.check_results results_engine.xml
-          # FIFO unit tests: src/fifo8.v against a queue, clock for clock
-          make UNIT=fifo COCOTB_RESULTS_FILE=results_fifo.xml
-          python -m cocotb_tools.check_results results_fifo.xml
-          # chip-level tests through the SPI host port
-          make
-          # make will return success even if the tests fail, so check results.xml for failed tests
-          python -m cocotb_tools.check_results results.xml
-          # random chip test, long run: three seeds at RTL, the model compared on every clock
-          make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=12,4,3 COCOTB_RESULTS_FILE=results_random.xml
-          python -m cocotb_tools.check_results results_random.xml
-          make COCOTB_TEST_MODULES=test_promises_long COCOTB_RESULTS_FILE=results_promises_long.xml
-          python -m cocotb_tools.check_results results_promises_long.xml
-          # SWD against OpenDAP, a debug port in Verilog from outside the project (test/opendap/): skipped until programs/swd.s is written
-          make UNIT=swd COCOTB_RESULTS_FILE=results_swd.xml
-          python -m cocotb_tools.check_results results_swd.xml
-          # JTAG against Hazard3's debug transport module, a TAP in Verilog from outside the project (test/hazard3/)
-          make UNIT=jtag COCOTB_RESULTS_FILE=results_jtag.xml
-          python -m cocotb_tools.check_results results_jtag.xml
-          # 1-Wire against the slave model of sockit_owm, a device in Verilog from outside the project (test/sockit_owm/): skipped until programs/onewire.s is written
-          make UNIT=onewire COCOTB_RESULTS_FILE=results_onewire.xml
-          python -m cocotb_tools.check_results results_onewire.xml
-          # I2C against Microchip's 24LC256 model, which is not in the repository: here the bench builds without it and the tests are skipped
-          make UNIT=eeprom COCOTB_RESULTS_FILE=results_eeprom.xml
-          python -m cocotb_tools.check_results results_eeprom.xml
+        run: python test/run_all.py --logs test/results
 
       - name: Test Summary
         uses: test-summary/action@v2.4
         with:
-          paths: "test/results*.xml"
+          paths: "test/results/*.xml"
         if: always()
 
-      - name: upload waveform and test results
+      - name: upload test results
         if: success() || failure()
         uses: actions/upload-artifact@v7
         with:
           name: test-results
           path: |
-            test/tb.fst
-            test/results.xml
-            test/results_engine.xml
+            test/results/*
             test/output/*

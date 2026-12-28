@@ -2204,6 +2204,34 @@
   the spec: the engine proof is against the spec's tables, the rest rests on
   tests. Anything about time within a clock: that is the timing report's.
 
+## 12-28-2026 (the test job runs its suites side by side)
+
+- **test/run_all.py runs every suite, as many at once as the machine has
+  cores.** The test job on GitHub ran them one after another. With the tests of
+  12-27 that took 22 to 45 minutes, and since today main refuses a merge until
+  this job and four others are green. Each file of Python tests and each bench
+  is now a process of its own. The first run on GitHub took 13 minutes. In a
+  cloud session with 4 cores it is 11 to 12.
+- **Nothing is left out.** That was my condition. On main at 47af30a the old job
+  and the new one ran the same 2,183 tests by name, with the same result for
+  each: 2,175 pass and 8 are skipped. New are the 12 tests of the script itself.
+  No other test, no decoder and no bench is changed, and the job is still called
+  test.
+- **It still goes red.** With one failing test planted in each of the 113 suites
+  the job failed and named all 113. The order of the chip benches could matter
+  for 188 of the wrong edits in verification/wrong-edits, which only a later
+  module of the shared simulation had caught. Run again with the modules on
+  their own, all 188 are caught.
+- **When a suite fails.** When a test in it fails, when it ends with an error or
+  without a result, and when it takes five times as long as it should: then the
+  simulator hangs and is stopped. A hang used to cost the 6 hours that GitHub
+  gives a job. Endless loops planted in the chip, in a bench and in a Python
+  test were stopped after 7.5 to 12.5 minutes.
+- **What is different.** The modules of the chip bench shared one simulation, so
+  a module could find in the program memory what the one before it had left. Now
+  each starts with a memory that nobody has written. A suite that fails no
+  longer hides the ones after it. No waveform is kept with the results.
+
 ## 12-27-2026 (the freeze is reopened once, for a CRC instruction)
 
 - **The chip gets one more instruction, CRC, and nothing else.** The freeze

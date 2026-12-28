@@ -4,7 +4,7 @@
 Written by Claude (docs/ai-use.md). Each edit of edits.json is one small
 wrong change to one file of src/. This script copies the checkout to a
 scratch folder, makes the edit there, checks that it still compiles and runs
-the simulator commands of .github/workflows/test.yaml in order until a test
+the simulator commands of test/run_all.py one after another until a test
 fails. The checkout itself is never changed.
 
 Run from anywhere, with the Python that has cocotb first on PATH:
@@ -53,7 +53,7 @@ def default_modules():
 
 
 def stages(edit):
-    """(name, make arguments, build folder, time limit in seconds), in the order of test.yaml.
+    """(name, make arguments, build folder, time limit in seconds), in the order of test/run_all.py.
 
     The unit benches build one file of src/ each, so only an edit to that file can change them. Left out:
     `pytest tests` (assembler, model and decoders: it never reads src/) and the EEPROM bench (Microchip's
