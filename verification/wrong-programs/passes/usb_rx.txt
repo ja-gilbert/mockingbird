@@ -1,0 +1,12 @@
+# Wrong versions of programs/usb_rx.s that no test catches: what is wrong | why it may pass
+word 0, OUT DIR DP, 2: one tick more | only at the start, before the wait for idle lines
+word 4, JMP start: one tick more | only at the start, after the lines have been idle for 8 bit times
+word 5, IN NULL, 1: one tick more | fills the last byte while both lines are low or idle: at most 7 ticks later, and the next packet is four bit times away
+word 6, JMP Y--, eop: one tick more | fills the last byte while both lines are low or idle: at most 7 ticks later, and the next packet is four bit times away
+word 7, PUSH NOBLOCK: one tick more | the packet is over: the 0x00 goes out one tick later
+word 8, PUSH NOBLOCK: one tick more | the packet is over: the wait for the next one begins one tick later
+word 9, SET Y, 8: one tick more | the packet is over: the wait for the next one begins one tick later
+word 9, SET Y, 8: changes places with word 10 | not measured: the first level of a packet is read 24 ticks after the look that saw the edge, where the header says 23. The next edge sets the time again
+word 10, WAIT PIN DP, 1: one tick more | not measured: the first level of a packet is read 24 ticks after the look that saw the edge, where the header says 23. The next edge sets the time again
+word 13, PUSH NOBLOCK: changes places with word 14 | SET Y, 7 leaves ISR alone: the same byte goes out one tick later
+.cfg SHIFT 2 becomes 3 | bit 0 is the direction of OUT, and the program's one OUT takes two 0s from an OSR that is all 0s

@@ -16,10 +16,13 @@
 ; and RX_OVF is set; the count goes on, so the next byte the host gets is
 ; the position again, not a step.
 ;
-; A tick is 0.5 us with CLKDIV 25. The program takes 8 ticks from an edge
-; of A to waiting for the next. A quarter of a period has to last 6 ticks,
-; 3 us: 83,000 periods a second, 167,000 bytes. B has to hold its level
-; for 2 ticks after an edge of A.
+; A tick is 0.5 us with CLKDIV 25. The program takes 5 to 9 ticks from an
+; edge of A to waiting for the next. With 8 ticks to a quarter of a period,
+; 4 us, it follows an encoder that turns round as often as it likes: 62,500
+; periods a second, 125,000 bytes. With 6 ticks, 3 us, it follows one that
+; turns round at most twice in any six quarters: 83,000 periods a second,
+; 167,000 bytes. One that turns more often there can lose counts for good. B
+; has to hold its level for 2 ticks after an edge of A.
 ;
 ; What it does not do: it does not count the edges of B, which would give
 ; four counts for a period. It has no filter: a spike on A that it sees

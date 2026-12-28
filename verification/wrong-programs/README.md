@@ -38,7 +38,9 @@ good one, only a reader can tell.
 
 | Program | Wrong versions | Caught | Pass, listed with a reason |
 |---|---|---|---|
+| quadrature.s | 98 | 93 | 5 |
 | rc5_rx.s | 98 | 93 | 5 |
+| usb_rx.s | 152 | 141 | 11 |
 
 **On a pull request**, .github/workflows/programs.yaml runs the second line
 above. It takes every program that the pull request adds or changes, or whose
