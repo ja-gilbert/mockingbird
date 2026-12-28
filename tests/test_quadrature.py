@@ -16,6 +16,7 @@ What is not here: an index pulse; a filter; counting the edges of B; and
 no encoder has been on the pins. The chip test is
 test/test_ir_nec_rx_chip.py.
 """
+import itertools
 import random
 import shutil
 import subprocess
@@ -173,6 +174,39 @@ def test_the_fastest_encoder_over_both_ends_of_the_byte():
     for seed in range(4):
         a, b, places = quad.lines(([-1] * 10 + [1] * 10) * 20 + [-1] * 4 + walk(300, seed), 6, lead=100 + seed)
         assert counted(a, b)[0] == quad.reports(places)
+
+
+def few_turns(n, seed, most):
+    """n steps from place 0 with as many turns as fit, but at most `most`
+    in any six quarters. They stay near place 0, where the byte goes round."""
+    rng, steps = random.Random(seed), [-1] * (1 + seed % 5)
+    for _ in range(n):
+        last = steps[-5:]
+        turns = sum(x != y for x, y in zip(last, last[1:]))
+        steps.append(-steps[-1] if turns < most and rng.random() < 0.6 else steps[-1])
+    return steps
+
+
+def test_at_8_ticks_every_walk_is_followed():
+    """8 ticks a quarter, 4 us at CLKDIV 25. Every walk of six quarters,
+    begun at each place around 0, and an encoder that rocks over one edge
+    or two for 200 quarters: every byte is right."""
+    walks = [[-1] * k + list(steps) for k in range(5) for steps in itertools.product((1, -1), repeat=6)]
+    walks += [[-1] * k + steps * 100 for k in range(5) for steps in ([1, -1], [-1, 1])]
+    for n, steps in enumerate(walks):
+        a, b, places = quad.lines(steps, 16, lead=100 + n % 2)
+        assert counted(a, b, 2)[0] == quad.reports(places), steps
+
+
+@pytest.mark.parametrize("most, right", [(2, True), (3, False)])
+def test_at_6_ticks_two_turns_in_six_quarters_are_followed(most, right):
+    """6 ticks a quarter, 3 us at CLKDIV 25: right with at most two turns in
+    any six quarters. With three, some walks lose bytes."""
+    wrong = 0
+    for seed in range(40):
+        a, b, places = quad.lines(few_turns(400, seed, most), 12, lead=100 + seed % 2)
+        wrong += counted(a, b, 2)[0] != quad.reports(places)
+    assert (wrong == 0) == right
 
 
 def test_a_contact_that_bounces_on_a():
