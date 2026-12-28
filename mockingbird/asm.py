@@ -28,8 +28,8 @@ _LABEL = re.compile(r"^(\w+):\s*(.*)$")
 _INSTR = re.compile(r"^(\w+)\s*(.*?)\s*(?:\[([^\[\]]*)\])?$")
 _NUM = re.compile(r"[0-9]+|0[xX][0-9a-fA-F]+")
 # Bits of each config register: docs/isa-v0.md "Config registers", with CTRL,
-# START, PTR and LINK as docs/isa-v1.md widened or added them.
-_CFG_BITS = {"CLKDIV": 16, "CTRL": 3, "START": 6, "SHIFT": 2, "JMPPIN": 4, "PTR": 6, "LINK": 3}
+# START, PTR, LINK and POLY as docs/isa-v1.md widened or added them.
+_CFG_BITS = {"CLKDIV": 16, "CTRL": 3, "START": 6, "SHIFT": 2, "JMPPIN": 4, "PTR": 6, "LINK": 3, "POLY": 16}
 
 
 def _num(s):
@@ -160,6 +160,7 @@ def _encode(mnem, ops, addr, labels, pins):
         _need(not src.startswith(("::", "~")), "a MOV has one operation, ~ or ::, not both")
         _need(dst in isa.REG and src in isa.REG, f"bad MOV register in {ops}")
         _need("PC" not in (dst, src), "MOV PC is reserved")
+        _need(dst not in ("CRCL", "CRCH"), "CRCL and CRCH are sources only: the CRC instruction writes the register")
         return isa.MOV, (isa.REG[dst] << 5) | (isa.MOVOP[mop] << 3) | isa.REG[src]
     if mnem == "SET":
         _need(n == 2 and ops[0].upper() in ("X", "Y"), "SET takes X|Y, imm")
@@ -172,6 +173,13 @@ def _encode(mnem, ops, addr, labels, pins):
         v = _num(ops[1])
         _need(v in (0, 1), "value must be 0 or 1")
         return isa.SETP, (is_dir << 7) | (v << 6) | idx
+    if mnem == "CRC":
+        _need(n == 1, "CRC takes ZEROS|ONES|OSR|ISR|PIN|SHIFT")
+        what = ops[0].upper()
+        if what in ("ZEROS", "ONES"):
+            return isa.CRC, isa.CRC_LOAD | (isa.CRC_ONES if what == "ONES" else 0)
+        _need(what in isa.CRCSRC, f"bad CRC operand {ops[0]!r}: ZEROS|ONES|OSR|ISR|PIN|SHIFT")
+        return isa.CRC, isa.CRCSRC[what]
     raise AsmError(f"unknown mnemonic {mnem}")
 
 

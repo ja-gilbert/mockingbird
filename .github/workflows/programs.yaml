@@ -1,0 +1,29 @@
+name: programs
+# Every program that a pull request adds or changes is made wrong in one place
+# at a time, and its own tests have to notice (verification/wrong-programs).
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  programs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install sigrok
+        run: sudo apt-get update && sudo apt-get install -y sigrok-cli
+
+      - name: Setup python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install Python packages
+        run: pip install -r test/requirements.txt
+
+      - name: Wrong versions of the programs in this pull request
+        run: python verification/wrong-programs/run.py

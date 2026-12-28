@@ -57,7 +57,7 @@ def test_clarifications_2026_11_21():
     m = model.Chip().engines[0]
     m.mem[:4] = [isa.encode(isa.SET, 0, 5),                       # X = 5
                  isa.encode(isa.MOV, 0, (0 << 5) | (3 << 3) | 0),  # op 3: NOP
-                 isa.encode(isa.MOV, 0, (1 << 5) | (0 << 3) | 6),  # src 6: NOP
+                 isa.encode(isa.MOV, 0, (1 << 5) | (0 << 3) | 5),  # src 5: NOP
                  isa.encode(isa.MOV, 0, (4 << 5) | (1 << 3) | 0)]  # NULL <= ~X
     m.run = True
     for _ in range(4):

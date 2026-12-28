@@ -1,0 +1,33 @@
+# fifo8 alone, every input free.  Written by Claude (docs/ai-use.md).
+#   sby -f fifo.sby prove    full proof by induction (Yices)
+#   sby -f fifo.sby cover    shows the interesting situations are reachable
+#   sby -f fifo.sby pdr      the same properties with a second, unrelated engine (ABC PDR)
+[tasks]
+prove
+cover
+pdr
+
+[options]
+prove: mode prove
+prove: depth 2
+cover: mode cover
+cover: depth 60
+pdr: mode prove
+
+[engines]
+prove: smtbmc yices
+cover: smtbmc yices
+pdr: abc pdr
+
+[script]
+read_verilog fifo8.v
+hierarchy -top fifo8
+proc
+expose fifo8/w:wp fifo8/w:rp fifo8/w:m*
+read_verilog -formal -I. fifo8_formal.v
+prep -flatten -top fifo8_formal
+
+[files]
+../../src/fifo8.v
+fifo8_formal.v
+props/fifo8_props.vh

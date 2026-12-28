@@ -1,0 +1,33 @@
+# engine alone, every input free.  Written by Claude (docs/ai-use.md).
+#   sby -f engine.sby prove    full proof by induction (Yices)
+#   sby -f engine.sby cover    shows the interesting situations are reachable
+#   sby -f engine.sby pdr      the same properties with a second, unrelated engine (ABC PDR)
+[tasks]
+prove
+cover
+pdr
+
+[options]
+prove: mode prove
+prove: depth 2
+cover: mode cover
+cover: depth 40
+pdr: mode prove
+
+[engines]
+prove: smtbmc yices
+cover: smtbmc yices
+pdr: abc pdr
+
+[script]
+read_verilog engine.v
+hierarchy -top engine
+proc
+expose engine/w:x engine/w:y engine/w:isr engine/w:osr engine/w:crc engine/w:delay
+read_verilog -formal -I. engine_formal.v
+prep -flatten -top engine_formal
+
+[files]
+../../src/engine.v
+engine_formal.v
+props/engine_props.vh

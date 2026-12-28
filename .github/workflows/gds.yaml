@@ -2,6 +2,13 @@ name: gds
 
 on:
   push:
+    # The layout depends on nothing else in the repository, so a push that
+    # changes only programs, tests or docs starts no hardening run. For the
+    # final commit, or for the newest tests at gate level, start one by hand:
+    # Actions, gds, Run workflow.
+    paths:
+      - 'src/**'
+      - 'info.yaml'
   workflow_dispatch:
 
 jobs:

@@ -1,0 +1,380 @@
+# Formal proofs of the FIFO, the engine and the chip's byte handoffs
+
+Three proofs of the RTL in src/, run by SymbiYosys with the Yices solver.
+Each one is a full proof by induction: the statements hold on every clock,
+for ever, for every possible input, not for the inputs of a test and not for
+a bounded number of clocks. CI runs all three on every push, with the quick
+reachability runs (.github/workflows/formal.yaml, `make prove` and `make
+reach`).
+
+Everything in this folder was written by Claude; docs/ai-use.md has the
+record. No line of src/ was changed for the proofs: the RTL is read from
+src/ byte for byte.
+
+## Result
+
+| Proof | What is proven | Time |
+|---|---|---|
+| `fifo.sby prove` | src/fifo8.v behaves exactly like a 16-byte queue for every input sequence: nothing lost, nothing duplicated, order kept | 82 s |
+| `engine.sby prove` | src/engine.v does what docs/isa-v0.md and docs/isa-v1.md say for every instruction word, every state and every input; it can only wait for the three documented reasons; a delay always runs out; clr recovers it from any state | 2 s |
+| `chip.sby prove` | the whole chip with 4 engines: no FIFO is ever pushed while full or popped while empty; the host's accept flags are always right; a link never copies or loses a byte; a dropped byte always sets RX_OVF; the tick divider always ticks | 10 s |
+
+All three pass on main at 9e1dfc7 (2026-12-26). src/ has not changed since
+the proofs were first run on 2026-12-22. Times are from a 4-core cloud
+machine with Yosys 0.33, SymbiYosys at tag yosys-0.33 and Yices 2.6.5.
+
+No fault was found in the RTL. What the proofs did turn up is in "What the
+proofs turned up" below.
+
+## How to run them
+
+On Ubuntu 24.04 or WSL2:
+
+```
+sh verification/formal/install-tools.sh    # about three minutes, uses sudo
+cd verification/formal
+make prove       # the three proofs; each must end in DONE (PASS, rc=0)
+make reach       # the FIFO and engine situations below are reachable, 20 s
+make cover       # reach, and the same for the chip, about 15 minutes
+make broken      # the proofs on designs broken on purpose, about 10 minutes
+make pdr         # FIFO and engine again with a second proof engine, about 15 minutes
+```
+
+A failing proof and every reached situation write a waveform to
+`<name>_<task>/engine_0/trace*.vcd`, which GTKWave or Surfer opens.
+`python3 trace_summary.py <trace.vcd>` prints the host commands in a chip
+trace.
+
+## How the proofs work
+
+**What the tool does.** A simulation tries the inputs someone thought of. A
+formal tool treats every input as "0 or 1, unknown, in every clock" and
+hands the design and the property to a solver, a program that decides
+whether any choice of those unknowns can make the property false. If one
+exists it is printed as a waveform (a counterexample). If none exists, that
+is a proof for all inputs at once.
+
+**Induction.** The tool asks two questions.
+
+1. Base case: starting from reset, can any property be false in the first 2
+   or 3 clocks, for any inputs? Answer: no.
+2. Step: take any contents of the registers for which all the properties
+   have held for 2 or 3 clocks in a row (not only states the chip can
+   reach, any bit pattern), and any inputs. Can a property be false one
+   clock later? Answer: no.
+
+From 1 the properties hold at the start; from 2, once they hold they keep
+holding. So they hold on every clock.
+
+**Helper properties.** Question 2 starts from any bit pattern, including
+nonsense the chip can never be in, such as FIFO pointers 20 apart. From
+nonsense a true property can break one clock later, and the tool would
+answer "cannot prove it". The cure is to state more properties that rule
+the nonsense out ("the count is at most 16"). They are proven with the rest
+by the same two questions. They are not assumptions. The tables below mark
+them "helper".
+
+**Seeing inside the modules without changing them.** A wrapper module
+(fifo8_formal.v, engine_formal.v, chip_formal.v) instantiates the design,
+and Yosys's `expose` command turns the internal registers the properties
+need into extra outputs, so the wrapper can read them. For the chip proof
+src/project.v is read with `-mem2reg`, which stores each array as separate
+registers so that `expose` can reach them; it does not change what the
+design does.
+
+## The FIFO: nothing lost, duplicated or reordered
+
+props/fifo8_props.vh. Every input of fifo8 (push, pop, flush, wdata, and
+rst_n after the first clock) is free in every clock.
+
+The proof builds a second FIFO next to the real one, written the simplest
+possible way: a row of 16 bytes where the oldest byte is always in place 0,
+everything shifts down by one on a pop, and a counter says how many bytes
+are in the row. Its rules:
+
+1. Reset or flush empties it, and wins over a push or pop in the same clock.
+2. A push when it is not full adds the byte at the end. A push when it is
+   full is ignored, even if a pop happens in the same clock.
+3. A pop when it is not empty removes the oldest byte. A pop when it is
+   empty is ignored, even if a push happens in the same clock.
+4. The oldest byte is visible whenever it is not empty.
+
+That row cannot lose, duplicate or reorder a byte. The real FIFO is built
+differently (two pointers that wrap, sixteen named registers, a mux). The
+proof shows the two can never be told apart from outside:
+
+| Property | Statement |
+|---|---|
+| F1 | `empty` of fifo8 equals "the row is empty", on every clock |
+| F2 | `full` of fifo8 equals "the row holds 16", on every clock |
+| F3 | whenever not empty, `rdata` equals the row's oldest byte |
+| F4 | helper: `wp - rp` equals the row's count |
+| F5 | helper: the count is never above 16 |
+| F6 | helper: for every stored byte, the register it sits in holds the same value as its place in the row |
+| F7 | the clock after a reset or flush the FIFO is empty and not full |
+| F8 | a push while full changes neither the write pointer nor any stored byte |
+| F9 | a pop while empty does not move the read pointer |
+| F10 | with no pop, flush or reset, a non-empty FIFO stays non-empty and shows the same head |
+
+F1 to F3 are the theorem. F7 to F10 follow from them and are kept because
+they are the sentences one says aloud.
+
+## The engine: the instruction tables, and never stuck
+
+props/engine_props.vh. Every input of the engine is free in every clock:
+the instruction word (all 65,536 values, including the reserved ones), the
+16 pins, the FIFO flags and data, tick, clr and the config inputs. The
+properties decode the instruction again from its bits, from the tables in
+docs/isa-v0.md, without using any of the engine's own decode wires.
+
+| Property | Statement |
+|---|---|
+| E1 | the clock after a reset: PC, X, Y, ISR, OSR, CRC and delay are 0, STALLED is 0 |
+| E2 | the clock after a clr, from any state: PC is START, the registers (CRC among them) and delay are 0, STALLED is 0 |
+| E3 | with no tick nothing changes |
+| E4 | on a tick with delay not 0: delay goes down by one and nothing else changes |
+| E5 | on a tick with delay 0 where the instruction is blocked: STALLED is 1 and nothing else changes. "Blocked" is exactly the three documented cases: WAIT with the pin at the wrong level, blocking PULL with TX empty, blocking PUSH with RX full |
+| E6 | on a tick with delay 0 where it is not blocked: the instruction completes at that edge. STALLED is 0, delay is the instruction's delay field, PC is the documented next PC (page-relative jump, or PC + 1 with wrap at 64), and X, Y, ISR, OSR and CRC are what the instruction table says, for every opcode including the reserved ones (no change). For the CRC instruction that is the load or the one-bit step of docs/isa-v1.md, "CRC register", with any value on poly; MOV reads either byte of the register |
+| E7 | the engine is never more than 15 ticks away from trying an instruction (with a helper: ticks spent in delay plus delay left is at most 15) |
+| E8 | tx_pop, rx_push and rx_drop are given exactly when a PULL or PUSH completes; never a pop of an empty FIFO, never a push into a full one, never push and drop together, never a drop from a blocking PUSH; the byte pushed is ISR |
+| E9 | the pin write strobes and data of OUT and SETP are exactly the documented ones, for out and oe |
+| E10 | no strobe of any kind unless an instruction completes in that clock (none in the clock of a clr, none while stalled, none in a delay) |
+| E11 | a byte popped from the TX FIFO is the byte that lands in OSR |
+
+Why this is "never stuck". An engine that has a tick can be in only three
+situations: paying a delay (E4, at most 15 ticks, E7), completing an
+instruction (E6), or blocked (E5). Blocked means one of three named outside
+conditions and nothing else; the moment the condition is gone at a tick, E6
+applies and the instruction completes at that very edge. There is no
+instruction word and no register state from which the engine cannot move,
+because E5 and E6 are proven for every state, reachable or not. And E2 says
+one clr brings it back from anywhere.
+
+What it does not mean: a program can wait for ever by its own choice (a
+blocking PULL that the host never feeds, a JMP to itself). That is the
+program, not the hardware, and the host can always stop or CLR it (R2
+below).
+
+## The chip: every handoff of a byte
+
+props/chip_props.vh. The whole of src/project.v with host_port, fifo8 and
+engine, 4 engines. ui_in and uio_in are free in every clock: any SCK, CS
+and MOSI waveform, however badly timed, and any pin levels. Every property
+is proven for each of the four engines.
+
+Frame decoding:
+
+| Property | Statement |
+|---|---|
+| H1 to H3 | helpers: the bit count is 0 to 24; the command pulse comes only at count 24; the reply is loaded only at count 8 |
+| H4 | the command pulse comes in the clock after the 24th bit is counted and at no other time |
+| G1, G2 | helpers: the port's bit count and shift register equal a second copy kept by the proof straight from the pins |
+| G3 | helper: from the 8th bit on, `eng` is bits 20:19 of the frame being received |
+| G4 | when a command executes, cmd, eng, reg and data are bits 23:21, 20:19, 18:16 and 15:0 of the 24 bits the host clocked in |
+
+Who touches a FIFO:
+
+| Property | Statement |
+|---|---|
+| S1 | a TX FIFO is pushed only by an accepted host PUSH or by its link |
+| S2 | a TX FIFO is popped only by its engine's PULL |
+| S3 | an RX FIFO is pushed only by its engine's PUSH |
+| S4 | an RX FIFO is popped only by an accepted host POP or by a link |
+| S5 | both FIFOs of an engine are flushed exactly by that engine's CLR |
+
+No byte lost or duplicated at a handoff:
+
+| Property | Statement |
+|---|---|
+| K1 | helper: every FIFO's count is at most 16 |
+| K2 | no FIFO in the chip is ever pushed while full |
+| K3 | no FIFO in the chip is ever popped while empty |
+| K4 | a host PUSH and a link never push the same TX FIFO in one clock (the host byte would be lost) |
+| K5 | a host POP and a link never pop the same RX FIFO in one clock (the byte would go to both) |
+| K6 | the byte a host POP removes is exactly the rx_head that was loaded into that frame's reply |
+| K7 | the byte a host PUSH stores is data[7:0] of that frame |
+| K8 | the byte an engine PUSH stores is its ISR |
+| K9 | a host PUSH never executes on a linked TX FIFO, a host POP never on a linked RX FIFO |
+| I1 to I3 | helpers: CLR pulses only right after a command; from the load of the reply to the command of the same frame, accept_push means "TX not full and not linked" is still true, and accept_pop means "RX not empty, not linked, and its head is still the byte in the reply" |
+
+K2 to K6 together are the sentence in docs/isa-v0.md: "the latched status is
+an exact acknowledgement". The host's accept flags are decided at the 8th
+bit of a frame and used at the 24th; I2 and I3 state what stays true in
+between, and the tool proves it for any SCK and CS waveform, including a
+frame cut short by CS, a reset in mid-frame, and more than 24 clocks.
+
+Links (docs/isa-v1.md, "Links between engines"):
+
+| Property | Statement |
+|---|---|
+| L1 | a byte crosses into engine d's TX exactly when: d's link is enabled, d is the highest-numbered engine linked to that source, the source RX is not empty, and d's TX is not full |
+| L2 | an RX FIFO reads as "linked" exactly when some enabled link names it |
+| L3 | at most one link takes a byte out of an RX FIFO in a clock: a byte is never copied to two engines |
+| L4 | an RX FIFO is popped by the links exactly when one link takes its byte |
+| L5 | the byte that crosses is the head of the source RX FIFO |
+
+Overflow flag:
+
+| Property | Statement |
+|---|---|
+| O1 | the clock after an engine drops a byte, RX_OVF is 1 (unless that clock was a reset): a drop is never lost, also when CLR_OVF is written in the same clock |
+| O2 | RX_OVF stays 1 until a CLR, a CLR_OVF write or a reset |
+
+Host control and the tick divider:
+
+| Property | Statement |
+|---|---|
+| R1 to R3 | RUN and CLR are 0 after reset; a CTRL frame to an engine sets RUN to bit 0 and pulses CLR from bit 1, whatever state the engine is in; nothing else changes RUN, and CLR is a one-clock pulse |
+| D1 | a stopped engine gets no tick |
+| D2 | helper: the divider's counter equals a stopwatch the proof keeps since the last restart (reset, stop, CLR or tick) |
+| D3 | if CLKDIV was not written while the engine was running: a tick comes exactly when the stopwatch reaches CLKDIV - 1 (0 for CLKDIV 0 and 1), so the period is exactly max(CLKDIV, 1) clocks |
+| D4 | in every case: counted from the last tick, start, CLR or CLKDIV write, a running engine never waits more than 65,535 clocks, so its next tick comes within 65,536 (with a helper: time waited plus time still to go is at most 65,535) |
+| D5 | helper: the compare value is CLKDIV - 1, or 0 for CLKDIV 0 and 1 |
+
+## The end-to-end sentences, and which proofs carry them
+
+- "A byte the host pushes reaches OSR once, in order": G4 (the frame is
+  decoded right), K2, K4, K7 (it is stored, not refused or overwritten),
+  F1 to F3 (kept in order), E8 and E11 (a PULL pops exactly one byte and it
+  lands in OSR).
+- "A byte an engine pushes reaches the host once, in order": E8 and K8
+  (stored, or dropped with rx_drop), O1 (a drop is flagged), F1 to F3, K3,
+  K5, K6 (the host removes exactly the byte it was shown).
+- "A byte crosses a link once": L1 to L5 with K2, K3 and the FIFO proof.
+- "An engine never gets stuck": D1 to D4 (a running engine gets ticks), E3
+  to E7 (every tick makes progress or waits for one of three outside
+  conditions), R2 with E2 (the host can always stop it or restart it).
+
+Each sentence is a chain of separately proven links. The chains are
+reasoning written here; no single run of the tool proves a whole chain. The
+proofs of fifo8 and engine leave every input free, so they hold inside the
+chip whatever the chip does to them.
+
+## Checks that the proofs are not empty
+
+A proof that passes says nothing if its properties are too weak to notice a
+fault. Three checks:
+
+**Broken designs** (`make broken`: mutate.py with the lists in
+mutants_*.py). Each proof is run again on copies of the RTL with one
+deliberate fault each. "Caught" means the proof no longer passes.
+
+| Set | Real faults | Caught | Edits that change nothing | Pass, as they must |
+|---|---|---|---|---|
+| fifo8 | 16 | 16 | 1 (the same full flag written another way) | 1 |
+| engine | 27 | 27 | 3 (see the MOV note below) | 3 |
+| chip | 31 | 31 | 0 | 0 |
+
+This check found one weakness, in the proofs and not in the RTL: the first
+set of chip properties passed a host port that took `eng` from the wrong
+frame bits. The accept flags stayed consistent, only for the wrong engine.
+Properties G1 to G4 were added for that and catch it.
+
+**Reachability** (`make cover`). The tool searches from reset for an input
+sequence that reaches each situation the properties talk about. All 22 are
+reached:
+
+- fifo8, 5: full; full again after 20 pops (the pointers have wrapped);
+  push and pop in one clock on a full FIFO; the same in mid-fill after 18
+  pops; empty after 33 pops (two laps).
+- engine, 8: a stall that resolves; 15 ticks of delay; a taken `X--` jump;
+  a drop; an 8-bit OUT of 0xA5 to pins 12 and up; PC wrapping from 63 to 0;
+  a CRC step that xors CAN's polynomial into a register of 0x7FFF; a MOV
+  that reads the high byte of a CRC register of 0xB001.
+- chip, 9: a host PUSH accepted; a host PUSH refused; a host POP accepted
+  with the byte 0xA5 in the reply; a host POP refused; a byte crossing a
+  link; a dropped byte; a tick with CLKDIV 7; a PULL that pops a byte; a
+  link move in the clock of the source engine's CLR.
+
+The chip search holds CS and SCK to one fixed pattern, a 24-bit frame every
+50 clocks, because with a free waveform it slowed to minutes per clock past
+clock 90 and was stopped. MOSI, all other pins and the program memory stay
+free. This narrowing (`F_GUIDE` in props/chip_props.vh) is compiled into
+the `cover` and `limit` searches only. The proofs do not have it:
+`chip.sby prove` leaves SCK and CS free. A situation the narrowed search
+reaches is a real run of the chip; the narrowing could only make it miss
+one.
+
+**Second proof engine** (`make pdr`). The FIFO and engine proofs pass again
+with ABC's PDR algorithm, which shares nothing with Yices (about 14 minutes
+and 10 s). The same for the chip did not finish in 40 minutes and was
+stopped: no result either way. The chip proof stands on the Yices run and
+the 31 broken chips.
+
+## What the proofs turned up
+
+None of these is a fault, and none needed a change to src/.
+
+- **A link in the clock of the source engine's CLR.** The link's decision
+  does not look at CLR (L1). In the clock of the source engine's CLR the
+  head byte of its RX FIFO still crosses into the destination's TX FIFO
+  while the rest is emptied; it is delivered once. The spec did not say so
+  when the proofs were first run; docs/isa-v1.md now does ("The source side
+  is different"). `sby -f chip.sby cover` reaches it
+  (V9_link_in_source_clr).
+- **CLKDIV lowered on a running engine**, the limit documented on
+  12-20-2026 (docs/decisions.md). D3 and D4 put exact numbers on it: with
+  no CLKDIV write on a running engine the period is exact; in every other
+  case the next tick comes within 65,536 clocks, 1.31 ms at 50 MHz. It is a
+  late tick, never a hang. Asked for an example, the tool finds the
+  documented case by itself (`sby -f chip.sby limit`).
+- **The FIFO's "ignore" rules are never used in the chip.** fifo8 ignores a
+  push while full and a pop while empty. K2 and K3 show that in the whole
+  chip neither ever happens: the host is refused by the accept flags first,
+  and the engine and the links check the flags first. The only ways a byte
+  is discarded are the documented ones: a non-blocking PUSH on a full RX
+  FIFO, which always sets RX_OVF (O1), and a CLR or a reset.
+- **Two guards in the engine's MOV make each other redundant.** `mov_ok`
+  keeps destinations 4 to 7 out, and the `case (dst)` under it has no
+  branch for them either. An edit to either one alone changes nothing,
+  which is why three of the engine's broken designs pass.
+
+## What the proofs rely on
+
+1. **The first clock is a reset clock** (rst_n low at one rising edge).
+   This is the only `assume` in the proofs. After that rst_n is free, so a
+   reset at any later moment is covered. (props/chip_props.vh has three
+   more under `F_GUIDE`, for the searches only, see above.)
+2. **RTL, one clock, as Yosys reads the Verilog.** Nothing here is about
+   timing, the gate-level netlist or silicon. The hardening run and the
+   gate-level tests cover those.
+3. **The two-flop synchronizer is taken as ideal.** The pins are free, but
+   a flip-flop going metastable is not something RTL can express.
+4. **NENGINES = 4**, the value in src/project.v, for the chip proof.
+5. **Registers without a reset start with any value** (FIFO bytes, program
+   memory). The tool tries all of them. This is stronger than simulation,
+   not an assumption.
+6. **The tools are trusted**: Yosys's reading of the Verilog and the
+   solver. The broken designs and the second engine are the check on that.
+7. **The reference queue and the properties are a reading of the spec.** A
+   proof shows the RTL matches the properties, so a property that says the
+   wrong thing proves the wrong thing. They are short enough to read: 81,
+   178 and 228 lines.
+
+## What is not proven
+
+- The reply on MISO: that ID, status and rx_head are shifted out on the
+  right SCK edges. K6 is about the byte loaded into the reply register. The
+  SCK high and low times of docs/isa-v1.md belong here; tests hold them
+  (test/test_host_timing_chip.py).
+- The pin register file (which engine wins a pin, out and oe), PROG and the
+  program memory, and the CFG registers other than CTRL, LINK and CLKDIV.
+- That the Python model equals the RTL. The random tests do that by
+  simulation; the engine proof is against the spec's tables, not the model.
+- Anything with NENGINES other than 4.
+- A whole end-to-end sentence in one run (see above).
+
+## Files
+
+- fifo.sby, engine.sby, chip.sby: what SymbiYosys runs.
+- fifo8_formal.v, engine_formal.v, chip_formal.v: the wrappers. gen_chip.py
+  writes chip_formal.v and the `expose` line of chip.sby.
+- props/fifo8_props.vh, props/engine_props.vh, props/chip_props.vh: the
+  properties, with the names used here.
+- mutate.py, mutants_fifo.py, mutants_engine.py, mutants_chip.py: the
+  broken designs.
+- trace_summary.py: prints the host commands in a chip trace.
+- install-tools.sh, Makefile: setup and the runs named above.
+
+What the proofs do not cover rests on the tests. ../wrong-edits/ measures
+those: 2,175 small wrong edits to src/, and how many of them a test catches.

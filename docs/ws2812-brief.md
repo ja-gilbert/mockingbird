@@ -83,6 +83,10 @@ It does not need to. Split the bit into three stretches: always high, then
 the level of the data bit itself, then always low. `OUT PIN` puts a data bit
 on the pin directly.
 
+*Note, 2026-12-27.* "Cannot branch on a data bit" was too strong: a program
+can, with four instructions (docs/flexibility-probe.md, note 18). The advice
+stands: this program does not need it.
+
 ## Afterwards
 
 Note the word count, your CLKDIV and what was awkward. Those go into row 14

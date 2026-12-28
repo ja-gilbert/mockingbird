@@ -533,7 +533,7 @@ async def a_link_moves_bytes_between_stopped_engines(dut):
     dut._log.info(f"V1-044: {n} bytes crossed a link between two stopped engines")
 
 
-# ---- 10. STALLED and a delay, the flags of a linked FIFO, config register 7
+# ---- 10. STALLED and a delay, the flags of a linked FIFO, config register 7 (POLY)
 
 STALL = """
       SET X, 1               ; tick 1
@@ -551,14 +551,17 @@ async def stalled_linked_fifo_flags_and_register_7(dut):
     """STALLED is 1 while a WAIT stalls and 0 in the delay after it went
     through, because the delay follows a completed instruction
     (docs/isa-v0.md lines 162 to 164 and 49 to 50). A write of 0xFFFF and one
-    of 0 to config register 7 change nothing: the program then runs with
+    of 0 to config register 7 change nothing else: the program then runs with
     SHIFT, JMPPIN, START, PTR, CLKDIV, CTRL and LINK as they were
-    (docs/isa-v1.md line 30). On a linked pair TX_EMPTY and RX_OVF show the
-    real state of the FIFOs while TX_FULL reads 1 and RX_VALID reads 0
-    (docs/isa-v1.md lines 82 to 88). Holds V0-213, V1-059, V1-061, and V1-019
-    with V0-167, the same promise on the version 0 page (line 126)."""
+    (docs/isa-v1.md line 30). Register 7 was reserved until 2026-12-27 and is
+    POLY since; this program has no CRC instruction, so it must run as it did.
+    On a linked pair TX_EMPTY and RX_OVF show the real state of the FIFOs
+    while TX_FULL reads 1 and RX_VALID reads 0 (docs/isa-v1.md lines 82 to
+    88). Holds V0-213, V1-059, V1-061, and V1-019
+    with V0-167 as docs/isa-v1.md line 30 now has them: a write to register 7
+    reaches POLY and nothing else."""
     div = 40
-    reg7 = "docs/isa-v1.md line 30: config register 7 is reserved and a write to it is ignored."
+    reg7 = "docs/isa-v1.md line 30: config register 7 is POLY, which only a CRC instruction reads; a write to it changes nothing else."
     host = await reset(dut)
     pins = Pins(dut)
     dut.uio_in.value = 0x80         # input 15 is high: JMP PIN would jump if JMPPIN became 15
@@ -598,7 +601,7 @@ async def stalled_linked_fifo_flags_and_register_7(dut):
     n = await pads(dut, pins, "engine 0, with two writes to config register 7", z,
                    [(41, word(uo=8), "SETP PIN 3, 1, after the WAIT at tick 25 and its 15 ticks of delay")], div=div, lo=0,
                    spec="docs/isa-v0.md lines 49 and 50: the delay also follows a stall that resolved. " + reg7)
-    dut._log.info(f"V0-213, V1-059, V1-061, V1-019, V0-167: STALLED across a WAIT and its delay, the flags of a linked pair, register 7 ignored, {n} pad change")
+    dut._log.info(f"V0-213, V1-059, V1-061, V1-019, V0-167: STALLED across a WAIT and its delay, the flags of a linked pair, register 7 (POLY) changes nothing else, {n} pad change")
 
 
 # ---- 11. Reset values

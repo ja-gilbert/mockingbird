@@ -1142,3 +1142,131 @@ async def sixteen_bytes_go_through_both_fifos(dut):
         await host.cfg("CTRL", 0, eng=eng)
         got = [await host.pop(eng) for _ in range(count + 1)]
         assert got == data + [None], f"round of {count}: the host popped {got}"
+
+
+# ---- the CRC instruction and POLY, config register 7 (docs/isa-v1.md, "CRC register")
+
+async def pop_crc(host, eng):
+    """The two bytes a program pushed, CRCL then CRCH, as one number."""
+    low, high = await host.pop(eng), await host.pop(eng)
+    assert low is not None and high is not None, f"engine {eng} pushed {low}, {high}"
+    return high << 8 | low
+
+
+POLY_BACK = """
+      CRC  ONES         ; POLY is 1 here, so the register is 1
+      PULL              ; the host writes the POLY under test, then pushes a 0
+      CRC  OSR          ; bit 0 of the register is 1 and the bit taken is 0: the register becomes POLY
+      MOV  ISR, CRCL
+      PUSH
+      MOV  ISR, CRCH
+      PUSH
+done: JMP  done
+"""
+
+
+@cocotb.test(timeout_time=4, timeout_unit="ms")
+async def poly_is_sixteen_bits_for_each_engine(dut):
+    """POLY read back through the CRC register: with the register at 1, one
+    CRC step with a 0 bit leaves POLY itself there. Every engine gets its own
+    value, with every bit both ways across the four, so a write that reaches
+    another engine, a register of fewer than 16 bits or two bits swapped
+    shows. CLR keeps POLY and clears the CRC register; a reset clears both."""
+    host = await reset(dut)
+    prog = asm.assemble(POLY_BACK)
+    values = (0xFFFF, 0x5A3C, 0xA5C3, 0x8001)
+    for eng in range(4):
+        await host.load(prog, eng=eng, SHIFT=isa.SHIFT_OUT_RIGHT, POLY=1)
+        await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=eng)
+    for eng in range(4):                                    # all four are written before any is used
+        await host.cfg("POLY", values[eng], eng=eng)
+    for eng in range(4):
+        assert await host.push(0, eng=eng)
+    got = [await pop_crc(host, eng) for eng in range(4)]
+    assert got == list(values), [hex(v) for v in got]
+
+    # CLR: the program starts again. CRC ONES now loads ones up to the top bit of the POLY that CLR kept,
+    # and the same step turns that into (ones >> 1) xor POLY.
+    for eng in range(4):
+        await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=eng)
+    for eng in range(4):
+        assert await host.push(0, eng=eng)
+    got = [await pop_crc(host, eng) for eng in range(4)]
+    want = [(isa.crc_ones(v) >> 1) ^ v for v in values]
+    assert want == [0x8000, 0x65C3, 0xDA3C, 0xFFFE]
+    assert got == want, [hex(v) for v in got]
+
+    # CLR clears the CRC register: without a load, a step with a 0 bit leaves 0
+    no_load = asm.assemble(POLY_BACK.replace("CRC  ONES ", "NOP       "))
+    assert no_load.words[1:] == prog.words[1:]
+    for eng in range(4):
+        await host.cfg("CTRL", 0, eng=eng)                  # the register holds the value just popped
+        await host.cfg("PTR", 0, eng=eng)
+        await host.xfer(isa.CMD_PROG, eng, 0, no_load.words[0])
+        await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=eng)
+        assert await host.push(0, eng=eng)
+    got = [await pop_crc(host, eng) for eng in range(4)]
+    assert got == [0, 0, 0, 0], [hex(v) for v in got]
+
+    # a reset clears POLY: CRC ONES loads nothing and the step leaves 0. Program memory keeps its words
+    # through a reset, and the first word goes in again as it was.
+    for eng in range(4):
+        await host.cfg("CTRL", 0, eng=eng)
+        await host.cfg("PTR", 0, eng=eng)
+        await host.xfer(isa.CMD_PROG, eng, 0, prog.words[0])
+    dut.rst_n.value = 0
+    await ClockCycles(dut.clk, 5)
+    dut.rst_n.value = 1
+    await ClockCycles(dut.clk, 8)
+    for eng in range(4):
+        await host.cfg("SHIFT", isa.SHIFT_OUT_RIGHT, eng=eng)
+        await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=eng)
+        assert await host.push(0, eng=eng)
+    got = [await pop_crc(host, eng) for eng in range(4)]
+    assert got == [0, 0, 0, 0], [hex(v) for v in got]
+
+
+CRC_BYTES = """
+      {first}
+      SET  Y, 8
+byte: PULL
+      SET  X, 7
+bit:  CRC  OSR
+      OUT  PIN 8, 1
+      JMP  X--, bit
+      JMP  Y--, byte
+      MOV  ISR, CRCL
+      PUSH
+      MOV  ISR, CRCH
+      PUSH
+done: JMP  done
+"""
+
+
+@cocotb.test(timeout_time=6, timeout_unit="ms")
+async def four_engines_compute_four_crcs(dut):
+    """The CRC of "123456789", pushed by the host, on four engines at once,
+    each with its own polynomial, start value and bit order: CRC-16/ARC is
+    0xBB3D, CRC-16/MODBUS 0x4B37, CRC-16/XMODEM 0x31C3 and CRC-8/MAXIM-DOW
+    0xA1 (the catalogue at reveng.sourceforge.io/crc-catalogue). XMODEM goes
+    most significant bit first, so its register holds the value bit-reversed.
+    Then the same again after a CLR, with the polynomials moved round by one
+    engine, and each result must have moved with its polynomial."""
+    host = await reset(dut)
+    message = b"123456789"
+    # POLY, the first word, SHIFT, and the register after the message
+    kinds = ((0xA001, "NOP", isa.SHIFT_OUT_RIGHT, 0xBB3D), (0xA001, "CRC  ONES", isa.SHIFT_OUT_RIGHT, 0x4B37),
+             (0x8408, "NOP", 0, int(f"{0x31C3:016b}"[::-1], 2)), (0x008C, "NOP", isa.SHIFT_OUT_RIGHT, 0x00A1))
+    for turn in (0, 1):
+        for eng in range(4):
+            poly, first, shift, _ = kinds[(eng + turn) % 4]
+            await host.cfg("CTRL", 0, eng=eng)
+            await host.load(asm.assemble(CRC_BYTES.format(first=first)), eng=eng, SHIFT=shift, POLY=poly)
+            await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR, eng=eng)
+        for byte in message:                                # the four engines work through the bytes side by side
+            for eng in range(4):
+                assert await host.push(byte, eng=eng)
+        got = [await pop_crc(host, eng) for eng in range(4)]
+        want = [kinds[(eng + turn) % 4][3] for eng in range(4)]
+        assert got == want, f"turn {turn}: {[hex(v) for v in got]}, not {[hex(v) for v in want]}"
+        assert [await host.pop(eng) for eng in range(4)] == [None] * 4

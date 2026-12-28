@@ -61,6 +61,7 @@ module tt_um_ja_gilbert_mockingbird #(
     reg [5:0]  start  [0:NENGINES-1];
     reg [1:0]  shift  [0:NENGINES-1];
     reg [3:0]  jmppin [0:NENGINES-1];
+    reg [15:0] poly   [0:NENGINES-1]; // CRC polynomial
     reg [2:0]  link   [0:NENGINES-1];
     reg [5:0]  ptr    [0:NENGINES-1];
     reg        rx_ovf [0:NENGINES-1];
@@ -145,7 +146,7 @@ module tt_um_ja_gilbert_mockingbird #(
                 .oe_we(oe_we[16*e +: 16]), .oe_wdata(oe_wdata[16*e +: 16]),
                 .tx_empty(tx_empty[e]), .tx_rdata(tx_rdata[8*e +: 8]), .tx_pop(tx_pop[e]),
                 .rx_full(rx_full[e]), .rx_push(rx_push[e]), .rx_wdata(rx_wdata[8*e +: 8]),
-                .rx_drop(rx_drop[e]), .stalled(stalled[e])
+                .rx_drop(rx_drop[e]), .poly(poly[e]), .stalled(stalled[e])
             );
             assign status[8*e +: 8] = {1'b0, rx_ovf[e], rx_full[e], tx_empty[e],
                                        stalled[e], run[e],
@@ -165,6 +166,7 @@ module tt_um_ja_gilbert_mockingbird #(
                 start[i]  <= 6'd0;
                 shift[i]  <= 2'd0;
                 jmppin[i] <= 4'd0;
+                poly[i]   <= 16'd0;
                 link[i]   <= 3'd0;
                 ptr[i]    <= 6'd0;
                 rx_ovf[i] <= 1'b0;
@@ -192,6 +194,7 @@ module tt_um_ja_gilbert_mockingbird #(
                         3'd4: jmppin[eidx] <= data[3:0];
                         3'd5: ptr[eidx]    <= data[5:0];
                         3'd6: link[eidx]   <= data[2:0];
+                        3'd7: poly[eidx]   <= data;
                         default: ;
                     endcase
                     default: ;                                   // STATUS, PUSH, POP: FIFOs above
