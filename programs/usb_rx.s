@@ -1,6 +1,7 @@
 ; Low-speed USB listener: gives the host the level of D+ in every bit time of
 ; every packet on the two lines, and marks where each packet ends. It drives
-; nothing. Written by Claude; see docs/ai-use.md.
+; nothing, and first lets go of both lines if an earlier program drove them.
+; Written by Claude; see docs/ai-use.md.
 ;
 ; What it does not do: undo the NRZI coding and the bit stuffing, or check a
 ; CRC. Those are the host's, and parse() and check() in mockingbird/usb.py do
@@ -25,6 +26,12 @@
 ; bit; with no edge it reads again every 33 ticks. Measured: it reads a
 ; sender whose bit is 32.0 to 34.5 clocks, 1.449 to 1.5625 Mbit/s. Low speed
 ; is 33.3 clocks, and the standard lets a sender be 1.5 % off: 32.8 to 33.8.
+; Those are senders with every edge on time. With every second edge 75 ns
+; early or late, what a device's receiver has to take, it reads 32.625 to
+; 34.0 clocks, more than the standard's range. With 152 ns, what a hub's port
+; has to take from a device, it reads 33.0 to 33.75 clocks and loses packets
+; from a sender more than 1 % fast or 1.25 % slow. A packet read wrong there
+; can have a right CRC.
 ;
 ; After a start it waits until D+ has been low for 96 looks 3 ticks apart,
 ; more than 8 bit times, so a packet that is under way is left out. Both
@@ -36,10 +43,10 @@
 .cfg JMPPIN 8              ; JMP PIN looks at D+
 .cfg CLKDIV 1
 
-begin: SET  X, 95
-look:  JMP  !PIN, low
-       JMP  begin              ; D+ is high: a packet. Count again
-low:   JMP  X--, look [1]
+       OUT  DIR DP, 2          ; let go of both lines: OSR is 0 at the start
+begin: SET  X, 95 [1]
+look:  JMP  PIN, begin         ; D+ is high: a packet. Count again
+       JMP  X--, look [1]
        JMP  start
 eop:   IN   NULL, 1            ; the end of a packet: fill the byte with 0s.
        JMP  Y--, eop           ; Y is one less than the bits that are missing
