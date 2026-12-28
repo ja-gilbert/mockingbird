@@ -29,8 +29,13 @@ it, before and after the tests of 2026-12-23:
 
 So of the 2,133 edits that compile, 1,900 are caught, 219 are proven to
 do no harm, and 14 are left. Those 14 are listed below, each with what
-stops it. The runs were made on dbcd73d. Its
-src/ is the same chip: two comments and the indentation of one line differ.
+stops it.
+
+The ids and line numbers in this file, in edits.json and in results.csv
+belong to src/ at 576908e. The runs were made on dbcd73d, which is the same
+code. Only two comments and the indentation of one line in engine.v differ,
+which makes its line numbers from 44 on one higher. Each edit has the same
+id in both.
 
 **The CRC instruction.** 223 of these edits are to lines that came with it
 or changed with it. 188 are caught, 16 do not compile, 15 are
@@ -218,6 +223,8 @@ per edit and lets a stopped run go on.
   time, because a proof says more than a run. 25 of them passed every suite
   on 12-27.
 - The reasons in the table of the 14 are an argument, not a proof.
-- The edit list belongs to src/ as it is. After any change to src/,
-  `make_edits.py` has to write the list again, the ids move, and
-  results.csv no longer applies until the run is repeated.
+- No job and no test checks that the edit list fits src/; by hand,
+  `make_edits.py --check` does. When only comments change, the line numbers
+  move: `make_edits.py` has to write the list again, and the ids and results
+  stay. After any other change to src/ the ids move too, and results.csv no
+  longer applies until the run is repeated.
