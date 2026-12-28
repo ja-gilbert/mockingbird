@@ -1279,6 +1279,30 @@ Totals: 1820 Python and 112 chip tests pass. The engine, FIFO, long-module,
 Hazard3, OpenDAP and sockit_owm benches were not run again: nothing they test
 changed.
 
+Later the same day, checks for Claude's own pull requests. I asked Claude to
+find out how others make sure that code written by an AI is good, and what fits
+here. In a cloud session it read about it and tried its idea on a batch of tests
+that another session had ready: one test passed for the session that wrote it
+and would have failed on every new machine. It proposed four things and I said
+yes to them.
+
+It then wrote .github/scope.py, verification/wrong-programs, the two jobs that
+run them and the tests of both. Another chat of mine with Claude had found four
+commits that got past the first version of scope.py, with a fix for three of
+them. The session repeated all four, took the fix over in a wider form and
+closed the fourth. Before the pull request was ready a third session of Claude
+reviewed it and found more ways past both checks, which the first one repaired.
+The list of wrong versions of rc5_rx.s that may pass, with the reasons, is
+Claude's, and so is the test for the longest burst in tests/test_rc5_rx.py.
+
+The lines in .github/workflows/gds.yaml that start the hardening only when src/
+or info.yaml changes are Claude's as well. It counted the runs since 12-08,
+proposed the change and gave me the commit as one command, which I ran before I
+pushed programs/more-protocols.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
 Later the same day, everything under verification/ and
 .github/workflows/formal.yaml was written by Claude. I wrote none of it and
 changed none of it.

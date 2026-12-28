@@ -2076,6 +2076,48 @@
   has been on the pins. DALI-2's frames of 24 bits. Whether an answer's times
   are right beyond its edges. RC-6 and SIRC, which this receiver does not read.
 
+## 12-27-2026 (checks for Claude's pull requests; when the chip is hardened)
+
+- **Sessions of Claude open small pull requests from now on, and I merge them.**
+  For programs, tests and docs, never for src/ or fpga/. Two new jobs look at
+  them, scope and programs. Once both are on main, GitHub can refuse a merge
+  while one of them, test, docs or formal is red. gds stays out of that list: it
+  does not run when src/ is unchanged, and a required check that does not run
+  blocks the merge.
+- **scope.** .github/scope.py fails when a commit by Claude touches src/, fpga/
+  or info.yaml. Programs, new tests, new decoders and docs other than the spec
+  are free. Everything else, such as a changed test or decoder, the spec, the
+  proofs and the jobs, needs a line "Changes a check: <why>" in the commit
+  message and is shown as a warning. tests/test_scope.py has 54 cases. On the 57
+  commits of programs/more-protocols it would have asked for a reason in nine:
+  six add proofs, jobs or a test bench, three change what was there.
+- **programs.** verification/wrong-programs/run.py makes every version of a
+  program with one fault and expects the program's tests to fail. A version that
+  passes has to be listed with a reason. rc5_rx.s: 98 versions, 93 caught, 5
+  listed. The job runs for the programs that a pull request adds or changes, and
+  for a changed test or decoder that at most four programs share.
+- **What the review found.** Another session of Claude reviewed the first
+  version. scope let through a mark that skips a whole test file and a new file
+  that takes a decoder's place. The other tool took a run that had crashed for a
+  caught fault. No test held the longest burst that the header of rc5_rx.s
+  gives. All of it is repaired, and the cases are tests now.
+- **The chip is hardened only when it changes.** gds.yaml now starts on a push
+  that changes src/ or info.yaml, or by hand. Of its 33 runs since 12-08, 28
+  were on an unchanged chip, at about 3.2 hours each. The change went in with
+  the push of programs/more-protocols and overtakes sixteen entries of this
+  date: they say of the gate level "the first run is this push", and no such run
+  started. The 22 new chip tests have passed in a cloud session, on main's
+  netlist with layout delays at the slow corner. Tiny Tapeout's own gate-level
+  job had not run them when this was written. It will with the next change to
+  src/, or when I start it by hand.
+- **Still not checked.** A pull request runs its own copy of the workflow files.
+  One that changes .github/ could switch a job off, and GitHub counts a skipped
+  job as passed, so those changes have to be read before a green mark counts.
+  New test code could spoil the tests that run after it; scope sees only an
+  assignment into a module. What Claude writes and I commit on a branch of mine
+  is seen only if the message names Claude. A change to asm.py, model.py or
+  bench.py, which all or most programs use, starts no run of wrong versions.
+
 ## 12-27-2026 (Biphase mark code: USB Power Delivery and Qi, in part)
 
 - **Two more programs by Claude.** programs/bmc_tx.s and programs/bmc_rx.s, 29
