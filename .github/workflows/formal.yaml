@@ -28,3 +28,17 @@ jobs:
             verification/formal/*_prove/logfile.txt
             verification/formal/*_cover/logfile.txt
             verification/formal/*_prove/engine_0/*.vcd
+
+      # see verification/model/README.md
+      - name: Setup python
+        if: success() || failure()
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Prove that the Python model and src/ are the same machine
+        if: success() || failure()
+        timeout-minutes: 40
+        run: |
+          pip install z3-solver==5.5.0.0
+          python verification/model/prove.py

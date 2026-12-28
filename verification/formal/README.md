@@ -5,7 +5,8 @@ Each one is a full proof by induction: the statements hold on every clock,
 for ever, for every possible input, not for the inputs of a test and not for
 a bounded number of clocks. CI runs all four on every push, with the quick
 searches (.github/workflows/formal.yaml: `make prove`, `make reach` and
-`make rules`).
+`make rules`). A fifth proof, that the Python model and the RTL are the
+same machine, is in ../model.
 
 Everything in this folder was written by Claude; docs/ai-use.md has the
 record. No line of src/ was changed for the proofs: the RTL is read from
@@ -431,8 +432,8 @@ None of these is a fault, and none needed a change to src/.
 
 - The pin register file (which engine wins a pin, out and oe), PROG and the
   program memory, and the CFG registers other than CTRL, LINK and CLKDIV.
-- That the Python model equals the RTL. The random tests do that by
-  simulation; the engine proof is against the spec's tables, not the model.
+  These are proven against the Python model instead (../model), not against
+  the spec.
 - Anything with NENGINES other than 4.
 - A whole end-to-end sentence in one run (see above).
 
