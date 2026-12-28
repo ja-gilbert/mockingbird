@@ -10,8 +10,8 @@ programs (some are 16 random bits, the others are built so that programs stay
 alive and meet on a few favorite pins), the 13 inputs, and the host's traffic
 in rounds: engines stopped, given a few new words and a random subset of the
 config registers and started again, PUSH, POP and STATUS to running engines,
-CFG and PROG frames to running engines, every CTRL value, the reserved
-commands and the reserved register, links that come and go, frames cut off
+CFG and PROG frames to running engines, every CTRL value, POLY, the reserved
+commands, links that come and go, frames cut off
 early, frames of up to 70 clocks, stretched frames, gaps, and resets at any
 moment. Some frames are aimed: the bench reads the model's divider and delay
 counter and starts the frame so that its effect lands on the clock of one
@@ -28,7 +28,7 @@ GATES=yes, where the names are a netlist's, and with RANDOM_INSIDE=0.
 Counted, from the model's side: the cases in MIN. A case that never comes up
 catches nothing, so a count under its minimum fails the test. The default run
 is one seed and under 3 ms, because the gate-level job runs it; the long run
-(RANDOM_SEEDS=11,4,3) is for RTL, and its first 149,000 clocks are the default
+(RANDOM_SEEDS=12,4,3) is for RTL, and its first 149,000 clocks are the default
 run. Each has its own minimums, about a fifth of what it reaches, and 0 where
 the default run does not get there.
 
@@ -40,7 +40,7 @@ at cfg()); a 16-bit divider count that wraps; gate level beyond the default run.
 
 Run from test/:   make                               (the chip bench, this module last)
 alone:            make COCOTB_TEST_MODULES=test_random
-long run:         make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=11,4,3
+long run:         make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=12,4,3
 other seeds:      RANDOM_SEEDS=5,6 (the counts are logged, not checked); RANDOM_CLOCKS=n for another length
 pins only:        add RANDOM_INSIDE=0
 frames, trace:    add RANDOM_DUMP=/some/file (every frame, the last 300 clocks, the counts)
@@ -59,7 +59,7 @@ from cocotb.triggers import FallingEdge
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mockingbird import isa, model  # noqa: E402
 
-DEFAULT_SEEDS, LONG_SEEDS = (11,), (11, 4, 3)   # seed 11 reaches all but two counts in 149,000 clocks
+DEFAULT_SEEDS, LONG_SEEDS = (12,), (12, 4, 3)   # seed 12 reaches all but one count in 149,000 clocks
 DEFAULT_CLOCKS, LONG_CLOCKS = 149_000, 250_000         # for each seed, after the power-up reset
 SEEDS = tuple(int(s) for s in os.environ.get("RANDOM_SEEDS", "").split(",") if s) or DEFAULT_SEEDS
 CLOCKS = int(os.environ.get("RANDOM_CLOCKS", 0)) or (LONG_CLOCKS if os.environ.get("RANDOM_SEEDS") else DEFAULT_CLOCKS)
@@ -77,43 +77,48 @@ OTHERS = 0xFFFF & ~(CS | SCK | MOSI)    # the 13 inputs that are not the host's
 LATCH_D = model.Host.LATCH - (4 + 7 * 8)        # 3: status, head and the accept flags are the state after edge A + 3
 APPLY_D = model.Host.APPLY - (4 + 23 * 8)       # 4: a command takes effect at edge B + 4
 C_STATUS, C_PROG, C_CFG, C_PUSH, C_POP = isa.CMD_STATUS, isa.CMD_PROG, isa.CMD_CFG, isa.CMD_PUSH, isa.CMD_POP
-CLKDIV, CTRL, START, SHIFT, JMPPIN, PTR, LINK = (isa.CFG[n] for n in
-                                                 ("CLKDIV", "CTRL", "START", "SHIFT", "JMPPIN", "PTR", "LINK"))
+CLKDIV, CTRL, START, SHIFT, JMPPIN, PTR, LINK, POLY = (isa.CFG[n] for n in (
+    "CLKDIV", "CTRL", "START", "SHIFT", "JMPPIN", "PTR", "LINK", "POLY"))
+POLYS = (0xA001, 0x8408, 0x4CD1, 0x008C, 0x0048, 0x0014)   # CRC-16, CCITT, CAN, 1-Wire, MMC, USB CRC5
 REG = {v: k for k, v in isa.CFG.items()}
 CMD = ("STATUS", "PROG", "CFG", "PUSH", "POP", "cmd5", "cmd6", "cmd7")
 FAV = (1, 9, 12)                        # favorite pins of the generated OUT and SETP, so that engines meet on one
 RESET_EVERY = (8_000, 40_000)           # clocks from one reset to the next
 OPK, CMDK, CFGK, CTRLK = ([f"{f}.{i}" for i in range(n)] for f, n in (("op", 16), ("cmd", 8), ("cfg", 8), ("ctrl", 8)))
-LOOK = ("pc", "x", "y", "isr", "osr", "delay", "stalled", "RUN", "CLKDIV", "START", "SHIFT", "JMPPIN", "LINK",
-        "PTR", "RX_OVF", "divider", "TX level", "RX level")
+LOOK = ("pc", "x", "y", "isr", "osr", "crc", "delay", "stalled", "RUN", "CLKDIV", "START", "SHIFT", "JMPPIN",
+        "LINK", "POLY", "PTR", "RX_OVF", "divider", "TX level", "RX level")
 
 # ---- the minimum for every count: (default run, long run), about a fifth of what each reaches
 MIN_SHARE = 0.25                        # instructions completed for each attempt, every engine
 # MIN-BEGIN
 MIN = {
-    "aim.clrovf_drop": (1, 2), "aim.pop_drop": (1, 3), "aim.pop_push": (1, 3), "aim.push_pull": (1, 5),
-    "aim.stop_exec": (1, 11), "case.clkdiv_hi": (8, 31), "case.host_pin": (646, 2853), "case.mov_rop": (3, 175),
-    "case.mov_rsrc": (466, 1150), "case.page1": (11477, 64036), "cfg.0": (4, 31), "cfg.1": (15, 116),
-    "cfg.2": (3, 24), "cfg.3": (2, 9), "cfg.4": (1, 10), "cfg.5": (5, 43), "cfg.6": (4, 20), "cfg.7": (1, 6),
-    "clr.delay": (2, 22), "clr.link_in": (1, 3), "clr.link_out": (1, 4), "clr.running": (2, 23),
-    "clr.stalled": (1, 8), "cmd.0": (1, 7), "cmd.1": (66, 272), "cmd.2": (38, 262), "cmd.3": (12, 43),
-    "cmd.4": (5, 31), "cmd.5": (1, 4), "cmd.6": (1, 2), "cmd.7": (1, 2), "ctrl.0": (3, 26), "ctrl.1": (2, 21),
-    "ctrl.2": (1, 4), "ctrl.3": (6, 45), "ctrl.4": (1, 5), "ctrl.5": (1, 5), "ctrl.6": (1, 4), "ctrl.7": (1, 3),
-    "frame.cut23": (0, 4), "frame.gap": (9, 45), "frame.long56": (2, 6), "frame.short": (1, 17),
-    "frame.slow": (7, 42), "latch.head_linked": (1, 3), "link.blocked": (3460, 8706), "link.kept": (802, 937),
-    "link.kept_full": (787, 912), "link.move": (68, 168), "link.pull": (1, 4), "link.push": (1, 6),
-    "link.self": (12, 53), "link.src_hi": (8, 66), "op.0": (7871, 36006), "op.1": (427, 2585), "op.2": (1884, 9367),
-    "op.3": (2151, 8105), "op.4": (2615, 9672), "op.5": (840, 4993), "op.6": (1839, 7723), "op.7": (1771, 5162),
-    "op.8": (2983, 40666), "op.9": (502, 1359), "op.10": (268, 1362), "op.11": (302, 999), "op.12": (334, 1314),
-    "op.13": (299, 1281), "op.14": (256, 1325), "op.15": (391, 1224), "pin.dir_conflict": (32, 478),
-    "pin.out_conflict": (53, 566), "pop.empty": (1, 4), "pop.link": (1, 3), "pop.ok": (3, 21),
-    "prog.after_cmd5": (1, 2), "prog.after_ignored": (1, 2), "prog.running": (1, 5), "prog.stopped": (65, 267),
-    "push.full": (1, 1), "push.link": (1, 2), "push.ok": (11, 37), "rdiff.CLKDIV": (11995, 56406),
-    "rdiff.JMPPIN": (245, 1043), "rdiff.LINK": (4, 13), "rdiff.PTR": (51, 157), "rdiff.RX_OVF": (56, 189),
-    "rdiff.SHIFT": (2135, 7085), "rdiff.START": (1, 10), "rst.mid_frame": (1, 3), "rst.n": (1, 4),
-    "rst.run_alone": (1, 8), "ruse.CLKDIV": (14585, 85345), "ruse.JMPPIN": (253, 1427), "ruse.LINK": (6, 27),
-    "ruse.PTR": (51, 158), "ruse.SHIFT": (2478, 12446), "ruse.START": (2, 15), "wait.pull": (6331, 15437),
-    "wait.push": (0, 3455), "wait.wait": (11072, 71780), "wrap.31>32": (350, 1582), "wrap.63>0": (349, 1568),
+    "aim.clrovf_drop": (1, 2), "aim.pop_drop": (1, 1), "aim.pop_push": (1, 3), "aim.push_pull": (1, 7),
+    "aim.stop_exec": (2, 14), "case.clkdiv_hi": (1, 8), "case.host_pin": (886, 3293), "case.mov_rop": (262, 427),
+    "case.mov_rsrc": (949, 3325), "case.page1": (11871, 64347), "cfg.0": (4, 28), "cfg.1": (17, 115),
+    "cfg.2": (2, 20), "cfg.3": (1, 7), "cfg.4": (1, 4), "cfg.5": (7, 41), "cfg.6": (5, 23), "cfg.7": (3, 17),
+    "clr.crc": (1, 6), "clr.delay": (2, 18), "clr.link_in": (1, 3), "clr.link_out": (1, 2), "clr.running": (3, 17),
+    "clr.stalled": (1, 10), "cmd.0": (1, 6), "cmd.1": (69, 265), "cmd.2": (42, 258), "cmd.3": (6, 43),
+    "cmd.4": (7, 39), "cmd.5": (1, 4), "cmd.6": (1, 2), "cmd.7": (1, 3), "crc.host_pin": (1, 1),
+    "crc.no_xor": (99, 509), "crc.ones": (63, 313), "crc.ones_above": (0, 1), "crc.ones_narrow": (54, 195),
+    "crc.src0": (80, 272), "crc.src1": (72, 334), "crc.src2": (63, 406), "crc.src3": (18, 171), "crc.xor": (135, 674),
+    "crc.xor_narrow": (121, 414), "crc.zeros": (92, 306), "ctrl.0": (5, 29), "ctrl.1": (3, 23), "ctrl.2": (1, 3),
+    "ctrl.3": (6, 39), "ctrl.4": (1, 6), "ctrl.5": (1, 6), "ctrl.6": (1, 3), "ctrl.7": (1, 3), "frame.cut23": (1, 2),
+    "frame.gap": (8, 47), "frame.long56": (1, 7), "frame.short": (3, 18), "frame.slow": (8, 48),
+    "latch.head_linked": (1, 7), "link.blocked": (3115, 14169), "link.kept": (490, 1731),
+    "link.kept_full": (490, 1719), "link.move": (71, 401), "link.pull": (1, 3), "link.push": (4, 9),
+    "link.self": (30, 202), "link.src_hi": (30, 183), "mov.crch": (43, 209), "mov.crcl": (4, 79),
+    "op.0": (9300, 34642), "op.1": (425, 2052), "op.2": (2277, 9567), "op.3": (2383, 10778), "op.4": (2032, 7883),
+    "op.5": (1391, 5886), "op.6": (2926, 13645), "op.7": (856, 5095), "op.8": (8676, 44042), "op.9": (1337, 9305),
+    "op.10": (284, 2181), "op.11": (394, 2199), "op.12": (621, 1658), "op.13": (345, 1729), "op.14": (357, 1494),
+    "op.15": (391, 1895), "pin.dir_conflict": (42, 503), "pin.out_conflict": (70, 669), "pop.empty": (1, 4),
+    "pop.link": (1, 6), "pop.ok": (5, 27), "prog.after_cmd5": (1, 3), "prog.after_ignored": (1, 2),
+    "prog.running": (1, 4), "prog.stopped": (68, 261), "push.full": (1, 4), "push.link": (1, 1), "push.ok": (5, 35),
+    "rdiff.CLKDIV": (13062, 60266), "rdiff.JMPPIN": (582, 1548), "rdiff.LINK": (3, 10), "rdiff.POLY": (808, 5091),
+    "rdiff.PTR": (52, 155), "rdiff.RX_OVF": (57, 184), "rdiff.SHIFT": (2822, 8531), "rdiff.START": (2, 12),
+    "rst.crc": (1, 3), "rst.mid_frame": (1, 3), "rst.n": (1, 4), "rst.run_alone": (1, 9),
+    "ruse.CLKDIV": (15730, 98419), "ruse.JMPPIN": (664, 2371), "ruse.LINK": (3, 23), "ruse.POLY": (808, 6528),
+    "ruse.PTR": (52, 157), "ruse.SHIFT": (2947, 15503), "ruse.START": (3, 18), "wait.pull": (408, 12249),
+    "wait.push": (12760, 20548), "wait.wait": (11506, 53257), "wrap.31>32": (385, 2193), "wrap.63>0": (383, 2178),
 }
 # MIN-END
 
@@ -133,9 +138,9 @@ def inside(dut):
     regs, heads = [], []
     for i in range(N):
         g = u.g[i]
-        regs.append([g.core.pc, g.core.x, g.core.y, g.core.isr, g.core.osr, g.core.delay, g.core.stalled,
-                     u.run[i], u.clkdiv[i], u.start[i], u.shift[i], u.jmppin[i], u.link[i], u.ptr[i], u.rx_ovf[i],
-                     g.divcnt, g.txf.wp, g.txf.rp, g.rxf.wp, g.rxf.rp])
+        regs.append([g.core.pc, g.core.x, g.core.y, g.core.isr, g.core.osr, g.core.crc, g.core.delay,
+                     g.core.stalled, u.run[i], u.clkdiv[i], u.start[i], u.shift[i], u.jmppin[i], u.link[i],
+                     u.poly[i], u.ptr[i], u.rx_ovf[i], g.divcnt, g.txf.wp, g.txf.rp, g.rxf.wp, g.rxf.rp])
         heads.append((g.txf.rdata, g.rxf.rdata))
     port = [getattr(u.host, n) for n in ("sck_d", "sh_in", "sh_out", "cnt", "eng", "latch", "cmd_valid",
                                          "accept_push", "accept_pop")]
@@ -153,7 +158,7 @@ def gen_word(r, pc):
     k = r.random()
     dly = 0 if k < 0.85 else r.randrange(1, 4) if k < 0.95 else r.randrange(16)
     junk = r.getrandbits(7) if r.random() < 0.3 else 0      # for the bits the spec calls ignored
-    op = r.choices(range(9), (12, 4, 14, 14, 13, 11, 11, 8, 13))[0]
+    op = r.choices(range(10), (12, 4, 14, 14, 13, 11, 11, 8, 13, 10))[0]
     lo = pc & 31
     if op == isa.JMP and lo == 31:
         op = isa.SET
@@ -174,10 +179,12 @@ def gen_word(r, pc):
                                                             # the time, and a host frame is 196 clocks away
     elif op == isa.MOV:
         arg = r.getrandbits(8) if r.random() < 0.4 else (
-            r.randrange(4) << 5 | (3 if r.random() < 0.1 else r.randrange(3)) << 3    # operation 3 and sources 5 to 7
-            | (r.randrange(5, 8) if r.random() < 0.2 else r.randrange(5)))           # are reserved: NOPs (e13, e14)
+            r.randrange(4) << 5 | (3 if r.random() < 0.1 else r.randrange(3)) << 3    # operation 3 and source 5 are
+            | (5 if r.random() < 0.1 else r.choice((0, 1, 2, 3, 4, 6, 7))))          # reserved: NOPs (e13, e14)
     elif op == isa.SET:
         arg = r.getrandbits(1) << 7 | (r.randrange(128) if r.random() < 0.3 else r.randrange(8))
+    elif op == isa.CRC:                                     # a load one time in eight, or the register is mostly 0
+        arg = 0x80 | junk & 0x7E | (r.random() < 0.7) if r.random() < 0.125 else junk & 0x7C | r.randrange(4)
     else:                                                   # SETP
         arg = ((r.random() < 0.3) << 7 | r.getrandbits(1) << 6 | junk & 0x30
                | (r.choice(FAV) if r.random() < 0.6 else r.randrange(16)))
@@ -288,7 +295,7 @@ class Bench:
         pins = self.chip.pins
         if self.dump:
             self.tail.append(f"{c} in {inp:04x} rst_n {int(not rst)} out {pins.out:04x} oe {pins.oe:02x}" + "".join(
-                f" | pc {e.pc} x {e.x} y {e.y} isr {e.isr} osr {e.osr} dly {e.delay} st {int(e.stalled)} "
+                f" | pc {e.pc} x {e.x} y {e.y} isr {e.isr} osr {e.osr} crc {e.crc:04x} dly {e.delay} st {int(e.stalled)} "
                 f"run {int(e.run)} div {e.cnt} tx {len(e.tx)} rx {len(e.rx)}" for e in self.chip.engines))
         if self.quiet:                  # power-up: in a gate-level simulation the first edges come out of X
             self.quiet -= 1
@@ -313,6 +320,7 @@ class Bench:
             run, ce.run = ce.run, False
             did["clr.stalled"] += ce.stalled
             did["clr.delay"] += ce.delay > 0
+            did["clr.crc"] += ce.crc > 0
         att = []                        # the engines that try an instruction at this edge, as they stood before it
         for e in engs:
             if e.run:
@@ -320,7 +328,7 @@ class Bench:
             if e.run and e.cnt == (e.clkdiv or 1) - 1:
                 self.ticks[e.index] += 1
                 if not e.delay:
-                    att.append((e, e.pc, e.mem[e.pc], len(e.tx), len(e.rx)))
+                    att.append((e, e.pc, e.mem[e.pc], len(e.tx), len(e.rx), e.crc))
         moves = self.link_tally() if self.links else ()
         s2 = pins.s2
         self.wlog.clear()
@@ -328,7 +336,7 @@ class Bench:
         for a in att:
             self.tally(s2, *a)
         for s, d in moves:              # a link and an engine on one FIFO in one clock
-            for e, _, word, ntx, nrx in att:
+            for e, _, word, ntx, nrx, _ in att:
                 if not e.stalled:
                     did["link.pull"] += e is d and word >> 12 == isa.PULL and ntx > 0
                     did["link.push"] += e is s and word >> 12 == isa.PUSH and nrx < FULL
@@ -366,8 +374,9 @@ class Bench:
                     did["link.blocked"] += s.index not in busy
         return moves
 
-    def tally(self, s2, e, pc0, word, ntx, nrx):
-        """Count one execution attempt, from the model's side. s2 is the input vector the engine saw."""
+    def tally(self, s2, e, pc0, word, ntx, nrx, crc0):
+        """Count one execution attempt, from the model's side. s2 is the input vector the engine saw and crc0
+        the CRC register before it."""
         i, did = e.index, self.did
         op, arg = word >> 12, word & 0xFF
         if e.stalled:                   # only three things stall
@@ -377,11 +386,27 @@ class Bench:
         self.done[i] += 1
         did[OPK[op]] += 1
         did["case.clkdiv_hi"] += e.clkdiv > 255  # stage 3: p44, a CLKDIV write that keeps 8 bits, passed without it
-        if op == isa.MOV and arg >> 5 <= 3 and arg >> 3 & 3 <= 2 and arg & 7 >= 5:     # a reserved source: a NOP (e14),
+        if op == isa.MOV and arg >> 5 <= 3 and arg >> 3 & 3 <= 2 and arg & 7 == 5:     # the reserved source: a NOP (e14),
             did["case.mov_rsrc"] += (e.x, e.y, e.isr, e.osr)[arg >> 5] != 0    # seen where the register is not 0
-        if op == isa.MOV and arg >> 5 <= 3 and arg >> 3 & 3 == 3 and arg & 7 <= 4:     # the reserved operation (e13):
-            reg = (e.x, e.y, e.isr, e.osr, 0)                                  # a NOP, seen where a copy would
+        if op == isa.MOV and arg >> 5 <= 3 and arg >> 3 & 3 == 3 and arg & 7 != 5:     # the reserved operation (e13):
+            reg = (e.x, e.y, e.isr, e.osr, 0, None, e.crc & 0xFF, e.crc >> 8)  # a NOP, seen where a copy would
             did["case.mov_rop"] += reg[arg >> 5] != reg[arg & 7]               # change the register
+        if op == isa.MOV and arg >> 5 <= 3 and arg >> 3 & 3 <= 2 and arg & 7 >= 6:     # a byte of the CRC register that
+            did["mov.crcl" if arg & 7 == 6 else "mov.crch"] += e.crc & 0xFF != e.crc >> 8    # is not the other one
+        if op == isa.CRC:
+            self.use(i, "POLY")
+            top = e.poly.bit_length()   # the width that POLY gives the register
+            if arg >> 7:
+                did["crc.ones" if arg & 1 else "crc.zeros"] += e.crc != crc0
+                did["crc.ones_narrow"] += arg & 1 and 0 < top < 16 and e.crc != crc0
+                did["crc.ones_above"] += arg & 1 and crc0 >> top > 0
+            elif e.poly:
+                xor = e.crc != crc0 >> 1
+                did[f"crc.src{arg & 3}"] += xor or crc0 > 1     # the register moved
+                did["crc.xor"] += xor
+                did["crc.xor_narrow"] += xor and top < 16
+                did["crc.no_xor"] += not xor and crc0 > 1
+                did["crc.host_pin"] += arg & 3 == 2 and 5 <= e.jmppin <= 7 and xor != crc0 & 1
         if pc0 >= 32:
             did["case.page1"] += 1
         if pc0 == 31:
@@ -420,9 +445,10 @@ class Bench:
                 for h in hs:
                     val(h)
                 raise
-            got = (*g[:16], g[16] - g[17] & 31, g[18] - g[19] & 31)
-            want = (e.pc, e.x, e.y, e.isr, e.osr, e.delay, e.stalled, e.run, e.clkdiv, e.start,
-                    e.out_right | e.in_right << 1, e.jmppin, e.link, e.ptr, e.rx_ovf, e.cnt, len(e.tx), len(e.rx))
+            got = (*g[:18], g[18] - g[19] & 31, g[20] - g[21] & 31)
+            want = (e.pc, e.x, e.y, e.isr, e.osr, e.crc, e.delay, e.stalled, e.run, e.clkdiv, e.start,
+                    e.out_right | e.in_right << 1, e.jmppin, e.link, e.poly, e.ptr, e.rx_ovf, e.cnt, len(e.tx),
+                    len(e.rx))
             if got != want:
                 raise AssertionError(f"inside engine {i}: " + ", ".join(
                     f"{n} rtl {a} model {int(b)}" for n, a, b in zip(LOOK, got, want) if a != b))
@@ -457,7 +483,8 @@ class Bench:
         for new, e in zip(chip.engines, old.engines):
             new.mem = e.mem
             was = {"CLKDIV": e.clkdiv, "START": e.start, "SHIFT": e.out_right or e.in_right, "JMPPIN": e.jmppin,
-                   "PTR": e.ptr, "LINK": e.link & isa.LINK_EN, "RX_OVF": e.rx_ovf}
+                   "PTR": e.ptr, "LINK": e.link & isa.LINK_EN, "POLY": e.poly, "RX_OVF": e.rx_ovf}
+            did["rst.crc"] += e.crc > 0 and not power_up
             self.fresh.append(set(was) - {"RX_OVF"})
             self.diff.append({k for k, v in was.items() if v or power_up})
         self.links, self.touched, self.ign = False, [False] * N, [0] * N
@@ -596,7 +623,7 @@ class Bench:
                         e.rx_ovf = False
                 if v & (isa.CTRL_CLR | isa.CTRL_CLR_OVF):
                     self.diff[i].discard("RX_OVF")
-            else:                       # register 7 is reserved: the model ignores it too
+            else:                       # POLY is register 7: no number is left that the model ignores
                 e.host_cfg(reg, data)
                 self.fresh[i].discard(REG.get(reg))
                 self.diff[i].discard(REG.get(reg))
@@ -651,6 +678,9 @@ class Bench:
             v &= ~isa.LINK_EN
         if reg == JMPPIN and r.random() < 0.3:
             v = v & ~15 | r.choice((5, 6, 7))
+        if reg == POLY:                 # a standard one, 16 random bits, a random width, one bit alone, ones or 0
+            v = r.choice((r.choice(POLYS), r.choice(POLYS), v, v, v >> r.randrange(16), v >> r.randrange(16),
+                          1 << r.randrange(16), 0xFFFF, 0))
         return v
 
     def load(self):
@@ -661,8 +691,16 @@ class Bench:
         for n, i in enumerate(r.sample(range(N), N)):
             for a in range(isa.DEPTH):
                 w = gen_word(r, a)
-                if a % 8 == 3:          # every reserved opcode, 9 to 15, is in every program
-                    w = isa.encode(9 + (a // 8 + i) % 7, r.randrange(3), r.getrandbits(8))
+                if a % 8 == 3:          # every reserved opcode, 10 to 15, is in every program
+                    w = isa.encode(10 + (a // 8 + i) % 6, r.randrange(3), r.getrandbits(8))
+                elif a % 16 == 6:       # and so are CRC ONES, a CRC source and a MOV from each byte of the register
+                    k, mov = (a // 16 + i) % 4, r.randrange(4) << 5 | r.randrange(3) << 3
+                    w = isa.encode(*((isa.CRC, 0, 0x81 | r.getrandbits(6) << 1), (isa.MOV, 0, mov | 6),
+                                     (isa.CRC, 0, r.getrandbits(5) << 2 | r.randrange(4)), (isa.MOV, 0, mov | 7))[k])
+                elif a == 41:           # and one CRC ZEROS
+                    w = isa.encode(isa.CRC, 0, 0x80 | r.getrandbits(6) << 1)
+                elif a % 16 == 13:      # and a MOV from the reserved source, 5
+                    w = isa.encode(isa.MOV, 0, r.randrange(4) << 5 | r.randrange(3) << 3 | 5)
                 yield frame(C_PROG, i, r.randrange(8), w, fast=True)
                 if a % 8 == 7 and any(e.run for e in engs):
                     yield self.care()
@@ -674,7 +712,7 @@ class Bench:
         that every register and the engine's state are relied on as the reset left them."""
         r = self.r
         if not alone:
-            for reg in r.sample((CLKDIV, START, SHIFT, JMPPIN), r.randrange(0, 3)):
+            for reg in r.sample((CLKDIV, START, SHIFT, JMPPIN, POLY), r.randrange(0, 3)):
                 yield from self.cfg(i, reg, self.cfg_data(reg), fast=True)
         yield frame(C_CFG, i, CTRL, self.junk(1 if alone else r.choice((1, 3))), fast=True)
 
@@ -718,18 +756,18 @@ class Bench:
             yield frame(C_CFG, i, PTR, r.getrandbits(16))
         for _ in range(r.randrange(0, 6)):
             yield frame(C_PROG, i, r.randrange(8), gen_word(r, e.ptr))
-        for reg in r.sample((CLKDIV, START, SHIFT, JMPPIN, LINK), r.randrange(0, 4)) + [CLKDIV] * clkdiv:
+        for reg in r.sample((CLKDIV, START, SHIFT, JMPPIN, LINK, POLY, POLY), r.randrange(0, 4)) + [CLKDIV] * clkdiv:
             yield from self.cfg(i, reg, self.cfg_data(reg))
         if r.random() < 0.95:
             yield frame(C_CFG, i, CTRL, self.junk(r.choice((1, 3, 3, 3, 5, 7))))
 
     def chat(self):
-        """Frames to engines as they run: PUSH, POP, STATUS, CFG, every CTRL value, PROG, and the reserved
-        commands and register, which do nothing."""
+        """Frames to engines as they run: PUSH, POP, STATUS, CFG, every CTRL value, PROG, POLY under a
+        running CRC, and the reserved commands, which do nothing."""
         r = self.r
         self.turn += 1
         yield frame(5 + self.turn % 3, r.randrange(N), r.randrange(8), r.getrandbits(16))
-        yield frame(C_CFG, r.randrange(N), 7, r.getrandbits(16))
+        yield frame(C_CFG, r.randrange(N), POLY, self.cfg_data(POLY))
         for _ in range(r.randrange(4, 11)):
             k, i = r.random(), r.randrange(N)
             if k < 0.35:
@@ -739,14 +777,14 @@ class Bench:
             elif k < 0.62:
                 yield frame(C_STATUS, i, r.randrange(8), r.getrandbits(16))
             elif k < 0.72:
-                reg = r.choice((CLKDIV, START, SHIFT, JMPPIN, PTR, LINK))
+                reg = r.choice((CLKDIV, START, SHIFT, JMPPIN, PTR, LINK, POLY))
                 yield from self.cfg(i, reg, self.cfg_data(reg))
             elif k < 0.82:
                 yield frame(C_CFG, i, CTRL, self.junk(r.choice((0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 7, 7))))
             elif k < 0.93:
                 yield frame(r.choice((5, 6, 7)), i, r.randrange(8), r.getrandbits(16))
             else:
-                yield frame(C_CFG, i, 7, r.getrandbits(16))
+                yield frame(C_CFG, i, POLY, self.cfg_data(POLY))
         yield from self.ptr_trick(r.randrange(N), self.turn % 2)
 
     def ptr_trick(self, i, cmd5):
