@@ -2116,3 +2116,36 @@
 - **Still not checked.** Gate level (the first run is this push). Anything
   electrical: no USB-C port, CC line driver, Qi coil or detector has been on the
   pins. Neither standard was read, only pages by Texas Instruments and NXP.
+
+## 12-27-2026 (the freeze is reopened once, for a CRC instruction)
+
+- **The chip gets one more instruction, CRC, and nothing else.** The freeze
+  entry of today said that nothing under src/ changes. I reopened it after a
+  trial of the change in a scratch copy, and it closes again when this branch
+  is merged. Opcodes 10 to 15 stay reserved.
+- **Why.** The engine has no XOR, so no program on it computes a CRC and the
+  host has to. The host is too slow to answer in time: a CAN receiver
+  acknowledges a frame about one bit after its CRC, and a USB device answers a
+  packet within a few bit times. In the trial a CAN node and a low-speed USB
+  device checked the CRC and answered by themselves, within limits.
+- **What it is.** A 16-bit register in each engine that takes in one bit per
+  instruction, from OSR, ISR or a pin. The polynomial is config register 7,
+  POLY, the last free one. MOV reads the register a byte at a time. The full
+  text is in docs/isa-v1.md, "CRC register".
+- **One general register and not one CRC.** The polynomial's highest set bit
+  gives the width, so every CRC of up to 16 bits works: CAN, USB, Modbus,
+  1-Wire and SD commands. CRC-32 does not fit. A plain XOR instruction was
+  tried too. It costs a quarter as much area, but the registers of an engine
+  then only hold an 8-bit CRC.
+- **What it costs, from the trial.** 2.4 % more cell area before placement and
+  32 flip-flops per engine, 5,834 in all. The longest path stays the program
+  read. The hardening run of this branch gives the real figures.
+- **Tests before the RTL.** The spec, the model, the assembler and the tests
+  are on the branch first, and the tests fail until src/engine.v and
+  src/project.v have the change: all 26 engine tests and 3 of the chip tests.
+  The engine proof is added once they pass. Twelve published CRCs are the
+  outside check.
+- **The random chip test has a new fixed seed,** 12 in place of 11, and new
+  minimum counts, because the new instruction changes every random program.
+- **When it is dropped.** If the branch is not green on January 1 it is not
+  merged, and the chip stays as it is on main.

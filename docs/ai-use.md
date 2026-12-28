@@ -1310,3 +1310,23 @@ them.
 Totals: the three proofs pass, and 1,759 of the 1,976 wrong edits that compile
 are caught. No test was added or changed: 671 Python, 17 engine, 6 FIFO and 90
 chip tests pass on main at 9e1dfc7, as before.
+
+Later the same day, the CRC instruction. I asked Claude whether a CRC could be
+added and how hard it would be. In a cloud session it built a trial of the
+change in a scratch copy, RTL included, measured it, and ran a CAN node and a
+low-speed USB device on it. It gave me a report with the cost and the limits
+and advised adding it. I decided to.
+I have not seen the trial's RTL.
+
+Claude then wrote the text in docs/isa-v1.md, the changes to the model and the
+assembler, tests/test_crc.py, the new engine and chip tests, the changes to the
+two random tests, and the CRC part of the engine proof in verification/formal.
+It checked them against its trial RTL and against 34 broken versions of it,
+which are all caught. It gave me the tests as patches, with a brief in words of
+what the RTL has to do. I applied the patches with a script that Claude wrote.
+The proof says in Verilog what the CRC register does, so a script holds
+it back until my own RTL passes the tests. The changes under src/ are mine to
+write.
+
+Claude drafted this entry and the one of the same date in docs/decisions.md,
+and its script added them to the two files.
