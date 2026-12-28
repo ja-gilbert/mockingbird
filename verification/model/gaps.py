@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Does prove.py look at every register in every clock? Written by Claude (docs/ai-use.md).
+
+    python verification/model/gaps.py              about 20 minutes on one core
+    python verification/model/gaps.py run mem      only the signals and fields with one of these names
+
+The parts of prove.py divide the work: one looks at reset, one at CLR, one at
+an instruction, and so on. A register that no part compares in one of these
+cases would be a hole in the proof, and prove.py would not show it. So this
+program goes through both sides, one register at a time.
+
+  The RTL    It takes the formula of each register's next value and of each
+             signal between two modules, flips one bit of it in one case, and
+             runs parts of the proof on it until one fails.
+  The model  After each method that a part runs, it sets one field of the
+             engine, of its neighbour or of the pins to 0 or to all ones, and
+             runs that part. All ones and 0, because a part that lets a field
+             start with a fixed value cannot see the method set it to that.
+
+Each time a part has to fail, except for the cases listed under HARMLESS and
+OWN_WORK with the reason. faults.py asks the same with faults that someone
+thought of. This program leaves nobody the choice.
+"""
+import argparse
+import os
+import random
+import re
+import sys
+import tempfile
+import time
+from collections import deque
+from multiprocessing import Pool
+
+import prove            # its options keep their default values
+import rtl
+import z3
+
+HARMLESS = {            # (design, case): (signals of any engine, why no part has to notice a flip)
+    ("engine", "reset"): ("out_we out_wdata oe_we oe_wdata tx_pop rx_push rx_wdata rx_drop",
+                          "the pins, the FIFOs and RX_OVF are in reset too; the part `reset` leaves these signals free"),
+    ("fifo8", "reset"): (" ".join(f"m{k}" for k in range(16)), "the FIFO is empty: its bytes mean nothing"),
+    ("fifo8", "flush"): (" ".join(f"m{k}" for k in range(16)), "the FIFO is empty: its bytes mean nothing"),
+    ("project", "reset"): ("core.tick txf.push txf.wdata txf.pop rxf.push rxf.wdata rxf.pop",
+                           "engine and FIFOs are in reset themselves: the parts `reset` and `fifo` show it for any such signal"),
+    ("project", "clr"): ("core.tick txf.push txf.wdata txf.pop rxf.push rxf.wdata rxf.pop",
+                         "CLR goes first in the engine and in the FIFOs: the parts `clear` and `fifo` show it for any such signal"),
+}
+HOST = "clk rst_n cs_n sck mosi status rx_head".split()
+CORE = "clk rst_n clr tick start_pc out_right in_right jmppin poly in_pins instr tx_empty tx_rdata rx_full".split()
+QUEUE = "clk rst_n flush push wdata pop".split()
+
+
+def cases(design, e):
+    """{name: condition}. Together they are every clock, and no clock is in two of them."""
+    i, r = design.inp, design.reg
+    on = z3.And
+    if design is prove.FIFO:
+        conds = [("reset", i["rst_n"] == 0), ("flush", i["flush"] == 1), ("push", i["push"] == 1), ("no push", prove.TRUE)]
+    elif design is prove.ENGINE:
+        conds = [("reset", i["rst_n"] == 0), ("clr", i["clr"] == 1), ("no tick", i["tick"] == 0), ("delay", r["delay"] != 0),
+                 ("instruction", prove.TRUE)]
+    else:
+        conds = [("reset", i["rst_n"] == 0), ("clr", r[f"clr[{e}]"] == 1), ("command", r["cmd_valid"] == 1), ("other", prove.TRUE)]
+    done, before = {}, []
+    for name, c in conds:
+        done[name] = on([c] + [z3.Not(b) for b in before])
+        before.append(c)
+    return done
+
+
+def signals():
+    """(design, True for a register or False for a signal between modules, name, engine)"""
+    out = [("engine", True, n, 0) for n in (*prove.CORE, "stalled")]
+    out += [("engine", False, n, 0) for n in (*prove.STROBES, "out_wdata", "oe_wdata", "rx_wdata")]
+    out += [("fifo8", True, n, 0) for n in ("wp", "rp", *(f"m{k}" for k in range(16)))]
+    out += [("fifo8", False, n, 0) for n in ("rdata", "empty", "full")]
+    per = [f"{r}[@]" for r in (*prove.CONFIG, "run", "shift", "rx_ovf", "clr")] + ["g[@].divcnt"]
+    per += [f"g[@].mem[{k}]" for k in (0, 21, 42, 63)]
+    out += [("project", True, n.replace("@", str(k % 4)), k % 4) for k, n in enumerate(per)]
+    out += [("project", True, n, k) for k, n in enumerate(("out_r", "oe_r", "in_s1", "in_s2"))]
+    ports = [f"g[@].core.{p}" for p in CORE] + [f"g[@].{q}.{p}" for q in ("txf", "rxf") for p in QUEUE]
+    out += [("project", False, n.replace("@", str(k % 4)), k % 4) for k, n in enumerate(ports)]
+    return out + [("project", False, n, k % 4) for k, n in enumerate(["uo_out", "uio_out", "uio_oe", *(f"host.{p}" for p in HOST)])]
+
+
+def jobs(design, name, e):
+    """Jobs of prove.py that can notice something about this signal, the quick ones first."""
+    if design == "fifo8":
+        return [("fifo", ("fifo8.v",))]
+    if design == "engine":
+        return [("reset", (0,)), ("clear", (0,)), ("ticks", (0,))] + [
+            ("instructions", (op, True)) for op in (6, 9, 3, 8, 4, 5, 2, 0, 1, 7, 10, 11, 12, 13, 14, 15)]
+    commands = [("commands", (e, c, r)) for c, r in ((1, None), *((2, r) for r in range(8)), (3, None), (4, None))]
+    return [("wiring", (e,)), ("reset", (0,)), ("clear", (0,)), ("clock", (0,)), ("always", (0,)), ("always", (1,)),
+            ("ticks", (e,)), *commands, ("status", (e,)), ("links", (4, 5)), ("clock", (31,))]
+
+
+def guard(terms, name, bit):
+    """When a signal carries data for another one, a flip counts only while that one is 1."""
+    for data, strobe in (("out_wdata", "out_we"), ("oe_wdata", "oe_we"), ("rx_wdata", "rx_push"), ("f.wdata", "f.push")):
+        if name.endswith(data):
+            s = terms[name.replace(data, strobe)]
+            return z3.Extract(bit, bit, s) == 1 if s.size() > 1 else s == 1
+    return prove.TRUE
+
+
+def flip(a):
+    """-> (design, signal, case, what happened, noticed or not, seconds)"""
+    kind, is_reg, name, e, case = a
+    t, design = time.time(), {"engine": prove.ENGINE, "fifo8": prove.FIFO, "project": prove.CHIP}[kind]
+    terms = design.nxt if is_reg else design.out
+    old, width = terms[name], terms[name].size()
+    low = 8 if re.match(r"oe_w", name) else 0           # pins 0 to 7 have no direction
+    miso = 7 if name in ("out_we", "out_wdata", "out_r") else None      # output 7 is MISO, outside the claim
+    bit = random.Random(f"{name} {case}").choice([b for b in range(low, width) if b != miso])
+    when = z3.And(cases(design, e)[case], guard(terms, name, bit))
+    s = z3.Solver()
+    s.add(when)
+    if s.check() == z3.unsat:
+        return kind, name, case, "", None, 0
+    new = z3.If(when, old ^ z3.BitVecVal(1 << bit, width), old)
+    same = [n for n in terms if terms[n] is old]        # a register can have several names
+    for n in same if is_reg else [name]:
+        terms[n] = new
+    said = ""
+    for j in jobs(kind, name, e):
+        part, args, _, bad = prove.job(j)
+        if bad:
+            said = f"{part}{args}: {bad[0].split(': for example')[0][:70]}"
+            break
+    for n in same if is_reg else [name]:
+        terms[n] = old
+    return kind, name, case, f"bit {bit}  {said}", bool(said), time.time() - t
+
+
+# ---- the model
+METHODS = {             # (class, method): the jobs of prove.py that run it
+    ("Engine", "_exec"): [("instructions", (op, True)) for op in (4, 1, 9)],            # PUSH, WAIT, CRC
+    ("Engine", "clock"): [("ticks", (1,))],
+    ("Engine", "clr"): [("clear", (0,))],
+    ("Engine", "host_prog"): [("commands", (1, 1, None))],
+    ("Engine", "host_cfg"): [("commands", (1, 2, r)) for r in range(8)],                # one of them, drawn at random
+    ("Engine", "push"): [("commands", (1, 3, None))],
+    ("Engine", "pop"): [("commands", (1, 4, None))],
+    ("Engine", "status"): [("status", (1,))],
+    ("Chip", "_link_moves"): [("links", (4, 5))],
+    ("Chip", "clock"): [("clock", (0,))],
+}
+OWN_WORK = {("Engine.clr", f, 0) for f in (                     # CLR sets these to 0 itself, and an empty FIFO has no bytes
+    "x", "y", "isr", "osr", "crc", "delay", "cnt", "stalled", "rx_ovf", "tx", "rx")} | {("Engine.clr", f, 1) for f in ("tx", "rx")}
+BITS = {**prove.CORE, "cnt": 16, "clkdiv": 16, "start": 6, "jmppin": 4, "ptr": 6, "poly": 16, "link": 3, "index": 2}
+FLAGS = ("stalled", "run", "out_right", "in_right", "rx_ovf")
+
+
+def spoils():
+    """[(class, method, whose, field, value)]. tx, rx and mem: 0 empties the FIFO or clears a word, 1 changes a byte."""
+    own = [("own", f, v) for f, w in BITS.items() for v in (0, (1 << w) - 1)] + [("own", f, v) for f in FLAGS for v in (0, 1)]
+    own += [("own", f, v) for f in ("tx", "rx") for v in (0, 1)] + [("own", "mem", 0), ("own", "peers", 0), ("own", "pins", 0)]
+    pins = [("pins", f, v) for f in ("out", "oe", "inp", "s1", "s2") for v in (0, 0xFF00 if f != "oe" else 0xFF)]
+    out = [(*m, *x) for m in METHODS for x in own + pins]
+    host = [m for m in METHODS if m[1] in ("host_prog", "host_cfg", "push", "pop")]
+    out += [(*host[k % len(host)], "neighbour", f, 3 if f == "index" else 0)            # the neighbour is engine 0
+            for k, f in enumerate([*BITS, *FLAGS, "tx", "rx", "mem"])]
+    return out + [("Chip", "clock", "chip", "trace", 0)]
+
+
+def set_field(e, field, value):
+    if field in ("tx", "rx"):
+        q = getattr(e, field)
+        if value:
+            q.places = [p ^ 1 for p in q.places]
+        else:
+            q.clear()
+    elif field == "mem":
+        e.mem[5] = 0
+    else:
+        other = {"peers": [], "pins": prove.model.Pins()}
+        setattr(e, field, bool(value) if field in FLAGS else other.get(field, value))
+
+
+def spoil(a):
+    """-> as flip()"""
+    cls, method, whose, field, value = a
+    t, owner = time.time(), getattr(prove.model, cls)
+    real = getattr(owner, method)
+
+    def spoiled(self, *args):
+        out = real(self, *args)
+        e = self.engines[2] if cls == "Chip" else self
+        if not isinstance(e.tx, deque):         # a plain one: this engine is being made, not proven
+            if whose == "chip":
+                self.trace.clear()
+            elif whose == "pins":
+                setattr(e.pins, field, value)
+            else:
+                set_field(e.peers[0] if whose == "neighbour" else e, field, value)
+        return out
+    jobs_ = METHODS[cls, method]
+    said = ""
+    setattr(owner, method, spoiled)
+    try:
+        for part, args in [random.Random(str(a)).choice(jobs_)] if method == "host_cfg" else jobs_:
+            bad = prove.job((part, args))[3]
+            if bad:
+                said = f"{part}{args}: {bad[0].split(': for example')[0][:70]}"
+                break
+    finally:
+        setattr(owner, method, real)
+    return "model", f"{cls}.{method} {field}", f"{whose} = {value}", said, bool(said), time.time() - t
+
+
+def look(a):
+    return (spoil if a[0] in ("Engine", "Chip") else flip)(a)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("words", nargs="*", help="only signals with one of these words in their name")
+    ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    a = ap.parse_args()
+    with tempfile.TemporaryDirectory(prefix="model-gaps-") as work:
+        prove.ENGINE, prove.FIFO, prove.CHIP = rtl.build(prove.OPT.src, work)
+    prove.every_register()
+    designs = {"engine": prove.ENGINE, "fifo8": prove.FIFO, "project": prove.CHIP}
+    todo = [(k, r, n, e, c) for k, r, n, e in signals() if not a.words or any(w in n for w in a.words)
+            for c in cases(designs[k], e)]
+    todo += [x for x in spoils() if not a.words or any(w in x[1:4] or w == x[3] for w in a.words)]
+    noticed = harmless = wrong = 0
+    with Pool(a.jobs) as pool:
+        for kind, name, case, said, hit, secs in pool.imap_unordered(look, todo):
+            if hit is None:                             # the case never comes, such as data without its strobe
+                continue
+            listed = re.sub(r"^g\[\d\]\.", "", name) in HARMLESS.get((kind, case), ("",))[0].split() or (
+                (*name.split(), int(case.split()[-1])) in OWN_WORK if kind == "model" and case.startswith("own") else False)
+            noticed, harmless, wrong = noticed + (hit and not listed), harmless + (listed and not hit), wrong + (hit == listed)
+            verdict = "noticed" if hit else "harmless" if listed else "NOT NOTICED"
+            print(f"{'WRONG ' if hit == listed else ''}{kind:8s}{name:28s}{case:18s}{verdict}  {secs:4.0f} s  {said}", flush=True)
+    print(f"{noticed} noticed, {harmless} harmless as listed, {f'{wrong} NOT as expected' if wrong else 'all as expected'}")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

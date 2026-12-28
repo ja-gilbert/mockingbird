@@ -944,6 +944,42 @@ Totals: 671 Python and 90 chip tests pass on the branch rebased on main. The
 engine, FIFO, long-module, Hazard3, OpenDAP and sockit_owm benches were not run
 again after the rebase.
 
+## 12-28-2026
+
+On 12-27 I had asked Claude to queue more verification until the CRC instruction
+was in: a proof that the hardened netlist does what the RTL does, a proof that
+the Python model and the RTL are the same machine, a proof of the SPI host port
+from its pins, and the wrong edits again for the new RTL. In one cloud session
+Claude wrote everything in verification/model/ and verification/netlist/, and in
+verification/formal/ the proof of the host port (host_pins.v, host.sby,
+mutants_host.py) and the 26 broken designs for the CRC instruction. It also
+wrote harmless.py in verification/wrong-edits/, the section "Rules for the
+host's pins" at the end of docs/isa-v1.md, the new steps of
+.github/workflows/formal.yaml, .github/workflows/netlist.yaml and the changes to
+the READMEs.
+
+A trial by another Claude session on 12-27 had shown that the proofs of the
+model and of the host port were within reach. Claude checked that trial's
+scripts and wrote its own from the start, for the whole chip and not only the
+engine.
+
+Claude generated the wrong edits for src/ with the CRC instruction, 2,347 in
+place of 2,175, and ran them against the test suites, about 16 hours of machine
+time. The reasons for the 14 edits that are left are Claude's reading of the
+RTL.
+
+A second session, also Claude, reviewed all of it: it applied the patches to a
+copy of its own, ran the proofs and planted faults of its own. It found four
+holes in the proof of the model, one in the proof of the netlist and one in
+harmless.py, and it asked for changes in the wording of the spec, of the READMEs
+and of these entries. The first session made them, and found the hole of the
+netlist's proof in run_edits.py too. I got all of it as a pull request.
+
+Claude drafted this entry and the one of the same date in docs/decisions.md.
+
+Totals: no test was added or changed. On the branch the 1,985 Python, 26 engine
+and 114 chip tests pass, and so do the proofs.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still

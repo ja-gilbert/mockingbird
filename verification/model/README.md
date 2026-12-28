@@ -1,0 +1,208 @@
+# The Python model and the RTL are the same machine
+
+The 1,900 Python tests run programs on mockingbird/model.py and not on the
+RTL. That is only worth something if the model does what src/ does. Until
+now the random test showed it (test/test_random.py): it runs both side by
+side and compares them, on the programs it happens to draw. The proof in
+this folder shows it for every program, every input and every host command,
+at every clock, with no limit on time and with one exception, which is
+under Result.
+
+Everything in this folder was written by Claude; docs/ai-use.md has the
+record. Neither src/ nor the model was changed for it: the proof reads both
+as they are.
+
+## Result
+
+Take the chip, with its four engines, and a `model.Chip(4)`. If both have
+the same contents before a clock edge, they have the same contents after
+it. One clock of reset gives both the same contents, whatever the registers
+held before. So from the first reset on they do not differ.
+
+The exception is a host that lowers CLKDIV while the engine runs. That can
+leave the tick divider behind its new end. The chip's divider then counts to
+65,535 and starts again at 0, which docs/isa-v1.md documents as a limit of
+the chip. The model leaves this out: its divider counts on. So the two are
+the same up to that clock and not after it. Nothing else leads there: a
+divider stays in its period as long as nobody lowers CLKDIV while the engine
+runs (part `always`).
+
+"Contents" is every register of every engine (PC, X, Y, ISR, OSR, CRC, the
+delay counter, STALLED), RX_OVF, the divider, all config registers, the
+four program memories, the bytes in all eight FIFOs, the pin levels and
+directions, and the input synchronizer.
+
+| Part | What it shows | Cases |
+|---|---|---|
+| `numbers` | the unknown numbers used here calculate as Python does (a test on random values, not a proof) | 6,000 |
+| `fifo` | src/fifo8.v does to its bytes what a Python deque of at most 16 does | 9 |
+| `wiring` | src/project.v connects each engine, each FIFO, the host port and the pins to the registers it should | 4 |
+| `reset` | one clock with rst_n low gives a new `Chip`, whatever was there; only the program memories stay | 5 |
+| `always` | what the other parts take for granted is true after a reset and stays true | 2 |
+| `clear` | CLR leaves the same engine | 4 |
+| `ticks` | the divider, the delay counter and STALLED: an engine executes the same word on the same clocks | 36 |
+| `instructions` | each instruction does the same, for all 4,096 pairs of opcode and arg, any delay field and any registers, pins and FIFOs | 13,512 |
+| `commands` | each of the eight host commands does the same, for every engine, config register and value | 156 |
+| `links` | the links between engines move the same bytes, for every setting of LINK and every fill of the FIFOs | 11,305 |
+| `clock` | one clock of the whole chip: pins, synchronizer, FIFOs and links together | 1,313 |
+| `status` | the status byte, and the reply and accept flags that the host port loads | 6,464 |
+| `host` | the model's class `Host`, which most Python tests use: in every frame, of any length from the fastest that the spec allows to 2^24 clocks, it asks for the status byte and gives its command at the clocks at which the chip does. Its bytes go in and come out in order, however many wait | 16 |
+| `chips` | a `Chip` with one, two or three engines, which most Python tests use, is one with four of which the others are never started; and `clock(n)` is n clocks | 4,280 |
+
+All parts pass on isa/crc at 576908e (2026-12-28). No difference between the
+model and src/ was found. A run takes about 12 minutes of processor time.
+
+A case is one path through the model's Python code with everything else
+unknown, so one case stands for a very large number of runs. The case "a
+PUSH into a full FIFO" covers every byte, every fill of the other FIFOs and
+every value of every register.
+
+## How to run it
+
+```
+sh verification/formal/install-tools.sh     # Yosys, as for the other proofs
+pip install z3-solver                       # the solver, a Python package
+python verification/model/prove.py          # the whole proof
+python verification/model/prove.py --only clock
+python verification/model/faults.py         # planted faults, see below
+python verification/model/gaps.py           # every register in every case, see below
+```
+
+A part that fails prints the registers that differ and one set of values
+for which they do.
+
+## How it works
+
+**The RTL as formulas.** Yosys reads the Verilog and writes, for one clock
+edge, the next value of each register as a formula of the registers and
+inputs (rtl.py).
+
+**The model on unknown numbers.** The proof runs the methods of model.py
+themselves, `Engine.clock()`, `Chip.clock()`, `host_cfg()` and the rest. In
+place of a number, each register holds an object that stands for every value
+it can have and writes down what Python does to it (symbolic.py). When the
+code reaches an `if` that can go both ways, the method is run once for each
+way. The result is again a formula for each register, one for each path.
+
+**The comparison.** The solver z3 is asked for values that make the two
+formulas differ. If it proves that there are none, the two are equal for
+all values. This is the same step as in the proofs of verification/formal:
+from any contents, not only those a test has reached.
+
+**Everything a method could have done.** After a method has run, the proof
+compares not only what the method is for but every field of every engine, so
+a side effect is a difference too. A field that should play no part, such as
+CLKDIV in an instruction, holds an object that stops the proof when the code
+touches it.
+
+**Taking the chip apart.** Four engines with 64 words each, eight FIFOs and
+every instruction in one question would be too much for any solver. So the
+chip is proven in parts. The part `clock`, for example, does not run
+instructions. It lets each engine do anything an engine can do to the pins
+and its FIFOs, and `instructions` and `ticks` show that the model's engine
+and the RTL's engine do the same thing. Where a part takes something for
+granted, another part proves it (`always`, `clear`, `links`).
+
+**What stands in for a deque.** The model keeps its FIFOs in Python deques
+and a program in a list. The proof gives it two classes with unknown bytes
+and words in their place, and the part `fifo` proves that these do what a
+deque and a list do. A 17th byte is an error, so the proof also shows that
+the model never holds one.
+
+## What one clock means
+
+The model has no SPI pins: a host command is a method call. These four
+rules say which calls stand for one clock edge of the chip. They are the
+rules by which test/test_random.py keeps the two in step.
+
+1. `Chip.clock()` makes the step.
+2. A host command whose edge this is (docs/isa-v1.md, "Command") is called
+   after that step. The host pushes only if its frame's status byte had
+   TX_FULL = 0, and pops only if it had RX_VALID = 1.
+3. A CTRL write sets RUN and does CLR_OVF at its own edge, except that a
+   byte dropped at that very edge keeps RX_OVF set. Its CLR comes one edge
+   later: that engine does not run in that step, and `clr()` follows. The
+   model's `start()`, with which most tests begin, does both at once. For an
+   engine that was stopped, that is the chip one clock after the command.
+4. An edge with rst_n low gives a new `Chip` with the old program memories.
+   A PROG command whose edge this is still writes its word into them, and
+   nothing else of it stays.
+
+From the pins to such a command is the subject of another proof:
+verification/formal/host.sby shows that a frame the host clocks in, at any
+phase, gives exactly one command with the bits the host sent, and that the
+host reads the reply this proof is about. A POP takes the byte that was in
+the reply of its frame (`always`). The two proofs together say: a program and
+a host that work in the model work in the RTL, as long as the host keeps the
+rules for its pins (docs/isa-v1.md, the last section) and does not lower
+CLKDIV on a running engine.
+
+## Checks on the proof itself
+
+**Planted faults** (faults.py). One fault at a time goes into a copy of the
+model or of the RTL, and the parts that look at it run. One has to fail.
+
+| Set | Real faults | Noticed | Edits that change nothing | Pass, as they must |
+|---|---|---|---|---|
+| in model.py and isa.py | 94 | 94 | 1 | 1 |
+| in src/engine.v | 53 | 53 | 3 | 3 |
+| in src/project.v | 24 | 24 | 0 | 0 |
+| in src/fifo8.v | 17 | 17 | 1 | 1 |
+
+The faults of the RTL are the broken designs of verification/formal and
+three more. Those of src/host_port.v belong to host.sby and are not in this
+table. Its reset is in this proof, though: twelve wrong edits delete or swap
+one of its reset values, `make` in test/ passes them all, and only the long
+random run catches them (verification/wrong-edits). The part `reset` notices
+all twelve, in a second each.
+
+**Every register, every case** (gaps.py). A fault that nobody thinks of is
+not in that list. So this program goes through both sides without choosing.
+In the RTL it flips one bit of a register's next value, or of a signal
+between two modules, in one case only (reset, CLR, a command, no tick, a
+delay, an instruction, and so on). In the model it sets one field to 0 or to
+all ones after a method has done its work. A part has to fail each time.
+902 of these changes are noticed. 67 are not and need not be, such as the
+bytes of a FIFO that is empty; the program lists them with the reason. It
+draws one bit for each register and case, takes one engine for each register,
+and four of the 64 program words. The registers of the host port outside
+reset belong to host.sby and are left out.
+
+These checks and a review by a second Claude session found holes in earlier
+versions of the proof, and none in the RTL or the model. In the first, no
+part compared the tick divider in the one clock of a CLR. In the next, no
+part compared an engine's registers after a host command, an instruction
+always began with RX_OVF = 0, PUSH, POP and PROG came only with 0 in the bits
+that name a config register, and a FIFO was taken to wake up with at most 16
+bytes. In the last, an instruction could have changed the bytes in a FIFO
+without a push or a pop. Each of them is closed, and a planted fault or a
+change of gaps.py stands for it now.
+
+## What it does not say
+
+- **That either of them is right.** Both could misread the spec in the same
+  way. The engine proof of verification/formal is against the tables of the
+  spec, and the decoders and outside models in the test suites are against
+  the protocols.
+- **Output bit 7**, which is the host port's MISO. The model has no host
+  port; host.sby is about that pin.
+- **Two Hosts at once.** Some Python tests give each of two engines a `Host`
+  of its own. The chip has one host port, and it cannot carry two at full
+  speed. The proof is about one.
+- **Gates and timing.** The proof is about the RTL as Yosys reads it. That
+  the netlist does the same is proven in ../netlist, and the hardening run
+  and the gate-level tests cover the timing.
+- **More than four engines.** It is for the four of src/project.v and fewer.
+- **That its tools are right.** It trusts Yosys's reading of the Verilog, z3's
+  "there are none", and two files of this folder that no proof covers: rtl.py,
+  which turns Yosys's output into formulas, and symbolic.py, which lets Python
+  calculate with unknown numbers. `numbers` tests symbolic.py on random values
+  only. The planted faults are the check on all four.
+
+## Files
+
+- prove.py: the proof, one function for each part.
+- symbolic.py: numbers with unknown values, and the paths of a function.
+- rtl.py: from Verilog to formulas.
+- faults.py: the planted faults.
+- gaps.py: one register at a time, on both sides.

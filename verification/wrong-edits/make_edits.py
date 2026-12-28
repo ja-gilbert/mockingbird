@@ -6,7 +6,7 @@ picked by hand, so that nobody chooses which faults the tests are asked to
 catch. Three sets:
 
   1. One token changed at a time, at every place in the four files of src/
-     where the rule fits (ids E, P, H, F and four digits, 2,037 edits):
+     where the rule fits (ids E, P, H, F and four digits, 2,209 edits):
        REL    == and !=, < and <=, > and >= swapped; a <= compare also made ==
        LOGIC  && and ||, & and | swapped
        ARITH  + and -, << and >> swapped
@@ -66,7 +66,10 @@ SWAPS = {
                  ("stall", "stalled"), ("dly", "delay"), ("pc", "pc_next"), ("start_pc", "pc"),
                  ("isr_in", "osr_out"), ("osr_out", "osr_in"), ("osr_in", "isr_in"), ("tx_rdata", "isr"),
                  ("target", "imm"), ("blk", "tx_empty"), ("dir", "sval"), ("sval", "dir"),
-                 ("in_sh", "in_pins"), ("taken", "jpin")],
+                 ("in_sh", "in_pins"), ("taken", "jpin"),
+                 ("crc", "poly"), ("poly", "crc"), ("crc_next", "crc_step"), ("crc_step", "crc_next"),
+                 ("mask1", "mask2"), ("mask2", "mask1"), ("mask2", "mask4"), ("mask4", "mask2"),
+                 ("mask4", "mask8"), ("mask8", "mask4")],
     "project.v": [("in_s1", "in_s2"), ("in_s2", "in_s1"), ("ui_in", "uio_in"), ("uio_in", "ui_in"),
                   ("tx_empty", "rx_empty"), ("rx_empty", "tx_empty"), ("tx_full", "rx_full"),
                   ("rx_full", "tx_full"), ("tx_pop", "rx_push"), ("rx_push", "tx_pop"),
@@ -80,7 +83,8 @@ SWAPS = {
                   ("start", "ptr"), ("ptr", "start"), ("shift", "link"), ("jmppin", "start"),
                   ("run", "clr"), ("clr", "run"), ("rx_ovf", "run"), ("k", "b"), ("divcnt", "last"),
                   ("clkdiv", "divcnt"), ("miso", "cmd_valid"), ("sel", "cmd_valid"),
-                  ("host_eng_ok", "cmd_valid"), ("stalled", "tick"), ("tick", "run")],
+                  ("host_eng_ok", "cmd_valid"), ("stalled", "tick"), ("tick", "run"),
+                  ("poly", "clkdiv"), ("clkdiv", "poly")],
     "host_port.v": [("rise", "fall"), ("fall", "rise"), ("sck", "sck_d"), ("sck_d", "sck"),
                     ("status", "rx_head"), ("rx_head", "status"), ("sh_in", "sh_out"), ("sh_out", "sh_in"),
                     ("mosi", "sck"), ("cs_n", "sck"), ("latch", "cmd_valid"), ("cmd_valid", "latch"),
