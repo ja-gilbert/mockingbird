@@ -106,6 +106,19 @@ def refused(src, message):
     ("MOV X, ::Y", 0x6011),
     (".word 0x1234", 0x1234),
     (".word 0010", 10),
+    # CRC: op 9; arg = 0x80 loads zeros, 0x81 ones; else the source: OSR 0, ISR 1, PIN 2, SHIFT 3
+    ("CRC ZEROS", 0x9080),
+    ("CRC ONES [3]", 0x9381),
+    ("CRC OSR", 0x9000),
+    ("crc isr", 0x9001),
+    ("CRC PIN [15]", 0x9F02),
+    ("CRC SHIFT", 0x9003),
+    # the two bytes of the CRC register as MOV sources: CRCL is 6, CRCH is 7
+    ("MOV X, CRCL", 0x6006),
+    ("MOV Y, ~CRCH", 0x602F),
+    ("MOV OSR, ::CRCL", 0x6076),
+    ("MOV ISR, CRCH [1]", 0x6147),
+    ("MOV NULL, CRCL", 0x6086),
 ])
 def test_right_forms_assemble_to_their_word(src, word):
     words = asm.assemble(src).words
@@ -113,8 +126,9 @@ def test_right_forms_assemble_to_their_word(src, word):
 
 
 # Largest value of each config register: docs/isa-v0.md "Config registers",
-# with CTRL, START, PTR and LINK as docs/isa-v1.md has them.
-CFG_MAX = {"CLKDIV": 0xFFFF, "CTRL": 7, "START": 63, "SHIFT": 3, "JMPPIN": 15, "PTR": 63, "LINK": 7}
+# with CTRL, START, PTR, LINK and POLY as docs/isa-v1.md has them.
+CFG_MAX = {"CLKDIV": 0xFFFF, "CTRL": 7, "START": 63, "SHIFT": 3, "JMPPIN": 15, "PTR": 63, "LINK": 7,
+           "POLY": 0xFFFF}
 
 
 def test_every_config_register_has_its_largest_value_here():
@@ -151,6 +165,15 @@ NOT_A_NUMBER = ": a number is decimal digits, or 0x and hex digits"
     # .cfg values fit the register (.cfg START 64 and .cfg LINK 8 are in the test above)
     (".cfg CLKDIV 70000", "line 1: CLKDIV 70000 is not in 0..65535"),
     (".cfg SHIFT 9", "line 1: SHIFT 9 is not in 0..3"),
+    (".cfg POLY 0x10000", "line 1: POLY 65536 is not in 0..65535"),
+    # CRC takes one operand, a load or a source
+    ("CRC", "line 1: CRC takes ZEROS|ONES|OSR|ISR|PIN|SHIFT"),
+    ("NOP\nCRC OSR, ISR", "line 2: CRC takes ZEROS|ONES|OSR|ISR|PIN|SHIFT"),
+    ("CRC X", "line 1: bad CRC operand 'X': ZEROS|ONES|OSR|ISR|PIN|SHIFT"),
+    ("CRC 1", "line 1: bad CRC operand '1': ZEROS|ONES|OSR|ISR|PIN|SHIFT"),
+    # the CRC register is written by CRC alone
+    ("MOV CRCL, X", "line 1: CRCL and CRCH are sources only"),
+    ("MOV CRCH, ~CRCL", "line 1: CRCL and CRCH are sources only"),
     # a .pin name is defined once
     (".pin A 3\n.pin A 4", "line 2: A is already pin 3"),
     # a number is decimal digits or 0x and hex digits: operands, .pin, .cfg, .word

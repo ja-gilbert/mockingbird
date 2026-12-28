@@ -23,8 +23,8 @@ receiver, an SPI master and an I2C master with clock stretching.
   in every frame.
 - **Engine.** Executes one 16-bit instruction per tick. A tick is the clock
   divided by a 16-bit CLKDIV. State: a 6-bit program counter, two 8-bit
-  scratch registers X and Y, an output shift register OSR and an input shift
-  register ISR.
+  scratch registers X and Y, an output shift register OSR, an input shift
+  register ISR and a 16-bit CRC register.
 - **Program memory.** 64 words of 16 bits, written by the host.
 - **FIFOs.** Sixteen bytes each way between host and engine.
 - **Pin registers.** The engine reads all 16 inputs through two-flop
@@ -44,9 +44,10 @@ sets bit times without spending extra words.
 | `OUT PIN/DIR p, n` | Shift n bits of OSR onto pin levels or pin directions |
 | `PUSH` | ISR to the RX FIFO for the host |
 | `PULL` | Next host byte from the TX FIFO into OSR |
-| `MOV dst, src` | Copy between X, Y, ISR and OSR, optionally inverted or bit-reversed |
+| `MOV dst, src` | Copy between X, Y, ISR and OSR, optionally inverted or bit-reversed; a byte of the CRC register can be the source |
 | `SET X/Y, n` | Load a constant |
 | `SETP PIN/DIR p, v` | Set one pin level or direction |
+| `CRC src` | Take one bit into the CRC register: the next bit to send, the last bit received or an input pin. `CRC ZEROS` and `CRC ONES` load it. The polynomial, of up to 16 bits, is a config register |
 
 Only three things stall the engine: a WAIT whose pin is not there yet, a
 PULL with nothing to send, and a PUSH with the RX FIFO full. Everything else
