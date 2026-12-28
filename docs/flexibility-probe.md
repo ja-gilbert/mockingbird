@@ -1377,16 +1377,20 @@ one is read to within 1 tick below and 2 above. At CLKDIV 50 a tick is 1 us:
 pulses of 5.8 and 23.2 ms read as 100 and 400 cm to within a millimetre. The
 longest pulse that reads right is 131,583 ticks; a longer one ends the count
 and reads as ff 00, which is also the count of a pulse of 131,072 ticks, so
-that one count tells the host nothing. An HC-SR04's longest pulse is 38 ms. The
-PUSH waits, so a host that pops late loses nothing. On the RTL,
-test/test_sensors_chip.py runs it on a second engine beside the reader of row
-27, three pulses at CLKDIV 2: every pad is the model's on every clock. No
-outside decoder was found for this, so the check is the count against the pulse
-that the test itself made. The shortfalls: WAIT has no time limit, so with no
-pulse the program stays where it is until the host clears the engine (gap D); a
-pulse that is already high when the program gets to it is measured from there;
-one pulse a trigger; and no ranger has been on the pins. An HC-SR04 runs on 5
-V, so its echo needs a divider before a 3.3 V pin.
+that one count tells the host nothing. An HC-SR04's range of 2 to 400 cm is a
+pulse of 116 us to 23.2 ms. How long its echo is with nothing in range is in
+none of the data sheets that Claude read; 38 ms, which stood here before, was
+found only as a limit in the example program of one seller's guide. The sheets
+want 60 ms or more from one trigger to the next. The program does not keep that
+time, the host has to. The PUSH waits, so a host that pops late loses nothing.
+On the RTL, test/test_sensors_chip.py runs it on a second engine beside the
+reader of row 27, three pulses at CLKDIV 2: every pad is the model's on every
+clock. No outside decoder was found for this, so the check is the count against
+the pulse that the test itself made. The shortfalls: WAIT has no time limit, so
+with no pulse the program stays where it is until the host clears the engine
+(gap D); a pulse that is already high when the program gets to it is measured
+from there; one pulse a trigger; and no ranger has been on the pins. An HC-SR04
+runs on 5 V, so its echo needs a divider before a 3.3 V pin.
 
 **29, SPI devices.** No new program. programs/spi_master.s holds CS low around
 the bytes of one count, and that is what four common devices need. A MAX7219
@@ -1680,11 +1684,13 @@ after the clock fell on the pad, where the MP34DT01-M takes 18, and may go 320
 ns after it, 160 ns before the pad rises; and with CLKDIV 4, 1.5625 MHz, a host
 that pops as fast as its port goes still gets every byte, with CLKDIV 3 it does
 not. On the RTL the program runs beside rows 37 and 40 and reads 15 bytes;
-every pad is the model's on every clock. The shortfalls: one microphone, where
-two can share the line on the two halves of the clock; the filter is the
-host's, and so is keeping up, 130 kB a second without a pause; 1.0417 MHz is
-not the 1.024 MHz of a 16 kHz sample rate; and no microphone has been on the
-pins.
+every pad is the model's on every clock. The shortfalls: an MP34DT01-M's data
+is valid only 10 ms after its first clock edge, so the first 1303 bytes are not
+sound, nor those after a stopped clock, and the program pushes them like any
+other; one microphone, where two can share the line on the two halves of the
+clock; the filter is the host's, and so is keeping up, 130 kB a second without
+a pause; 1.0417 MHz is not the 1.024 MHz of a 16 kHz sample rate; and no
+microphone has been on the pins.
 
 **40, HX711.** The HX711 is the 24-bit converter on most load cells and kitchen
 scales. It has no bus: DOUT goes low when a conversion is ready, 10 or 80 times

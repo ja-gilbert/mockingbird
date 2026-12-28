@@ -3,15 +3,19 @@
 ;
 ; The sensor: a pulse of 10 us or more on its TRIG input starts a
 ; measurement, and its ECHO output is then high for as long as the sound
-; took to the object and back, 58 us for every centimetre, up to 38 ms when
-; nothing answers. Any other pulse can be measured the same way; TRIG is
-; then left unconnected.
+; took to the object and back, 58 us for every centimetre. Any other pulse
+; can be measured the same way; TRIG is then left unconnected.
 ;
-; For the host. Push any byte: one measurement. Pop two bytes, the high
-; byte first: how many times the program found ECHO high. It looks every 2
-; ticks, and 2 ticks later than that after every 256th look, so the width
-; is 2 * n + 2 * (n / 256) + 2 ticks, from 2 ticks too many to 1 too few
-; (mockingbird/pulse.py).
+; For the host. Push any byte: one measurement. The sensor's data
+; sheets want 60 ms or more from one trigger to the next, so that an old
+; echo is not taken for the new one. The program does not wait for that: a
+; byte in the FIFO triggers as soon as the pulse before is counted. So push
+; the next one 60 ms after the last.
+;
+; Pop two bytes, the high byte first: how many times the program found ECHO
+; high. It looks every 2 ticks, and 2 ticks later than that after every
+; 256th look, so the width is 2 * n + 2 * (n / 256) + 2 ticks, from 2 ticks
+; too many to 1 too few (mockingbird/pulse.py).
 ; A pulse of 65,536 looks or more ends the count and reads as ff 00.
 ;
 ; A tick is 1 us with CLKDIV 50: TRIG is high for 16 us, and the width is
