@@ -15,7 +15,7 @@ record.
 | Netlist | src/ | Flip-flops | AND gates in src/ | in the netlist | Result |
 |---|---|---|---|---|---|
 | run 52049223986 | main at 9e1dfc7, without the CRC instruction | 5,706 | 63,780 | 46,529 | equal |
-| a trial layout, not made by GitHub | 576908e, with the CRC instruction | 5,834 | 68,127 | 47,442 | equal |
+| run 52228045531 | 576908e, with the CRC instruction | 5,834 | 68,127 | 47,442 | equal |
 
 A proof takes a minute or two. From the first clock with rst_n low on, the
 netlist does what src/ does, at every clock and for ever. That holds for

@@ -2171,9 +2171,9 @@
   spec tells it not to do.
 - **The netlist is src/ in gates** (verification/netlist). What a hardening run
   made does what src/ does, for every input, at every clock from a reset on.
-  That is proven for main at 9e1dfc7 and for a trial layout of this branch. Once
-  it is on main, the new workflow netlist.yaml proves it after every hardening
-  run.
+  That is proven for the run on main at 9e1dfc7 and, by the new workflow
+  netlist.yaml, for the one on 576908e, which has the src/ of today. Once the
+  workflow is on main it does this after every hardening run.
 - **The SPI host port is proven from its pins** (verification/formal/host.sby),
   for any number of frames and for a host that does anything the timing rules
   allow, at any phase to the core clock. Every frame of 24 bits gives its
@@ -2197,8 +2197,8 @@
   that a host that rests during a reset sees no difference. 14 are left. Four of
   them are gaps in the tests, which the proof of the model stops, and the README
   gives a reason for each.
-- **Cost.** The formal job needs one more Python package, z3-solver, and an
-  estimated 12 minutes in place of 5. The netlist proof takes a few minutes in a
+- **Cost.** The formal job needs one more Python package, z3-solver, and takes 8
+  minutes on GitHub in place of 3. The netlist proof takes 2 minutes in a
   workflow of its own, so it cannot turn a hardening run red.
 - **Still not proven.** That the model and the RTL do not share a misreading of
   the spec: the engine proof is against the spec's tables, the rest rests on
