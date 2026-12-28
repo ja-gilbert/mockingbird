@@ -980,6 +980,19 @@ Claude drafted this entry and the one of the same date in docs/decisions.md.
 Totals: no test was added or changed. On the branch the 1,985 Python, 26 engine
 and 114 chip tests pass, and so do the proofs.
 
+Later the same day, the test job. On 12-27 I had asked Claude what would speed
+up the work, and one of its proposals was to run the test suites side by side.
+I said yes, on the condition that no corner is cut: everything still runs and
+everything is still verified. In a cloud session Claude wrote
+test/run_all.py, its tests in tests/test_run_all.py and the change in
+.github/workflows/test.yaml. To show that nothing is lost it compared the old
+job and the new one test by test, planted a failing test in every suite, and ran
+the wrong edits of verification/wrong-edits again that the order of the benches
+could matter for.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
