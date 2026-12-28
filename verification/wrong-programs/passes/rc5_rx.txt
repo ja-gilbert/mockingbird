@@ -1,0 +1,6 @@
+# Wrong versions of programs/rc5_rx.s that no test catches: what is wrong | why it may pass
+word 1, WAIT PIN RX, 1: one tick more | the line is idle for more than a tick before a frame. Only after a start in the middle of a frame can the rest of it, which is not a whole one, come out as other bytes
+word 5, PUSH NOBLOCK: changes places with word 6 | SET X, 3 leaves ISR alone: the same byte goes out one tick later
+word 7, MOV ISR, X: changes places with word 8 | SET Y, 127 does not touch X or ISR
+word 8, SET Y, 127: 127 becomes 126 | only has to be more than the 6 bits left in a frame
+word 13, JMP end: one tick more | after a burst that was no frame, the rest is pushed one tick later
