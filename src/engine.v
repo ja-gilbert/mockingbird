@@ -35,14 +35,13 @@ module engine (
     wire [3:0] dly = instr[11:8];
     wire [7:0] arg = instr[7:0];
     
-    // ---- opcodes (docs/isa-v0.md, instruction table, and docs/isa-v1.md, "CRC register"; same numbers as isa.py)
+    // ---- opcodes (docs/isa-v0.md, instruction table; same numbers as isa.py)
     localparam [3:0] JMP = 4'd0, WAIT = 4'd1, IN = 4'd2, OUT = 4'd3, PUSH = 4'd4,
                      PULL = 4'd5, MOV = 4'd6, SET = 4'd7, SETP = 4'd8, OP_CRC = 4'd9;
     
     // ---- argument fields . Bit 7 means something different per opcode, 
     //      so it gets one name per meaning, they are all the same wire.
-    //      CRC reads arg[7], arg[1:0] and arg[0] directly, at crc_data and crc_next.
-    wire [2:0] cond    = arg[7:5];     // JMP
+        wire [2:0] cond    = arg[7:5];     // JMP
     wire [4:0] target  = arg[4:0];     // JMP
     wire       pol     = arg[7];       // WAIT: level to wait for
     wire       blk     = arg[7];       // PUSH, PULL: 1 = blocking
