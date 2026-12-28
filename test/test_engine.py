@@ -1,5 +1,6 @@
 """Engine unit tests: drive src/engine.v directly with the reference model as
-the oracle, comparing pc, stall, pins and FIFO traffic after every clock.
+the oracle, comparing pc, stall, pins, FIFO traffic and the CRC register after
+every clock.
 
 Run from test/:   make UNIT=engine
 """
@@ -23,15 +24,19 @@ def val(sig):
 
 class Harness:
     """Plays the top level around the engine: program memory, FIFOs, divider
-    and pin file. Steps a model Engine alongside and compares every clock."""
+    and pin file. Steps a model Engine alongside and compares every clock.
+    polys maps a clock to a new value of the poly port from that clock on. The
+    CRC register is compared by its name in src/engine.v, crc: it is the one
+    register here that a program cannot show on a pin in the same clock."""
 
-    def __init__(self, dut, words, tx=(), rx=(), cfg=None, inputs=None, tick_every=1):
+    def __init__(self, dut, words, tx=(), rx=(), cfg=None, inputs=None, tick_every=1, polys=None):
         self.dut = dut
         self.mem = (list(words) + [0] * isa.DEPTH)[:isa.DEPTH]
         self.tx, self.rx = deque(tx), deque(rx)
         self.pins = model.Pins()
         self.inputs = inputs or (lambda cycle: 0)
         self.tick_every = tick_every
+        self.polys = polys or {}
         self.divcnt = 0
         self.trace = []
         self.drops = 0
@@ -55,6 +60,7 @@ class Harness:
         d.out_right.value = int(self.m.out_right)
         d.in_right.value = int(self.m.in_right)
         d.jmppin.value = self.m.jmppin
+        d.poly.value = self.m.poly
         d.instr.value = 0
         d.in_pins.value = 0
         d.tx_empty.value = 1
@@ -72,6 +78,9 @@ class Harness:
         d, m = self.dut, self.m
         await FallingEdge(d.clk)
         inp = self.inputs(self.cycle)
+        if self.cycle in self.polys:
+            m.poly = self.polys[self.cycle]
+            d.poly.value = m.poly
         tick = self.divcnt == self.tick_every - 1
         d.tick.value = int(tick)
         d.clr.value = int(clr)
@@ -123,6 +132,7 @@ class Harness:
         assert list(self.tx) == list(m.tx), f"cycle {c}: tx {list(self.tx)} != model {list(m.tx)}"
         assert list(self.rx) == list(m.rx), f"cycle {c}: rx {list(self.rx)} != model {list(m.rx)}"
         assert bool(self.drops) == m.rx_ovf, f"cycle {c}: drops {self.drops}, model ovf {m.rx_ovf}"
+        assert val(d.crc) == m.crc, f"cycle {c}: crc {val(d.crc):#06x} != model {m.crc:#06x}"
 
 
 async def run(dut, src, cycles, **kw):
@@ -336,14 +346,31 @@ async def clr_restarts_at_start_pc(dut):
 @cocotb.test()
 async def reserved_encodings_are_nops(dut):
     src = """
-    .word 0x9200        ; opcode 9, delay 2
+    CRC ONES            ; a reserved word that moved the CRC register would show
+    SET X, 0x55
+    .word 0xA200        ; opcode 10, delay 2
+    .word 0xB080        ; opcodes 11 to 15, with the arguments of CRC ZEROS,
+    .word 0xC081        ; CRC ONES, CRC OSR, CRC SHIFT and all ones
+    .word 0xD000
+    .word 0xE003
+    .word 0xF0FF
     .word 0x61A0        ; MOV PC, X: reserved destination, delay 1
     .word 0x6018        ; MOV op 3: reserved operation
+    .word 0x6005        ; MOV X, PC: reserved source
+    .word 0x60C0        ; MOV with destination 6, source X
+    .word 0x60E8        ; MOV with destination 7, source ~X
     SETP PIN 0, 1
+    MOV ISR, X
+    PUSH
+    MOV ISR, CRCL
+    PUSH
+    MOV ISR, CRCH
+    PUSH
 done: JMP done
 """
-    h = await run(dut, src, 10)
-    assert bit(h.trace[5], 0) == 0 and bit(h.trace[6], 0) == 1
+    h = await run(dut, src, 26, cfg={"POLY": 0xA001})
+    assert bit(h.trace[15], 0) == 0 and bit(h.trace[16], 0) == 1
+    assert list(h.rx) == [0x55, 0xFF, 0xFF]
 
 
 TWO_PAGES = (
@@ -386,3 +413,238 @@ async def pc_runs_through_two_pages(dut):
     assert val(dut.pc) == 35
     await h.step()                                    # clock 73: word 35 raises pin 3
     assert rises(3) == [36, 39, 42, 73], f"pin 3 rose at clocks {rises(3)}"
+
+
+
+# ---- the CRC instruction (docs/isa-v1.md, "CRC register"). The harness
+# compares the register with the model after every clock; each test also
+# checks what the program pushed against a published value or one worked out
+# by hand here.
+
+MESSAGE = b"123456789"      # the CRC catalogue's test message
+
+
+def rev(value, width):
+    return int(f"{value:0{width}b}"[::-1], 2)
+
+
+def line_bits(data, lsb_first):
+    order = range(8) if lsb_first else range(7, -1, -1)
+    return [(byte >> i) & 1 for byte in data for i in order]
+
+
+PUSH_CRC = """
+    MOV ISR, CRCL
+    PUSH
+    MOV ISR, CRCH
+    PUSH
+done: JMP done
+"""
+
+CRC_OF_BYTES = """
+    CRC {load}
+    SET Y, 8
+byte: PULL
+    SET X, 7
+bit: CRC OSR
+    OUT PIN 8, 1
+    JMP X--, bit
+    JMP Y--, byte
+""" + PUSH_CRC
+
+
+@cocotb.test()
+async def crc_osr_lsb_first(dut):
+    """CRC-16/ARC of "123456789" is 0xBB3D: polynomial 0x8005, start 0, least
+    significant bit first, so OUT_RIGHT = 1 and CRC OSR takes OSR[0]."""
+    h = await run(dut, CRC_OF_BYTES.format(load="ZEROS"), 260, tx=MESSAGE,
+                  cfg={"POLY": 0xA001, "SHIFT": isa.SHIFT_OUT_RIGHT})
+    assert list(h.rx) == [0x3D, 0xBB], [hex(b) for b in h.rx]
+
+
+@cocotb.test()
+async def crc_osr_msb_first(dut):
+    """CRC-16/IBM-3740 of "123456789" is 0x29B1: polynomial 0x1021, start
+    0xFFFF, most significant bit first, so OUT_RIGHT = 0 and CRC OSR takes
+    OSR[7]. The register holds the value with its bits in reverse order."""
+    h = await run(dut, CRC_OF_BYTES.format(load="ONES"), 260, tx=MESSAGE,
+                  cfg={"POLY": rev(0x1021, 16), "SHIFT": 0})
+    assert list(h.rx) == [rev(0x29B1, 16) & 0xFF, rev(0x29B1, 16) >> 8], [hex(b) for b in h.rx]
+
+
+CRC_OF_PIN_BITS = """
+    CRC {load}
+    SET X, {last}
+bit: {take}
+    JMP X--, bit
+""" + PUSH_CRC
+
+
+def bits_on_pin(bits, first, period, pin, idle=0):
+    """inputs for the harness: bits[i] on pin from clock first + i * period on
+    for period clocks, every other input the opposite level."""
+    def inputs(cycle):
+        i = (cycle - first) // period
+        level = bits[i] if cycle >= first and i < len(bits) else idle
+        return (1 << pin) if level else 0xFFFF ^ (1 << pin)
+    return inputs
+
+
+@cocotb.test()
+async def crc_isr_in_right(dut):
+    """A low-speed USB data packet's check: the bytes least significant bit
+    first, then CRC-16/USB (0xB4C8 for this message) as it is sent, leave
+    0xB001 in the register. IN_RIGHT = 1: the bit is in ISR[7]."""
+    bits = line_bits(MESSAGE, True) + [(0xB4C8 >> i) & 1 for i in range(16)]
+    src = CRC_OF_PIN_BITS.format(load="ONES", last=len(bits) - 1, take="IN PIN 3, 1\n    CRC ISR")
+    h = await run(dut, src, 280, cfg={"POLY": 0xA001, "SHIFT": isa.SHIFT_IN_RIGHT},
+                  inputs=bits_on_pin(bits, 2, 3, 3))
+    assert list(h.rx) == [0x01, 0xB0], [hex(b) for b in h.rx]
+
+
+@cocotb.test()
+async def crc_isr_in_left(dut):
+    """CRC-15/CAN of "123456789" is 0x059E: polynomial 0x4599, start 0, most
+    significant bit first. IN_RIGHT = 0: the bit is in ISR[0]. OUT_RIGHT = 1
+    must not move it."""
+    bits = line_bits(MESSAGE, False)
+    src = CRC_OF_PIN_BITS.format(load="ZEROS", last=len(bits) - 1, take="IN PIN 3, 1\n    CRC ISR")
+    h = await run(dut, src, 230, cfg={"POLY": 0x4CD1, "SHIFT": isa.SHIFT_OUT_RIGHT},
+                  inputs=bits_on_pin(bits, 2, 3, 3))
+    assert list(h.rx) == [rev(0x059E, 15) & 0xFF, rev(0x059E, 15) >> 8], [hex(b) for b in h.rx]
+
+
+@cocotb.test()
+async def crc_pin_takes_the_jmppin_input(dut):
+    """The same CAN CRC straight from the input JMPPIN names, here input 11,
+    with every other input at the opposite level and both registers idle."""
+    bits = line_bits(MESSAGE, False)
+    src = CRC_OF_PIN_BITS.format(load="ZEROS", last=len(bits) - 1, take="CRC PIN")
+    h = await run(dut, src, 160, cfg={"POLY": 0x4CD1, "JMPPIN": 11}, inputs=bits_on_pin(bits, 2, 2, 11))
+    assert list(h.rx) == [rev(0x059E, 15) & 0xFF, rev(0x059E, 15) >> 8], [hex(b) for b in h.rx]
+
+
+@cocotb.test()
+async def crc_ones_width_shift_and_mov_sources(dut):
+    """ONES stops at the top bit of POLY: 5 ones for USB's 0x14, 15 for CAN's
+    0x4CD1, 16 for 0xA001, none for 0. poly changes between the loads, as a
+    host's write would change it. SHIFT moves the register one place with no
+    xor, and MOV reads either byte plain, inverted and reversed."""
+    src = """
+    CRC ONES
+    MOV ISR, CRCL
+    PUSH                ; 0x1F
+    MOV ISR, CRCH
+    PUSH                ; 0x00
+    CRC ONES            ; clock 5: poly is 0x4CD1 from clock 5 on
+    CRC SHIFT           ; 0x7FFF -> 0x3FFF, although bit 0 was 1
+    MOV ISR, CRCL
+    PUSH                ; 0xFF
+    MOV ISR, CRCH
+    PUSH                ; 0x3F
+    MOV ISR, ~CRCH
+    PUSH                ; 0xC0
+    MOV ISR, ::CRCH
+    PUSH                ; 0xFC
+    CRC ONES            ; clock 15: poly is 0xA001 from clock 15 on
+    MOV X, CRCH
+    MOV ISR, X
+    PUSH                ; 0xFF
+    CRC ZEROS
+    MOV ISR, ~CRCL
+    PUSH                ; 0xFF: the register is 0
+    CRC ONES            ; 0xFFFF again
+    CRC ONES            ; clock 23: poly is 0 from clock 23 on. No width, no ones
+    MOV ISR, CRCL
+    PUSH                ; 0x00
+    MOV ISR, CRCH
+    PUSH                ; 0x00
+done: JMP done
+"""
+    h = await run(dut, src, 30, cfg={"POLY": 0x0014}, polys={5: 0x4CD1, 15: 0xA001, 23: 0})
+    assert list(h.rx) == [0x1F, 0x00, 0xFF, 0x3F, 0xC0, 0xFC, 0xFF, 0xFF, 0x00, 0x00], [hex(b) for b in h.rx]
+
+
+@cocotb.test()
+async def crc_ignores_the_spare_bits_of_arg(dut):
+    """Bits 6 to 2 of arg with a source and bits 6 to 1 with a load are not
+    read: every word here does what its plain form does. OSR and ISR are 0
+    after reset, the pin is always the opposite of bit 0 of the register, so
+    that PIN never looks like SHIFT, and the register is checked after every
+    word against the next value worked out here."""
+    poly, plan = 0x8408, []
+    for spare in (1, 2, 4, 8, 16, 32, 63):
+        plan += [(0x9080, 0), (0x9081 | spare << 1, 0xFFFF)]        # CRC ZEROS, then CRC ONES with spare bits
+    for spare in (1, 2, 4, 8, 16, 32, 63):
+        plan += [(0x9081, 0xFFFF), (0x9080 | spare << 1, 0)]        # CRC ONES, then CRC ZEROS with spare bits
+    plan += [(0x9081, 0xFFFF)]
+    crc, pins = 0xFFFF, [0] * len(plan)
+    for spare in (1, 2, 4, 8, 16, 31):
+        for source in range(4):                                     # OSR, ISR, PIN, SHIFT
+            f = (crc & 1, crc & 1, 1, 0)[source]
+            pins.append((crc & 1 ^ 1) << 6)
+            crc = (crc >> 1) ^ (poly if f else 0)
+            plan.append((0x9000 | spare << 2 | source, crc))
+    assert len(plan) <= isa.DEPTH and len({c for _, c in plan}) > 20
+    h = Harness(dut, [w for w, _ in plan], cfg={"POLY": poly, "JMPPIN": 6}, inputs=lambda cycle: pins[cycle])
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    await h.reset()
+    for w, want in plan:
+        await h.step()
+        assert val(dut.crc) == want, f"after word {w:#06x}: crc {val(dut.crc):#06x}, not {want:#06x}"
+
+
+@cocotb.test()
+async def crc_keeps_still_in_a_delay_a_stall_and_between_ticks(dut):
+    """One tick in three clocks, a delay on the CRC instruction and one on
+    the PULL before it, a PULL that stalls on an empty FIFO and a WAIT that
+    stalls on a pin: the register changes only in the clock a CRC instruction
+    executes. The clocks are worked out by hand below, and the harness holds
+    the engine to the model at every clock."""
+    src = """
+    CRC ONES
+loop: PULL [1]
+    CRC OSR [2]
+    WAIT PIN 3, 1
+    CRC PIN [1]
+    JMP loop
+"""
+    h = Harness(dut, asm.assemble(src).words, tx=[0x01, 0x00, 0x01], tick_every=3,
+                cfg={"POLY": 0xA001, "SHIFT": isa.SHIFT_OUT_RIGHT, "JMPPIN": 3},
+                inputs=lambda cycle: 0x0008 if 60 <= cycle < 90 or cycle >= 130 else 0)
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    await h.reset()
+    changes, last = [], 0
+    for _ in range(200):
+        await h.step()
+        if h.m.crc != last:
+            changes.append(h.cycle - 1)
+            last = h.m.crc
+    # ticks are at clocks 2, 5, 8, ...: ONES at 2, PULL at 5 and one tick of delay, CRC OSR at 11 and two ticks
+    # of delay, WAIT stalls from 20 until the pin rises at 60 and passes at 62, CRC PIN at 65 and one tick of
+    # delay, JMP at 71, PULL at 74, CRC OSR at 80, WAIT passes at 89, CRC PIN at 92, JMP at 98, PULL at 101,
+    # CRC OSR at 107, WAIT stalls from 116 and passes at 131, CRC PIN at 134, JMP at 140, PULL stalls from 143 on
+    assert changes == [2, 11, 65, 80, 92, 107, 134], changes
+    assert h.m.stalled and h.m.pc == 1 and not h.tx
+
+
+@cocotb.test()
+async def clr_clears_crc_also_in_the_clock_of_a_crc_instruction(dut):
+    src = """
+    CRC ONES
+l:  CRC SHIFT
+    JMP l
+"""
+    h = Harness(dut, asm.assemble(src).words, cfg={"POLY": 0xA001})
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    await h.reset()
+    for _ in range(4):
+        await h.step()
+    assert val(dut.crc) == 0x3FFF
+    await h.step(clr=True)                # in the clock CRC SHIFT would have executed
+    assert val(dut.crc) == 0 and val(dut.pc) == 0
+    await h.step()
+    assert val(dut.crc) == 0xFFFF         # ONES again: poly is the port's, clr did not touch it
+    await h.step(clr=True)                # in the clock CRC ONES... the next word, CRC SHIFT
+    await h.step(clr=True)                # and a second clr in a row
+    assert val(dut.crc) == 0
