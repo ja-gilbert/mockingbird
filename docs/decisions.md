@@ -2159,6 +2159,51 @@
   electrical: no USB-C port, CC line driver, Qi coil or detector has been on the
   pins. Neither standard was read, only pages by Texas Instruments and NXP.
 
+## 12-28-2026 (the model, the netlist and the host port are proven)
+
+- **Three more proofs by Claude, and the older evidence made again for the chip
+  with the CRC instruction.** Nothing under src/, programs/, mockingbird/, test/
+  or tests/ changes. No fault was found in the RTL, the model or the netlist.
+- **The Python model and the RTL are the same machine** (verification/model),
+  for every program, every input and every host command, at every clock from a
+  reset on. Until today only the random test said so, for the programs it drew.
+  One case is left out: a host that lowers CLKDIV on a running engine, which the
+  spec tells it not to do.
+- **The netlist is src/ in gates** (verification/netlist). What a hardening run
+  made does what src/ does, for every input, at every clock from a reset on.
+  That is proven for main at 9e1dfc7 and for a trial layout of this branch. Once
+  it is on main, the new workflow netlist.yaml proves it after every hardening
+  run.
+- **The SPI host port is proven from its pins** (verification/formal/host.sby),
+  for any number of frames and for a host that does anything the timing rules
+  allow, at any phase to the core clock. Every frame of 24 bits gives its
+  command once, with the bits the host sent, and the host reads the right reply.
+- **The spec gets two rules for the host and a tighter form of a third,** at the
+  end of docs/isa-v1.md, where no line number moves. The proof needs them, and
+  an ordinary mode 0 host keeps all three. SCK is low for 2 clocks before CS
+  falls, and it does not rise together with CS. MOSI holds until the port has
+  sampled the SCK rise.
+- **The proofs had holes at first, and they are closed.** A planted fault showed
+  one, a review by a second Claude session the others. The netlist's proof, for
+  example, took a gate input that is connected to nothing for 0, and so did
+  `run_edits.py --equal`, which has been here since 12-27. Its results of that
+  day all stand. Now the proofs notice all of 188 faults planted in the model
+  and the RTL, 902 changes of one register in one case, and 52 faults planted in
+  the netlist.
+- **The broken designs and the wrong edits, again for this RTL.** The engine
+  proof catches 53 broken designs, 26 of them new, with a fault in the CRC
+  instruction. Of 2,347 small wrong edits to src/ a test catches 1,946, and 168
+  do not compile. 134 are the same circuit, and for 85 the new harmless.py shows
+  that a host that rests during a reset sees no difference. 14 are left. Four of
+  them are gaps in the tests, which the proof of the model stops, and the README
+  gives a reason for each.
+- **Cost.** The formal job needs one more Python package, z3-solver, and an
+  estimated 12 minutes in place of 5. The netlist proof takes a few minutes in a
+  workflow of its own, so it cannot turn a hardening run red.
+- **Still not proven.** That the model and the RTL do not share a misreading of
+  the spec: the engine proof is against the spec's tables, the rest rests on
+  tests. Anything about time within a clock: that is the timing report's.
+
 ## 12-27-2026 (the freeze is reopened once, for a CRC instruction)
 
 - **The chip gets one more instruction, CRC, and nothing else.** The freeze
