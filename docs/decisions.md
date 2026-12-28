@@ -2333,6 +2333,24 @@
   tests.
 - **Cost.** The two tests take 0.013 ms, a few seconds at gate level.
 
+## 12-28-2026 (HC-SR04 and MP34DT01-M: times that the host has to keep)
+
+- **From the comparison of 27 programs with their protocols' documents** (the
+  entry on the USB listener above). Two headers did not say what the sensor asks
+  of the host. No word of a program changed.
+- **programs/pulse_width.s.** The data sheets of the HC-SR04 want 60 ms between
+  two triggers. The program does not keep that time, and now says that the host
+  has to. The 38 ms for an echo with nothing in range were in no data sheet and
+  are gone from the header, the probe and mockingbird/pulse.py.
+- **programs/pdm_rx.s** now says that an MP34DT01-M's first 10 ms, 1303 bytes,
+  are not valid.
+- **Wrong versions.** Both programs have their lists in
+  verification/wrong-programs: 130 versions, 118 caught, 12 listed with a
+  reason.
+- **Tests.** None new: 2008 Python and 116 chip tests pass, and so do the
+  engine, FIFO, long and outside benches.
+- **Still not checked.** No ranger and no microphone has been on the pins.
+
 ## 12-28-2026 (CRC instruction hardened; I/O pads kept out of synthesis)
 
 - **The CRC instruction is hardened and merged, and the freeze is back.** The

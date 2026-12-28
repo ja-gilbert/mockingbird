@@ -1025,6 +1025,16 @@ request.
 
 Totals: 2 new chip tests. 2,008 Python, 26 engine and 116 chip tests pass.
 
+Later the same day, two more findings of the comparison with the protocols'
+documents. The session of Claude that wrote programs/pulse_width.s and
+programs/pdm_rx.s looked at three more HC-SR04 documents and agreed with both.
+It wrote the changes to the two headers, to notes 28 and 39 of the probe and to
+the description in mockingbird/pulse.py, where the 38 ms without an echo are now
+gone, and the reasons in the two lists of wrong versions.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
