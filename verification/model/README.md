@@ -152,9 +152,10 @@ model or of the RTL, and the parts that look at it run. One has to fail.
 The faults of the RTL are the broken designs of verification/formal and
 three more. Those of src/host_port.v belong to host.sby and are not in this
 table. Its reset is in this proof, though: twelve wrong edits delete or swap
-one of its reset values, `make` in test/ passes them all, and only the long
-random run catches them (verification/wrong-edits). The part `reset` notices
-all twelve, in a second each.
+one of its reset values. `make` in test/ catches the four that a host can see.
+The other eight show only when test_random runs on its own
+(verification/wrong-edits). The part `reset` notices all twelve, in a second
+each.
 
 **Every register, every case** (gaps.py). A fault that nobody thinks of is
 not in that list. So this program goes through both sides without choosing.
