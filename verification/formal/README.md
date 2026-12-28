@@ -6,7 +6,8 @@ for ever, for every possible input, not for the inputs of a test and not for
 a bounded number of clocks. CI runs all four on every push, with the quick
 searches (.github/workflows/formal.yaml: `make prove`, `make reach` and
 `make rules`). A fifth proof, that the Python model and the RTL are the
-same machine, is in ../model.
+same machine, is in ../model, and a sixth, that the netlist of a hardening
+run is src/ in gates, in ../netlist.
 
 Everything in this folder was written by Claude; docs/ai-use.md has the
 record. No line of src/ was changed for the proofs: the RTL is read from
@@ -411,8 +412,9 @@ None of these is a fault, and none needed a change to src/.
    proof of the host port also assumes that the host keeps its timing
    rules. They are the block "the rules" of host_pins.v, a dozen lines.
 2. **RTL, one clock, as Yosys reads the Verilog.** Nothing here is about
-   timing, the gate-level netlist or silicon. The hardening run and the
-   gate-level tests cover those.
+   timing or silicon, which the hardening run and the gate-level tests
+   cover. For a netlist that has passed the proof in ../netlist, what is
+   proven here holds as well, from its first reset on.
 3. **The two-flop synchronizer is taken as ideal.** The pins are free, and
    the proof of the host port lets the first flop take a change one clock
    late. But a flip-flop that is still undecided after a whole clock is not
