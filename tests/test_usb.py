@@ -344,11 +344,118 @@ def test_rx_outside_the_window_packets_are_lost(bit):
              f" the window has moved, measure it again")
 
 
+def uneven(packets, bit, late, first, shift):
+    """usb.wire() with edges that are not on time: every second edge
+    between J and K of a packet, from its edge number first on, comes late
+    clocks after its place in the sender's bits, or before it when late is
+    negative. So the time to the next edge is off by late and the time to
+    the one after that by nothing."""
+    changes, t = [(0, usb.J)], 400 + shift
+    for p in packets:
+        was, edges = usb.J, 0
+        for state in usb.symbols(p) + [usb.J] * 2:
+            if state != was:
+                moved = usb.SE0 not in (state, was) and edges % 2 == first
+                changes.append((round(t + late * moved), state))
+                was, edges = state, edges + 1
+            t += bit
+    dp, dm = [], []
+    for (at, state), (end, _) in zip(changes, changes[1:] + [(round(t) + 600, usb.J)]):
+        dp += [int(state == usb.K)] * (end - at)
+        dm += [int(state == usb.J)] * (end - at)
+    return dp, dm
+
+
+def test_the_uneven_line_by_hand():
+    """With no edge moved it is usb.wire()'s line. With every second edge
+    of an ACK three clocks late, the levels last 33 + 3 and 33 - 3 clocks
+    in turn at a bit of 33, and the end of the packet is on time."""
+    assert uneven(RUNS + EDGE, usb.BIT, 0, 0, 0.25) == usb.wire(RUNS + EDGE, shift=0.25)
+    dp = uneven([usb.handshake("ACK")], 33, 3, 1, 0)[0]
+    assert [n for _, n in model.runs(dp)][1:9] == [36, 30, 36, 30, 36, 30, 66 + 3, 66 - 3]
+    assert len(dp) == len(usb.wire([usb.handshake("ACK")], bit=33)[0])
+
+
+# ns by which every second edge is early or late -> clocks in a sender's bit that the listener reads; measured
+UNEVEN = {75: (32.625, 34.0), 152: (33.0, 33.75)}
+
+
+def lost(bit, ns):
+    """Packets read wrong or not at all, over eight alignments, edges early
+    and late, and either half of them moved."""
+    packets = RUNS + packets_of(12, 6) + [usb.token("IN", 5, 1), usb.handshake("ACK")]
+    n = 0
+    for shift in range(8):
+        for late in (ns / 20, -ns / 20):
+            for first in (0, 1):
+                dp, dm = uneven(packets, bit, late, first, shift / 4)
+                r = Run(RX, pop=True, idle={DP: 0, DM: 1})
+                r.clock(levels={DP: dp, DM: dm}).clock(17 * model.Host.FRAME)
+                got = [usb.parse(levels) for levels in usb.from_fifo(r.rx)]
+                n += 0 if got == packets else max(1, sum(p not in got for p in packets))
+    return n
+
+
+@pytest.mark.parametrize("ns", UNEVEN)
+def test_rx_edges_that_are_early_or_late(ns):
+    """Measured. A device's receiver has to take edges that are 75 ns off
+    from one to the next: the listener does over the whole range of
+    senders the standard allows. A hub's port has to take 152 ns from a
+    device: the listener does for a sender up to 1 % fast or 1.25 % slow,
+    not at 1.5 %."""
+    low, high = UNEVEN[ns]
+    assert (low <= usb.BIT / 1.015 and high >= usb.BIT * 1.015) == (ns == 75)
+    assert low <= usb.BIT / 1.01 and high >= usb.BIT * 1.0125
+    for bit in (low, usb.BIT, high):
+        assert lost(bit, ns) == 0, f"a sender with bits of {bit} clocks and every second edge {ns} ns off"
+
+
+@pytest.mark.parametrize("ns", UNEVEN)
+def test_rx_outside_that_window_packets_are_lost(ns):
+    low, high = UNEVEN[ns]
+    for bit in (low - 0.125, high + 0.125):
+        assert lost(bit, ns), f"measured before: packets are lost at bits of {bit} clocks with edges {ns} ns off. Measure the window again"
+
+
 def test_rx_the_standards_two_ends():
     """1.5 % slow and 1.5 % fast, as the standard allows a low-speed sender."""
     packets = RUNS + packets_of(9, 20)
     for bit in (usb.BIT / 1.015, usb.BIT * 1.015):
         assert listened(packets, bit=bit)[0] == packets, bit
+
+
+def test_rx_lets_go_of_the_two_lines_and_of_no_other():
+    """Pads keep their direction over a CLR and a new program. After one
+    that left all eight driven the listener lets go of D+ and D- on its
+    first clocks, leaves the other six as they are, and reads a packet."""
+    r = Run(source("centronics"), pop=True, idle={DP: 0, DM: 1})
+    r.clock(2000)
+    assert r.chip.pins.oe == 0xFF
+    r.e.host_cfg(isa.CFG["CTRL"], 0)
+    r.chip.load(asm.assemble(RX))
+    r.chip.start()
+    r.clock(4)
+    assert r.chip.pins.oe == 0xFF & ~(1 << (DP - 8) | 1 << (DM - 8))
+    packet = usb.token("IN", 5, 1)
+    dp, dm = usb.wire([packet], lead=400)
+    r.clock(levels={DP: dp, DM: dm}).clock(17 * model.Host.FRAME)
+    assert [usb.parse(levels) for levels in usb.from_fifo(r.rx)] == [packet]
+    assert r.chip.pins.oe == 0xFC
+
+
+@pytest.mark.parametrize("ctrl, driven", [(isa.CTRL_RUN | isa.CTRL_CLR, 0), (isa.CTRL_RUN, 3)])
+def test_rx_has_to_be_started_with_clr(ctrl, driven):
+    """The program before it waits at word 0 with 1s in OSR and drives
+    nothing. Started with CLR the listener never drives a line. A shortfall:
+    with RUN alone PC and OSR stay, and its first word drives both."""
+    r = Run("wait: PULL\n      JMP wait", idle={DP: 0, DM: 1}).send(0xFF).clock(2 * model.Host.FRAME)
+    assert (r.e.pc, r.e.osr, r.chip.pins.oe) == (0, 0xFF, 0)
+    r.e.host_cfg(isa.CFG["CTRL"], 0)
+    r.chip.load(asm.assemble(RX))
+    r.e.host_cfg(isa.CFG["CTRL"], ctrl)
+    before = len(r.chip.trace)
+    r.clock(1000)
+    assert {oe for _, oe in r.chip.trace[before + 2:]} == {driven}
 
 
 def test_rx_started_in_the_middle_of_a_packet():

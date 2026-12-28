@@ -1,0 +1,6 @@
+# Wrong versions of programs/quadrature.s that no test catches: what is wrong | why it may pass
+word 0, WAIT PIN A, 0: one tick more | once, at the start: the first wait for a rise of A begins a tick later
+word 1, JMP rise: one tick more | once, at the start: the first wait for a rise of A begins a tick later
+word 11, MOV X, ~NULL: one tick more | 0 - 1 takes 8 ticks and not 7. Tried: every walk of nine quarters around 0, at 8 ticks a quarter, and at 6 those with at most two turns in six: it loses none
+word 16, JMP X--, low: one tick more | this way from edge to wait takes 6 ticks with it, and the others up to 9; tried with the same walks as word 11
+word 19, MOV X, ~NULL: one tick more | 255 + 1 takes 10 ticks and not 9; tried with the same walks as word 11, it loses none

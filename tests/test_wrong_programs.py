@@ -13,8 +13,9 @@ FOLDER = REPO / "verification" / "wrong-programs"
 spec = importlib.util.spec_from_file_location("run", FOLDER / "run.py")
 run = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(run)
-# Any program that has a list. It is not named here, because run.py takes a test file that names a program for one of its tests.
-NAME = min(p.stem for p in (FOLDER / "passes").glob("*.txt"))
+# Any program that has a list, and a SET to write another way. It is not named here, because run.py takes a test file that
+# names a program for one of its tests.
+NAME = min(p.stem for p in (FOLDER / "passes").glob("*.txt") if re.search(r"SET +[XY],", (REPO / "programs" / f"{p.stem}.s").read_text()))
 PROGRAM = (REPO / "programs" / f"{NAME}.s").read_text()
 LISTED = run.listed(NAME)
 

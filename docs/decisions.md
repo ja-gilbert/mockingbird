@@ -2232,6 +2232,55 @@
   each starts with a memory that nobody has written. A suite that fails no
   longer hides the ones after it. No waveform is kept with the results.
 
+## 12-28-2026 (USB listener and quadrature decoder: limits, and two pads)
+
+- **Where these come from.** A session of Claude that had written none of the
+  programs compared 27 of them with their protocols' own documents: those that
+  no sigrok decoder reads, those that only a decoder for signals in general
+  reads, and every receiver. It found no wrong level, bit order, framing, parity
+  or checksum, one limit that was not stated and two smaller things. Another
+  session ran every one-fault version of all 59 programs and found two more.
+  This entry has the two programs that matter most.
+- **programs/usb_rx.s drove two pads.** Pads keep their direction over a new
+  program, and the listener never let go of D+ and D-: after can_tx.s,
+  manchester_tx.s, wiegand_tx.s or centronics.s the chip went on driving the
+  lines that it was to listen to. Now its first word is OUT DIR DP, 2, which
+  takes two 0s from the OSR that CLR has cleared. Started with RUN alone, where
+  the program before stood at word 0 with 1s in OSR, it drives the lines; the
+  header says so and a test shows it. Two SETP DIR would not need OSR. They fit
+  in the 32 words in two ways, and each made the range of senders narrower. The
+  wait for idle lines does the same as before in a word less, so the program is
+  still 32 words in one page. A new test fails with the old program.
+- **programs/usb_rx.s and edges that are not on time.** Its tests had every edge
+  of a sender in its place. The standard also has a receiver take edges that are
+  off by 75 ns in a device and by 152 ns in a hub's port. With every second edge
+  moved, the listener takes 75 ns over the whole range of senders and 152 ns
+  only from one that is at most 1 % fast or 1.25 % slow, where 1.5 % is allowed.
+  The header, row 12 and its note say so, and new tests pin both from both
+  sides.
+- **A wrong packet with a right CRC.** Beyond those limits 14 of 268 packets
+  that were read wrong still had one: eight bytes of ff came out as two. It is
+  in note 12 for whoever writes a host.
+- **programs/quadrature.s promised too much.** 6 ticks to a quarter of a period
+  are not enough for every encoder: one that turns round three times in six
+  quarters can lose counts for good. 7 are not enough for one that rocks over
+  one edge of A at 0 and 255. At 8 ticks, 62,500 periods a second at CLKDIV 25,
+  every walk tried is right. At 6 every walk with at most two turns in six
+  quarters is. The header and row 36 say both, and tests hold both. Its words
+  did not change.
+- **Wrong versions.** Both programs have their lists in
+  verification/wrong-programs: 250 versions, 234 caught, 16 listed with a
+  reason.
+- **One line in tests/test_wrong_programs.py.** It took the first program that
+  has a list and rewrites a SET in it. programs/quadrature.s is now the first
+  and has no SET, so the test takes the first that has one.
+- **Tests.** Eleven more: 2008 Python and 114 chip tests pass, and so do the
+  engine, FIFO, long and outside benches.
+- **Still not checked.** The listener was not changed to take 152 ns at 1.5 %;
+  nobody has looked whether it could in 32 words. Table 7-10 of USB 2.0 itself
+  was not read: the two figures are from USB 1.1 and from data sheets of two
+  chips. No encoder has been on the pins.
+
 ## 12-27-2026 (the freeze is reopened once, for a CRC instruction)
 
 - **The chip gets one more instruction, CRC, and nothing else.** The freeze

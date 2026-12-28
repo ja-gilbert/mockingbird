@@ -993,6 +993,24 @@ could matter for.
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
 
+Later the same day, fixes in two programs from two checks by sessions of Claude.
+One read the documents of 27 programs' protocols and wrote down what the pins
+should do before it opened a program, except for eight that it had opened
+already. Another ran the wrong versions of all 59 programs and found the two
+pads that programs/usb_rx.s kept driving and the speed that
+programs/quadrature.s did not reach.
+
+A third session, the one that wrote the two programs, measured each finding
+again with scripts of its own and wrote the changes. For the encoder it tried
+longer walks and came to 8 ticks where the other had said 7. For the listener it
+found a cure in one word where the other had two. It wrote the new first word
+and the shorter start loop of programs/usb_rx.s, both headers, notes 12 and 36
+and their rows, eleven tests, one line in tests/test_wrong_programs.py and the
+reasons in the two lists of wrong versions.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
