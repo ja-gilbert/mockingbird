@@ -2314,6 +2314,25 @@
 - **When it is dropped.** If the branch is not green on January 1 it is not
   merged, and the chip stays as it is on main.
 
+## 12-28-2026 (two chip tests for the last gaps that the wrong edits showed)
+
+- **Four of the 14 wrong edits that no test caught were gaps in the tests.** Two
+  new tests in test/test_host_timing_chip.py, by Claude, catch them. They work
+  at the pins, so the gate-level job runs them too.
+- **An SCK fall just before CS falls is no part of the frame.** The spec asks
+  for 2 clocks between the two. The synchronizer may take the SCK edge one clock
+  late, and the port then sees 1. A simulator takes no edge late, so the test
+  itself lowers SCK 1 clock before CS.
+- **MISO reads 0 from a reset in the middle of a frame on.** This test also
+  catches four edits to reset values that only the long random run caught. Those
+  that `make` still passes make no difference that a host can see. That is
+  proven.
+- **The edit list is written again,** because the two comments that came back to
+  src/engine.v moved the places of 834 edits. The 2,347 edits are the same. A
+  test now catches 1,950 of them. 10 are left, and none of these is a gap in the
+  tests.
+- **Cost.** The two tests take 0.013 ms, a few seconds at gate level.
+
 ## 12-28-2026 (CRC instruction hardened; I/O pads kept out of synthesis)
 
 - **The CRC instruction is hardened and merged, and the freeze is back.** The

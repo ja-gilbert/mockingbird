@@ -1011,6 +1011,20 @@ reasons in the two lists of wrong versions.
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
 
+Later the same day, two more chip tests and the wrong edits. Claude wrote the
+two tests at the end of test/test_host_timing_chip.py for the four wrong edits
+in verification/wrong-edits that were gaps in the tests. It wrote the edit list,
+its results and the READMEs again, for these tests and for the two comments that
+came back to src/engine.v. It tried both tests on the four edits and on twelve
+more that change a reset value, and on a netlist of the CRC chip from a trial
+layout. It ran the 84 edits again for which another test could now be the first
+to fail.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 2 new chip tests. 2,008 Python, 26 engine and 116 chip tests pass.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
