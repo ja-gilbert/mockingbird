@@ -1,0 +1,26 @@
+name: scope
+# Commits by Claude may not touch src/, fpga/ or info.yaml, and have to say why
+# when they change what decides a result (.github/scope.py). It runs on pull
+# requests, so it also looks at a branch that is older than this file, and with
+# the script that is on main.
+# This file itself is the pull request's own copy. One that changes .github/ can
+# switch this job off, and GitHub counts a skipped job as passed. So read the
+# changes to .github/ before you trust a green mark.
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Commits by Claude since main
+        run: |
+          git show origin/main:.github/scope.py > /tmp/scope.py ||
+            cp .github/scope.py /tmp/scope.py
+          python3 /tmp/scope.py origin/main
