@@ -1075,6 +1075,27 @@ and the entry.
 Claude drafted this part and its entry in docs/decisions.md too, and opened the
 pull request.
 
+Later the same day, recordings of real devices. Claude had proposed more checks
+of the programs that exist, and I said yes. In a cloud session it picked 32
+recordings from sigrok-dumps, the example files of the sigrok project, and wrote
+mockingbird/player.py, tests/test_player.py, tests/test_recorded_devices.py,
+test/test_recordings_chip.py and tests/recordings/README.md. The reader of the
+files, mockingbird/recording.py, and its test were written by another session,
+for the PS/2 receivers. This one made them take two older kinds of file.
+
+It compared the player with the model in 4,080 random programs and read every
+file with a second reader. It ran all one-fault versions of the 16 programs
+against the recordings alone, to see that the new tests can fail. It played
+many more recordings than it kept, found a fault in programs/i2c_target.s and
+wrong numbers for Qi that way, both of them Claude's work, and left them for a
+pull request of their own.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 74 new Python tests and 1 new chip test. 2,186 Python, 26 engine and
+120 chip tests pass.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
