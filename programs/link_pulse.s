@@ -2,9 +2,10 @@
 ; Ethernet port sends while it has no frame, and what tells the port at the
 ; other end that the link is up. Written by Claude; see docs/ai-use.md.
 ;
-; This is the part of 10 Mbit Ethernet that fits the chip. Frames do not:
-; see row 13 of docs/flexibility-probe.md. The pin is a logic level; a real
-; port needs a line driver and a transformer behind it.
+; This is the part of 10 Mbit Ethernet that fits at 50 MHz, the clock that the
+; chip is signed off at. Frames need 60: programs/eth_tx.s, which has link
+; pulses of its own. The pin is a logic level; a real port needs a line driver
+; and a transformer behind it.
 ;
 ; CLKDIV 1, a tick of 20 ns. The pulse is 5 ticks. The wait is 98 turns of
 ; an outer loop around 256 turns of 32 ticks: 803,020 clocks from pulse to

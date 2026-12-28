@@ -95,7 +95,9 @@ the status byte in its own reply has bit 1 (TX full) clear.
 same way. `uart_rx.s` receives on `ui[1]`; pop received bytes with frame
 `800000`, valid when status bit 0 is set. `spi_master.s` uses `uo[2..4]` for
 CS, SCK and MOSI and `ui[0]` for MISO. `i2c_master.s` uses `uio[0]` for SDA
-and `uio[1]` for SCL.
+and `uio[1]` for SCL. All programs are written for a 50 MHz clock but one:
+`eth_tx.s` needs 60 MHz. The chip is constrained and signed off at 50, and
+nothing has run at 60 yet at gate level or on a board.
 
 **Simulation.** `cd test && make` runs every protocol above through the host
 port in cocotb and checks the pins against a clock-accurate Python model and
@@ -156,7 +158,7 @@ voltage needs a level shifter.
 | Input capture (SENT, radio control, tachometer) | SIG | not checked: a line on 5 V wants a divider or a level shifter | not checked | not checked |
 | HD44780 character display | D4 to D7, RS, E | not checked: the display's R/W tied low; its supply and contrast | not checked | not checked |
 | JTAG | TCK, TMS, TDI, TDO | not checked | not checked | not checked |
-| Manchester, 10BASE-T link pulse | TX, RX, TP | not checked: the programs make and read logic levels; a 10BASE-T port needs a line driver and a transformer | not checked | not checked |
+| Manchester, 10BASE-T | TX, RX; TD and EN, or TP for link pulses alone | not checked: the programs make and read logic levels; a 10BASE-T port needs a line driver with an enable, a transformer, and for frames a chip clock of 60 MHz that is right within 100 ppm, where the chip is signed off at 50 | not checked | not checked |
 | MDIO | MDC, MDIO | a pull-up on MDIO, 2.2 kohm for one PHY | the PHY's I/O supply | direct to a PHY with 3.3 V I/O |
 | PS/2 | Clock, Data | a pull-up on each to 5 V, no value given | 5 V | a level shifter on both lines |
 | SWD | SWCLK, SWDIO | a 100 kohm pull-up on SWDIO at the target | the target's supply | direct to a 3.3 V target |

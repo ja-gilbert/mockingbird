@@ -146,6 +146,16 @@ part: 53, the packets of USB Power Delivery, and 54, those of a Qi power
 receiver. One sender and one receiver serve both. Claude wrote the two programs
 and their tests at my request; see docs/ai-use.md.
 
+*Note, 2026-12-28, 10 Mbit Ethernet.* Row 13 said that the frames of 10 Mbit
+Ethernet do not fit, because of the clock and because of the host port. That
+was wrong. In simulation, with a clock of 60 MHz, `programs/eth_tx.s` sends
+whole frames of up to 108 bytes: two engines take turns on one pin, and the
+queue that feeds them is full before a frame begins. The chip is constrained
+and signed off at 50 MHz, and nothing has run at 60 yet at gate level or on a
+board. Row 13 and its note, the second table, gap A and the end of note 20 now
+say what fits and what does not. There is no receiver yet. Claude found this
+and wrote the program and its tests at my request; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -192,7 +202,7 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 10 | PS/2, host to device (version 1 chip) | Fits in 32 words, one page: the parity bit is made in the engine and the device's acknowledge goes back to the host as a byte (note 10) | program and tests by Claude: model tests in `tests/test_ps2_tx.py` against Claude's own device, which reports a request shorter than 100 us and a DAT that moves while CLK is high: all 256 bytes, every corner of the clock, a device that does not acknowledge, no device, the CLKDIV range 44 to 361 pinned from both sides, and row 9's checking receiver on the same wires; a chip-level test of two bytes, every pad as in the model on every clock, the first byte read by sigrok's ps2 decoder; 141 versions with one change each, 112 caught and 29 that still meet the header: a spare tick where the device sets the pace, two instructions in an order that makes no difference, a count of the zeros in place of the ones, which has the same parity in eight bits, and a PUSH that does not block | proved |
 | 11 | CAN (version 1 chip) | Fits in part. A transmitter in 64 words, both pages, that waits for a free bus, sends the start bit, stuffs, loses an arbitration within the bit and reads the ACK slot, and a listener in 26 words. The CRC is the host's, and nothing on the chip acknowledges a frame or sends an error frame, so it is not a full node (note 11) | programs and tests by Claude: model tests in `tests/test_can.py` on a bus with Claude's own nodes, which check stuffing, form and CRC and acknowledge only a right frame: the transmitter's pad equal to the stuffed frame on every clock, at four bit rates; arbitration against a node at 18 starts and between two engines; the listener with frames three bits apart and its window of senders pinned from both sides; each shortfall stated by a test; a chip-level test with two transmitters, the listener and a node on one bus, every pad as in the model on every clock, with sigrok's can decoder reading the three frames; 387 versions of the two programs with one change each, 343 caught and 44 that still meet the header: a spare tick where no bit is on the bus, two instructions in an order that makes no difference, a guard that changes nothing, a PUSH or PULL that blocks or does not, and a sample point one tick off that reads the same window | proved, for the transmitter and the listener |
 | 12 | Low-speed USB (version 1 chip) | Fits in part. A transmitter of packets in 64 words, both pages, that does the NRZI coding, the bit stuffing and the end of packet and moves both lines in one clock, and a listener in 32 words that syncs on every edge of D+ and marks the end of each packet. CRC5 and CRC16 are the host's, and no program can answer a packet in time, so it is neither a device nor a host (note 12) | programs and tests by Claude: model tests in `tests/test_usb.py`: the transmitter's two pads equal to the line states of the packet on every clock; the CRC functions held to known packets; the listener with packets two bit times apart from a sender at 1.5 Mbit/s and its window of senders pinned from both sides, with every edge on time and with edges 75 and 152 ns early or late; each shortfall stated by a test; sigrok's usb_signalling and usb_packet decoders, which compute both CRCs themselves, reading a SETUP stage from the model's lines; a chip-level test with a status stage on two pads and an answer from another sender, every pad as in the model on every clock, with the same decoders; 393 versions of the two programs with one change each, 363 caught and 30 that still meet the header: a spare tick where no bit is on the lines, two instructions in an order that makes no difference, a guard that changes nothing, a first count that the SYNC sets again, and a first sample one tick off | proved, for the transmitter and the listener |
-| 13 | 10 Mbit Ethernet | Does not fit. Its link pulse fits, in 8 words (note 13); Manchester coding at a third of the bit rate is row 20 | paper for the frames. The link pulse: program and tests by Claude, a model test of three pulses and a chip-level test of the first; 35 versions with one change each, all caught | leave; the link pulse proved |
+| 13 | 10 Mbit Ethernet, 10BASE-T (version 1 chip) | Fits in part, in simulation and with a clock of 60 MHz, where the chip is signed off at 50: a sender in 54 words on all four engines, for whole frames of up to 108 bytes, where the standard goes to 1518. The host works out the check sequence, and there is no receiver yet. At 50 MHz half a bit is 2.5 clocks. The link pulse alone fits at 50 MHz, in 8 words (note 13) | programs and tests by Claude: model tests in `tests/test_eth_tx.py`: both pins equal to the standard's line on every clock, for seven kinds of frame, two frames in a row and the longest frame, which is pinned from both sides; a host that is too slow; the link pulses between frames; a chip-level test with a link pulse and frames of 64 and 108 bytes through the host port at its fastest, every pad as in the model on every clock, with sigrok's ook decoder reading every bit after the first; 234 versions of the sender with one change each, 215 caught and 19 that move the start of a frame or change nothing on the line. The link pulse at 50 MHz: a model test of three pulses and a chip-level test of the first; 36 versions, all caught | proved, for the sender and the link pulse |
 | 14 | WS2812 LEDs | Fits the first WS2812B datasheet; misses limits of the WS2812B-V5 datasheet and of the original WS2812's (note 14) | program written by hand; paced tests in `tests/test_ws2812*.py`; chip-level test | - |
 | 15 | 1-Wire master, standard and overdrive speed (version 1 chip) | Fits in 23 words, one page, both speeds from the same words | program written by hand from `docs/onewire-brief.md`; paced tests in `tests/test_onewire.py` against Claude's simulated devices, the brief's eleven times held at both speeds with 50 ns to spare, the device at every corner of its four data-sheet windows on a wire that rises at once and slowly; three chip-level tests, one clock for clock with the model and one beside UART on a second engine; sigrok's 1-Wire decoders on the RTL's run; sockit_owm's device model in Verilog on the RTL at both speeds; 29 versions with one change each, 17 caught and 12 that still meet the brief | proved |
 | 16 | I2C target, 100 and 400 kHz (version 1 chip) | Fits in 63 of the 64 words, both pages; the chip has no filter for the spikes a fast-mode device has to suppress (note 16) | program and tests by Claude: model tests with every limit and 50 ns to spare, random traffic with a second device and with CLR at random clocks, controller and target on two engines of one chip; three chip-level tests; cocotbext-i2c's controller and sigrok's decoder on the RTL; 30 broken versions all caught | proved |
@@ -236,7 +246,7 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 54 | Qi wireless power, a power receiver's packets to its transmitter, 2 kbit/s (version 1 chip) | Fits in part, with row 53's two programs at another CLKDIV. The host makes and checks start bits, parity and checksum; the way from the transmitter to the receiver is another code and is not here (note 54) | programs and tests by Claude: model tests in the two files of row 53: a packet sent and one read at CLKDIVs 1042 and 1500; three packets with every single wrong bit; sigrok's qi decoder naming two packets and their checksums; a chip-level test with a signal strength packet from a sender to a receiver, beside row 53's | proved, for the line code |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
-stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 54 were added the same day.
+stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 54 were added the same day. The frames of row 13 followed on 12-28-2026, for a sender.
 
 What each row needs from the chip:
 
@@ -254,7 +264,7 @@ What each row needs from the chip:
 | 10 | up to 1.1 k / a result byte for each, at the fastest clock with the device starting 100 us after the request | any length before a frame: both wires are free | any length: a blocking PUSH waits with both wires free | not needed: the device clocks. CLKDIV 44 to 361, 50 as shipped | not measured |
 | 11 | one frame at a time, 15 bytes pushed for 8 data bytes and one result byte back / 125 k of raw bus bits at 1 Mbit/s, popped by a paced host with frames three bits apart | before a frame: any length, the pad is recessive. Inside a frame: the frame ends there and the bus is let go, which the other nodes see as an error | drops bytes with RX_OVF | exact: 25 ticks a bit, CLKDIV 2 for 1 Mbit/s and 4, 8, 16 for 500, 250, 125 kbit/s. The listener follows a sender 2 % either way | not measured; with 25 ticks a bit, 60 MHz gives none of these four rates |
 | 12 | one packet at a time, 15 bytes pushed for a data packet with 8 bytes / 188 k of D+ levels, popped by a paced host with packets two bit times apart | before a packet: any length, the pads are not driven. Inside a packet: the packet ends there with a proper end of packet, and a receiver sees a wrong CRC | drops bytes with RX_OVF | 33 clocks per bit is +1.0 %, inside the 1.5 % a low-speed sender is allowed. The listener reads senders of 32.0 to 34.5 clocks a bit, 32.625 to 34.0 with every second edge 75 ns off, 33.0 to 33.75 with 152 ns; the standard's senders are 32.8 to 33.8 | not measured: both programs count 33 ticks and would have to count 40 |
-| 13 | 1.25 M / 1.25 M | not tolerated inside a frame of 72 to 1526 bytes | not tolerated | no: half a bit is 2.5 clocks | yes: 3 clocks per half bit |
+| 13 | one frame at a time, up to 109 bytes pushed / nothing | before a frame: any length, the driver is off. Inside a frame: half a bit gets longer and the frame is lost | not used | no: half a bit is 2.5 clocks. With halves of 60 and 40 ns see note 13 | yes: 3 clocks per half bit |
 | 14 | 103 k / 0 | a byte up to 80 ns late still meets the first WS2812B datasheet; later than that its low gap leaves the window, and 50 us latches the LEDs (a WS2812B-V5 latches after more than 280 us) | not used | yes: CLKDIV 2, 40 ns ticks, 80 ns worst-case margin against the first WS2812B datasheet. Against the WS2812B-V5 datasheet a 0 is high 20 ns too long and the low after a 1 is 180 ns too short, 60 ns at a byte boundary; against the original WS2812's the low after a 1 is 50 ns short inside a byte (note 14) | only after the delay fields are retimed: the program as written fails at 60 MHz. 33.3 ns ticks allow 100 ns, by calculation |
 | 15 | 2.5 k / 1.2 k at standard speed, 17 k / 8.5 k in overdrive: a byte on the wire is two host bytes down and one back | any length between commands: the program waits in its PULL with the wire released | any length: a blocking PUSH waits with the wire released | CLKDIV 220 gives 4.4 us ticks for standard speed and CLKDIV 32 gives 0.64 us ticks for overdrive, with the same words | not measured |
 | 16 | controller-limited: 11 k at 100 kHz, 44 k at 400 kHz, either way | any length: SCL is held low before each byte of a read | any length: SCL is held low after the byte, before its ACK | no divider: CLKDIV 1, the program follows SCL. The chip has no input filter: on a 400 kHz bus one 20 ns spike on SCL gave wrong bytes or a wrong ACK at 523 of 708 positions in a write of two bytes (note 16) | not measured: the delay fields count 20 ns clocks |
@@ -923,22 +933,63 @@ another sender four bit times later, and the listener's host reads all three in
 read the three packets from the lines. No USB device, host or transceiver has
 been on the pins.
 
-**13, 10 Mbit Ethernet.** At 50 MHz a half bit is 2.5 clocks, so the
-Manchester waveform cannot be made at all. At 60 MHz it is 3 clocks and the
-pins could do it. The data cannot get there: a frame is at least 72 bytes
-with no gap at 1.25 MB/s, against 4-byte FIFOs and a 0.3 MB/s host port.
-A Manchester encoder has since been written (row 20). It needs 8 ticks for a
-half bit, so the fastest line it makes is 3.125 Mbit/s, and at 3 clocks per
-half bit there is no room for it. What does fit is the link pulse.
-`programs/link_pulse.s`, 8 words, added on 12-27 by Claude, sends a pulse of 5
-clocks, 100 ns, every 803,020 clocks, 16.06 ms, where clause 14 of IEEE 802.3
-asks for 16 ms, 8 ms more or less (as commonly quoted; the standard was not
-read). The wait is two counters, one inside the other, and MOV X, ~NULL loads
-the 255 that SET cannot. tests/test_link_pulse.py measures three pulses in the
-model. On the RTL, test/test_coding_chip.py runs the first pulse and 0.7 ms of
-the wait, equal to the model on every clock; a whole period would be 16 ms of
-simulation. The pin is a logic level: a port needs a line driver and a
-transformer behind it, and no link partner has seen the pulse.
+**13, 10 Mbit Ethernet.** On paper this row said that the frames do not fit. At
+50 MHz half a bit is 2.5 clocks. At 60 MHz it is 3, but the encoder of row 20
+needs 8 ticks for it, and the host port brings 0.3 MB/s where the line takes
+1.25. These figures are right and the conclusion was wrong. It counted on one
+engine, and on a FIFO that is empty when the frame begins.
+
+`programs/eth_tx.s`, 54 words, added on 12-28 by Claude, is for a chip clocked
+at 60 MHz and takes all four engines. Two of them take turns on the pin: one
+writes the first half of every bit, which is its inverse, and 3 clocks later
+the other writes the second half, the bit itself. The other two only pass bytes
+on, so with the links the FIFOs are one queue. The host stops the sender,
+pushes 82 bytes into the chip, starts the sender and goes on pushing, a byte
+every 196 clocks, while the line takes one every 48. That lasts for 108 bytes
+from the destination address to the end of the check sequence, and for 81 when
+the host pushes nothing after the start. The chip makes the preamble, the start
+of frame delimiter, the Manchester code, the 300 ns of high that end a frame,
+and an enable for a line driver. Between frames one engine can be started at
+another word, where it sends the link pulses, 15.98 ms apart.
+
+tests/test_eth_tx.py compares both pins on every clock with the line that
+mockingbird/ethernet.py builds from the definition; that file is held to a
+published check value and to half bits written out by hand. The frames are
+seven of 64 bytes, an ARP request, all zeros, all ones, one like a preamble,
+one like a delimiter and two that end with a 0 and with a 1; two in a row; and
+one of 108 bytes. One of 109 breaks off, because its last byte is not there in
+time. A host that is too slow stretches half a bit, and the frame after that
+one is whole again. On the RTL, test/test_eth_tx_chip.py sends a link pulse and
+frames of 64 and 108 bytes through the host port at its fastest: the line is
+the definition's and every pad the model's on every clock, and sigrok's ook
+decoder, set to Manchester, reads every bit after the first.
+
+The clock. The chip is constrained and signed off at 50 MHz. The slow corner of
+its layout is 88.05 MHz (GitHub run 52336112353). Nothing has run at 60 MHz
+yet, neither at gate level nor on a board. At 50 MHz the same words send 8.3
+Mbit/s, which is no Ethernet. A trial by Claude, not in the repository, had
+halves of 60 and 40 ns there, with every edge 5 ns off its place: a chip-level
+test sent frames of 64 and 92 bytes.
+
+The shortfalls. A frame of the standard can have 1518 bytes and this one 108.
+That is enough for an ARP request and for the ping of Linux in its default
+size, 102 bytes. The check sequence is the host's: it has 32 bits and the CRC
+register of an engine 16. There is no receiver yet, and the sender leaves no
+engine for one. The host has to wait until a frame is out before it pushes the
+next; filling the chip then takes longer than the 9.6 us that have to be
+between two frames. The two pins are logic levels: a port needs a line driver
+and a transformer behind them, and no other port has seen a frame. The
+standard, IEEE 802.3, was not read; mockingbird/ethernet.py says where its
+numbers come from.
+
+The link pulse alone fits at 50 MHz. `programs/link_pulse.s`, 8 words, added on
+12-27 by Claude, sends a pulse of 5 clocks, 100 ns, every 803,020 clocks, 16.06
+ms, where clause 14 of IEEE 802.3 asks for 16 ms, 8 ms more or less. The wait
+is two counters, one inside the other, and MOV X, ~NULL loads the 255 that SET
+cannot. tests/test_link_pulse.py measures three pulses in the model. On the
+RTL, test/test_coding_chip.py runs the first pulse and 0.7 ms of the wait,
+equal to the model on every clock; a whole period would be 16 ms of simulation.
+No link partner has seen the pulse.
 
 **14, WS2812.** Fits. `programs/ws2812.s` was written by hand from
 `docs/ws2812-brief.md`: 8 words, with no change to the instruction set or the
@@ -1199,7 +1250,7 @@ engine to the other: the host pops all fourteen, every pad is the model's on
 every clock, and sigrok's ook decoder, set to Manchester, reads the 55 bits
 after the first of the first frame; it knows no frames and the test reads no
 further. This is the line code alone, with no preamble, no start of frame and
-no CRC, and 10 Mbit/s stays out of reach (row 13).
+no CRC. For 10 Mbit/s two engines have to share the line (row 13).
 
 **21, DMX512.** programs/uart_tx_frames.s, 25 words, is a UART transmitter for
 buses that send frames: 8 data bits, no parity, two stop bits, a break of any
@@ -2196,7 +2247,7 @@ Ranked by how many rows each one blocks or hurts.
 
 | Gap | What the probe saw | Rows |
 |---|---|---|
-| A. Host throughput and FIFO depth | One byte per 196 clocks, one direction per frame, 4 bytes of buffer | blocks 13 and 12; caps 3, 6 and 7 well below what the pins can do; 14 needs 103 kB/s for a whole frame with 39 us of slack |
+| A. Host throughput and FIFO depth | One byte per 196 clocks, one direction per frame, 4 bytes of buffer | blocks 12; ends a frame of 13 at 108 bytes, with 16-byte FIFOs; caps 3, 6 and 7 well below what the pins can do; 14 needs 103 kB/s for a whole frame with 39 us of slack |
 | B. No instruction tests a data bit | OUT can only put OSR bits on pins or directions, and there is no XOR, so no CRC in the engine. A program can still branch on a data bit: JMP PIN on a bit that is on a pin, one word and one tick (row 9), and four words and four ticks on the bit OSR sends next, with X and ISR taken (row 18). Both rows keep a parity that way, in two copies of the bit loop. Manchester coding is built on a branch of the same kind, on the pad read back (row 20). Bit stuffing is built on both, with a count in Y (rows 11 and 12), and NRZI on the pad read back (row 12). Where X and ISR are both taken, the bit goes out on a spare pad and is read back from it, two words (row 26). In row 33 the pad read back picks which of two lines gets the pulse | 11, 12, 13; the parity of 8 is still the host's |
 | C. 32 words, no subroutines | The I2C write alone is 31 words, and so is the I2C pump | 5 fits only with the host running the transaction; 15 was expected to be tight and takes 23 words; 11 and 12 are far over |
 | D. WAIT watches one pin and never times out | A missing or misbehaving device parks the engine until the host clears it. A program can wait with a time limit in a loop of two JMPs, one on the pin and one that counts down, and then sees the edge up to two ticks late (row 20's receiver) | 6, 9, 10, 27, 28; a stuck clock stretch in 4 and 5. Row 33's receiver has to watch two pins and looks at them in a loop of four instructions instead. Row 35 pushes the rest of a frame that broke off only when the next burst comes. Not 15, which was listed here on paper: its program has no WAIT |
@@ -2218,8 +2269,9 @@ same length (row 18); a bidirectional pad reads its own level back, which
 gave the Manchester transmitter its second half bit and the PS/2 host its
 parity bit (rows 20 and 10); JMP PIN on the bus gave the CAN transmitter the
 level of its last bit for the stuffing, and its lost arbitration (row 11); an
-OUT of two bits moved both USB lines in one clock (row 12); and the status
-byte shows a finished frame as stalled with an empty TX FIFO.
+OUT of two bits moved both USB lines in one clock (row 12); two engines that
+take turns on one pin made a line that one alone is too slow for (row 13); and
+the status byte shows a finished frame as stalled with an empty TX FIFO.
 
 ## Also on the competition page
 
@@ -2230,7 +2282,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 53 and 54 and the link pulse of row 13, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 53 and 54, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
@@ -2249,11 +2301,14 @@ also runs against the I2C controller program on another engine of the chip.
   RTL; the older JTAG loopback in `tests/test_probe.py` has no delay.
 - Every 60 MHz figure assumes the chip is clocked at 60 MHz. The design is
   hardened for 50 MHz. A trial run of the same sources closed timing at 60 MHz
-  (`docs/decisions.md`, 12-03-2026), and 60 MHz has not been adopted.
+  (`docs/decisions.md`, 12-03-2026), and 60 MHz has not been adopted. The sender
+  of row 13 is the one program that needs it. The layout of 12-28 is constrained
+  and signed off at 50 MHz; its slow corner is 88.05 MHz (GitHub run
+  52336112353). Nothing has run at 60 MHz yet at gate level or on a board.
 - Paper rows are estimates. A row is not settled until a program runs.
 
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py tests/test_gamepad.py tests/test_ir_pattern_tx.py tests/test_cec_tx.py tests/test_centronics.py tests/test_spi_parts.py tests/test_i2s_rx.py tests/test_capture.py tests/test_hd44780.py tests/test_lin_slave.py tests/test_lin_listen.py tests/test_dali_query.py tests/test_rc5_rx.py tests/test_bmc_tx.py tests/test_bmc_rx.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py tests/test_gamepad.py tests/test_ir_pattern_tx.py tests/test_cec_tx.py tests/test_centronics.py tests/test_spi_parts.py tests/test_i2s_rx.py tests/test_capture.py tests/test_hd44780.py tests/test_lin_slave.py tests/test_lin_listen.py tests/test_dali_query.py tests/test_rc5_rx.py tests/test_bmc_tx.py tests/test_bmc_rx.py tests/test_eth_tx.py -q
 ```
