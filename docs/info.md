@@ -120,7 +120,42 @@ voltage needs a level shifter.
 | UART | TX, RX | nothing | not defined at logic level | direct to 3.3 V logic; RS-232 not checked |
 | SPI | CS, SCK, MOSI, MISO | nothing | the device's supply | direct to a 3.3 V device |
 | I2C | SDA, SCL | a pull-up on each, 967 ohm or more at 3.3 V | the supply of the pull-ups | pull-ups to 3.3 V; a level shifter for a 5 V device |
+| CAN | TX, RX | not checked: a transceiver between the two pins and the bus, TX to its TXD and RX from its RXD. TX is not driven before the program starts, so TXD needs a pull-up; whether a transceiver has one inside is in its data sheet | not checked | not checked |
+| Low-speed USB | D+, D- | not checked: the two pads to the two lines. The pads' edges are faster than the 75 to 300 ns of a low-speed driver, and a device is marked by 1.5 k from D- to 3.3 V; what else a port needs is in the standard | not checked | not checked |
+| DMX512, Modbus RTU | TX, DE | not checked: an RS-485 transceiver between the pins and the bus, TX to its driver input and DE to its driver enable, and the bus's termination | not checked | not checked |
+| LIN | TX | not checked: a LIN transceiver; the bus is one wire at the battery's voltage | not checked | not checked |
+| LIN slave, LIN listener | TX and RX; RX alone for the listener | not checked: a LIN transceiver, as for the master | not checked | not checked |
+| MIDI | TX, RX | not checked: MIDI is a current loop, with an opto-isolator at every input | not checked | not checked |
+| I2S | SCK, WS, SD | not checked: direct to a DAC or amplifier with 3.3 V inputs that needs no master clock | not checked | not checked |
+| NEC infrared | IR, and a second pad left open | not checked: a transistor and a resistor between the pin and an infrared LED; the pin is high for on | not checked | not checked |
+| AM2302 (DHT22) | DATA | not checked: a pull-up to the sensor's supply, which can be 3.3 V | not checked | not checked |
+| Pulse width (HC-SR04) | TRIG, ECHO | not checked: the ranger runs on 5 V, so its echo needs a divider or a level shifter before the pin | not checked | not checked |
+| MAX7219, 74HC595, WS2801, APA102 | CS, SCK, MOSI | not checked: a 74HC595 at 3.3 V direct; a MAX7219 and an APA102 run on 5 V and want a level shifter | not checked | not checked |
+| PWM | one pin | not checked: a resistor and an LED, or a transistor or driver for anything that draws more than the pin gives | not checked | not checked |
+| Servo | one pin | not checked: the servo's own supply, 5 V as a rule, with its ground joined to the board's; whether its signal input takes 3.3 V is in its data sheet | not checked | not checked |
+| Stepper | STEP, DIR | not checked: a driver such as an A4988 or a DRV8825 between the pins and the motor | not checked | not checked |
+| Wiegand | D0, D1 | not checked: a pull-up on each line; a reader's lines are 5 V as a rule, so a divider or a level shifter before a receiving pin | not checked | not checked |
+| DALI | TX | not checked: a DALI interface circuit between the pin and the bus, which is 16 V and current-limited; one that inverts wants the levels the other way round | not checked | not checked |
+| NEC infrared receiver | IR | not checked: an infrared receiver module for 38 kHz, whose output is low during a burst; modules for 5 V want a divider or a level shifter | not checked | not checked |
+| Incremental encoder | A, B | not checked: a pull-up on each line for an encoder with open outputs or contacts | not checked | not checked |
+| DMX512 receiver | RX | not checked: an RS-485 transceiver between the bus and the pin, its receiver output to RX, and the bus's termination | not checked | not checked |
+| Microwire (93C46) | CS, SK, DI, DO | not checked: a pull-up on DO, which the part lets go while CS is low | not checked | not checked |
+| PDM microphone | CLK, DAT | not checked: the microphone's select pin to ground, so that it drives DAT while CLK is low | not checked | not checked |
+| HX711 | SCK, DOUT | not checked: an HX711 board on the supply of the pins; one on 5 V wants a divider or a level shifter on DOUT | not checked | not checked |
+| Gamepad (NES, SNES, 4021) | LATCH, CLK, DATA | not checked: a pad on 5 V wants a divider or a level shifter on DATA; a 74HC165 wants an inverter on LATCH | not checked | not checked |
+| Infrared remote (RC-5, RC-6, SIRC) | IR, a bidirectional pad | not checked: a transistor and a resistor between the pin and an infrared LED, and a pull-down at the transistor's input; the pin is high for on and not driven for off | not checked | not checked |
+| DALI with answers | TX and RX | not checked: a DALI interface circuit with both directions between the pins and the bus; RX is the bus's level, with the chip's own frames on it | not checked | not checked |
+| RC-5 infrared receiver | RX | not checked: an infrared receiver module for 36 kHz, whose output is low during a burst; modules for 5 V want a divider or a level shifter | not checked | not checked |
+| USB Power Delivery packets, in part | TX and RX | not checked: a driver of 0 to 1.125 V with slow edges and a comparator between the pins and the CC line; TX on a bidirectional pad | not checked | not checked |
+| Qi power receiver's packets, in part | TX or RX | not checked: a switch that loads the receiver's coil, or an envelope detector at the transmitter's; TX on a bidirectional pad | not checked | not checked |
+| HDMI CEC | CEC, a bidirectional pad | not checked: the bus's pull-up to 3.3 V, which a TV has; the pad only pulls low | not checked | not checked |
+| Centronics printer port | D0 to D7 on the eight bidirectional pads, STROBE, BUSY | not checked: a printer on 5 V wants a divider or a level shifter on BUSY | not checked | not checked |
+| SPI flash, AVR programming | as SPI; an AVR's RESET on CS | not checked: an AVR on 5 V wants level shifters | not checked | not checked |
+| I2S microphone | SCK, WS, SD | not checked: a pull-down on SD | not checked | not checked |
+| Input capture (SENT, radio control, tachometer) | SIG | not checked: a line on 5 V wants a divider or a level shifter | not checked | not checked |
+| HD44780 character display | D4 to D7, RS, E | not checked: the display's R/W tied low; its supply and contrast | not checked | not checked |
 | JTAG | TCK, TMS, TDI, TDO | not checked | not checked | not checked |
+| Manchester, 10BASE-T link pulse | TX, RX, TP | not checked: the programs make and read logic levels; a 10BASE-T port needs a line driver and a transformer | not checked | not checked |
 | MDIO | MDC, MDIO | a pull-up on MDIO, 2.2 kohm for one PHY | the PHY's I/O supply | direct to a PHY with 3.3 V I/O |
 | PS/2 | Clock, Data | a pull-up on each to 5 V, no value given | 5 V | a level shifter on both lines |
 | SWD | SWCLK, SWDIO | a 100 kohm pull-up on SWDIO at the target | the target's supply | direct to a 3.3 V target |
@@ -141,7 +176,8 @@ The documents these come from:
   Common Interfaces", chapter "Keyboard/Auxiliary Device Controller"
   (September 1991), "Signals": open-collector drivers pulled to 5 V through
   a pull-up resistor, and 5 V for the device on the connector. `ps2_rx.s`
-  only reads the two lines.
+  and `ps2_rx_parity.s` only read the two lines. `ps2_tx.s` pulls them low
+  through two bidirectional pads and never drives them high.
 - SWD: Arm, "Arm Debug Interface Architecture Specification ADIv5.0 to
   ADIv5.2" (IHI 0031G), section B4.3.2. The specification gives no voltage.
 - WS2812: Worldsemi's first WS2812B data sheet: a supply of 3.5 to 5.3 V,

@@ -1174,3 +1174,945 @@
   reset until the transmitter's first instruction has run. Each bit is read
   once. Both ways at once at 921600 need about 185,000 host frames a second,
   which the demo board's host has not been shown to do.
+
+## 12-27-2026 (the chip is frozen; programs go on)
+
+- **The chip is frozen as of today.** Nothing under src/ has changed since
+  c2081f6 of 12-18, and nothing there will change before the submission except
+  for a fault found on the board, which goes in with its test.
+- **What may still change:** programs with their tests, which Claude writes
+  from here on and I read before each push; the documents and the write-up;
+  the evidence of the verification work; the Arty wrapper, which I write.
+
+## 12-27-2026 (a program can branch on a data bit; parity in the engine)
+
+- **A program can branch on a data bit with the instruction set as it is.** Gap
+  B of docs/flexibility-probe.md said the chip has no operation on a data bit,
+  and the header of programs/ps2_rx.s said the engine has no way to compute a
+  parity. Both were too strong. JMP PIN branches on a bit that is on a pin. For
+  a bit still in OSR, MOV ISR, OSR, then IN NULL, 7, then MOV X, ISR and JMP !X
+  branch on the bit that goes out next. No RTL changed.
+- **Two programs by Claude show it.** programs/ps2_rx_parity.s, 27 words, is
+  the PS/2 receiver with the parity bit and the stop bit checked: a frame that
+  fails pushes nothing, and the next one is read as usual. The host is not
+  told. programs/uart_tx_parity.s, 23 words, sends 8E1 frames and works out the
+  parity bit itself. Both keep the parity in the program counter: the bit loop
+  is there twice, one copy for an even count of ones and one for an odd count.
+- **Both ways through a bit test take the same time.** A JMP takes one tick
+  whether it jumps or not, so every bit of an 8E1 frame is 8 ticks whatever the
+  data: 432 clocks at CLKDIV 54, and a frame is 4752.
+- **What it costs.** The transmitter executes six instructions a data bit where
+  programs/uart_tx.s executes two, and uses X, Y and ISR, so that engine cannot
+  receive. The receiver looks at DAT a second time, up to three ticks after the
+  falling edge, so its largest CLKDIV is 583 where ps2_rx.s reaches 750.
+- **Tests.** 28 model tests in tests/test_ps2_parity.py: all 256 bytes sent
+  good, with the wrong parity bit and with a stop bit of 0, every corner of the
+  protocol's times with good and wrong frames mixed, the largest CLKDIV pinned
+  from both sides. 31 in tests/test_uart_parity.py, which compare every clock
+  of the line with the 8E1 frame of each byte, with a decoder of their own in
+  mockingbird/uartx.py: all 256 bytes back to back, three rates, a slow host, a
+  CLR in a frame. One chip test in test/test_parity_chip.py runs both programs
+  on two engines: the line is the model's level for level, sigrok's uart
+  decoder reads it with even parity, and sigrok's ps2 decoder prints "Parity
+  error" for the frame the chip drops. 732 Python and 91 chip tests pass.
+- **What catches what.** A script made every version with one change that it
+  could: 123 of the receiver and 107 of the transmitter. The model tests fail
+  211. The other 19 still meet the headers: 17 spend a spare tick outside the
+  bit loop, one swaps two instructions whose order makes no difference, and one
+  runs into an unloaded word, which jumps to the start a tick later. Every
+  fifth version also went through the chip test: it caught 42 of the 45 broken
+  ones among them.
+- **The probe says what is shown.** Row 9 names both receivers, row 18 is new,
+  gap B is rewritten, and notes 11, 12 and 13 lose the sentences that rested on
+  it. Their verdicts stand: no program here stuffs bits or codes a line, and a
+  CRC needs an XOR that the engine does not have.
+- **Cost.** The chip test takes 2.67 ms, an estimated 6 minutes per push at
+  gate level; the chip bench is 60.63 ms in all. The two model files take 35 s.
+- **Still not checked.** Gate level (the first run is this push), a real
+  keyboard, a real UART, odd parity (two SETP levels swapped), and a receiver
+  for 8E1, which does not exist yet.
+
+## 12-27-2026 (PS/2 to the device, a UART receiver with parity, Manchester)
+
+- **Five more programs by Claude, on the chip as it is.** programs/ps2_tx.s,
+  32 words, sends a byte to a PS/2 device. programs/uart_rx_parity.s, 17
+  words, receives 8E1 and drops a frame with a wrong parity bit or a stop bit
+  of 0. programs/manchester_tx.s, 18 words, and programs/manchester_rx.s, 17
+  words, code and decode a Manchester line. programs/link_pulse.s, 8 words,
+  sends the 10BASE-T link pulse. No RTL changed.
+- **A pad that reads its own level back stands in for an XOR.** The
+  Manchester transmitter puts the inverse of the bit on its pad, reads the pad
+  with JMP PIN, and makes the second half bit the other level. The PS/2 host
+  reads DAT back after each rising edge and inverts X for every 1, which is
+  the parity. Both need a bidirectional pad for that line.
+- **A wait with a time limit is a loop of two JMPs.** WAIT cannot give up
+  (gap D). The Manchester receiver waits for the next edge with one JMP on the
+  pin and one that counts X down, and ends the frame when the count runs out.
+  The price is that an edge is seen up to two ticks late.
+- **Rates and limits, all measured.** Manchester is 16 ticks a bit: 625 kbit/s
+  at CLKDIV 5 and 3.125 Mbit/s at CLKDIV 1, where a frame of at most 15 bytes
+  goes out of a TX FIFO filled with the engine stopped, because the host port
+  is slower than the line. The receiver follows a sender whose half bit is 35
+  to 60 clocks where its own is 40. The UART receiver reads a sender 3.2 %
+  fast to 3.7 % slow. The PS/2 host works from CLKDIV 44 to 361. Each of these
+  is held by tests from both sides.
+- **Row 10 of the probe is proved, row 13 keeps its verdict.** 10 Mbit
+  Ethernet still does not fit: the Manchester encoder needs 8 ticks for a
+  half bit and the frame needs more bytes a second than the host port
+  carries. Its link pulse fits. Rows 19 (the UART receiver) and 20
+  (Manchester) are new.
+- **Shortfalls, stated by tests.** The PS/2 host has no time limit: with no
+  device it waits until a CLR. A PS/2 receiver on the same wires counts the
+  host's request as a clock edge, so the host has to CLR it after each byte
+  it sends. A Manchester frame has to begin with a 1, bits left over at its
+  end are dropped, and the host is not told where a frame ended.
+- **Tests.** 79 model tests in four new files, with a bench of their own in
+  tests/bench.py. On the RTL, test/play.py runs any programs on the chip,
+  replays the chip's inputs in the model and compares every pad on every clock;
+  test/test_play_chip.py holds its one number from both sides.
+  test/test_coding_chip.py runs the five programs that way, and sigrok's uart,
+  ps2 and ook decoders read the lines. 816 Python and 94 chip tests pass.
+- **What catches what.** 431 versions of the five programs with one change each:
+  394 fail a model test. The 37 that pass still meet their header: a spare tick
+  where the other side sets the pace or between frames, two instructions in an
+  order that makes no difference, one more look for an edge, a PUSH that does
+  not block, and a PS/2 count of the zeros in place of the ones, which has the
+  same parity in eight bits. Eight tests were added where a version showed a
+  hole.
+- **Cost.** The two chip modules take 1.76 ms, an estimated 4 minutes per push
+  at gate level; the chip bench is 62.39 ms in all. The four model files take
+  about 100 s.
+- **Still not checked.** Gate level (the first run is this push). A real
+  keyboard, UART or Manchester receiver. A link partner for the pulse, which
+  needs a line driver and a transformer. The PS/2 device of the chip test
+  clocks three times faster than the protocol allows, to keep that run short,
+  and of the 16 ms between two link pulses the chip test runs 0.7 ms.
+
+## 12-27-2026 (CAN: a transmitter and a listener)
+
+- **Two more programs by Claude, on the chip as it is.** programs/can_tx.s, 64
+  words, sends CAN frames: it waits for a free bus, sends the start bit, stuffs,
+  loses an arbitration within the bit and reads the ACK slot. programs/can_rx.s,
+  26 words, gives the host every bit of every frame on the bus. No RTL changed.
+- **The CRC stays with the host, so this is not a full node.** The engine has no
+  XOR. The host pushes the bits of a frame with the CRC in them, and for the
+  listener it takes the stuff bits out and checks the CRC; mockingbird/can.py
+  does both. Nothing on the chip acknowledges a frame or sends an error frame,
+  so two of these chips alone cannot talk. Row 11 of the probe now says "fits in
+  part".
+- **Stuffing is a count and a look at the bus.** Y holds how many equal bits may
+  still follow. JMP PIN reads the level of the last bit from the bus, the bit
+  test of row 18 reads the next bit from OSR, and at 0 the program sends the
+  other level without shifting OSR. The same look at the bus, in a recessive
+  bit, is the arbitration.
+- **Both pages are full.** A JMP stays in its page, so the bit loop is the 32
+  words of page 1 and page 0 holds the head and the two ends of a frame, with
+  seven words of padding because the assembler cannot place code. The loop
+  leaves through word 63 into word 0, which tells a finished frame from a lost
+  one by X.
+- **The transmitter never holds the bus.** Its first version blocked in a PULL
+  when the host's bytes ran out inside a frame, with the pad dominant if that
+  was the level. Now that PULL is NOBLOCK and loads from X the 0x00 that ends a
+  frame: the program ends the frame there and lets the bus go. A 0x00 alone is
+  skipped, so a late end of frame starts nothing. The price: bytes that come
+  late go out as a frame of their own.
+- **The listener's window was first measured too wide.** With frames from a seed
+  it read senders 3 % either way. With frames built to go ten bits without a
+  sync edge, the longest a frame can, it is 2 %: 49 to 51 clocks a bit at CLKDIV
+  2, 98 to 102 at 4, 195 to 204 at 8. The header and the probe say 2 %, and
+  those frames are in the test.
+- **Tests.** 43 model tests in tests/test_can.py, on a bus with nodes of its own
+  that check stuffing, form and CRC and acknowledge only a right frame. The CRC
+  function is held to the check value of CRC-15/CAN, 0x059E; once, while it was
+  written, it was also compared with the crccheck library on 200 random strings.
+  test/test_can_chip.py runs two transmitters, the listener and a node on one
+  bus on the RTL, every pad against the model on every clock, and sigrok's can
+  decoder reads the three frames; that decoder does not check the CRC. 861
+  Python and 95 chip tests pass.
+- **What catches what.** Claude's script made 387 versions of the two programs
+  with one change each, and the model tests catch 343. The 44 others were read
+  one by one. 30 add or drop a tick where no bit is on the bus; 5 swap two
+  instructions whose order makes no difference; 2 run through the padding to the
+  same place; 2 take out a MOV ISR, NULL that guards and changes nothing; 2 make
+  a PUSH or a PULL block or not; 2 move the listener's sample point by a tick,
+  and the measured window is the same; one turns a configuration bit that the
+  program does not use. Eight more passed at first and showed four holes, and
+  each hole has a test now: the listener's wait for a free bus, its PUSH after a
+  frame when the FIFO is full, the clock at which the transmitter reads the ACK
+  slot, and how long it holds a dominant bit when the bytes run out.
+- **Cost.** The chip test takes 1.13 ms, an estimated 2.5 minutes per push at
+  gate level; the chip bench is 63.52 ms in all. The model file takes about 37
+  s.
+- **Still not checked.** Gate level (the first run is this push). A transceiver,
+  a real bus, or a CAN controller as the other node: the nodes here are Claude's
+  own. Error frames from other nodes. Frames with a 29-bit identifier go through
+  the transmitter as other bits and none is tested; one remote frame is.
+
+## 12-27-2026 (Low-speed USB: a transmitter of packets and a listener)
+
+- **Two more programs by Claude, on the chip as it is.** programs/usb_tx.s, 64
+  words, sends low-speed USB packets on two pads: NRZI coding, bit stuffing and
+  the end of packet are done in the engine. programs/usb_rx.s, 32 words, gives
+  the host the level of D+ in every bit time of every packet and marks where
+  each ends. No RTL changed.
+- **It is packets on the wire, not a device or a host.** The CRCs stay with the
+  host, because the engine has no XOR. And an answer is due 7.5 bit times after
+  a packet, 248 clocks, where the host port needs 196 clocks for one byte, so
+  nothing here can read a packet and answer it. Row 12 of the probe now says
+  "fits in part" and says both.
+- **Both lines move in one clock.** Two SETPs would move D+ and D- a tick apart.
+  An OUT of two bits moves both pads at once, but OUT takes its bits from OSR,
+  where the packet is. So the packet waits in ISR while OSR holds the two
+  levels, and a bit is taken from OSR by a turn through ISR. The loop is the 32
+  words of page 1 and uses all four registers; JMP PIN reads D+ back from its
+  pad to know which way to swap.
+- **The listener reads both lines but pushes one.** Pushing both would be a byte
+  every 132 clocks, more than the port pops. It reads D+ and D- together only to
+  see both low, the end of a packet, and pushes D+ alone. D+ does not show which
+  of the last levels were still bits; a packet is whole bytes, and usb.parse()
+  finds the end by that. A first draft that waited for eight equal levels
+  instead was dropped before any test: it could not have split packets two bit
+  times apart.
+- **33 ticks a bit.** That is 1.515 Mbit/s, 1.0 % fast, inside the 1.5 % a low-
+  speed sender is allowed. Measured with packets that hold the lines for seven
+  bit times, at every alignment: the listener reads a sender whose bit is 32.0
+  to 34.5 clocks, where the standard's is 33.3 and its two ends are 32.8 and
+  33.8.
+- **Tests.** 36 model tests in tests/test_usb.py. The CRC functions are held to
+  packets that every bus trace shows and to the examples of the USB-IF's paper
+  on its CRCs, written from memory. sigrok's usb_signalling and usb_packet
+  decoders read a SETUP stage from the model's lines and a status stage from the
+  chip's; usb_packet computes both CRCs itself and reports no error.
+  test/test_usb_chip.py runs both programs on two pads on the RTL with an answer
+  from another sender, every pad against the model on every clock; for it,
+  play() in test/play.py got a gap between engine starts. 899 Python and 96 chip
+  tests pass.
+- **What catches what.** Claude's script made 393 versions of the two programs
+  with one change each, and the model tests catch 364. The 29 others were read
+  one by one. 15 add a tick where no bit is on the lines, 9 of them in words
+  that are never executed; 7 swap two instructions whose order makes no
+  difference; 2 take out a MOV OSR, NULL that guards and changes nothing; 3
+  change the first count of 1s, which the SYNC's first 0 sets again; one moves
+  the listener's first sample by a tick; one turns a configuration bit that the
+  program does not use. Fifteen more passed at first and showed three holes, and
+  each hole has a test now: an OUT that also wrote a third pad or its direction,
+  the listener's wait for idle lines, and its PUSH at the end of a packet when
+  the FIFO is full.
+- **Cost.** The chip test takes 0.67 ms, an estimated 1.5 minutes per push at
+  gate level; the chip bench is 64.20 ms in all. The model file takes about 7 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: the pads' edges are faster than a low-speed driver's, and no USB
+  device, host, hub or transceiver has been on the pins. The other sender in the
+  tests is Claude's own. A host that does more than push bytes: none of the
+  frames, keep-alives or resets of a real bus is here.
+
+## 12-27-2026 (Framed UART: DMX512, Modbus RTU, LIN, and MIDI)
+
+- **One more program by Claude, for three buses.** programs/uart_tx_frames.s, 25
+  words, is a UART transmitter with two stop bits, a break of any length and a
+  driver-enable pin. At CLKDIV 25 it sends DMX512 frames, at 54 or 651 Modbus
+  RTU frames on RS-485, at 326 the frames of a LIN master. No RTL changed.
+- **One program, three rows.** DMX512, Modbus RTU and LIN differ in the rate, in
+  the break and in what the bytes mean, and all three are in what the host
+  pushes. Rows 21 to 23 of the probe each say that the words are the same 25,
+  and each has its own tests and its own sigrok decoder.
+- **MIDI needed no program.** It is 8N1 at 31250 baud, and the shipped uart_tx.s
+  and uart_rx.s count 8 ticks a bit, so CLKDIV 200 is that rate exactly. Row 24
+  says so, and tests/test_midi.py shows it in the model.
+- **What stays with the host.** The CRC of Modbus, the checksum of LIN and the
+  parity bits of its identifier: the engine has no XOR. mockingbird/framed.py
+  has all three. The host also keeps the silence between two Modbus frames, and
+  has to keep ahead inside one, which the port does from CLKDIV 3 up.
+- **Sending side only.** uart_rx.s takes bytes but does not see a break, so
+  nothing here receives DMX512 or a LIN header. A Modbus answer or a LIN slave's
+  answer could be read by uart_rx.s on a second engine; that was not tried.
+- **Two stop bits and sigrok's dmx512 decoder.** With exactly two stop bits that
+  decoder takes its last sample of a slot on the edge of the next start bit and
+  loses its place. The sigrok tests push every slot with a count of its own,
+  which puts 5.5 us of mark between slots, as DMX512 allows; frames with slots
+  back to back are read by the tests' own reader.
+- **Tests.** 25 model tests in tests/test_uart_tx_frames.py and 6 in
+  tests/test_midi.py. sigrok's dmx512, modbus, lin and midi decoders read the
+  frames; modbus and lin compute the CRC and the checksum themselves, and each
+  is shown a wrong one. test/test_uart_tx_frames_chip.py sends a DMX512 frame
+  and a LIN frame on the RTL, every pad against the model on every clock. 931
+  Python and 97 chip tests pass.
+- **What catches what.** Claude's script made 117 versions of the program with
+  one change each, and the model tests catch 115. The 2 others were read: one
+  adds a tick before the first count is taken, with the line already high and
+  the driver off; one turns a configuration bit that the program does not use.
+  Eight more passed at first and showed three holes, and each hole has a test
+  now: a last jump that could go missing because an unloaded word jumps to the
+  same place, the order and the ticks in which the two pins are set at the
+  start, and the time the driver is off between two frames.
+- **Cost.** The chip test takes 0.76 ms, an estimated 1.7 minutes per push at
+  gate level; the chip bench is 64.95 ms in all. The two model files take about
+  5 s.
+- **Still not checked.** Gate level (the first run is this push). Modbus and
+  MIDI on the chip: the Modbus tests are in the model, with the words that the
+  chip test runs; MIDI is model only. Anything electrical: no RS-485 or LIN
+  transceiver, no opto-isolator, no fixture, device or instrument has been on
+  the pins. RDM was not tried.
+
+## 12-27-2026 (I2S and NEC infrared transmitters)
+
+- **Two more programs by Claude, each in one page.** programs/i2s_tx.s, 32
+  words, sends 16-bit stereo sound to a DAC in the Philips I2S format.
+  programs/ir_nec_tx.s, 31 words, sends NEC remote control frames to an infrared
+  LED and makes the 38 kHz carrier itself. Rows 25 and 26 of the probe are new.
+  No RTL changed.
+- **I2S at 48.83 kHz, not 48.** A bit is 16 ticks and CLKDIV 2 makes it 32
+  clocks, where 48 kHz would need 32.55. A DAC follows the clock it is given, so
+  the sound is 1.7 % fast. 44.1 kHz is not reached. At CLKDIV 2 a byte lasts 256
+  clocks, more than the 196 the host port needs, so the host keeps ahead.
+- **WS one bit early cost a second copy of one bit.** The format changes WS at
+  the start of the last bit of the word before, and a loop learns that it is
+  over only inside its last bit. So the low byte's loop ends one bit early, and
+  the last bit is written out twice, once with WS going high and once with WS
+  going low; Y remembers which word it is. A bit is 16 ticks so that the test of
+  Y and the PULL fit into half a bit.
+- **The start is a bit with WS high and a bit in which it falls.** An earlier
+  program can leave the pins at any level, and a receiver frames words by seeing
+  WS change between two rising edges of SCK. One more word of program, the 32nd,
+  makes the first word framed like every other.
+- **The infrared bit goes through a pad.** X counts carrier cycles, Y the bits
+  of a byte and ISR the bits still to send, so the bit test of row 18, which
+  needs X and ISR, has no room. The bit is put on a second pad and JMP PIN reads
+  it back. That pad is lost to anything else. The other way was a second page of
+  program.
+- **The pause after the leader is the host's byte.** That byte is what tells a
+  frame, 127, from a repeat code, 63, and it costs one word, where a test in the
+  program would have taken about four. The number of bits is the host's too, so
+  a 16-bit address is the same program.
+- **Two ticks the program could not hide.** The first bit of every byte is 2
+  ticks, 9 us, longer, for the PULL and the reload of Y: 0.8 % of a 0. Making it
+  even would take two more words, and the page has one left.
+- **Tests.** 16 model tests in tests/test_i2s.py and 26 in tests/test_ir_nec.py.
+  sigrok's i2s decoder reads the words, and its ir_nec decoder a frame and a
+  repeat code at the protocol's own rate, 4.3 million clocks in the model.
+  test/test_i2s_chip.py and test/test_ir_nec_chip.py run on the RTL, every pad
+  against the model on every clock; the infrared one runs a frame and a repeat
+  code on two engines at once, at CLKDIV 2, since the protocol's rate would be
+  two and a half hours at gate level. 973 Python and 99 chip tests pass.
+- **What catches what.** Claude's script made 305 versions of the two programs
+  with one change each, and the model tests catch 299. The 6 others were read: 5
+  swap two neighbouring instructions whose order makes no difference, such as a
+  PULL and the reload of a count; one adds a tick before the infrared program
+  takes its first byte, with the LED off. No version showed a hole in the tests
+  this time.
+- **Cost.** The two chip tests take 0.32 and 1.00 ms, an estimated 3 minutes per
+  push at gate level; the chip bench is 66.28 ms in all. The two model files
+  take about 10 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no DAC, LED, transistor or receiver module has been on the pins.
+  I2S with other word lengths or a master clock. Other infrared protocols.
+  Receiving, for both.
+
+## 12-27-2026 (DHT22 reader, pulse width meter, SPI devices)
+
+- **Two more programs by Claude, and four devices with no new program.**
+  programs/dht22.s, 19 words, reads an AM2302 (DHT22) humidity and temperature
+  sensor. programs/pulse_width.s, 17 words, triggers an ultrasonic ranger such
+  as the HC-SR04 and measures the pulse it answers with. A MAX7219, a 74HC595, a
+  WS2801 string and an APA102 string run on programs/spi_master.s as it shipped.
+  Rows 27 to 29 of the probe are new. No RTL changed.
+- **The bit is the level 45 to 50 us after the rise.** A 0 is high for 26 us and
+  a 1 for 70, so one look in between tells them apart: a WAIT with a delay, then
+  IN. Every measured window is wider than the data sheet's range; the closest is
+  the high of a 0, read from 16 to 44 us where the data sheet has 22 to 30.
+- **The reader's PUSH does not wait.** The sensor does not wait either. With a
+  PUSH that waits, a host that had left 16 bytes in the FIFO parked the program
+  in the middle of a reading until a CLR. Now the byte is dropped, RX_OVF tells
+  the host, and the next reading starts right.
+- **The checksum is the host's.** The engine cannot add. The five bytes go up as
+  they came.
+- **The meter counts looks, in X and Y.** No register holds 16 bits, so X counts
+  256 looks and Y the times X ran out. The 256th look takes 2 ticks more, and
+  mockingbird/pulse.py allows for it. A width is right to within 1 tick below
+  and 2 above: 2 us at CLKDIV 50, a third of a millimetre for the ranger. The
+  meter's PUSH waits, since nothing is timed after the pulse.
+- **No time limit in either.** Both wait with WAIT, so a missing sensor parks
+  them until the host clears the engine. A counting loop in place of each WAIT,
+  as in row 20's receiver, was not tried. Both headers and gap D say so.
+- **SPI devices are tests only.** CS low around a count of bytes is already the
+  MAX7219's load signal and the 74HC595's latch clock. What is awkward is in
+  note 29: the host has to pop a byte for every byte sent, from devices that
+  send none.
+- **Tests.** 17 model tests in tests/test_dht22.py, 12 in
+  tests/test_pulse_width.py and 6 in tests/test_spi_devices.py. sigrok's am230x
+  decoder reads the reader's wire and checks the checksum; its max7219 and
+  rgb_led_spi decoders name the registers and the colours.
+  test/test_sensors_chip.py runs both programs on two engines on the RTL, every
+  pad against the model on every clock, with a sensor 25 times as fast, since a
+  reading at its own rate would be about 13 minutes at gate level. 1010 Python
+  and 100 chip tests pass.
+- **What catches what.** Claude's script made 164 versions of the two programs
+  with one change each, and the model tests catch 146. The 18 others were read:
+  16 add a tick where nothing is timed and 2 swap two instructions whose order
+  makes no difference. Three more passed at first. Two of them, a PUSH of the
+  meter that does not wait, showed a missing test, a host that pops late, which
+  is there now. The third, the same change in the reader, showed that the
+  changed program was the better one, and the reader now has that PUSH.
+- **Cost.** The chip test takes 0.51 ms, an estimated 1.2 minutes per push at
+  gate level; the chip bench is 66.79 ms in all. The three model files take
+  about 28 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no sensor, ranger, display, shift register or LED string has been
+  on the pins. The sensor and the ranger are models that Claude wrote; the
+  74HC595 and the APA102 are a few lines in the test. The DHT11. A pulse longer
+  than 131 ms.
+
+## 12-27-2026 (PWM, servo and stepper programs)
+
+- **Three more programs by Claude, none of them a bus.** programs/pwm.s, 13
+  words: PWM with 256 levels. programs/servo.s, 18 words: the pulses of a hobby
+  servo. programs/stepper.s, 15 words: step and direction for a stepper motor
+  driver. Each makes a waveform from a byte and keeps making it. Rows 30 to 32
+  of the probe are new. No RTL changed.
+- **PULL NOBLOCK keeps the last value.** On an empty FIFO it loads OSR from X.
+  The counting loops use X up, so ISR holds the value and hands it back to X
+  just before the PULL. That is three words, and the host pushes a byte only
+  when something changes.
+- **PWM: a constant period and two clean ends.** Two loops, one for the high
+  part and one for the low, make the period 267 ticks whatever the level. Level
+  0 jumps over the high part and 255 over the low part, so neither end has a
+  sliver of the other. The cost is in between: the pin is high for the level
+  plus 3 ticks, so the first step is 1.5 % and the last 3.7 %, where every other
+  step is 0.37 %.
+- **Servo: 8 us a step, and a period that is not constant.** The pulse is 500 us
+  and 8 us for every step of the position, with a tick of 4 us. The low time is
+  fixed, so the period is 19 to 21 ms. A servo reads the pulse, not the period.
+  A constant period was not tried.
+- **Stepper: a run carries its own speed.** Two bytes: direction and up to 127
+  steps, then the speed. A motor needs a ramp, and CLKDIV is not to be changed
+  on a running engine, so the speed is a count in the program and the host sends
+  a row of short runs. The number of steps is doubled by the OUT that takes the
+  direction bit away, which is what counting the edges of STEP needs.
+- **The servo's first version lost a position.** With two bytes waiting at the
+  start the first was never used: the PULL NOBLOCK took the second straight
+  after the first PULL. Claude's own test showed it. The start now jumps past
+  the second PULL.
+- **Tests.** 13 model tests in tests/test_pwm.py, 22 in tests/test_servo.py and
+  21 in tests/test_stepper.py. sigrok's pwm decoder measures the duty cycle and
+  the period of the PWM and of the servo pulses at their own rates, and its
+  stepper_motor decoder the speed and the position. test/test_motion_chip.py
+  runs the three programs on three engines at once on the RTL, every pad against
+  the model on every clock. 1069 Python and 101 chip tests pass.
+- **What catches what.** Claude's script made 209 versions of the three programs
+  with one change each, and the model tests catch 201. The 8 others were read: 5
+  add a tick before the first byte is taken and 3 swap two instructions whose
+  order makes no difference. No version showed a hole in the tests this time.
+- **Cost.** The chip test takes 0.59 ms, an estimated 1.3 minutes per push at
+  gate level; the chip bench is 67.38 ms in all. The three model files take
+  about 10 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no LED, driver, servo or motor has been on the pins. Whether a
+  motor follows a ramp made of runs. A bridge with two inputs and dead time.
+
+## 12-27-2026 (Wiegand both sides, DALI forward frames)
+
+- **Three more programs by Claude.** programs/wiegand_tx.s, 25 words, is a card
+  reader's side of the two Wiegand lines, and programs/wiegand_rx.s, 9 words,
+  the door controller's side. programs/dali_tx.s, 23 words, sends the forward
+  frames of the DALI lighting bus. Rows 33 and 34 of the probe are new. No RTL
+  changed.
+- **The Wiegand bit picks its line through the pad.** OUT puts the bit on D0,
+  which is already the pulse of a 0. JMP PIN reads D0 back, and a 1 gets its
+  pulse on D1. No register is spent on the bit test, and X and Y stay free for
+  the two counts, bits in the frame and bits in the byte. The price: the pulse
+  of a 1 begins 75 us later in its bit than the pulse of a 0, which a controller
+  does not see.
+- **The receiver watches two pins without WAIT.** WAIT takes one pin. One IN
+  reads both lines behind six 1s, the inverse is 0 while both are high, and JMP
+  !X goes round: four instructions, a look every 8 us, where the shortest pulse
+  a reader sends is 20.
+- **A byte for every bit.** What the look leaves in X is 1 for D0, 2 for D1 and
+  3 for both lines low, a fault, and the program pushes it as it is. Packing the
+  bits would need the program to know where a frame ends, and a card's 26 bits
+  end in the middle of a byte. The host has the clock for that.
+- **The receiver's PUSH does not wait,** as in the DHT22 reader: a full FIFO
+  drops the byte and sets RX_OVF, and the program goes on looking.
+- **DALI is row 20's coding with a frame around it.** The start bit, two bytes
+  in place of a count from the host, and the idle time. Nothing reads a backward
+  frame, so this side can command and cannot ask. A receiver would be a second
+  program on a second engine and was not written.
+- **The idle time is 264 ticks, 13.75 ms.** Claude's first version idled for 211
+  ticks, 10.99 ms, which meets the standard's first edition: two stop bits and
+  9.17 ms between forward frames. DALI-2, the second edition, asks for 13.5 to
+  14.7 ms from a frame's last rising edge to the next start bit, so the count
+  went up before the patches went out: 13.75 ms after a last bit of 0 and 14.17
+  ms after a 1. A test measures both on the line.
+- **Tests.** 21 model tests in tests/test_wiegand_tx.py, 11 in
+  tests/test_wiegand_rx.py and 25 in tests/test_dali.py. sigrok's wiegand
+  decoder reads a card at the transmitter's own rate, and its dali decoder names
+  the address and command of six frames. test/test_wiegand_dali_chip.py runs all
+  three on the RTL, Wiegand from one engine into another, every pad against the
+  model on every clock. 1129 Python and 102 chip tests pass.
+- **What catches what.** Claude's script made 266 versions of the three programs
+  with one change each, and the model tests catch 253. The 13 others were read:
+  7 add a tick where nothing is timed and 6 swap two neighbouring instructions
+  whose order makes no difference. No version showed a hole in the tests this
+  time.
+- **Cost.** The chip test takes 0.54 ms, an estimated 1.2 minutes per push at
+  gate level; the chip bench is 67.92 ms in all. The three model files take
+  about 19 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no reader, controller, DALI interface or control gear has been on
+  the pins. A filter against spikes on the Wiegand lines. DALI backward frames.
+
+## 12-27-2026 (NEC infrared receiver, quadrature decoder)
+
+- **Two more programs by Claude, both receiving.** programs/ir_nec_rx.s, 32
+  words, reads the frames of an NEC remote control behind a receiver module: the
+  other side of row 26. programs/quadrature.s, 22 words, keeps the position of
+  an incremental encoder. Rows 35 and 36 of the probe are new. No RTL changed.
+- **The receiver takes its time from an edge at every bit.** A bit is told by
+  when the next burst comes. Claude's first version counted on from the last
+  edge after a 0 and failed with a remote control 10 % off. The second took an
+  edge at every bit and read 90 to 110 %, because at a byte boundary its look at
+  the line and its choice of path were four ticks apart. The third counts the
+  bits before the look, so the IN and the JMP PIN that follows it see the same
+  line: 84 to 119 %, measured, with the bursts as sent.
+- **Always four bytes for the host.** A frame is its four bytes. A repeat code
+  is 0, 0, 0 and what was left of the count of the pause, 1 to 47. A frame that
+  breaks off is filled with 0 when the next leader comes. So the host pops in
+  fours and never loses its place. The PUSH waits: a full FIFO costs frames and
+  not the count.
+- **What the receiver cannot do.** WAIT has no time limit (gap D) and both
+  registers are counts, so the rest of a broken frame is only pushed when the
+  next burst comes, and the bit of its last burst reads as 1. The inverted bytes
+  are the host's to check. There is no filter: 2 ms of anything low is a leader.
+- **The decoder counts up with a counter that only counts down.** JMP X-- is the
+  engine's one way to count. A step up is the inverse, a step down and the
+  inverse again; each end of the byte has a word that carries on at the other.
+  Only the edges of A are counted, two for a period, with B as the JMP pin.
+- **A position and not a step.** The byte after every edge is the position, and
+  the PUSH does not wait. A host that falls behind loses bytes, with RX_OVF set,
+  and is right again with the next one it pops.
+- **Three words that could never run.** Claude's first version had a word for
+  each end of the byte on all four paths, 25 words. Its broken versions passed
+  every test where two of those words were changed: the program waits for A high
+  and A low in turn, so the position is even whenever A is low, and 255 + 1 can
+  only come at a fall of A and 0 - 1 at a rise. The words went out, and a test
+  holds the reason over 4000 quarters with and without bounce.
+- **Tests.** 61 model tests in tests/test_ir_nec_rx.py and 28 in
+  tests/test_quadrature.py. sigrok's ir_nec decoder reads the line that the
+  receiver reads, and its rotary encoder decoder counts the lines that the
+  decoder counts. test/test_ir_nec_rx_chip.py runs row 26's transmitter on one
+  engine into the receiver on another, with the bench as the receiver module,
+  and the decoder on a third; every pad against the model on every clock. 1220
+  Python and 103 chip tests pass.
+- **What catches what.** Claude's script made every version of the two programs
+  with one change and ran each through the model tests, twice. The first pass
+  showed four holes in the receiver's tests (how long a leader is, a long burst
+  inside a frame, a full FIFO at a repeat code, the two limits one tick apart)
+  and the three words of the decoder; eight tests were added. The second showed
+  three more in the receiver's (a full FIFO at a frame and at a frame that broke
+  off, how long a leader is after one); four tests were added. Now 248 versions
+  are made and 225 are caught. The 23 others were read: 18 add a tick where
+  nothing near is timed or on a path that is not the longest, 4 take another way
+  to the same place, and 1 swaps two instructions whose order makes no
+  difference.
+- **Cost.** The chip test takes 1.35 ms, an estimated 3 minutes per push at gate
+  level; the chip bench is 69.27 ms in all. The two model files take about 22 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no receiver module, remote control or encoder has been on the
+  pins. Other infrared protocols. The edges of B, an index input, a filter.
+
+## 12-27-2026 (DMX512 receiver, Microwire, PDM microphone, HX711)
+
+- **Four more programs by Claude, each for a part on the pins.**
+  programs/dmx512_rx.s, 15 words, reads DMX512 frames: the other side of row 21.
+  programs/microwire.s, 18 words, reads and writes the 93C46 family of serial
+  EEPROMs. programs/pdm_rx.s, 11 words, clocks a PDM microphone and packs its
+  bits. programs/hx711.s, 17 words, reads the converter of load cells. Rows 37
+  to 40 of the probe are new. No RTL changed.
+- **The DMX512 receiver marks a frame's end with a byte that it takes.** Only
+  the break says where a frame begins, and a byte for the host cannot carry it.
+  Claude's first version stopped at a PULL when the next break came, for the
+  host to see it stalled. The status byte says stalled at a WAIT too, so a
+  receiver between two slots looked the same. Now the host pushes two bytes for
+  a frame and the program takes the second at the next break: the TX FIFO empty
+  is the mark. Gap K of the probe is new.
+- **A break is 40 us of low.** The longest low inside a slot is 36 us, and the
+  shortest break 88. The program looks every two ticks. A frame is over when a
+  first stop bit is low, 37.5 us into the next break, so a host as fast as its
+  port gets every frame with the shortest breaks; a slower one gets every other
+  frame, whole. The PUSH does not wait: the sender owns the timing.
+- **Microwire is the SPI master with a count of bits.** Claude's first version
+  was spi_master.s with CS the other way round, whole bytes, and 0s before the
+  start bit. sigrok's microwire decoder read every such frame as a status check:
+  it wants the start bit on the first rising edge of SK. The program now takes
+  the number of bits, so a frame is the instruction and nothing else.
+- **DO is read two ticks after the rising edge, at CLKDIV 15.** Claude first
+  reckoned the time the part has at CLKDIV 10 without the three clocks of the
+  pads; it is 340 ns, and the slowest parts of the family take 400. At CLKDIV 15
+  it is 540 ns, and every time on the pads is inside the 1.8 V column of
+  Microchip's table. CLKDIV 10 is for parts on 2.5 V and more.
+- **The PDM reader's clock is the program.** Four ticks low, four high, the bit
+  read one tick before the rise; CLKDIV 6 is 1.0417 MHz and 130 kB a second. The
+  PUSH does not wait, since the clock must not stop. Claude's header first said
+  that no faster clock fits the host port. A test showed that CLKDIV 5 and 4 do
+  and 3 does not, and the header says that now. The filter that makes samples is
+  the host's.
+- **The HX711 reader never leaves SCK high.** SCK high for 60 us powers the part
+  down. The program waits for the host only at its PUSH, with SCK low, and its
+  first word puts SCK low, since a CLR leaves pads as they are. The gain is a
+  byte that the host may push or not: PULL NOBLOCK with X loaded from OSR first
+  keeps the old one.
+- **Tests.** 34 model tests in tests/test_dmx512_rx.py, 21 in
+  tests/test_microwire.py, 19 in tests/test_pdm_rx.py and 17 in
+  tests/test_hx711.py. Each program runs against a simulated part in
+  mockingbird/. sigrok's dmx512 decoder reads the line that the receiver reads,
+  and its microwire and 93xx EEPROM decoders name the instructions.
+  test/test_readers_chip.py has two tests: row 21's transmitter on one engine
+  into the receiver on another, with the microphone reader and the HX711 reader
+  on two more; and a write and a read of a 93C46. Every pad against the model on
+  every clock. 1315 Python and 105 chip tests pass.
+- **What catches what.** Claude's script made every version of the four programs
+  with one change and ran each through the model tests: 291 versions. Three that
+  passed showed holes: the receiver's second PULL could have been one that does
+  not wait, the Microwire program could have left SK as it was at its start, and
+  its last PUSH of a frame could have been one that does not wait. A test was
+  added for each. Now 273 are caught. The 18 others were read: 14 add a tick
+  where nothing near is timed, and 4 swap two instructions whose order makes no
+  difference.
+- **Cost.** The two chip tests take 1.08 ms, an estimated 2.5 minutes per push
+  at gate level; the chip bench is 70.34 ms in all. The four model files take
+  about 26 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no transceiver, EEPROM, microphone or HX711 has been on the pins.
+  RDM. The Microwire instructions that write and erase the whole part. Two
+  microphones on one line. Powering the HX711 down on purpose.
+
+## 12-27-2026 (gamepads, infrared in units, HDMI CEC, printer port)
+
+- **Four more programs by Claude.** programs/gamepad.s, 16 words, reads NES and
+  SNES pads and chains of shift registers. programs/ir_pattern_tx.s, 20 words,
+  sends infrared frames made of units: RC-5, and RC-6 and Sony's SIRC with two
+  numbers changed. programs/cec_tx.s, 31 words, is an initiator for HDMI CEC.
+  programs/centronics.s, 9 words, is a printer port. Rows 41 to 44 of the probe
+  are new. No RTL changed.
+- **The gamepad reader takes its pace from the host.** One byte, the number of
+  bits less one, starts a reading, so the same words read 8 bits of an NES pad,
+  16 of an SNES pad, or 256 of a chain. The program waits for the host only with
+  CLK high and LATCH low, where the register keeps its place.
+- **The infrared transmitter does not know bits.** The host pushes a pattern of
+  units, bursts and pauses. Row 26 needed a second pad to branch on the bit it
+  sends. Here the carrier runs on the pad's level all the time and the unit's
+  bit goes to the pad's enable with OUT DIR, so there is no branch. The price is
+  a bidirectional pad and a pull-down at the LED's driver. A unit has 31 pulses
+  where RC-5 has 32, and the carrier is 1.1 % under 36 kHz.
+- **A CEC message that is not taken stops the program.** Claude's first version
+  sent every block whatever the acknowledge bits were; sigrok's decoder, like a
+  follower, did not take what came after a block that was not acknowledged. Its
+  second went on to the next message 17 ms later, too soon for a host on a
+  serial line to clear what was left. Now a control byte with every block names
+  the acknowledge bit that lets the message go on, and after any other the
+  program stops until the host clears the engine. The EOM bit comes from the
+  same control byte.
+- **The CEC program does not listen while it sends.** It waits for a free line,
+  18.3 ms, and reads the acknowledge bits. An initiator that starts in the same
+  instant is not seen, and nothing on the chip is a follower. Row 43 says fits
+  in part.
+- **The printer port puts a byte on eight pads in one clock.** OUT PIN with a
+  count of 8 on the bidirectional pads; STROBE two ticks later; JMP PIN on BUSY
+  before the next byte. It takes all eight pads. ACK is not read: BUSY alone
+  holds a byte back, if it rises within 5.94 us.
+- **Tests.** 45 model tests in tests/test_gamepad.py, 33 in
+  tests/test_ir_pattern_tx.py, 29 in tests/test_cec_tx.py and 22 in
+  tests/test_centronics.py. Each program runs against a simulated part in
+  mockingbird/. sigrok's decoders name the gamepad's buttons, the RC-5 and RC-6
+  frames and the CEC messages, and read the printer's bytes.
+  test/test_ports_chip.py has two tests: the gamepad reader, an RC-5 frame and
+  two CEC messages on three engines, and 15 bytes to a printer. Every pad
+  against the model on every clock. 1448 Python and 107 chip tests pass.
+- **What catches what.** Claude's script made every version of the four programs
+  with one change and ran each through the model tests: 365 versions. Four that
+  passed showed holes: the gamepad reader's PUSH at the end of a reading could
+  have been one that does not wait, and the CEC program could have left the
+  pad's level as it was, read two pins for one, and fetched the next control
+  byte without waiting. A test was added for each. The test of the pad's level
+  showed more: started after a program that drove the pad, the CEC program
+  pulled the line low for a tick. Its first two instructions were swapped, and
+  it now lets the pad go first. Now 347 are caught. The 18 others were read: 10
+  add a tick where nothing near is timed, 5 swap two instructions whose order
+  makes no difference, 2 change the instruction that only fills the start bit's
+  time, and 1 moves a pin name that no instruction uses.
+- **Cost.** The two chip tests take 1.02 ms, an estimated 2.3 minutes per push
+  at gate level; the chip bench is 71.36 ms in all. The four model files take
+  about 25 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no pad, LED, TV or printer has been on the pins. Receiving RC-5,
+  RC-6 or SIRC. A CEC follower, and two initiators at once. The printer's ACK
+  and status lines, and the other modes of IEEE 1284.
+
+## 12-27-2026 (SPI flash and AVR, I2S microphone, input capture, HD44780)
+
+- **Three more programs by Claude, and two parts on a program that was there.**
+  programs/i2s_rx.s, 28 words, reads an I2S microphone. programs/capture.s, 15
+  words, times the low and high phases of a line, for SENT sensors, radio
+  control receivers and tachometers. programs/hd44780.s, 11 words, writes to a
+  character display. A serial flash and an AVR in programming mode run on
+  programs/spi_master.s as it shipped. Rows 45 to 48 of the probe are new. No
+  RTL changed.
+- **The flash and the AVR need no program.** A flash instruction is a frame of
+  the SPI controller. An AVR is programmed with RESET low, so RESET goes on the
+  controller's CS and a session is one frame of up to 64 instructions. The 20 ms
+  an AVR wants after RESET falls are made by the host, which pushes the count,
+  waits, and pushes the rest. The AVR tests run at CLKDIV 40: each half of SCK
+  has to be longer than two periods of the part's clock, 1 MHz from the factory.
+  Row 45 is model only.
+- **The I2S reader stops its clock sooner than lose a byte.** Its PUSH waits,
+  with SCK high. A host that falls behind gets every sample whole and three
+  bytes to a sample, at the price of a gap in the sound. It reads the left word
+  only and starts with the right word, so the first left word begins with WS
+  falling.
+- **Input capture does not wait for the host.** One byte for every phase of the
+  line, counted in looks 2 ticks apart; the line does not wait, so the PUSH does
+  not. A phase too long to count gives 255 and the program waits for its end, so
+  the bytes stay in step with low and high. Finding a SENT message in the bytes
+  and its checksum are the host's, in mockingbird/capture.py.
+- **The first phase was counted a look too long.** In Claude's first version the
+  path from the waits for an edge to the first look was shorter than the path
+  from one phase into the next, so the first phase after a start, and the one
+  after a phase too long to count, read 2 to 3 ticks long. A square wave test
+  and sigrok's pwm decoder both showed it. The three waits now have delays that
+  make the paths the same.
+- **The display program makes the display's waits.** A byte from the host is one
+  write of four bits, RS, and a number of long waits in its top three bits. A
+  write takes 68.4 us at CLKDIV 60 and a long wait 4.92 ms, so the host can push
+  as fast as the port goes and never has to time anything but the 40 ms after
+  power. The busy flag is not read: R/W is tied low and the program has six
+  outputs and no input.
+- **The display that judges the program is Claude's own.** sigrok has no decoder
+  for this bus. mockingbird/lcd.py has a display that checks the bus times of
+  the data sheet at 2.7 V and the waits at every write, and does not take a
+  write that breaks one. Tests show that it refuses the same bytes without their
+  long waits. Row 48 says proved against a simulated display.
+- **Tests.** 16 model tests in tests/test_spi_parts.py, 25 in
+  tests/test_i2s_rx.py, 35 in tests/test_capture.py and 34 in
+  tests/test_hd44780.py. sigrok's decoders name the flash and AVR instructions
+  and the I2S words, and its pwm decoder measures the line the capture program
+  timed. test/test_meters_chip.py has two tests: five samples of a microphone
+  and a SENT message on two engines, and a start with two characters on a
+  display. Every pad against the model on every clock. 1561 Python and 109 chip
+  tests pass.
+- **What catches what.** Claude's script made every version of the three new
+  programs with one change and ran each through the model tests: 265 versions,
+  256 caught. The 9 others were read: 5 add or take a tick where the header's
+  limits still hold, 3 swap two instructions whose order makes no difference,
+  and 1 moves a pin name that no instruction uses. None showed a hole. For the
+  capture program one test was added on the way, for the phase after one too
+  long to count; the versions it was meant for still pass it, because they stay
+  inside the 2 ticks.
+- **Cost.** The two chip tests take 0.83 ms, an estimated 1.9 minutes per push
+  at gate level; the chip bench is 72.19 ms in all. The four model files take
+  about 80 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no flash, AVR, microphone, sensor or display has been on the pins.
+  The flash and the AVR on the RTL. The right word of an I2S frame. SENT against
+  any decoder but Claude's. The display's busy flag and its 8-bit interface.
+
+## 12-27-2026 (LIN slave and LIN listener)
+
+- **Two more programs by Claude.** programs/lin_slave.s, 30 words, answers the
+  header of one LIN frame with the response the host pushed.
+  programs/lin_listen.s, 28 words, pushes the response of one frame, whoever
+  sends it. With the master of row 23 the chip now has both ends of a LIN bus.
+  Rows 49 and 50 of the probe are new. No RTL changed.
+- **The response waits in the FIFO before the header comes.** A slave has to
+  answer within a bit time or two of the identifier, which a host on a serial
+  line cannot do. So the host pushes the identifier, the count and the bytes
+  ahead of time, and the program compares the identifier it reads with the one
+  it holds, by JMP X!=Y, and sends. One identifier at a time, in the order
+  pushed.
+- **The sync byte is not measured.** The programs pass over it and take the bit
+  rate from CLKDIV, as a slave with a crystal does. A master may be 4.6 % faster
+  or slower, where LIN allows it 0.5 %. The broken versions show the same thing
+  from the other side: 20 changes to how the sync byte is read make no
+  difference.
+- **The listener takes one frame for each request.** The host pushes the
+  identifier and the length, which belongs to the identifier, and gets that many
+  bytes. Bytes are records of a known size that way. The price: a response that
+  never comes leaves the program waiting, and the host clears the engine when a
+  frame is overdue.
+- **Two faults found by the tests on the way.** The listener's first version
+  waited for a high line before each start bit and lost a first byte of 0x00
+  from a sender half a percent fast; it now goes to the start bit as uart_rx.s
+  does. Both programs took a bus that was low at their start for a break and
+  missed the first frame; they now wait for the bus to rise first. A pad is low
+  from reset, so on a chip with a master and a slave this happens at every
+  start.
+- **Checksums and parity bits are the host's.** As in row 23. mockingbird/lin.py
+  builds what the host pushes; sigrok's lin decoder computes the checksum itself
+  and agrees.
+- **Tests.** 90 model tests in tests/test_lin_slave.py and 45 in
+  tests/test_lin_listen.py. Both run on a simulated bus that is low while anyone
+  pulls it low. test/test_lin_chip.py has a bus of three engines:
+  uart_tx_frames.s as the master, the slave and the listener. Every pad against
+  the model on every clock, and sigrok's uart and lin decoders on the bus. 1698
+  Python and 110 chip tests pass.
+- **What catches what.** Claude's script made every version of the two programs
+  with one change and ran each through the model tests: 283 versions. Three that
+  passed showed holes in the tests: the slave could have gone on without waiting
+  for the count of a response, and the listener could have skipped the wait for
+  the sync byte's start bit or waited for the wrong level, since its tests had
+  only one length of delimiter. A test was added for each, and now 250 are
+  caught. The 33 others were read: 11 add a tick where nothing near is timed, 20
+  change how the sync byte is passed over, which the programs read and do not
+  use, and 2 turn a jump to a place from which the program goes on the same way.
+- **Cost.** The chip test takes 0.73 ms, an estimated 1.6 minutes per push at
+  gate level; the chip bench is 72.92 ms in all. The two model files take about
+  25 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no LIN transceiver has been on the pins. A slave that measures the
+  sync byte. Two slaves answering at once. Sleep and wake-up.
+
+## 12-27-2026 (the proofs and the wrong-edit run are in the repository)
+
+- **The verification evidence of the night of 12-22 now sits in verification/.**
+  Until today the three formal proofs and the 2,129 wrong edits existed only as
+  reports outside the repository, which the entries of 12-23 point to. A reader
+  could neither read nor repeat them. Nothing under src/, programs/, test/ or
+  tests/ changes, and no test is added.
+- **verification/formal/ holds three proofs by induction.** src/fifo8.v equals a
+  16-byte queue for every input sequence. src/engine.v does what the tables of
+  docs/isa-v0.md and docs/isa-v1.md say for every instruction word from every
+  state, waits only for the three documented reasons and recovers with one clr.
+  In the chip with 4 engines no FIFO is pushed full or popped empty, the host's
+  accept flags are exact for any SCK and CS waveform, a link never copies or
+  loses a byte, a drop always sets RX_OVF and a running engine always ticks. All
+  three pass on main at 9e1dfc7 in 82, 2 and 10 s. The only assumption is that
+  the first clock is a reset clock.
+- **The proofs were checked against themselves.** Of 74 designs broken on
+  purpose every one is caught, and 4 edits that change nothing pass. All 20
+  situations the properties talk about are reachable. The FIFO and engine proofs
+  pass with a second proof engine; the chip proof has none, because that run did
+  not finish in 40 minutes on 12-22.
+- **CI proves them on every push.** .github/workflows/formal.yaml is a job of
+  its own beside the tests and the hardening run: about 3 minutes to install
+  Yosys, SymbiYosys and Yices and 2 minutes for the proofs and the quick
+  reachability runs. test/Makefile and the test workflow are not touched.
+- **verification/wrong-edits/ holds the edits, the program that makes them and
+  the runner.** make_edits.py gives the same 2,175 edits from src/ again, and
+  run_edits.py runs any of them against the suites of the test workflow.
+  results.csv has every edit with its result on both dates.
+- **The same edits against today's tests.** Of the 1,976 that compile, the
+  suites caught 1,751 on 12-22 and catch 1,759 today; 122 are proven to be the
+  same circuit and 58 only widen a declaration. 45 passed every suite then and
+  37 do now. The six that changed what a legal program does, all in the clock
+  divider, are caught by test/test_reach_chip.py, and so are the pin and link
+  edits that only the long random run caught then. All 46 aimed edits are caught
+  by make. No edit that was caught on 12-22 gets through today.
+- **What still passes.** By reading, none of the 37 changes what a host that
+  follows the spec sees at the pins: 30 change nothing for any host, 6 are reset
+  values that only a host holding CS low through reset could see, and 1 moves
+  the program memory write by half a clock. Each has its reason in
+  verification/wrong-edits/README.md. The reasons are an argument, not a proof.
+- **make does not check the host port's reset values.** 12 edits that delete or
+  swap a reset value in src/host_port.v pass make. Only the long random run
+  catches them, because there the random test is the first test of the
+  simulation and sees the unknown values. No test is added for this here.
+- **Still not proven.** The reply bits on MISO, the pin register file, PROG and
+  the program memory, and that the model equals the RTL, which the random tests
+  hold by simulation. Nothing here is about gate level or timing. Each
+  end-to-end sentence is a chain of proven links joined by a written argument.
+- **Cost.** One more CI job of about 5 minutes, in parallel. The repository
+  grows by about 1 MB, most of it edits.json and results.csv. The rerun took
+  about 19 hours of machine time in the cloud.
+
+## 12-27-2026 (DALI with answers, RC-5 receiver)
+
+- **Two more programs by Claude.** programs/dali_query.s, 64 words, sends a DALI
+  forward frame and reads the control gear's answer, which programs/dali_tx.s
+  cannot. programs/rc5_rx.s, 20 words, reads the RC-5 frames that
+  programs/ir_pattern_tx.s sends. Rows 51 and 52 of the probe are new. No RTL
+  changed.
+- **Every DALI frame gives the host two bytes.** The answer and a mark: 0 for an
+  answer, 8 for none, 9 for a broken one. No answer is a normal result on this
+  bus, and two control gears that answer at once are how a search finds them, so
+  the host has to be able to tell the three apart.
+- **The DALI program fills both pages.** A JMP cannot leave its page, so the two
+  pages meet where one runs into the other: the look for an answer is the last
+  word of page 0, and the last word of page 1 runs into word 0. Fifteen NOPs put
+  the words where they have to be.
+- **A whole RC-5 frame says so itself.** The program puts two 1s in front of the
+  last six bits. In a frame cut short they stand lower, so the host can drop it
+  without a count from the program.
+- **Two faults found on the way.** The DALI program's first version looked for
+  an answer 4 ticks after its last bit and took a slow bus interface's edge for
+  one; it now waits 7. The RC-5 program's first version did not read a remote
+  control 9 % slow behind a receiver module that shortens its bursts, each of
+  which it could read alone; the look at the line now comes a tick later, and a
+  test has both at once.
+- **A third fault, found in a second review by Claude.** Two control gears that
+  answer a search at different times could still be on the bus when the next
+  frame began: 95 ticks, 4.9 ms, after the later one's stop bits, where the
+  standard asks for 9.17 ms. The program now waits until the bus has been high
+  for 32 ticks before its 242 ticks of pause, and the least is 12.9 ms.
+- **Measured limits.** DALI: half bits of 75 to 125 % of the nominal, where the
+  standard has a receiver take 80 to 120; answers that begin up to 258 ticks
+  after the last bit, where the standard's window ends at 208. RC-5: half bits
+  of 81 to 137 %, or bursts 333 us longer or shorter; 91 to 119 % with bursts
+  167 us longer or shorter, the most that a TSOP322's data sheet gives.
+- **Tests.** 39 model tests in tests/test_dali_query.py, on a simulated bus with
+  a control gear that reads the forward frames itself, and 32 in
+  tests/test_rc5_rx.py. sigrok's dali and ir_rc5 decoders read the same lines.
+  test/test_dali_rc5_chip.py runs both programs on two engines, every pad
+  against the model on every clock. 1771 Python and 111 chip tests pass.
+- **What catches what.** Claude's script made every version of the two programs
+  with one change: 351, of which 338 are caught. The first run let 23 pass.
+  Seven of those showed holes: a burst too long inside an RC-5 frame, a bus held
+  low inside a DALI answer, and a PUSH that waits for a host that does not pop.
+  Tests were added. The 13 that still pass were read: they move a wait by a tick
+  or two within the limits above, or swap two instructions whose order makes no
+  difference.
+- **Cost.** The chip test takes 0.59 ms, an estimated 1.3 minutes per push at
+  gate level; the chip bench is 73.51 ms in all. The two model files take about
+  50 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no DALI interface, control gear, receiver module or remote control
+  has been on the pins. DALI-2's frames of 24 bits. Whether an answer's times
+  are right beyond its edges. RC-6 and SIRC, which this receiver does not read.
+
+## 12-27-2026 (Biphase mark code: USB Power Delivery and Qi, in part)
+
+- **Two more programs by Claude.** programs/bmc_tx.s and programs/bmc_rx.s, 29
+  words each, send and read biphase mark code. USB Power Delivery's packets use
+  it at 300 kbit/s and a Qi receiver's packets at 2 kbit/s, so rows 53 and 54 of
+  the probe are new, both "fits in part". No RTL changed.
+- **In part, because this is the line code and not a port.** The host makes and
+  checks symbols, CRC and checksum (mockingbird/bmc.py). A USB Power Delivery
+  port has to answer every message within 1 ms, perhaps much less, with a packet
+  of 21 pushes. Through the SPI host that is unlikely without a fast
+  microcontroller, and nobody has tried. Qi's way from the transmitter to the
+  receiver is another code.
+- **The host sends levels, not bits.** For each bit it sends the line's level in
+  the bit's second half. The program makes the first half as the inverse of the
+  half before, which it reads back from its own pad. So the sender needs a
+  bidirectional pad.
+- **The receiver marks the end of a frame.** Its last byte holds the bits left
+  over and a 1 below them. A frame that ends with a full byte gets a mark of its
+  own; the first version left that case open, and the host could not have told a
+  mark from data.
+- **Measured limits.** 240 to 340 kbit/s, where the standard allows 270 to 330;
+  every falling edge 500 ns early or late at 300 kbit/s; 7.5 us between frames,
+  where there are 25.
+- **Tests.** 24 model tests in tests/test_bmc_tx.py and 23 in
+  tests/test_bmc_rx.py. sigrok's usb_power_delivery decoder names three packets
+  and their CRC, its qi decoder two and their checksums. test/test_bmc_chip.py
+  runs two senders and two receivers on all four engines, every pad against the
+  model on every clock. 1820 Python and 112 chip tests pass.
+- **What catches what.** Claude's script made every version of the two programs
+  with one change: 272, of which 10 still pass the tests: four spare ticks
+  before a frame begins, a jump to the next word, and five swaps of two
+  instructions whose order makes no difference. The first run let 23 pass.
+  Thirteen of those moved times that the tests did not hold, or showed a hole: a
+  full FIFO at a frame's end. Tests were added.
+- **Cost.** The chip test takes 1.07 ms, an estimated 2.4 minutes per push at
+  gate level; the chip bench is 74.59 ms in all. The two model files take about
+  13 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no USB-C port, CC line driver, Qi coil or detector has been on the
+  pins. Neither standard was read, only pages by Texas Instruments and NXP.

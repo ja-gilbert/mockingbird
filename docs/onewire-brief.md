@@ -362,6 +362,10 @@ slot into three stretches: always low, then whatever the data bit says, then
 always released. `OUT DIR` puts a bit on the direction. Mind which value of
 the direction means "let go".
 
+*Note, 2026-12-27.* "Cannot branch on a data bit" was too strong: a program
+can, with four instructions (docs/flexibility-probe.md, note 18). The advice
+stands: this program does not need it.
+
 Writing a 1 and reading are the same slot. So is a slot of a 0, if you look
 at the wire anyway.
 

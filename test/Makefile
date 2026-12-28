@@ -98,7 +98,7 @@ VERILOG_SOURCES += $(PWD)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES = test,test_spi_cocotbext,test_spi_master_cocotbext,test_uart_cocotbext,test_sigrok,test_i2c_target_chip,test_i2c_target_outside,test_mdio_chip,test_random,test_swd_chip,test_jtag_chip,test_ps2_chip,test_reach_chip,test_promises_chip,test_host_timing_chip,test_onewire_chip,test_uart_fast_chip
+COCOTB_TEST_MODULES = test,test_spi_cocotbext,test_spi_master_cocotbext,test_uart_cocotbext,test_sigrok,test_i2c_target_chip,test_i2c_target_outside,test_mdio_chip,test_random,test_swd_chip,test_jtag_chip,test_ps2_chip,test_reach_chip,test_promises_chip,test_host_timing_chip,test_onewire_chip,test_uart_fast_chip,test_parity_chip,test_play_chip,test_coding_chip,test_can_chip,test_usb_chip,test_uart_tx_frames_chip,test_i2s_chip,test_ir_nec_chip,test_sensors_chip,test_motion_chip,test_wiegand_dali_chip,test_ir_nec_rx_chip,test_readers_chip,test_ports_chip,test_meters_chip,test_lin_chip,test_dali_rc5_chip,test_bmc_chip
 endif
 
 # include cocotb's make rules to take care of the simulator setup

@@ -454,8 +454,8 @@ AFTER = [0x1C, 0x70, 0x5A, 0x00, 0x35, 0xCA, 0x12, 0x61, 0x2B, 0x4D, 0x06]    # 
 @pytest.mark.parametrize("more,flags", [(dict(parity_ok=False), (False, True)), (dict(stop=0), (True, False))],
                          ids=["parity", "stop"])
 def test_shortfall_a_wrong_parity_or_stop_bit_is_pushed_like_a_right_one(more, flags):
-    """Shortfall. The engine cannot compute a parity and the program does not
-    look at DAT in the stop bit, so a frame with the wrong parity bit, or
+    """Shortfall. The program looks at DAT in neither the parity bit nor the
+    stop bit (programs/ps2_rx_parity.s does), so a frame with the wrong parity bit, or
     with a stop bit of 0, is pushed like any other. decode() reports it on
     the same wires. A host that wants the check has to do without it."""
     data = [0x1C, 0xE0, 0x5A]
