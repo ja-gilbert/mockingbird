@@ -1231,14 +1231,51 @@ rate, and the tests agree with them. The allowance of 0.5 % for a master and
 1.5 % for a slave is on neither page; it is from what Claude knows. Nobody read
 the LIN specification itself.
 
+Later the same day, Claude wrote two more programs in the same cloud copy, on
+top of the first fourteen batches: programs/dali_query.s and programs/rc5_rx.s,
+each with its header. It also wrote tests/test_dali_query.py,
+tests/test_rc5_rx.py and test/test_dali_rc5_chip.py, added a simulated control
+gear to mockingbird/dali.py, the RC-5 reader to mockingbird/irp.py and one name
+to test/Makefile, and ran every suite there. Its script made 351 versions of
+the two programs with one change each; it ran them through the model tests and
+read the 13 that pass. A second review, also by Claude, found that the DALI
+program could send its next frame too early after two answers at once; Claude
+changed the program and added a test for it. In the probe it added rows 51 and
+52 and their notes and a pointer in note 34; in docs/info.md it added two table
+rows. It gave me all of it as patches.
+
+The bus, the control gear and the receiver module in these tests are simulated,
+and Claude wrote them. Before writing the programs it read, on the web, a
+Silicon Labs note on DALI, a Renesas note that gives the standard's times for a
+receiver, a Microchip page on DALI-2's frames and a page on RC-5; afterwards,
+the data sheet of Vishay's TSOP322 for how much a receiver module changes a
+burst. The 13.5 to 14.7 ms between DALI-2's forward frames are from the pages
+read for row 34. Nobody read the DALI standard itself.
+
+Later the same day, Claude wrote two more programs in the same cloud copy, on
+top of the first fifteen batches: programs/bmc_tx.s and programs/bmc_rx.s, each
+with its header. It also wrote mockingbird/bmc.py, tests/test_bmc_tx.py,
+tests/test_bmc_rx.py and test/test_bmc_chip.py, added one name to
+test/Makefile, and ran every suite there. Its script made 272 versions of the
+two programs with one change each; it ran them through the model tests and read
+the 10 that pass. In the probe it added rows 53 and 54 and their notes; in
+docs/info.md it added two table rows. It gave me all of it as patches.
+
+The lines in these tests are simulated, and Claude wrote the code that makes
+and reads them; sigrok's two decoders are the check from outside. Claude read,
+on the web, Texas Instruments' pages on the TPS25730, the TUSB422 and the
+BQ51013C and NXP's AN4701, and the source of the two decoders. The 4b5b table,
+the start symbols and the CRC were written from those decoders and from what
+Claude knew. Nobody read the USB Power Delivery or the Qi standard.
+
 I applied the patches with a script that Claude wrote, which stops unless every
 commit has the tree that passed in its cloud copy, ran the suites and read the
-37 programs before I pushed. I changed nothing in them.
+41 programs before I pushed. I changed nothing in them.
 
 Claude drafted this entry and the ones of the same date in docs/decisions.md,
 and its script added them to the two files.
 
-Totals: 1698 Python and 110 chip tests pass. The engine, FIFO, long-module,
+Totals: 1820 Python and 112 chip tests pass. The engine, FIFO, long-module,
 Hazard3, OpenDAP and sockit_owm benches were not run again: nothing they test
 changed.
 

@@ -2021,3 +2021,98 @@
 - **Cost.** One more CI job of about 5 minutes, in parallel. The repository
   grows by about 1 MB, most of it edits.json and results.csv. The rerun took
   about 19 hours of machine time in the cloud.
+
+## 12-27-2026 (DALI with answers, RC-5 receiver)
+
+- **Two more programs by Claude.** programs/dali_query.s, 64 words, sends a DALI
+  forward frame and reads the control gear's answer, which programs/dali_tx.s
+  cannot. programs/rc5_rx.s, 20 words, reads the RC-5 frames that
+  programs/ir_pattern_tx.s sends. Rows 51 and 52 of the probe are new. No RTL
+  changed.
+- **Every DALI frame gives the host two bytes.** The answer and a mark: 0 for an
+  answer, 8 for none, 9 for a broken one. No answer is a normal result on this
+  bus, and two control gears that answer at once are how a search finds them, so
+  the host has to be able to tell the three apart.
+- **The DALI program fills both pages.** A JMP cannot leave its page, so the two
+  pages meet where one runs into the other: the look for an answer is the last
+  word of page 0, and the last word of page 1 runs into word 0. Fifteen NOPs put
+  the words where they have to be.
+- **A whole RC-5 frame says so itself.** The program puts two 1s in front of the
+  last six bits. In a frame cut short they stand lower, so the host can drop it
+  without a count from the program.
+- **Two faults found on the way.** The DALI program's first version looked for
+  an answer 4 ticks after its last bit and took a slow bus interface's edge for
+  one; it now waits 7. The RC-5 program's first version did not read a remote
+  control 9 % slow behind a receiver module that shortens its bursts, each of
+  which it could read alone; the look at the line now comes a tick later, and a
+  test has both at once.
+- **A third fault, found in a second review by Claude.** Two control gears that
+  answer a search at different times could still be on the bus when the next
+  frame began: 95 ticks, 4.9 ms, after the later one's stop bits, where the
+  standard asks for 9.17 ms. The program now waits until the bus has been high
+  for 32 ticks before its 242 ticks of pause, and the least is 12.9 ms.
+- **Measured limits.** DALI: half bits of 75 to 125 % of the nominal, where the
+  standard has a receiver take 80 to 120; answers that begin up to 258 ticks
+  after the last bit, where the standard's window ends at 208. RC-5: half bits
+  of 81 to 137 %, or bursts 333 us longer or shorter; 91 to 119 % with bursts
+  167 us longer or shorter, the most that a TSOP322's data sheet gives.
+- **Tests.** 39 model tests in tests/test_dali_query.py, on a simulated bus with
+  a control gear that reads the forward frames itself, and 32 in
+  tests/test_rc5_rx.py. sigrok's dali and ir_rc5 decoders read the same lines.
+  test/test_dali_rc5_chip.py runs both programs on two engines, every pad
+  against the model on every clock. 1771 Python and 111 chip tests pass.
+- **What catches what.** Claude's script made every version of the two programs
+  with one change: 351, of which 338 are caught. The first run let 23 pass.
+  Seven of those showed holes: a burst too long inside an RC-5 frame, a bus held
+  low inside a DALI answer, and a PUSH that waits for a host that does not pop.
+  Tests were added. The 13 that still pass were read: they move a wait by a tick
+  or two within the limits above, or swap two instructions whose order makes no
+  difference.
+- **Cost.** The chip test takes 0.59 ms, an estimated 1.3 minutes per push at
+  gate level; the chip bench is 73.51 ms in all. The two model files take about
+  50 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no DALI interface, control gear, receiver module or remote control
+  has been on the pins. DALI-2's frames of 24 bits. Whether an answer's times
+  are right beyond its edges. RC-6 and SIRC, which this receiver does not read.
+
+## 12-27-2026 (Biphase mark code: USB Power Delivery and Qi, in part)
+
+- **Two more programs by Claude.** programs/bmc_tx.s and programs/bmc_rx.s, 29
+  words each, send and read biphase mark code. USB Power Delivery's packets use
+  it at 300 kbit/s and a Qi receiver's packets at 2 kbit/s, so rows 53 and 54 of
+  the probe are new, both "fits in part". No RTL changed.
+- **In part, because this is the line code and not a port.** The host makes and
+  checks symbols, CRC and checksum (mockingbird/bmc.py). A USB Power Delivery
+  port has to answer every message within 1 ms, perhaps much less, with a packet
+  of 21 pushes. Through the SPI host that is unlikely without a fast
+  microcontroller, and nobody has tried. Qi's way from the transmitter to the
+  receiver is another code.
+- **The host sends levels, not bits.** For each bit it sends the line's level in
+  the bit's second half. The program makes the first half as the inverse of the
+  half before, which it reads back from its own pad. So the sender needs a
+  bidirectional pad.
+- **The receiver marks the end of a frame.** Its last byte holds the bits left
+  over and a 1 below them. A frame that ends with a full byte gets a mark of its
+  own; the first version left that case open, and the host could not have told a
+  mark from data.
+- **Measured limits.** 240 to 340 kbit/s, where the standard allows 270 to 330;
+  every falling edge 500 ns early or late at 300 kbit/s; 7.5 us between frames,
+  where there are 25.
+- **Tests.** 24 model tests in tests/test_bmc_tx.py and 23 in
+  tests/test_bmc_rx.py. sigrok's usb_power_delivery decoder names three packets
+  and their CRC, its qi decoder two and their checksums. test/test_bmc_chip.py
+  runs two senders and two receivers on all four engines, every pad against the
+  model on every clock. 1820 Python and 112 chip tests pass.
+- **What catches what.** Claude's script made every version of the two programs
+  with one change: 272, of which 10 still pass the tests: four spare ticks
+  before a frame begins, a jump to the next word, and five swaps of two
+  instructions whose order makes no difference. The first run let 23 pass.
+  Thirteen of those moved times that the tests did not hold, or showed a hole: a
+  full FIFO at a frame's end. Tests were added.
+- **Cost.** The chip test takes 1.07 ms, an estimated 2.4 minutes per push at
+  gate level; the chip bench is 74.59 ms in all. The two model files take about
+  13 s.
+- **Still not checked.** Gate level (the first run is this push). Anything
+  electrical: no USB-C port, CC line driver, Qi coil or detector has been on the
+  pins. Neither standard was read, only pages by Texas Instruments and NXP.
