@@ -303,3 +303,32 @@ and execute as NOPs.
 - **The engine's port.** `poly` is read in the clock a CRC instruction
   executes, like out_right, in_right and jmppin. The chip changes it only
   at a command edge, and the instruction at that edge uses the old value.
+
+## Rules for the host's pins
+
+Added 2026-12-28 (docs/decisions.md). Two rules that version 0's electrical
+rules and "Host port timing" leave out, and a tighter form of a third. They
+come from a proof of the host port from its pins (verification/formal,
+host.sby). Under these rules and the earlier ones, and with no pin delays,
+every frame works, at any phase between the host's edges and the core clock.
+On a board the reply needs more SCK low time: see "SCK low on a board". For
+each of the three rules the tool also shows a frame that goes wrong without
+it.
+
+- **SCK is low for at least 2 core clocks before CS falls.** An SCK fall
+  closer to CS can reach the port inside the new frame. MISO then moves on
+  before the first rise, and the host reads the ID byte one bit early (0x9A
+  in place of 0x4D), like a mode 3 host. Status, rx_head and the command
+  are still right.
+- **SCK does not rise for at least 1 core clock after CS has risen.** This is
+  for a host that breaks a frame off after 23 bits. If SCK rises together
+  with CS, the port can see the SCK edge first. It then counts a 24th bit
+  and carries out the command of a frame that version 0 discards.
+- **MOSI is stable until the port has sampled the SCK rise**, so for 1 core
+  clock and the set-up and hold time of a flip-flop after it. This replaces
+  version 0's "1 after", which is the limit itself: an SCK rise that just
+  misses one clock edge is sampled at the next one, together with the MOSI
+  level at that edge.
+
+A mode 0 host that rests SCK low between frames and changes MOSI on the
+falling edge keeps all three without doing anything for them.

@@ -11,13 +11,13 @@ jobs:
       - name: Install the proof tools
         run: sh verification/formal/install-tools.sh
 
-      # three full proofs by induction of src/, see verification/formal/README.md
-      - name: Prove the FIFO, the engine and the chip's byte handoffs
+      # four full proofs by induction of src/, see verification/formal/README.md
+      - name: Prove the FIFO, the engine, the chip's byte handoffs and the host port
         run: make -C verification/formal prove
 
-      # a proof about situations that cannot happen would be empty
-      - name: Show that the FIFO and engine situations are reachable
-        run: make -C verification/formal reach
+      # a proof about situations that cannot happen would be empty, and so would one that needs no rule for the host
+      - name: Show that the situations are reachable and that the host's rules are needed
+        run: make -C verification/formal reach rules
 
       - name: upload the proof logs
         if: success() || failure()
@@ -28,3 +28,17 @@ jobs:
             verification/formal/*_prove/logfile.txt
             verification/formal/*_cover/logfile.txt
             verification/formal/*_prove/engine_0/*.vcd
+
+      # see verification/model/README.md
+      - name: Setup python
+        if: success() || failure()
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Prove that the Python model and src/ are the same machine
+        if: success() || failure()
+        timeout-minutes: 40
+        run: |
+          pip install z3-solver==5.5.0.0
+          python verification/model/prove.py

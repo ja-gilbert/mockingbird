@@ -4,7 +4,7 @@
 Written by Claude (docs/ai-use.md). Each edit of edits.json is one small
 wrong change to one file of src/. This script copies the checkout to a
 scratch folder, makes the edit there, checks that it still compiles and runs
-the simulator commands of .github/workflows/test.yaml in order until a test
+the simulator commands of test/run_all.py one after another until a test
 fails. The checkout itself is never changed.
 
 Run from anywhere, with the Python that has cocotb first on PATH:
@@ -53,7 +53,7 @@ def default_modules():
 
 
 def stages(edit):
-    """(name, make arguments, build folder, time limit in seconds), in the order of test.yaml.
+    """(name, make arguments, build folder, time limit in seconds), in the order of test/run_all.py.
 
     The unit benches build one file of src/ each, so only an edit to that file can change them. Left out:
     `pytest tests` (assembler, model and decoders: it never reads src/) and the EEPROM bench (Microchip's
@@ -122,7 +122,8 @@ def prove_equal(edit, copy):
 
     Every flip-flop is cut open (its output becomes a free input, its input an output), the two designs are
     put side by side on the same inputs, and a SAT solver shows that no input and no state makes any output
-    or any flip-flop's next value differ. First the edited file alone, then the whole chip."""
+    or any flip-flop's next value differ. First the edited file alone, then the whole chip. A bit that only
+    the edit leaves undefined is a difference: synthesis may make a 0 or a 1 of it."""
     if edit["op"] == "EDGE":    # the proof compares flip-flop inputs and does not look at the clock edge
         return "not proven", "a clock edge changed: this proof cannot judge it"
     note = ""
@@ -130,17 +131,21 @@ def prove_equal(edit, copy):
         if level == "module":
             if edit["file"] == "project.v":
                 continue
-            top, flat, limit = TOP[edit["file"]], "", 120
+            # simplemap: `check` then looks for a loop bit by bit, and a wire whose bits depend on its own higher bits
+            # is none. For the whole chip it would make the proof many times slower.
+            top, prep, limit = TOP[edit["file"]], "memory_map; opt_clean; simplemap; opt_clean; ", 120
             gold, gate = [REPO / "src" / edit["file"]], [copy / "src" / edit["file"]]
         else:
-            top, flat, limit = TOP["project.v"], "flatten; ", 600
+            top, prep, limit = TOP["project.v"], "flatten; memory_map; opt_clean; ", 600
             gold, gate = [REPO / "src" / f for f in SRC], [copy / "src" / f for f in SRC]
-        prep = f"hierarchy -top {top}; proc; {flat}memory_map; opt_clean; check; expose -evert-dff -dff; "
+        prep = f"hierarchy -top {top}; proc; {prep}check; expose -evert-dff -dff; "
         script = (f"read_verilog {' '.join(map(str, gold))}; {prep} rename {top} gold; design -stash gold;\n"
                   f"read_verilog {' '.join(map(str, gate))}; {prep} rename {top} gate; design -stash gate;\n"
                   "design -copy-from gold -as gold gold; design -copy-from gate -as gate gate;\n"
-                  "miter -equiv -flatten -make_outputs gold gate m; hierarchy -top m; opt -full; opt -full;\n"
-                  "sat -verify -prove trigger 0 -timeout 400 m;\n")
+                  "miter -equiv -flatten -make_outputs gold gate m; hierarchy -top m;\n"
+                  # -keepdc: opt must not choose a value for an undefined bit, -enable_undef: nor may the solver
+                  "opt -fine -keepdc -share_all; opt -fine -keepdc -share_all;\n"
+                  "sat -verify -prove trigger 0 -enable_undef -set-def-inputs -timeout 400 m;\n")
         try:
             p = subprocess.run(["yosys", "-p", script], capture_output=True, text=True, timeout=limit)
         except subprocess.TimeoutExpired:
