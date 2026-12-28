@@ -92,7 +92,7 @@ rules give for src/ as it is.
 
 **The run** (run_edits.py). For each edit: copy the checkout to a scratch
 folder, make the edit there, check that the chip still compiles, then run
-the simulator commands of test.yaml in order and stop at the first test
+the simulator commands of the test job in order and stop at the first test
 that fails:
 
 1. the engine bench or the FIFO bench, when the edit is in that file
