@@ -2495,6 +2495,45 @@
 - **Cost.** 8 s for the Python tests, 1.04 ms of simulated time for the chip
   test.
 
+## 12-29-2026 (a request for a guest program, and a command that shows the pins)
+
+- **Every program here was written by somebody who knows the chip.** Whether the
+  documents are enough for anybody else has never been tried. I ask for one
+  program from a guest, a person who has never seen the chip, written from the
+  documents alone: docs/guest-program/README.md.
+- **A guest needs git and Python and nothing else.** mockingbird/run.py is new.
+  `python -m mockingbird.run program.s --push 0x55` assembles one program, runs
+  it on the model with a host as fast as the real port, and prints the levels of
+  every pin that moved with how long each lasted, a chart, and where the engine
+  stands. Inputs get their levels from --drive, --loop and --pullup, and --vcd
+  writes a waveform file. The command only watches mockingbird/model.py:
+  tests/test_run.py compares it with the bare model on every clock.
+- **Five protocols to pick from,** none of them in programs/: IrDA SIR, a
+  command on the Apple Desktop Bus, an HDQ write, an SDI-12 break and command, a
+  DCC packet. docs/guest-program/protocols.md gives each its public definition
+  and what "works" means, in numbers from Vishay's document 82513, Microchip's
+  AN591, Texas Instruments' SLUA408A and SLUS465E, SDI-12 version 1.4, and the
+  NMRA's S-9.1 (the draft of 06-16-2026) and S-9.2. The 1 % on an SDI-12 bit is
+  mine and is marked so.
+- **How a result is recorded was fixed before anybody was asked:**
+  docs/guest-program/record.md. The program as sent, the form word for word,
+  every question and answer, a check line by line, and all of it published
+  whatever comes out. One or two guests are not a measurement, and the page says
+  what I will not claim.
+- **A guest works from the tag guest-1,** a frozen copy, because the chip is
+  about to change.
+- **Tried without a person first.** Two sessions of Claude that had not been
+  shown the chip did protocols 2 and 5 from a fresh clone, with the reading list
+  alone. Both programs meet the list. The request and the command were repaired
+  from what they reported. The chip's documents were not: where those were thin
+  is written down and held back until the guests are done, and record.md has the
+  file's SHA-256.
+- **Still not checked.** No person has tried the request. That each of the five
+  fits the chip rests on rough programs of Claude's, 11 to 26 words, that are
+  not in the repository. A session of Claude that gets through says nothing
+  about a person's evening.
+- **Cost.** 26 tests in tests/test_run.py, Python only, under a second.
+
 ## 12-28-2026 (CRC instruction hardened; I/O pads kept out of synthesis)
 
 - **The CRC instruction is hardened and merged, and the freeze is back.** The
