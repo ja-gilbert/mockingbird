@@ -1277,6 +1277,29 @@ Totals: 64 new Python tests and 2 new chip tests. 2,859 Python, 63 engine and
 FIFO, 128 chip and 89 long tests pass, and so do the benches against outside
 models.
 
+Later the same day, the two faults that the recordings had shown, both in
+programs that Claude wrote. In programs/i2c_target.s Claude moved one word, so
+that a STOP leads to the wait for the next START, and corrected a sentence of
+the header that claimed too much. For Qi it measured the bits in the two
+recordings, changed the CLKDIV in the header of programs/bmc_rx.s from 1500 to
+1650, and changed the host's reader in mockingbird/bmc.py, which had asked for a
+start bit that is not always there. It wrote the tests for both and added the
+three recordings, which fail on the old programs.
+
+It ran all one-fault versions of both programs again and listed those that no
+test catches, with a reason for each, in verification/wrong-programs/passes. The
+check with two writers had left a question open: whether anything of the I2C
+target that a second session wrote blind,
+verification/two-writers/i2c_target/second.s, should go into this one. Claude
+played the recorded I2C buses into both and answered no, with the reason in
+docs/decisions.md.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 36 new Python tests. 2,895 Python, 63 engine and FIFO and 128 chip tests
+pass, and so do the long runs and the benches against outside models.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still

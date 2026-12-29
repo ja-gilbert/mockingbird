@@ -2905,6 +2905,62 @@
   under "What stays". That header belongs to a third program and gets a pull
   request of its own. No keyboard has been on the chip's pins.
 
+## 12-28-2026 (two faults that the recordings of real devices showed)
+
+- **i2c_target.s lost its place when SCL pulsed between a STOP and the next
+  START.** After a STOP it went on to the next byte and took the pulse for a
+  bit, so the next address came out a bit late. UM10204, 3.1.10, note 4, has
+  every START reset a device's bus logic. SCL pulses there in 6 of 100 small
+  recordings of I2C buses. None of the program's tests had such a pulse.
+- **The cure takes no word, and one address.** A STOP now leads to the loop that
+  waits for a START, by way of the last word of page 0 and the address check. A
+  target set to address 0x01 would pull SDA there after every STOP. UM10204,
+  table 4, reserves 0x01, and no I2C device may answer it. With the one spare
+  word the lost address would be 0x00, the general call, which some devices do
+  answer. No way without a lost address: page 1 is full.
+- **Its header claimed too much.** It said that the target sees a START or STOP
+  at any time while it is not addressed. In the middle of an address byte it
+  does not: the bits before and after count as one byte, and the target misses
+  the transfer in which that byte ends. Where the byte comes out as its own
+  address, it takes wrong bytes, or holds SCL low as in a read for which the
+  host has no byte. The program is the same there as before; the header, the
+  probe's note 16 and a new test say it now.
+- **Qi: all 42 recorded packets are read, where at most 14 were.** The CLKDIV in
+  the header of bmc_rx.s, 1500, had been worked out from USB Power Delivery's
+  and never met a real Qi receiver. Their 1 has its second edge up to 350 us
+  after the first, not 250, and the program looked at the line too early. It is
+  1650 now.
+- **The host's reader for Qi changed too.** Where a preamble's first edge is the
+  middle of a bit, the start bit of a packet's first byte goes missing: in 15
+  of 24 packets of one recording and in 9 of 18 of the other. qi_read() in
+  mockingbird/bmc.py now does without it. So one wrong bit, that start bit read
+  as a 1, no longer makes it refuse a packet; every other one still does.
+- **Three more recordings are tests:** the AD5258 and both Qi receivers, 70 kB.
+  They fail on the old programs.
+- **One-fault versions.** Of 282 of i2c_target.s 220 are caught, and the other
+  62 are listed with a reason in verification/wrong-programs/passes. New tests
+  hold what an older run of them had left open: a count of three pads for two,
+  and the header's times for SDA. Of 140 of bmc_rx.s 134 are caught, one of
+  them only by a recorded Qi receiver, and 6 listed.
+- **The I2C target that a second session wrote blind sees a START or STOP in
+  every bit, and nothing of it goes into this program.** It is
+  verification/two-writers/i2c_target/second.s. Its way is its whole structure:
+  SDA is watched while SCL is high, the CRC register counts the bits, and SCL is
+  held low at every ACK. Played into five of the six recorded buses, both
+  programs give every byte right; the sixth has a device at an odd address,
+  which the second program cannot be set to as it is written. But at 400 kHz,
+  where SCL is low for 1.24 to 1.26 us, the second one still holds SCL at 71 of
+  the recorded rises, so those controllers would have had to wait at every byte.
+  This one holds for 0.72 us at most and at none. The second one is a program
+  for a bus whose controller waits; this one keeps its two limits, stated and
+  held by tests.
+- **Checks that follow.** The new test with the clock pulses joins the I2C
+  target's row in tests/test_late_edges.py and passes under 20 coins. The
+  comparison of verification/two-writers passes unchanged. Row 16 of the probe
+  has the count of versions that run.py makes, so it leaves the list of stale
+  sentences in verification/numbers/check.py, and tests/test_numbers.py counts
+  12 of them.
+
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
 - **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing
