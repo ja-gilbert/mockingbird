@@ -429,7 +429,7 @@ async def clr_clears_rx_ovf_and_a_stop_does_not(dut):
     dut._log.info("V1-068, V0-068: RX_OVF stayed through a stop and went with a CLR")
 
 
-# ---- 8. Host commands 5, 6 and 7
+# ---- 8. Host commands 5 and 7, and command 6 (CFG2) to a register it does not have
 
 IGNORED = """
       SET X, 0x21        ; tick 1
@@ -445,7 +445,9 @@ loop: SETP PIN 0, 1      ; ticks 6, 9, 12 ...   word 5
 # another command. As PROG (1) it would write its data over the loop, because PTR is set to word 5: the loop would
 # run differently after the next start (a PROG to a running engine is ignored anyway, docs/isa-v0.md line 140). As
 # CFG (2) register 1 would start, stop or clear the engine, register 0 would change the tick and register 6 would
-# link the engine to itself, which makes TX_FULL read 1. As PUSH (3) it would put a byte in the TX FIFO and
+# link the engine to itself, which makes TX_FULL read 1. Command 6 is CFG2 since the chip has a second bank of
+# config registers (docs/isa-v1.md, "CRC of 32 bits"): its register 0 is POLYH, and the two frames here go to its
+# registers 1 and 6, which are reserved and ignored. As PUSH (3) it would put a byte in the TX FIFO and
 # TX_EMPTY would drop. As POP (4) it would take 0x21 away and rx_head would read 0xDE.
 TO_STOPPED = ((5, 1, RUN_CLR), (5, 0, 7), (6, 1, RUN_CLR), (6, 6, isa.LINK_EN | 1), (7, 1, RUN_CLR), (7, 0, 0xA5))
 TO_RUNNING = ((5, 1, isa.CTRL_CLR), (5, 0, 7), (6, 1, isa.CTRL_CLR), (6, 6, isa.LINK_EN | 1), (7, 1, isa.CTRL_CLR), (7, 0, 0xA5))
@@ -459,14 +461,16 @@ def loop_changes(first, last):
 
 @cocotb.test(timeout_time=1, timeout_unit="ms")
 async def host_commands_5_6_7_change_nothing(dut):
-    """Six frames with commands 5, 6 and 7 to a stopped engine and six to a
-    running one: each returns the id, the status and rx_head, the stopped
-    engine's pads stay still, the running engine's output keeps toggling on
-    its ticks, and after the next start the program, the tick and both FIFOs
-    are as before (docs/isa-v1.md lines 19 and 20, docs/isa-v0.md lines 144
-    and 145). Holds V1-008, V1-009 and V0-189."""
+    """Six frames with commands 5 and 7, and with command 6 (CFG2) to its
+    reserved registers 1 and 6, to a stopped engine and six to a running
+    one: each returns the id, the status and rx_head, the stopped engine's
+    pads stay still, the running engine's output keeps toggling on its
+    ticks, and after the next start the program, the tick and both FIFOs
+    are as before (docs/isa-v1.md lines 19 and 20 and "CRC of 32 bits",
+    docs/isa-v0.md lines 144 and 145). Holds V1-008, V1-009 and V0-189."""
     div, eng = 25, 1
-    spec = "docs/isa-v1.md lines 19 and 20: commands 5, 6 and 7 are ignored, and the frame still returns the id, the status and rx_head."
+    spec = ("docs/isa-v1.md lines 19 and 20: commands 5 and 7 are ignored, and so is command 6 to a reserved register; "
+            "the frame still returns the id, the status and rx_head.")
     host, pins = await boot(dut, IGNORED, eng=eng, CLKDIV=div)
     await host.cfg("PTR", 5, eng)
     z = await ctrl(host, pins, RUN_CLR, eng)

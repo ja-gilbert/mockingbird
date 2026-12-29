@@ -51,14 +51,19 @@ class SpiHost:
         return (await self.xfer(isa.CMD_STATUS, eng))[1]
 
     async def cfg(self, name, v, eng=0):
-        await self.xfer(isa.CMD_CFG, eng, isa.CFG[name], v)
+        """A config register by its name, of the first bank (CFG) or the second (CFG2, host command 6)."""
+        if name in isa.CFG2:
+            await self.xfer(isa.CMD_CFG2, eng, isa.CFG2[name], v)
+        else:
+            await self.xfer(isa.CMD_CFG, eng, isa.CFG[name], v)
 
     async def load(self, prog, eng=0, **over):
         await self.cfg("PTR", 0, eng)
         for w in prog.words:
             await self.xfer(isa.CMD_PROG, eng, 0, w)
-        for name, v in {**prog.cfg, **over}.items():
-            await self.cfg(name, v, eng)
+        values = {**prog.cfg, **prog.cfg2, **over}
+        for name in sorted(values, key=lambda n: n in isa.CFG2):    # the second bank last: a write to POLY clears POLYH
+            await self.cfg(name, values[name], eng)
 
     async def push(self, byte, eng=0):
         """-> accepted"""
@@ -704,7 +709,7 @@ async def higher_engine_wins_a_pin_conflict(dut):
     pin, n = 5, 40
     host = await reset(dut)
     for eng, level in enumerate((1, 0, 1)):
-        prog = asm.assemble(f"SETP PIN {pin}, {level}\n" * isa.DEPTH)   # no JMP: writes every tick
+        prog = asm.assemble(f"SETP PIN {pin}, {level}\n" * 64)          # no JMP: writes every tick; word 0 follows word 63
         await host.load(prog, eng=eng, CLKDIV=1)
 
     async def levels_after(eng, ctrl):
@@ -1022,7 +1027,7 @@ async def a_drop_beats_the_rx_ovf_clear_in_the_same_clock(dut):
     stays set: a drop is never lost to the clear. Once the engine has stopped,
     the same write clears it."""
     host = await reset(dut)
-    await host.load(asm.assemble("PUSH NOBLOCK\n" * isa.DEPTH), CLKDIV=1)
+    await host.load(asm.assemble("PUSH NOBLOCK\n" * 64), CLKDIV=1)     # word 0 follows word 63
     await host.cfg("CTRL", isa.CTRL_RUN | isa.CTRL_CLR)
     assert await host.status() & isa.ST_RX_OVF
     await host.cfg("CTRL", isa.CTRL_CLR_OVF)                    # RUN = 0: its last clock drops a byte

@@ -34,13 +34,14 @@ REPO = TEST.parent
 GROUPS = ("python", "units", "chip", "long", "outside")
 OUTSIDE = ("swd", "jtag", "onewire", "eeprom")
 # Minutes on 4 cores. These suites start first, and no other takes more than 1.5. One that takes five times as long is stopped.
-SLOW = {"long random": 7, "outside onewire": 5, "outside jtag": 3, "outside swd": 3, "chip test": 2.5, "python test_ps2_tx": 2.5, "long promises": 2}
+SLOW = {"long random": 9, "outside onewire": 5, "outside jtag": 3, "outside swd": 3, "chip test": 2.5, "python test_ps2_tx": 2.5, "long promises": 2}
 
 
 def suites():
     """The command of every suite by its name, which begins with the group. make runs in test/, pytest one folder up."""
     makefile = (TEST / "Makefile").read_text()
     modules = re.search(r"^COCOTB_TEST_MODULES = (test,.*)", makefile, re.M)[1].split(",")
+    modules += re.findall(r"^COCOTB_TEST_MODULES := \$\(COCOTB_TEST_MODULES\),(\w+)$", makefile, re.M)    # a module on a line of its own
     units = re.findall(r"\(\$\(UNIT\),(\w+)\)", makefile)
     return {
         # assembler, reference model and protocol decoders, no simulator
@@ -50,7 +51,7 @@ def suites():
         # the chip through the SPI host port: the modules that a plain `make` runs
         **{f"chip {module}": f"make COCOTB_TEST_MODULES={module}" for module in modules},
         # the random chip test with three seeds, the model compared on every clock
-        "long random": "make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=12,4,3",
+        "long random": "make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=23,1,16",
         "long promises": "make COCOTB_TEST_MODULES=test_promises_long",
         # against Verilog from outside the project: test/opendap/, test/hazard3/, test/sockit_owm/ and Microchip's 24LC256.
         # That one is not in the repository: without it the bench builds and its tests are skipped

@@ -5,13 +5,14 @@ clock, reads MISO, drives the other 13 inputs, and steps a model.Chip beside
 the RTL. The model has no host port, so the bench gives it the effect of each
 frame on the clock on which the port applies it (the rules are at step()).
 
-Random, from random.Random(seed) and nothing else: the 64 words of all four
+Random, from random.Random(seed) and nothing else: the words of all four
 programs (some are 16 random bits, the others are built so that programs stay
 alive and meet on a few favorite pins), the 13 inputs, and the host's traffic
 in rounds: engines stopped, given a few new words and a random subset of the
 config registers and started again, PUSH, POP and STATUS to running engines,
-CFG and PROG frames to running engines, every CTRL value, POLY, the reserved
-commands, links that come and go, frames cut off
+CFG and PROG frames to running engines, every CTRL value, POLY and POLYH
+(host command 6), LAST, the reserved commands, links that come and go, frames
+cut off
 early, frames of up to 70 clocks, stretched frames, gaps, and resets at any
 moment. Some frames are aimed: the bench reads the model's divider and delay
 counter and starts the frame so that its effect lands on the clock of one
@@ -27,10 +28,17 @@ GATES=yes, where the names are a netlist's, and with RANDOM_INSIDE=0.
 
 Counted, from the model's side: the cases in MIN. A case that never comes up
 catches nothing, so a count under its minimum fails the test. The default run
-is one seed and under 3 ms, because the gate-level job runs it; the long run
-(RANDOM_SEEDS=12,4,3) is for RTL, and its first 149,000 clocks are the default
+is one seed and under 4 ms, because the gate-level job runs it; the long run
+(RANDOM_SEEDS=23,1,16) is for RTL, and its first 199,000 clocks are the default
 run. Each has its own minimums, about a fifth of what it reaches, and 0 where
 the default run does not get there.
+
+One engine, picked by the seed, gets all 256 words before it first runs
+and after that any START, LAST and far jump. The other three get 64 words,
+as before 2026-12-29, and stay in them: START below 64, LAST 0 or 63, far
+jumps to words below 64. A word that was never written is x in simulation,
+and loading four whole memories takes 205,000 clocks, more than the default
+run has.
 
 Not covered: a reading of the spec that the model and the RTL share; host
 timing outside the legal limits, and a host that clocks through a reset; a
@@ -40,7 +48,7 @@ at cfg()); a 16-bit divider count that wraps; gate level beyond the default run.
 
 Run from test/:   make                               (the chip bench, this module last)
 alone:            make COCOTB_TEST_MODULES=test_random
-long run:         make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=12,4,3
+long run:         make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=23,1,16
 other seeds:      RANDOM_SEEDS=5,6 (the counts are logged, not checked); RANDOM_CLOCKS=n for another length
 pins only:        add RANDOM_INSIDE=0
 frames, trace:    add RANDOM_DUMP=/some/file (every frame, the last 300 clocks, the counts)
@@ -59,8 +67,8 @@ from cocotb.triggers import FallingEdge
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mockingbird import isa, model  # noqa: E402
 
-DEFAULT_SEEDS, LONG_SEEDS = (12,), (12, 4, 3)   # seed 12 reaches all but one count in 149,000 clocks
-DEFAULT_CLOCKS, LONG_CLOCKS = 149_000, 250_000         # for each seed, after the power-up reset
+DEFAULT_SEEDS, LONG_SEEDS = (23,), (23, 1, 16)  # seed 23 reaches all but one count in 199,000 clocks
+DEFAULT_CLOCKS, LONG_CLOCKS = 199_000, 300_000         # for each seed, after the power-up reset
 SEEDS = tuple(int(s) for s in os.environ.get("RANDOM_SEEDS", "").split(",") if s) or DEFAULT_SEEDS
 CLOCKS = int(os.environ.get("RANDOM_CLOCKS", 0)) or (LONG_CLOCKS if os.environ.get("RANDOM_SEEDS") else DEFAULT_CLOCKS)
 # which minimums count: 0 the default run, 1 the long run, None any other run (counts logged, not checked)
@@ -77,48 +85,56 @@ OTHERS = 0xFFFF & ~(CS | SCK | MOSI)    # the 13 inputs that are not the host's
 LATCH_D = model.Host.LATCH - (4 + 7 * 8)        # 3: status, head and the accept flags are the state after edge A + 3
 APPLY_D = model.Host.APPLY - (4 + 23 * 8)       # 4: a command takes effect at edge B + 4
 C_STATUS, C_PROG, C_CFG, C_PUSH, C_POP = isa.CMD_STATUS, isa.CMD_PROG, isa.CMD_CFG, isa.CMD_PUSH, isa.CMD_POP
+C_CFG2, POLYH = isa.CMD_CFG2, isa.CFG2["POLYH"]
+SMALL = 64                              # words of an engine that is not the big one
 CLKDIV, CTRL, START, SHIFT, JMPPIN, PTR, LINK, POLY = (isa.CFG[n] for n in (
     "CLKDIV", "CTRL", "START", "SHIFT", "JMPPIN", "PTR", "LINK", "POLY"))
 POLYS = (0xA001, 0x8408, 0x4CD1, 0x008C, 0x0048, 0x0014)   # CRC-16, CCITT, CAN, 1-Wire, MMC, USB CRC5
 REG = {v: k for k, v in isa.CFG.items()}
-CMD = ("STATUS", "PROG", "CFG", "PUSH", "POP", "cmd5", "cmd6", "cmd7")
+CMD = ("STATUS", "PROG", "CFG", "PUSH", "POP", "cmd5", "CFG2", "cmd7")
 FAV = (1, 9, 12)                        # favorite pins of the generated OUT and SETP, so that engines meet on one
 RESET_EVERY = (8_000, 40_000)           # clocks from one reset to the next
 OPK, CMDK, CFGK, CTRLK = ([f"{f}.{i}" for i in range(n)] for f, n in (("op", 16), ("cmd", 8), ("cfg", 8), ("ctrl", 8)))
-LOOK = ("pc", "x", "y", "isr", "osr", "crc", "delay", "stalled", "RUN", "CLKDIV", "START", "SHIFT", "JMPPIN",
-        "LINK", "POLY", "PTR", "RX_OVF", "divider", "TX level", "RX level")
+LOOK = ("pc", "x", "y", "isr", "osr", "crc", "delay", "stalled", "RUN", "CLKDIV", "START", "LAST", "SHIFT",
+        "JMPPIN", "LINK", "POLY and POLYH", "PTR", "RX_OVF", "divider", "TX level", "RX level")
 
 # ---- the minimum for every count: (default run, long run), about a fifth of what each reaches
 MIN_SHARE = 0.25                        # instructions completed for each attempt, every engine
 # MIN-BEGIN
 MIN = {
-    "aim.clrovf_drop": (1, 2), "aim.pop_drop": (1, 1), "aim.pop_push": (1, 3), "aim.push_pull": (1, 7),
-    "aim.stop_exec": (2, 14), "case.clkdiv_hi": (1, 8), "case.host_pin": (886, 3293), "case.mov_rop": (262, 427),
-    "case.mov_rsrc": (949, 3325), "case.page1": (11871, 64347), "cfg.0": (4, 28), "cfg.1": (17, 115),
-    "cfg.2": (2, 20), "cfg.3": (1, 7), "cfg.4": (1, 4), "cfg.5": (7, 41), "cfg.6": (5, 23), "cfg.7": (3, 17),
-    "clr.crc": (1, 6), "clr.delay": (2, 18), "clr.link_in": (1, 3), "clr.link_out": (1, 2), "clr.running": (3, 17),
-    "clr.stalled": (1, 10), "cmd.0": (1, 6), "cmd.1": (69, 265), "cmd.2": (42, 258), "cmd.3": (6, 43),
-    "cmd.4": (7, 39), "cmd.5": (1, 4), "cmd.6": (1, 2), "cmd.7": (1, 3), "crc.host_pin": (1, 1),
-    "crc.no_xor": (99, 509), "crc.ones": (63, 313), "crc.ones_above": (0, 1), "crc.ones_narrow": (54, 195),
-    "crc.src0": (80, 272), "crc.src1": (72, 334), "crc.src2": (63, 406), "crc.src3": (18, 171), "crc.xor": (135, 674),
-    "crc.xor_narrow": (121, 414), "crc.zeros": (92, 306), "ctrl.0": (5, 29), "ctrl.1": (3, 23), "ctrl.2": (1, 3),
-    "ctrl.3": (6, 39), "ctrl.4": (1, 6), "ctrl.5": (1, 6), "ctrl.6": (1, 3), "ctrl.7": (1, 3), "frame.cut23": (1, 2),
-    "frame.gap": (8, 47), "frame.long56": (1, 7), "frame.short": (3, 18), "frame.slow": (8, 48),
-    "latch.head_linked": (1, 7), "link.blocked": (3115, 14169), "link.kept": (490, 1731),
-    "link.kept_full": (490, 1719), "link.move": (71, 401), "link.pull": (1, 3), "link.push": (4, 9),
-    "link.self": (30, 202), "link.src_hi": (30, 183), "mov.crch": (43, 209), "mov.crcl": (4, 79),
-    "op.0": (9300, 34642), "op.1": (425, 2052), "op.2": (2277, 9567), "op.3": (2383, 10778), "op.4": (2032, 7883),
-    "op.5": (1391, 5886), "op.6": (2926, 13645), "op.7": (856, 5095), "op.8": (8676, 44042), "op.9": (1337, 9305),
-    "op.10": (284, 2181), "op.11": (394, 2199), "op.12": (621, 1658), "op.13": (345, 1729), "op.14": (357, 1494),
-    "op.15": (391, 1895), "pin.dir_conflict": (42, 503), "pin.out_conflict": (70, 669), "pop.empty": (1, 4),
-    "pop.link": (1, 6), "pop.ok": (5, 27), "prog.after_cmd5": (1, 3), "prog.after_ignored": (1, 2),
-    "prog.running": (1, 4), "prog.stopped": (68, 261), "push.full": (1, 4), "push.link": (1, 1), "push.ok": (5, 35),
-    "rdiff.CLKDIV": (13062, 60266), "rdiff.JMPPIN": (582, 1548), "rdiff.LINK": (3, 10), "rdiff.POLY": (808, 5091),
-    "rdiff.PTR": (52, 155), "rdiff.RX_OVF": (57, 184), "rdiff.SHIFT": (2822, 8531), "rdiff.START": (2, 12),
-    "rst.crc": (1, 3), "rst.mid_frame": (1, 3), "rst.n": (1, 4), "rst.run_alone": (1, 9),
-    "ruse.CLKDIV": (15730, 98419), "ruse.JMPPIN": (664, 2371), "ruse.LINK": (3, 23), "ruse.POLY": (808, 6528),
-    "ruse.PTR": (52, 157), "ruse.SHIFT": (2947, 15503), "ruse.START": (3, 18), "wait.pull": (408, 12249),
-    "wait.push": (12760, 20548), "wait.wait": (11506, 53257), "wrap.31>32": (385, 2193), "wrap.63>0": (383, 2178),
+    "aim.clrovf_drop": (1, 2), "aim.pop_drop": (1, 3), "aim.pop_push": (1, 2), "aim.push_pull": (1, 7),
+    "aim.stop_exec": (1, 13), "case.clkdiv_hi": (0, 4), "case.host_pin": (431, 4823), "case.mov_rop": (50, 660),
+    "case.mov_rsrc": (578, 2990), "cfg2.keeps_poly": (1, 2), "cfg2.other": (1, 3), "cfg2.polyh": (1, 6),
+    "cfg2.wider": (1, 4), "cfg.0": (4, 25), "cfg.1": (20, 115), "cfg.2": (3, 24), "cfg.3": (1, 7), "cfg.4": (1, 5),
+    "cfg.5": (7, 43), "cfg.6": (3, 18), "cfg.7": (1, 18), "clr.crc": (1, 5), "clr.delay": (3, 18),
+    "clr.link_in": (1, 2), "clr.link_out": (1, 2), "clr.running": (4, 17), "clr.stalled": (1, 7), "cmd.0": (1, 8),
+    "cmd.1": (107, 381), "cmd.2": (42, 259), "cmd.3": (10, 48), "cmd.4": (10, 47), "cmd.5": (1, 4), "cmd.6": (2, 10),
+    "cmd.7": (1, 2), "crc.host_pin": (3, 12), "crc.no_xor": (55, 496), "crc.ones": (74, 323),
+    "crc.ones_above": (1, 85), "crc.ones_narrow": (10, 77), "crc.ones_wide": (59, 176), "crc.src0": (22, 311),
+    "crc.src1": (37, 189), "crc.src2": (49, 467), "crc.src3": (16, 87), "crc.swap": (15, 312), "crc.xor": (71, 559),
+    "crc.xor_narrow": (9, 193), "crc.xor_wide": (51, 226), "crc.zeros": (45, 238), "ctrl.0": (5, 28),
+    "ctrl.1": (3, 23), "ctrl.2": (1, 3), "ctrl.3": (7, 39), "ctrl.4": (1, 7), "ctrl.5": (1, 5), "ctrl.6": (1, 4),
+    "ctrl.7": (1, 4), "frame.cut23": (1, 4), "frame.gap": (9, 59), "frame.long56": (1, 7), "frame.short": (4, 23),
+    "frame.slow": (9, 51), "jmpf.bits": (2721, 19585), "jmpf.far": (76, 2204), "jmpf.jumped": (2463, 18011),
+    "jmpf.on": (271, 2607), "last.above": (1105, 8630), "last.jump": (1, 1), "last.then_0": (1, 10),
+    "latch.head_linked": (1, 9), "link.blocked": (5096, 18385), "link.kept": (400, 1685),
+    "link.kept_full": (398, 1683), "link.move": (108, 369), "link.pull": (1, 7), "link.push": (4, 11),
+    "link.self": (12, 111), "link.src_hi": (45, 167), "mov.crch": (32, 1274), "mov.crcl": (13, 1352),
+    "op.0": (3629, 34824), "op.1": (482, 2890), "op.2": (1418, 13929), "op.3": (3896, 11860), "op.4": (1831, 9494),
+    "op.5": (3102, 14197), "op.6": (3640, 20758), "op.7": (1762, 9376), "op.8": (4996, 30671), "op.9": (6692, 16816),
+    "op.10": (2734, 20618), "op.11": (396, 3193), "op.12": (1805, 5052), "op.13": (347, 2811), "op.14": (312, 4394),
+    "op.15": (1314, 3205), "page.0": (8222, 110482), "page.1": (28226, 80762), "page.2": (405, 730),
+    "page.3": (154, 2411), "page.4": (122, 3905), "page.5": (318, 1878), "page.6": (305, 1043), "page.7": (607, 2879),
+    "pin.dir_conflict": (16, 364), "pin.out_conflict": (24, 369), "poly.clears_polyh": (1, 1), "pop.empty": (4, 9),
+    "pop.link": (1, 4), "pop.ok": (5, 31), "prog.after_cmd5": (1, 3), "prog.after_ignored": (1, 2),
+    "prog.running": (1, 6), "prog.stopped": (107, 374), "push.full": (1, 2), "push.link": (1, 3), "push.ok": (9, 39),
+    "rdiff.CLKDIV": (18378, 93338), "rdiff.JMPPIN": (311, 853), "rdiff.LINK": (7, 14), "rdiff.POLY": (5038, 10058),
+    "rdiff.PTR": (89, 272), "rdiff.RX_OVF": (98, 310), "rdiff.SHIFT": (3578, 9877), "rdiff.START": (1, 10),
+    "rst.crc": (1, 5), "rst.mid_frame": (1, 4), "rst.n": (1, 4), "rst.run_alone": (1, 8),
+    "ruse.CLKDIV": (24874, 160086), "ruse.JMPPIN": (861, 2195), "ruse.LINK": (8, 27), "ruse.POLY": (5989, 13522),
+    "ruse.PTR": (89, 275), "ruse.SHIFT": (4808, 21398), "ruse.START": (3, 15), "start.new_last": (1, 4),
+    "wait.pull": (537, 8261), "wait.push": (535, 13598), "wait.wait": (8772, 29124), "wrap.31>32": (307, 1086),
+    "wrap.63>0": (310, 2380), "wrap.63>64": (4, 30), "wrap.255>0": (2, 32),
 }
 # MIN-END
 
@@ -133,35 +149,45 @@ def val(sig):
 
 def inside(dut):
     """The one table of paths inside the RTL. For each engine the registers in the order of LOOK (the two
-    FIFO levels are write pointer less read pointer), and the head of each FIFO. Then the host port's registers."""
+    FIFO levels are write pointer less read pointer), POLYH last, and the head of each FIFO. Then the host
+    port's registers. start is the START register as the host wrote it, LAST in its bits 15:8."""
     u = dut.user_project
     regs, heads = [], []
     for i in range(N):
         g = u.g[i]
         regs.append([g.core.pc, g.core.x, g.core.y, g.core.isr, g.core.osr, g.core.crc, g.core.delay,
                      g.core.stalled, u.run[i], u.clkdiv[i], u.start[i], u.shift[i], u.jmppin[i], u.link[i],
-                     u.poly[i], u.ptr[i], u.rx_ovf[i], g.divcnt, g.txf.wp, g.txf.rp, g.rxf.wp, g.rxf.rp])
+                     u.poly[i], u.ptr[i], u.rx_ovf[i], g.divcnt, g.txf.wp, g.txf.rp, g.rxf.wp, g.rxf.rp,
+                     u.polyh[i]])
         heads.append((g.txf.rdata, g.rxf.rdata))
     port = [getattr(u.host, n) for n in ("sck_d", "sh_in", "sh_out", "cnt", "eng", "latch", "cmd_valid",
                                          "accept_push", "accept_pop")]
     return regs, heads, port
 
 
-def gen_word(r, pc):
+def gen_word(r, pc, top):
     """One program word for address pc. Eight in a hundred are 16 random bits: every opcode, reserved code,
     ignored bit, count and delay. The others are built: short delays, PUSH and PULL nearly always NOBLOCK, no
     JMP to a lower address, OUT and SETP mostly on the favorite pins, WAIT and IN often on the host's own
-    pins, which always move. A host frame takes 196 clocks or more, so a program has to live by itself."""
+    pins, which always move. A host frame takes 196 clocks or more, so a program has to live by itself.
+    top: the engine holds words 0 to top - 1, and no far jump goes beyond them."""
     if r.random() < 0.08:
         w = r.getrandbits(16)
+        if w >> 12 == isa.JMPF:
+            w = w & ~0xFF | (w & 0xFF) % top
         return w & ~0x80 if w >> 12 in (isa.PUSH, isa.PULL) and r.random() < 0.8 else w
     k = r.random()
     dly = 0 if k < 0.85 else r.randrange(1, 4) if k < 0.95 else r.randrange(16)
     junk = r.getrandbits(7) if r.random() < 0.3 else 0      # for the bits the spec calls ignored
-    op = r.choices(range(10), (12, 4, 14, 14, 13, 11, 11, 8, 13, 10))[0]
+    op = r.choices(range(11), (12, 4, 14, 14, 13, 11, 11, 8, 13, 10, 5))[0]
     lo = pc & 31
     if op == isa.JMP and lo == 31:
         op = isa.SET
+    if op == isa.JMPF:                                      # X-- and Y-- on the spot, the others some words on, into
+        cond = r.randrange(8)                               # this page or the next two; one in ten to any word
+        target = (pc if cond in (2, 4) and r.random() < 0.6 else r.randrange(top) if r.random() < 0.1
+                  else (pc + r.randrange(1, 70)) % top)
+        return isa.encode_jmpf(cond, target) | (junk & 1) << 8
     if op == isa.JMP:                                       # forward, or X-- and Y-- on the spot: no built word
         cond = r.randrange(8)                               # goes back, so pc runs on through both pages for good
         arg = cond << 5 | (lo if cond in (2, 4) and r.random() < 0.6 else r.randrange(lo + 1, 32))
@@ -184,7 +210,9 @@ def gen_word(r, pc):
     elif op == isa.SET:
         arg = r.getrandbits(1) << 7 | (r.randrange(128) if r.random() < 0.3 else r.randrange(8))
     elif op == isa.CRC:                                     # a load one time in eight, or the register is mostly 0
-        arg = 0x80 | junk & 0x7E | (r.random() < 0.7) if r.random() < 0.125 else junk & 0x7C | r.randrange(4)
+        # ONES six times in ten, ZEROS two, SWAP with either bit 0 two
+        arg = (0x80 | junk & 0x7C | r.choices((1, 0, 2, 3), (6, 2, 1, 1))[0] if r.random() < 0.15
+               else junk & 0x7C | r.randrange(4))
     else:                                                   # SETP
         arg = ((r.random() < 0.3) << 7 | r.getrandbits(1) << 6 | junk & 0x30
                | (r.choice(FAV) if r.random() < 0.6 else r.randrange(16)))
@@ -216,6 +244,8 @@ class Bench:
     def __init__(self, dut, seed, did, dump):
         self.dut, self.seed, self.did, self.dump = dut, seed, did, dump
         self.r = random.Random(seed)
+        self.big = self.r.randrange(N)  # the engine with all 256 words
+        self.top = [isa.DEPTH if i == self.big else SMALL for i in range(N)]
         self.fall = FallingEdge(dut.clk)
         self.s_uo, self.s_uio, self.s_oe = dut.uo_out, dut.uio_out, dut.uio_oe
         if INSIDE:
@@ -295,7 +325,7 @@ class Bench:
         pins = self.chip.pins
         if self.dump:
             self.tail.append(f"{c} in {inp:04x} rst_n {int(not rst)} out {pins.out:04x} oe {pins.oe:02x}" + "".join(
-                f" | pc {e.pc} x {e.x} y {e.y} isr {e.isr} osr {e.osr} crc {e.crc:04x} dly {e.delay} st {int(e.stalled)} "
+                f" | pc {e.pc} x {e.x} y {e.y} isr {e.isr} osr {e.osr} crc {e.crc:08x} dly {e.delay} st {int(e.stalled)} "
                 f"run {int(e.run)} div {e.cnt} tx {len(e.tx)} rx {len(e.rx)}" for e in self.chip.engines))
         if self.quiet:                  # power-up: in a gate-level simulation the first edges come out of X
             self.quiet -= 1
@@ -389,30 +419,48 @@ class Bench:
         if op == isa.MOV and arg >> 5 <= 3 and arg >> 3 & 3 <= 2 and arg & 7 == 5:     # the reserved source: a NOP (e14),
             did["case.mov_rsrc"] += (e.x, e.y, e.isr, e.osr)[arg >> 5] != 0    # seen where the register is not 0
         if op == isa.MOV and arg >> 5 <= 3 and arg >> 3 & 3 == 3 and arg & 7 != 5:     # the reserved operation (e13):
-            reg = (e.x, e.y, e.isr, e.osr, 0, None, e.crc & 0xFF, e.crc >> 8)  # a NOP, seen where a copy would
+            reg = (e.x, e.y, e.isr, e.osr, 0, None, e.crc & 0xFF, e.crc >> 8 & 0xFF)   # a NOP, seen where a copy would
             did["case.mov_rop"] += reg[arg >> 5] != reg[arg & 7]               # change the register
         if op == isa.MOV and arg >> 5 <= 3 and arg >> 3 & 3 <= 2 and arg & 7 >= 6:     # a byte of the CRC register that
-            did["mov.crcl" if arg & 7 == 6 else "mov.crch"] += e.crc & 0xFF != e.crc >> 8    # is not the other one
+            did["mov.crcl" if arg & 7 == 6 else "mov.crch"] += e.crc & 0xFF != e.crc >> 8 & 0xFF   # is not the other one
         if op == isa.CRC:
             self.use(i, "POLY")
             top = e.poly.bit_length()   # the width that POLY gives the register
-            if arg >> 7:
+            if arg >> 7 and arg & 2:    # SWAP, seen where the halves differ and ONES would give another value
+                did["crc.swap"] += e.crc != crc0 and e.crc != isa.crc_ones(e.poly)
+            elif arg >> 7:
                 did["crc.ones" if arg & 1 else "crc.zeros"] += e.crc != crc0
                 did["crc.ones_narrow"] += arg & 1 and 0 < top < 16 and e.crc != crc0
+                did["crc.ones_wide"] += arg & 1 and top > 16 and e.crc != crc0
                 did["crc.ones_above"] += arg & 1 and crc0 >> top > 0
             elif e.poly:
                 xor = e.crc != crc0 >> 1
                 did[f"crc.src{arg & 3}"] += xor or crc0 > 1     # the register moved
                 did["crc.xor"] += xor
                 did["crc.xor_narrow"] += xor and top < 16
+                did["crc.xor_wide"] += xor and top > 16
                 did["crc.no_xor"] += not xor and crc0 > 1
                 did["crc.host_pin"] += arg & 3 == 2 and 5 <= e.jmppin <= 7 and xor != crc0 & 1
-        if pc0 >= 32:
-            did["case.page1"] += 1
+        did[f"page.{pc0 >> 5}"] += 1
+        # ---- pc + 1, the last word and the far jump. e.last is the value this instruction had: a START write of
+        #      this edge comes after it (apply()).
+        plus1 = (pc0 + 1) % isa.DEPTH
+        moved = e.pc != (0 if pc0 == e.last else plus1)     # a jump that went somewhere else
+        if op == isa.JMPF:
+            did["jmpf.jumped" if moved else "jmpf.on"] += 1
+            did["jmpf.far"] += moved and e.pc >> 5 != pc0 >> 5
+            did["jmpf.bits"] += word >> 8 & 15 > 0 and e.delay == 0    # no delay, whatever bits 11:8 are
         if pc0 == 31:
             did["wrap.31>32"] += e.pc == 32
         elif pc0 == 63:
-            did["wrap.63>0"] += e.pc == 0
+            did["wrap.63>0"] += e.pc == 0 and e.last == 63
+            did["wrap.63>64"] += e.pc == 64                 # LAST is not 63: the big engine
+        elif pc0 == isa.DEPTH - 1:
+            did["wrap.255>0"] += e.pc == 0 and e.last != pc0
+        if pc0 == e.last and e.last not in (63, isa.DEPTH - 1):
+            did["last.then_0"] += e.pc == 0 and not moved
+            did["last.jump"] += moved
+        did["last.above"] += pc0 > e.last and e.pc == plus1 != 0
         pin_jmp = op == isa.JMP and arg >= 0xC0
         if pin_jmp:                     # an instruction that reads a 1 on input 5, 6 or 7
             did["case.host_pin"] += 5 <= e.jmppin <= 7 and s2 >> e.jmppin & 1
@@ -445,8 +493,9 @@ class Bench:
                 for h in hs:
                     val(h)
                 raise
-            got = (*g[:18], g[18] - g[19] & 31, g[20] - g[21] & 31)
-            want = (e.pc, e.x, e.y, e.isr, e.osr, e.crc, e.delay, e.stalled, e.run, e.clkdiv, e.start,
+            got = (*g[:10], g[10] & 0xFF, isa.last_of(g[10]), *g[11:14], g[14] | g[22] << 16, *g[15:18],
+                   g[18] - g[19] & 31, g[20] - g[21] & 31)
+            want = (e.pc, e.x, e.y, e.isr, e.osr, e.crc, e.delay, e.stalled, e.run, e.clkdiv, e.start, e.last,
                     e.out_right | e.in_right << 1, e.jmppin, e.link, e.poly, e.ptr, e.rx_ovf, e.cnt, len(e.tx),
                     len(e.rx))
             if got != want:
@@ -624,6 +673,8 @@ class Bench:
                 if v & (isa.CTRL_CLR | isa.CTRL_CLR_OVF):
                     self.diff[i].discard("RX_OVF")
             else:                       # POLY is register 7: no number is left that the model ignores
+                did["poly.clears_polyh"] += reg == POLY and e.poly >> 16 > 0
+                did["start.new_last"] += reg == START and isa.last_of(data) != e.last and e.run
                 e.host_cfg(reg, data)
                 self.fresh[i].discard(REG.get(reg))
                 self.diff[i].discard(REG.get(reg))
@@ -631,6 +682,15 @@ class Bench:
                     self.links = any(x.link & isa.LINK_EN for x in self.chip.engines)
                 elif reg == PTR:
                     self.ign[i] = 0
+            self.touched[i] = True
+        elif cmd == C_CFG2:             # the second bank: register 0 is POLYH, a write to the others is ignored
+            did["cfg2.polyh" if reg == POLYH else "cfg2.other"] += 1
+            did["cfg2.wider"] += reg == POLYH and data > 0 and e.poly >> 16 == 0
+            did["cfg2.keeps_poly"] += reg == POLYH and e.poly & 0xFFFF > 0 and data != e.poly >> 16
+            e.host_cfg2(reg, data)
+            if reg == POLYH:
+                self.fresh[i].discard("POLY")
+                self.diff[i].discard("POLY")
             self.touched[i] = True
         elif cmd == 5:                  # reserved for PEEK in isa-v0, and isa-v1 does not add it: nothing happens
             self.ign[i] |= 2
@@ -666,10 +726,34 @@ class Bench:
             return      # FINDING 1 of stage 2, kept out: CLKDIV lowered under a running divider (RTL and model differ)
         yield frame(C_CFG, i, reg, data, fast=fast)
 
-    def cfg_data(self, reg):
-        """16 random bits for a config register. CLKDIV mostly 0 to 7, so that engines meet on a clock."""
+    def start_data(self, i, a=None):
+        """16 bits for START of engine i: the start word a, or any, and LAST above it. The big engine: LAST
+        0, 63 or 255, some words past the start, or any word. The others: a start below SMALL, and LAST 0 or
+        63, which are the same last word."""
+        r = self.r
+        if i != self.big:
+            return r.choice((0, 63)) << 8 | (r.randrange(SMALL) if a is None else a)
+        e = self.chip.engines[i]
+        a = r.randrange(isa.DEPTH) if a is None else a
+        near = e.pc if e.run else a     # a running engine comes by a last word that is a little ahead of it
+        k = r.random()
+        return (r.choice((0, 63, 255, 255)) if k < 0.35 else (near + r.randrange(3, 60)) % isa.DEPTH if k < 0.8
+                else r.randrange(isa.DEPTH)) << 8 | a
+
+    def polyh_data(self):
+        """16 bits for POLYH: random ones of every width, one bit, Ethernet's and CRC-32C's, CAN FD's, or 0."""
         r = self.r
         v = r.getrandbits(16)
+        return r.choice((v, v >> r.randrange(16), v >> r.randrange(16), 1 << r.randrange(16), 0xEDB8, 0x82F6, 1,
+                         0x13, 0xFFFF, 0))
+
+    def cfg_data(self, reg, i):
+        """16 random bits for a config register of engine i. CLKDIV mostly 0 to 7, so that engines meet on a
+        clock."""
+        r = self.r
+        v = r.getrandbits(16)
+        if reg == START:
+            return self.start_data(i)
         if reg == CLKDIV:
             k = r.random()
             return r.randrange(2) if k < 0.6 else r.randrange(2, 8) if k < 0.85 else r.randrange(8, 40) if k < 0.92 \
@@ -684,21 +768,26 @@ class Bench:
         return v
 
     def load(self):
-        """After power-up: all 64 words of every engine before it first runs (an unwritten word is X in
-        simulation), at the fastest timing. PTR is at its reset value and comes round to it again. An engine
-        that is loaded starts, and gets a frame now and then while the others load."""
+        """After power-up: every word an engine can reach before it first runs (an unwritten word is X in
+        simulation), at the fastest timing: all 256 of the big engine, where PTR comes round to its reset
+        value again, and the first SMALL of the others. An engine that is loaded starts, and gets a frame now
+        and then while the others load."""
         r, engs = self.r, self.chip.engines
         for n, i in enumerate(r.sample(range(N), N)):
-            for a in range(isa.DEPTH):
-                w = gen_word(r, a)
-                if a % 8 == 3:          # every reserved opcode, 10 to 15, is in every program
-                    w = isa.encode(10 + (a // 8 + i) % 6, r.randrange(3), r.getrandbits(8))
+            for a in range(self.top[i]):
+                w = gen_word(r, a, self.top[i])
+                if a % 8 == 3:          # every reserved opcode, 11 to 15, is in every program
+                    w = isa.encode(11 + (a // 8 + i) % 5, r.randrange(3), r.getrandbits(8))
                 elif a % 16 == 6:       # and so are CRC ONES, a CRC source and a MOV from each byte of the register
                     k, mov = (a // 16 + i) % 4, r.randrange(4) << 5 | r.randrange(3) << 3
-                    w = isa.encode(*((isa.CRC, 0, 0x81 | r.getrandbits(6) << 1), (isa.MOV, 0, mov | 6),
+                    w = isa.encode(*((isa.CRC, 0, 0x81 | r.getrandbits(5) << 2), (isa.MOV, 0, mov | 6),
                                      (isa.CRC, 0, r.getrandbits(5) << 2 | r.randrange(4)), (isa.MOV, 0, mov | 7))[k])
                 elif a == 41:           # and one CRC ZEROS
-                    w = isa.encode(isa.CRC, 0, 0x80 | r.getrandbits(6) << 1)
+                    w = isa.encode(isa.CRC, 0, 0x80 | r.getrandbits(5) << 2)
+                elif a % 64 == 57:      # and a CRC SWAP, with either bit 0
+                    w = isa.encode(isa.CRC, 0, 0x82 | r.getrandbits(5) << 2 | r.getrandbits(1))
+                elif a % 64 == 29:      # and a far jump some words on, into the next page
+                    w = isa.encode_jmpf(r.choice((0, 0, 1, 3, 5, 6, 7)), (a + r.randrange(4, 40)) % self.top[i])
                 elif a % 16 == 13:      # and a MOV from the reserved source, 5
                     w = isa.encode(isa.MOV, 0, r.randrange(4) << 5 | r.randrange(3) << 3 | 5)
                 yield frame(C_PROG, i, r.randrange(8), w, fast=True)
@@ -713,7 +802,7 @@ class Bench:
         r = self.r
         if not alone:
             for reg in r.sample((CLKDIV, START, SHIFT, JMPPIN, POLY), r.randrange(0, 3)):
-                yield from self.cfg(i, reg, self.cfg_data(reg), fast=True)
+                yield from self.cfg(i, reg, self.cfg_data(reg, i), fast=True)
         yield frame(C_CFG, i, CTRL, self.junk(1 if alone else r.choice((1, 3))), fast=True)
 
     def care(self, skip=(), fast=False):
@@ -743,21 +832,31 @@ class Bench:
             i = min(range(N), key=lambda j: (engs[j].run and not engs[j].stalled, self.renewed[j]))
         e, self.renewed[i] = engs[i], self.c
         yield frame(C_CFG, i, CTRL, self.junk(r.choice((0, 0, 2, 4, 6))))
+        top = self.top[i]
         for a in sorted(self.traps[i]):
-            w = gen_word(r, a)
-            yield frame(C_CFG, i, PTR, r.getrandbits(10) << 6 | a)
+            w = gen_word(r, a, top)
+            yield frame(C_CFG, i, PTR, r.getrandbits(8) << 8 | a)
             yield frame(C_PROG, i, r.randrange(8), w)
             if e.mem[a] == w:           # else the frame was cut off, or the engine runs: next time
                 self.traps[i].discard(a)
         if e.stalled and e.mem[e.pc] >> 12 in (isa.PUSH, isa.PULL):
-            yield frame(C_CFG, i, PTR, r.getrandbits(10) << 6 | e.pc)
-            yield frame(C_PROG, i, r.randrange(8), gen_word(r, e.pc))
+            yield frame(C_CFG, i, PTR, r.getrandbits(8) << 8 | e.pc)
+            yield frame(C_PROG, i, r.randrange(8), gen_word(r, e.pc, top))
         if r.random() < 0.6:
             yield frame(C_CFG, i, PTR, r.getrandbits(16))
         for _ in range(r.randrange(0, 6)):
-            yield frame(C_PROG, i, r.randrange(8), gen_word(r, e.ptr))
-        for reg in r.sample((CLKDIV, START, SHIFT, JMPPIN, LINK, POLY, POLY), r.randrange(0, 4)) + [CLKDIV] * clkdiv:
-            yield from self.cfg(i, reg, self.cfg_data(reg))
+            yield frame(C_PROG, i, r.randrange(8), gen_word(r, e.ptr, top))
+        for reg in r.sample((CLKDIV, START, SHIFT, JMPPIN, LINK, POLY, POLY, None), r.randrange(0, 4)) + [CLKDIV] * clkdiv:
+            if reg is None:             # POLYH, in the second bank; after a POLY write it makes the CRC wide
+                yield frame(C_CFG2, i, POLYH, self.polyh_data())
+            else:
+                yield from self.cfg(i, reg, self.cfg_data(reg, i))
+        if i == self.big and r.random() < 0.85 and e.last not in (63, isa.DEPTH - 1):
+            a = e.last                  # aimed: a jump at the last word, which goes first when it is taken
+            cond, to = r.randrange(8), (a + r.randrange(2, 40)) % isa.DEPTH
+            yield frame(C_CFG, i, PTR, r.getrandbits(8) << 8 | a)
+            yield frame(C_PROG, i, r.randrange(8), isa.encode_jmpf(cond, to) if r.random() < 0.5
+                        else isa.encode(isa.JMP, 0, cond << 5 | r.randrange(32)))
         if r.random() < 0.95:
             yield frame(C_CFG, i, CTRL, self.junk(r.choice((1, 3, 3, 3, 5, 7))))
 
@@ -767,7 +866,12 @@ class Bench:
         r = self.r
         self.turn += 1
         yield frame(5 + self.turn % 3, r.randrange(N), r.randrange(8), r.getrandbits(16))
-        yield frame(C_CFG, r.randrange(N), POLY, self.cfg_data(POLY))
+        if r.random() < 0.7:            # LAST under the running big engine, and a START for its next CLR
+            yield frame(C_CFG, self.big, START, self.start_data(self.big))
+        i = r.randrange(N)
+        yield frame(C_CFG, i, POLY, self.cfg_data(POLY, i))
+        if r.random() < 0.6:            # the upper half after the lower one, or a write that the bank ignores
+            yield frame(C_CFG2, i, POLYH if r.random() < 0.8 else r.randrange(1, 8), self.polyh_data())
         for _ in range(r.randrange(4, 11)):
             k, i = r.random(), r.randrange(N)
             if k < 0.35:
@@ -778,13 +882,15 @@ class Bench:
                 yield frame(C_STATUS, i, r.randrange(8), r.getrandbits(16))
             elif k < 0.72:
                 reg = r.choice((CLKDIV, START, SHIFT, JMPPIN, PTR, LINK, POLY))
-                yield from self.cfg(i, reg, self.cfg_data(reg))
+                yield from self.cfg(i, reg, self.cfg_data(reg, i))
             elif k < 0.82:
                 yield frame(C_CFG, i, CTRL, self.junk(r.choice((0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 7, 7))))
             elif k < 0.93:
                 yield frame(r.choice((5, 6, 7)), i, r.randrange(8), r.getrandbits(16))
+            elif k < 0.97:
+                yield frame(C_CFG, i, POLY, self.cfg_data(POLY, i))
             else:
-                yield frame(C_CFG, i, POLY, self.cfg_data(POLY))
+                yield frame(C_CFG2, i, POLYH, self.polyh_data())
         yield from self.ptr_trick(r.randrange(N), self.turn % 2)
 
     def ptr_trick(self, i, cmd5):
@@ -793,12 +899,13 @@ class Bench:
         wrong place is then the first one executed."""
         r, e = self.r, self.chip.engines[i]
         if r.random() < 0.6:
-            yield frame(C_CFG, i, PTR, r.getrandbits(10) << 6 | e.start)
-        yield frame(C_PROG if e.run and not cmd5 else 5, i, r.randrange(8), gen_word(r, e.ptr))
+            yield frame(C_CFG, i, PTR, r.getrandbits(8) << 8 | e.start)
+        yield frame(C_PROG if e.run and not cmd5 else 5, i, r.randrange(8), gen_word(r, e.ptr, self.top[i]))
         yield frame(C_CFG, i, CTRL, self.junk(r.choice((0, 4))))
-        yield frame(C_PROG, i, r.randrange(8), gen_word(r, e.ptr))
-        if r.random() < 0.5:
-            yield frame(C_CFG, i, START, r.getrandbits(10) << 6 | (e.ptr - 1) % isa.DEPTH)
+        yield frame(C_PROG, i, r.randrange(8), gen_word(r, e.ptr, self.top[i]))
+        a = (e.ptr - 1) % isa.DEPTH
+        if r.random() < 0.5 and a < self.top[i]:            # not into words that were never written
+            yield frame(C_CFG, i, START, self.start_data(i, a))
         yield frame(C_CFG, i, CTRL, self.junk(3))
 
     def link_round(self):
@@ -858,7 +965,7 @@ class Bench:
         """Stop engine i, load a loop (pump_words) at a random address, START there, CLKDIV div, and with go
         start it from a CLR. Every frame whole and at the fastest timing. -> the address"""
         r = self.r
-        a = r.choice((0, 32)) + r.randrange(27)
+        a = r.randrange(self.top[i] // 32) * 32 + r.randrange(27)       # LAST becomes 63: no loop holds word 63
         self.traps[i].add(a + len(pump_words(kind, a)) - 1)     # renew() takes the loop's JMP out again
         yield frame(C_CFG, i, CTRL, 0, fast=True)
         yield frame(C_CFG, i, PTR, a, fast=True)
