@@ -29,6 +29,8 @@ PPM = (-300, 0, 300)                                    # the header's 0.03 %; t
 MOVED, TOO_FAR = 8.2, 8.4                               # ns, the header's limit and just above it
 SPEED = 0.02                                            # the header's limit for the sender's speed, with edges that are in place
 LONGEST, LATE = 150, 115                                # bytes: popped at full speed, and with a host that comes after the end
+AFTER = {64: (168, 164.5), LONGEST: (380, 376)}           # us after a frame of so many bytes that the host pops: from when the next one is heard, and until when it is not
+PAIR = 157                                              # bytes: two frames after the shortest gap, with the host's byte pushed before them
 LEFT = asm.assemble("PUSH NOBLOCK\n" * 64)               # what another program may have left behind this one
 
 
@@ -349,6 +351,39 @@ class Queue:
             self.chip.clock()
         return bytes(host.rx), {after - before for before, after in zip(when, when[1:])}
 
+    def follow(self, line, host_from, clocks, ahead=0):
+        """One host on the port, a frame of 196 clocks for each thing it does.
+        It pops engine 3, and after a POP that finds nothing behind a byte it
+        pushes a byte to engine 0. ahead: it pushes so many before the line
+        begins, and none later -> the bytes, cut where a POP found nothing."""
+        levels = iter(ethernet.sampled(line, clocks + model.Host.FRAME, NS))
+
+        def frame(engine, act, needs=0):
+            for t in range(model.Host.FRAME):
+                if t == model.Host.LATCH:
+                    ok = self.chip.engines[engine].status() & needs == needs
+                if t == model.Host.APPLY:
+                    done = act(self.chip.engines[engine]) if ok else None
+                self.chip.set_input(RX, next(levels))
+                self.chip.clock()
+            return done
+
+        for _ in range(host_from):
+            self.chip.set_input(RX, next(levels))
+            self.chip.clock()
+        for _ in range(ahead):
+            assert frame(0, lambda e: e.push(0))
+        cut = [b""]
+        while len(self.chip.trace) < clocks:
+            byte = frame(3, lambda e: e.pop(), isa.ST_RX_VALID)
+            if byte is not None:
+                cut[-1] += bytes([byte])
+            elif cut[-1]:
+                cut.append(b"")
+                if not ahead:
+                    assert frame(0, lambda e: e.push(0))
+        return cut[:-1] if cut[-1] == b"" else cut
+
     def lost_some(self):
         return bool(self.chip.engines[0].status() & isa.ST_RX_OVF)
 
@@ -384,3 +419,41 @@ def test_a_host_that_comes_late():
         q, data = Queue(), random_frame(length)
         got, _ = q.hear(on_the_line(data), (length + 12) * 48, (length + 12) * (48 + model.Host.FRAME))
         assert (got == data) is whole and q.lost_some() is not whole and got[:LATE] == data[:LATE]
+
+
+@pytest.mark.parametrize("length", AFTER)
+def test_what_follows_a_frame_that_it_received(length):
+    """The line brings a byte in 48 clocks and the host takes one in 196, so
+    48 of 64 bytes still wait when the frame is over, and the POP that finds
+    nothing comes late. Only then does the host push its byte. A frame that
+    begins 168 us after the end of the first is heard, wherever the host's
+    frames are. One that begins 164.5 us after it, or after the shortest gap,
+    is lost without a byte, and the frame after that is whole. After 150
+    bytes it is 380 and 376 us."""
+    first, lost, heard = random_frame(length, 1), random_frame(64, 2), random_frame(64, 3)
+    hears, deaf = AFTER[length]
+    end = 600 + (8 + length) * 800
+    for host_from in range(0, model.Host.FRAME, 7 if length == 64 else 28):
+        for us, follows in ((hears, None), (deaf, lost), (ethernet.GAP_NS / 1000, lost)):
+            line = on_the_line(first) + on_the_line(follows or heard, end + 1000 * us)
+            if follows:
+                line += on_the_line(heard, max(line[-1][0] + ethernet.GAP_NS, end + 1000 * hears))
+            q = Queue()
+            got = q.follow(line, host_from, int(line[-1][0] / NS) + 66 * model.Host.FRAME)
+            assert got == [first, heard] and not q.lost_some(), f"the host began at clock {host_from}, the next frame {us} us after the first: {[len(g) for g in got]} bytes"
+
+
+def test_a_byte_that_the_host_pushes_before_the_frame():
+    """Two bytes let two frames in, and the second is heard after the shortest
+    gap. But the host is still popping the first then, so no POP finds nothing
+    between them: the bytes of both come in one piece, which only their
+    content cuts. The queue has to hold both: 157 bytes get through, 159 do
+    not."""
+    for length, whole in ((PAIR - 64, True), (PAIR - 62, False)):
+        first, second = random_frame(length, 1), random_frame(64, 2)
+        line = on_the_line(first) + on_the_line(second, 600 + (8 + length) * 800 + ethernet.GAP_NS)
+        for host_from in range(0, model.Host.FRAME, 28):
+            q = Queue()
+            got = q.follow(line, host_from, int(line[-1][0] / NS) + (length + 76) * model.Host.FRAME, ahead=2)
+            assert (got == [first + second] and not q.lost_some()) is whole, f"{length} and 64 bytes, the host began at clock {host_from}: {[len(g) for g in got]}"
+            assert got[0][:length] == first

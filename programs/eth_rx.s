@@ -28,8 +28,10 @@
 ; Engine 0 pushes the bytes of a frame, least significant bit first, from the
 ; destination address to the check sequence (FCS), which is the host's to
 ; check. A frame may end with up to 7 bits too many. They come as one more
-; byte, so a host that finds the FCS wrong tries without the last byte. The
-; other engines make the queue longer:
+; byte, so a host that finds the FCS wrong tries without the last byte. A
+; frame of less than 64 bytes, which a receiver drops, comes like any other,
+; and so does what is left of one that breaks off: to drop them is the
+; host's. The other engines make the queue longer:
 ;
 ;   engine  START      LINK        part
 ;   0       start, 0   0           receives
@@ -42,12 +44,19 @@
 ; for a line that another port keeps up. The second table is a port.
 ;
 ; The line brings a byte in 48 clocks and the host port needs 196 to take
-; one. A frame of up to 150 bytes gets through if the host pops from its first
-; byte on with the port at its fastest, and one of up to 115 if it comes late.
-; From a sender that is 2 % fast it is one byte less. A longer one loses
-; bytes and sets RX_OVF in engine 0. The frame is over when a POP finds
-; nothing. The program then waits, and hears the next frame only after the
-; host has pushed one byte, whatever it is, to engine 0.
+; one. A frame of up to 150 bytes gets through if the host pops from its
+; first byte on with the port at its fastest, and one of up to 115 if it
+; comes late. From a sender that is 2 % fast it is one byte less. A longer
+; one loses bytes and sets RX_OVF in engine 0. The frame is over when a POP
+; finds nothing. The program waits from the frame's end on, and hears the
+; next frame only after the host has pushed one byte, whatever it is, to
+; engine 0. That POP comes late, by 2.5 us for each byte of the frame,
+; because the host is slower than the line. So the chip hears a frame that
+; begins 168 us after the end of one of 64 bytes, or 380 us after one of 150,
+; and loses one that begins earlier, where the gap between two frames may be
+; 9.6 us. A host that pushes two bytes before a frame hears two frames 9.6 us
+; apart, but no POP finds nothing between them: their bytes come in one
+; piece, 157 at most, and only the content says where the first ends.
 ;
 ; With eth_tx.s in engines 1 to 3 the chip sends and receives, one at a time,
 ; and no program is loaded again:
@@ -70,10 +79,11 @@
 ;
 ; Listening, engine 3 sends link pulses, the host pops engine 2, and a frame
 ; may have 107 bytes, one less from a sender that is 2 % fast, or 82 if the
-; host comes late. After a frame of its own, and with a host that turns at
-; once, the chip hears one that begins 15.5 us after EN fell, or later. The
-; gap between two frames may be 9.6 us, so an answer that comes at once is
-; lost. Nothing notices a collision.
+; host comes late. After a frame that came in, the byte for engine 0 and the
+; 168 us are as above. After a frame of its own, and with a host that turns
+; at once, the chip hears one that begins 15.5 us after EN fell, or later.
+; The gap between two frames may be 9.6 us, so an answer that comes at once
+; is lost. Nothing notices a collision.
 ;
 ; RX is a logic level and low while the line is idle: a port needs a
 ; transformer and a line receiver in front of it.

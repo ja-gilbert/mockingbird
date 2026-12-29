@@ -23,6 +23,7 @@ LISTENING = ((0, 0), (40, 4), (40, 5), (48, 0))         # START and LINK of the 
 SENDING = ((28, 0), (40, 4), (0, 5), (32, 6))
 NS = 1000 / 60                                          # one clock
 LONGEST, WAITING = 107, 82                              # bytes, listening: with a host that pops at once, and that comes after the end
+AGAIN, DEAF = 168, 164.5                                # us after a frame of 64 bytes that came in: from when the next one is heard, and until when it is not
 RUN_CLR = isa.CTRL_RUN | isa.CTRL_CLR
 
 
@@ -200,6 +201,27 @@ def test_a_frame_that_the_host_gives_up():
         assert p.receive() == b""
         p.arrives(data)
         assert p.receive() == data
+
+
+def test_two_frames_come_in_without_a_turn():
+    """After the POP that found nothing the host pushes a byte to engine 0, as
+    the header of eth_rx.s says, and the chip listens again. That POP comes
+    late, because the host is slower than the line: a frame that begins 168 us
+    after the end of one of 64 bytes is heard, one that begins 164.5 us after
+    it is lost without a byte, and the frame after that is whole."""
+    first, lost, heard = a_frame(64, 7), a_frame(64, 8), a_frame(64, 9)
+    for place in range(0, model.Host.FRAME, 14):
+        for us, follows in ((AGAIN, None), (DEAF, lost)):
+            p = Port()
+            p.arrives(first, 300 + place)
+            end = p.line[0][0] + 72 * 800
+            p.line += ethernet.changes(ethernet.line(follows or heard, 1), end + 1000 * us)
+            if follows:
+                p.line += ethernet.changes(ethernet.line(heard, 1), p.line[-1][0] + ethernet.GAP_NS)
+            assert p.receive() == first
+            assert p.frame(0, lambda e: e.push(0))
+            assert p.receive() == heard, f"place {place}, the next frame {us} us after the first"
+            assert p.frame(0, lambda e: e.push(0)) and p.receive() == b""
 
 
 @pytest.mark.parametrize("length", [LONGEST, LONGEST + 2])
