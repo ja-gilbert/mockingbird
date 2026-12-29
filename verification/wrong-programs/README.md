@@ -38,8 +38,10 @@ good one, only a reader can tell.
 
 | Program | Wrong versions | Caught | Pass, listed with a reason |
 |---|---|---|---|
+| bmc_rx.s | 140 | 134 | 6 |
 | eth_rx.s | 157 | 147 | 10 |
 | eth_tx.s | 234 | 215 | 19 |
+| i2c_target.s | 282 | 220 | 62 |
 | link_pulse.s | 36 | 36 | 0 |
 | pdm_rx.s | 54 | 52 | 2 |
 | ps2_rx.s | 66 | 58 | 8 |
