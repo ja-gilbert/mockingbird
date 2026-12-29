@@ -1565,3 +1565,32 @@ Totals for the CRC instruction, from the review: 1913 Python, 26 engine, 6 FIFO
 and 114 chip tests pass, and so do the long runs and the benches against outside
 models. For the setting: the 26 engine tests again. The other suites run on
 GitHub with the push.
+
+## 12-29-2026
+
+The memory change: what Claude wrote before the RTL. On 12-28 I asked whether
+program memory in IHP's macros was still in reach. A cloud session of Claude
+made trial layouts in a scratch copy, with a stand-in of its own for src/, and
+reported that four macros of 256 words fit and close timing. I decided on that
+to do it. The figures are in docs/decisions.md under this date.
+
+A second cloud session then wrote what the change needs around the RTL: the
+four new sections of docs/isa-v1.md, the changes to the model and the
+assembler, the engine and chip tests, a script that puts the macro settings
+into src/config.json and info.yaml, a brief that says what the RTL has to do
+and not how, and the prompts for a review. It tested all of this against a
+second stand-in of its own. The session of the layout trial wrote
+verification/layout and its job. The four files that feed the macros with
+power and IHP's model of the macro in test/sram_model are Tiny Tapeout's and
+IHP's, unchanged.
+
+I have seen neither stand-in, and no RTL of Claude's for this change.
+
+The RTL is not written as this entry goes in. The next entry says how it was
+written and what help I had with it. I ran the settings script myself.
+
+Claude drafted this entry and the one in docs/decisions.md, and its script
+added them to the two files.
+
+Before the RTL the tests of the model and the assembler pass. The engine
+tests and the new chip tests fail until the RTL is in.

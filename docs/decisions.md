@@ -2570,3 +2570,64 @@
 - **Still not checked.** Precheck and gate level with the setting: this branch's
   run is the first. The pattern goes by the names of the pads. If the process
   files rename them, the fault can come back, as loud as before.
+
+## 12-29-2026 (program memory in four macros, far jump, 32-bit CRC)
+
+- **The freeze is opened a second time, for the program memory.** Each engine
+  gets one of IHP's memory macros, RM_IHPSG13_1P_256x16_c2_bm_bist, in place of
+  64 words in flip-flops. With it come a far jump and a CRC of 32 bits. It
+  closes again when this branch is merged. Main keeps the chip of the tag
+  chip-v1 until then.
+- **Why.** The four flip-flop memories take about 486,000 um2, two fifths of
+  the core, for 64 words each. One macro is 28,127 um2 and holds 256. The
+  competition page says that SRAM can be more area-efficient for instruction
+  memory and allows IHP's macros. Programs that did not fit can now be
+  written: a CAN or USB sender with its CRC inside needs about 70 words.
+- **Nothing moves in time.** The macro reads at a clock edge, a clock later
+  than flip-flops read. So the engine gives the address one clock ahead, as a
+  new output, fetch: the value pc has after the coming edge. Every instruction
+  executes in the clock it did before, and a host and a program written for 64
+  words work unchanged. The full text is in four new sections at the end of
+  docs/isa-v1.md.
+- **256 words, eight pages.** PC, START and PTR are 8 bits. JMP stays in its
+  page of 32 words. JMPF, opcode 10, reaches every word. It has the eight
+  conditions of JMP and no delay, because the condition takes the delay's bits.
+- **The last word.** The upper byte of START is LAST: word 0 follows word LAST.
+  A 0 there means 63, so a host of today gets today's wrap. Five shipped
+  programs fill 64 words and run on into word 0, and they must not change.
+- **CRC of 32 bits.** The register and the polynomial are 32 bits wide. The
+  upper half of the polynomial is POLYH, register 0 of a second bank of config
+  registers behind host command 6. A write to POLY clears it, so a host that
+  knows only POLY still gets a CRC of 16 bits or less. CRC SWAP changes the two
+  halves, for reading the upper one. The Ethernet check sequence is the test.
+- **Room is left for what may follow.** Opcodes 11 and 12, registers 1 and 2 of
+  the second bank and one argument bit of the CRC step stay free for a
+  full-speed USB line unit and CAN FD, which are still trials.
+- **The ID byte is 0x6D,** where it was 0x4D, so that a host can tell this chip
+  and its Arty build from the one before.
+- **What a trial showed, on Claude's design and not on mine.** A layout of a
+  stand-in with these three changes: 34.7 % fill where main has 64.1, 5.80 ns of
+  slack at the slow corner at 20 ns, precheck 10 of 10, no routing violation,
+  LVS clean. My RTL has to show its own figures in the hardening run.
+- **Four checks of the flow are switched off,** each with its reason beside it
+  in src/config.json. Three have one cause: the macro's view blocks strips of
+  Metal4 that are empty in its layout, and the power stripes cross them on
+  purpose. One of the four is the power report that the competition page tells
+  entrants with macros to read. verification/layout makes that check on the
+  finished layout after every hardening run, and counts in addition that every
+  supply pin of every macro lies under a wire of its net.
+- **The risk.** No chip has carried this macro yet. Tiny Tapeout says so in its
+  example, whose settings and four files this branch uses. If the macros fail,
+  no engine runs. A second piece follows for that: a way to read the memories
+  back, and 64 flip-flop words that engine 0 can fall back on.
+- **Tests before the RTL.** Spec, model, assembler and tests are on the branch
+  first. On main's RTL all 54 engine tests fail and so do the new chip tests
+  that need more than 64 words. All 61 shipped programs assemble to the same
+  words as before.
+- **The random chip test has a new fixed seed,** 23 in place of 12, new minimum
+  counts and a default run of 199,000 clocks where it had 149,000: one engine
+  in four gets all 256 words, and loading them takes time. The gate-level
+  job's run of it grows by a third.
+- **Still not checked.** Everything about my own RTL: it is not written as this
+  entry goes in. The proofs are for the flip-flop memory and fail on this
+  branch until they are redone. No simulation here shows a macro that fails.
