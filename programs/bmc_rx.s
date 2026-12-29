@@ -16,12 +16,17 @@
 ; a preamble's first bits do not count. A full RX FIFO drops the byte and
 ; sets RX_OVF.
 ;
-; A tick is 200 ns with CLKDIV 10 and a bit of 300 kbit/s is 16.7 ticks. For
-; Qi, 2 kbit/s, CLKDIV is 1500. The program finds every bit by the edge at
-; its start, so it follows a sender that is faster or slower; 240 to
-; 340 kbit/s in the tests, where USB Power Delivery allows 270 to 330, and
-; with every falling edge 500 ns early or late at 300. Two frames need
-; 7.5 us between them; the standard has 25.
+; A tick is 200 ns with CLKDIV 10 and a bit of 300 kbit/s is 16.7 ticks. The
+; program finds every bit by the edge at its start, so it follows a sender
+; that is faster or slower; 240 to 340 kbit/s in the tests, where USB Power
+; Delivery allows 270 to 330, and with every falling edge 500 ns early or
+; late at 300. Two frames need 7.5 us between them; the standard has 25.
+;
+; For Qi, 2 kbit/s give or take 4 %, CLKDIV is 1650. A bit is 15.2 ticks then
+; and the level is read 363 to 429 us after the bit's first edge. The two Qi
+; receivers in tests/recordings need it that late: their 1 has its second
+; edge up to 350 us after the first, where the middle of a bit is at 250.
+; Every packet of both is read with 1620 to 1680.
 ;
 ; Ticks, counted from the tick at which a bit's first edge was seen, up to
 ; 2 ticks late: the level is read at tick 11 and looked at again at tick

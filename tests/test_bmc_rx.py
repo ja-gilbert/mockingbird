@@ -15,6 +15,7 @@ import pytest
 
 from bench import Run, readback, source
 from mockingbird import asm, bmc, isa
+from mockingbird.player import Player
 from test_bmc_tx import ACCEPT, SOURCE_CAP, decode
 
 SOURCE = source("bmc_rx")
@@ -110,16 +111,34 @@ def test_a_packet_with_an_error_is_none():
 
 def test_qi_packets():
     """Three packets at the speed of the tests above, where a wrong bit in
-    any byte is found, and one at Qi's 2 kbit/s with CLKDIV 1500."""
+    any byte is found, save the first start bit, which qi_read() does not
+    need, and one at Qi's 2 kbit/s with CLKDIV 1650."""
     for header, message in ((0x01, [0x80]), (0x03, [0xFE]), (0x71, [0x10, 1, 2, 3, 4, 5, 6])):
         got = bmc.pop(run(line(bmc.qi_packet(header, message))).rx)
         assert bmc.qi_read(got) == (header, message)
         for at in range(12, 12 + 11 * (len(message) + 2)):
             wrong = list(got)
             wrong[at - 1] ^= 1
-            assert bmc.qi_read(wrong) != (header, message), at
-    slow = run(line(bmc.qi_packet(0x01, [0x80]), half=12500, lead=3000, tail=60000), div=1500)
+            assert (bmc.qi_read(wrong) == (header, message)) == (at == 12), at
+    slow = run(line(bmc.qi_packet(0x01, [0x80]), half=12500, lead=3000, tail=60000), div=1650)
     assert bmc.qi_read(bmc.pop(slow.rx)) == (0x01, [0x80])
+
+
+@pytest.mark.parametrize("before", [0, 1])
+@pytest.mark.parametrize("speed", [1920, 2000, 2080])
+def test_qi_at_both_ends_of_its_speed_from_either_level(speed, before):
+    """Qi's 2 kbit/s may be 4 % off. The line idles at 0. Where the level
+    before the first bit counts as a 1, that bit's first half is 0 too and has
+    no edge: the first edge is the middle of the bit, the receiver takes the
+    ones a half bit late, and the header's start bit puts it right."""
+    for header, message in ((0x01, [0x80]), (0x03, [0xFE]), (0x71, [0x10, 1, 2, 3, 4, 5, 6])):
+        for preamble in (11, 12, 25):
+            changes = [(0, 0)]
+            for k, level in enumerate([*bmc.halves(bmc.qi_packet(header, message, preamble), before), 0]):
+                if level != changes[-1][1]:
+                    changes.append((100_000 + round(k * 25e6 / speed), level))
+            p = Player(SOURCE, CLKDIV=1650).play({RX: changes}, changes[-1][0] + 2_000_000)
+            assert bmc.qi_read(bmc.pop(p.bytes)) == (header, message), (header, preamble)
 
 
 # ---- the limits
