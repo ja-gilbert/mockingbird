@@ -67,7 +67,7 @@ time the project is selected: program memory is not kept while the project
 is deselected, and reset does not clear it.
 
 Each frame is 24 bits: `cmd[3] engine[2] reg[3] data[16]`. The reply is the
-ID byte `0x4D`, a status byte and the byte at the head of the RX FIFO.
+ID byte `0x6D`, a status byte and the byte at the head of the RX FIFO.
 
 **Check the link.** Send `000000`. The reply is `4D 10 00`: the ID, a status
 of "TX FIFO empty", and no received data.

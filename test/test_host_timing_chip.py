@@ -161,9 +161,9 @@ RX55 = """
       PUSH                ; the RX FIFO holds 0x55 from here on
 hang: JMP  hang
 """
-# A STATUS frame to that engine then returns the ID 0x4D (docs/isa-v0.md line
-# 147), the status RX_VALID | RUNNING | TX_EMPTY = 0x15 (line 161: a JMP does
-# not stall) and the rx_head 0x55: 0100 1101 0001 0101 0101 0101. 19 of its 23
+# A STATUS frame to that engine then returns the ID 0x6D (docs/isa-v1.md, "The
+# ID byte"), the status RX_VALID | RUNNING | TX_EMPTY = 0x15 (docs/isa-v0.md line 161: a JMP does
+# not stall) and the rx_head 0x55: 0110 1101 0001 0101 0101 0101. 19 of its 23
 # bit boundaries are a change of level.
 RX55_STATUS = RX_VALID | RUNNING | TX_EMPTY
 RX55_REPLY = isa.HOST_ID << 16 | RX55_STATUS << 8 | 0x55
@@ -211,7 +211,7 @@ async def a_reply_bit_follows_the_sck_fall_by_two_to_three_clocks(dut):
         bits = await host.play(w)
         if bits != want_bits:
             fail(f"host pins {phase} ns after the clock edge, SCK 4 clocks high and 4 low: the reply read at the SCK rises is "
-                 f"{''.join(map(str, bits))} and {RX55_REPLY:024b} was expected (ID 0x4D, status {flags(RX55_STATUS)}, rx_head 0x55)")
+                 f"{''.join(map(str, bits))} and {RX55_REPLY:024b} was expected (ID 0x6D, status {flags(RX55_STATUS)}, rx_head 0x55)")
 
         def pin_time(i):                        # when entry i reached the pins, in ps
             return host.edges[i] + phase * 1000
@@ -256,7 +256,7 @@ def came(host, what, got, true, how):
         ok, want = got == true >> 1, f"{true >> 1:#08x}, the reply one bit late"
     else:                           # the ID is out before the status is loaded; the 9th bit is whatever MISO held and is left open
         ok = got >> 16 == isa.HOST_ID and got & 0x7FFF == (true & 0xFFFF) >> 1
-        want = f"the ID 0x4d, one bit left open, then the 15 bits {(true & 0xFFFF) >> 1:015b}: status and rx_head one bit late"
+        want = f"the ID 0x6d, one bit left open, then the 15 bits {(true & 0xFFFF) >> 1:015b}: status and rx_head one bit late"
     if not ok:
         fail(f"SCK {host.t['high']} high and {host.t['low']} low, {what}: the reply is {got:#08x} ({got:024b}). Expected {want}. "
              f"At 4 and 4 this frame returns {true:#08x}. docs/isa-v1.md lines 115 to 117: one bit late when SCK is high for 1 "
@@ -478,8 +478,8 @@ async def an_sck_fall_before_cs_falls_is_no_part_of_the_frame(dut):
     first synchronizer stage may take it one clock late, and the port sees it
     only 1 clock before CS. A simulator takes no edge late, so the pins give
     that case themselves: SCK falls 3, 2 and 1 clocks before CS. The frame
-    that follows returns the ID 0x4D and a stopped, empty engine. If the port
-    counted the fall as one of the frame's, the ID would read 0x9A."""
+    that follows returns the ID 0x6D and a stopped, empty engine. If the port
+    counted the fall as one of the frame's, the ID would read 0xDA."""
     host, _ = await up(dut)
     for early in (3, 2, 1):
         await host.play([CS | SCK] * 4 + [CS] * early)
@@ -499,7 +499,7 @@ async def miso_reads_0_from_the_reset_of_a_frame_on(dut):
     w = wave(isa.host_frame(isa.CMD_STATUS, 0, 0, 0))
     await host.play(w[:rises(w)[1] + 4])
     if not miso(dut):
-        fail("MISO is 0 in the second bit of a frame, where the ID 0x4D has a 1: this test would show nothing")
+        fail("MISO is 0 in the second bit of a frame, where the ID 0x6D has a 1: this test would show nothing")
     for clock in range(2 + AFTER_RESET):
         dut.ui_in.value, dut.rst_n.value = CS, int(clock >= 2)
         await RisingEdge(dut.clk)

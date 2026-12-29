@@ -8,7 +8,7 @@ MUTANTS = {
  "h07_eng_late":           ("host_port", "eng   <= sh_in[3:2];", "eng   <= sh_in[4:3];", "engine number taken from the wrong bits"),
  "h08_cmd_at_23":          ("host_port", "                    if (cnt == 5'd23)", "                    if (cnt == 5'd22)", "the command executes one bit early"),
  "h09_miso_on_rise":       ("host_port", "if (fall)", "if (rise)", "MISO changes at the edge the host reads it on"),
- "h10_wrong_id":           ("host_port", "ID = 8'h4D", "ID = 8'h4C", "another ID"),
+ "h10_wrong_id":           ("host_port", "ID = 8'h6D", "ID = 8'h6C", "another ID"),
  "h11_reply_one_off":      ("host_port", "sh_out[22:7] <= {status, rx_head};", "sh_out[21:6] <= {status, rx_head};", "status and head come one bit late"),
  "h12_head_first":         ("host_port", "sh_out[22:7] <= {status, rx_head};", "sh_out[22:7] <= {rx_head, status};", "head and status swapped in the reply"),
  "h13_no_id_reload":       ("host_port", "                sh_out <= {ID, 16'd0};\n            end else begin", "            end else begin", "CS high does not put the ID back"),

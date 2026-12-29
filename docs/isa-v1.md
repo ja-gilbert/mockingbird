@@ -155,7 +155,7 @@ the core clock that samples SCK high, and count core clock edges from there.
 - **MISO is always driven.** MISO is driven at all times and reads 0 while
   CS is high, so the host port cannot share a MISO line with another device.
 - **Mode 0 only.** The port is SPI mode 0 only. A mode 3 host reads the ID
-  byte one bit early (0x9A in place of 0x4D), although its commands are
+  byte one bit early (0xDA in place of 0x6D), although its commands are
   carried out.
 
 ## Reset
@@ -317,8 +317,8 @@ it.
 
 - **SCK is low for at least 2 core clocks before CS falls.** An SCK fall
   closer to CS can reach the port inside the new frame. MISO then moves on
-  before the first rise, and the host reads the ID byte one bit early (0x9A
-  in place of 0x4D), like a mode 3 host. Status, rx_head and the command
+  before the first rise, and the host reads the ID byte one bit early (0xDA
+  in place of 0x6D), like a mode 3 host. Status, rx_head and the command
   are still right.
 - **SCK does not rise for at least 1 core clock after CS has risen.** This is
   for a host that breaks a frame off after 23 bits. If SCK rises together
@@ -454,3 +454,17 @@ and a host that use 16 bits or less see no difference.
 - **The engine's port.** `poly` is 32 bits, POLYH above POLY.
 - **The assembler** takes `.cfg POLYH`, and `isa.crc_poly` gives all 32
   bits.
+
+## The ID byte
+
+Added 2026-12-29 (docs/decisions.md). The first byte of every reply is 0x6D.
+It was 0x4D (docs/isa-v0.md line 147) for the chip with its program memory
+in flip-flops, up to the tag chip-v1.
+
+- **A host tells the two chips apart by it,** and their FPGA builds too.
+  With 0x4D it has 64 words, a 16-bit CRC and no host command 6. With 0x6D
+  it has what the sections of 2026-12-29 describe.
+- **Only bit 5 differs.** Bit 7 stays 0, so MISO is low in the first bit of
+  a frame, and the byte has as many changes of level as before, which the
+  test of MISO's timing counts on. A host that reads the byte one bit early
+  sees 0xDA, where it saw 0x9A.

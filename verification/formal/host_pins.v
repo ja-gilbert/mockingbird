@@ -38,7 +38,7 @@ module host_pins (
     input wire       late_cs, late_sck, late_mosi,  // free
     input wire [7:0] status, rx_head                // of the addressed engine: free in every clock
 );
-    localparam [7:0] ID = 8'h4D;                    // docs/isa-v0.md, "Host port"
+    localparam [7:0] ID = 8'h6D;                    // docs/isa-v1.md, "The ID byte"
     reg f_pv = 1'b0;
     always @(posedge clk) f_pv <= 1'b1;
     always @(*) if (!f_pv) assume (!rst_n);         // the first clock is a reset clock

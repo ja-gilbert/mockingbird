@@ -48,7 +48,7 @@ SHIFT_IN_RIGHT = 2
 
 # Host port
 CMD_STATUS, CMD_PROG, CMD_CFG, CMD_PUSH, CMD_POP, CMD_PEEK, CMD_CFG2 = range(7)
-HOST_ID = 0x4D
+HOST_ID = 0x6D
 HOST_CS, HOST_SCK, HOST_MOSI = 5, 6, 7  # input-space indices
 HOST_MISO = 7                           # output-space index
 

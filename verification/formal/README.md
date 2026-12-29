@@ -255,7 +255,7 @@ it the host rests for 8 clocks (docs/isa-v1.md, "Reset").
 |---|---|
 | P1 | the command pulse comes once for each frame with at least 24 SCK rises, at edge 3 of the 24th (docs/isa-v1.md, "Command"), and at no other time. So a frame that is broken off gives none |
 | P2 | cmd, eng, reg and data are then the 24 bits that were on MOSI at those rises |
-| P3 | at each of its first 24 rises the host finds the right bit on MISO: the ID 0x4D, then status, then rx_head, both as they stood before edge 3 of the 8th rise |
+| P3 | at each of its first 24 rises the host finds the right bit on MISO: the ID 0x6D, then status, then rx_head, both as they stood before edge 3 of the 8th rise |
 | P4 | the accept flags that go with the command are those of the status byte the host has read |
 | P5 | the status and rx_head of the reply are those of the engine that the frame names |
 | P6 | after 24 bits MISO reads 0 |
