@@ -8,6 +8,7 @@ code, low to high for a 1, and the link pulses, 16 ms +- 8 ms apart: the
 10BASE-T tutorial and test suite of the UNH InterOperability Laboratory. The
 width of a link pulse, 100 ns and at most 200: Wikipedia, "Autonegotiation".
 The end of a frame, high for at least 250 ns: the data sheet of TI's DP83848.
+And for 4.5 bits at most, from the last rise on: US patent 6,222,852.
 All read 2026-12-28. The standard itself, IEEE 802.3, was not read: it is
 behind a login."""
 import zlib
@@ -18,6 +19,7 @@ PREAMBLE, DELIMITER = [0x55] * 7, 0xD5      # on the line 10101010, seven times,
 SHORTEST = 60                               # bytes, before the check sequence
 HALF_NS = 50                                # half a bit at 10 Mbit/s
 IDLE_NS, GAP_NS = 250, 9600                 # high after the last bit, at least; quiet between two frames, at least
+IDLE_MOST_NS = 450                          # high at the end of a frame, at most, its last bit's high half counted in
 PULSE_NS, PULSE_MS = (100, 200), (8, 24)    # a link pulse: nominal and longest; the time from one to the next, in ms
 
 

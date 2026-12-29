@@ -26,7 +26,7 @@ TD, EN = 0, 1
 FIFO, SEND, HALF, LINK = 40, 0, 32, 48                  # the START values of the header
 NS = 1000 / 60                                          # one clock
 HALF_BIT, IDLE = 3, 18                                  # clocks: 50 ns, and the 300 ns high after the last bit
-WAITING, LONGEST, ALONE = 82, 108, 81                   # the header's numbers, held from both sides below
+WAITING, LONGEST, ALONE = 82, 108, 81                   # the header's numbers, held from both sides below; 82 are N and 81 bytes
 PERIOD = 958_709                                        # clocks from one link pulse to the next, measured 2026-12-28
 ME, ALL = bytes.fromhex("020000000001"), b"\xff" * 6    # an address of our own and everybody's
 
@@ -48,15 +48,17 @@ class Sender:
     def stalled(self):
         return bool(self.chip.engines[2].status() & isa.ST_STALLED)
 
-    def send(self, data, top_up=True):
+    def send(self, data, top_up=True, fill=8):
         """One frame by the header's recipe -> how many bytes waited in the
-        chip when it started."""
+        chip when it started. fill: clocks from one push to the next before
+        the start. Nothing leaves the chip then, so they only matter for the
+        time between two frames."""
         assert self.stalled()
         self.ctrl(2, 0)
         left, chip = [len(data), *data], self.chip
-        while left and chip.engines[0].push(left[0]):   # nothing leaves the chip yet, so the host's pace does not matter
+        while left and chip.engines[0].push(left[0]):
             del left[0]
-            chip.clock(8)
+            chip.clock(fill)
         waited = 1 + len(data) - len(left)
         self.host = model.Host(chip, frame=self.pace)
         self.host.send(*(left if top_up else []))
@@ -145,23 +147,37 @@ def test_the_line_is_the_definition(name):
 
 def test_the_times():
     """50 ns, 300 ns and the rest are clocks of 60 MHz, inside what the
-    definition asks for."""
+    definition asks for. The high that ends a frame is taken from the pin: 300
+    ns after a last bit of 0 and 350 after a 1, whose second half is high."""
     assert HALF_BIT * NS == pytest.approx(ethernet.HALF_NS) and IDLE * NS == pytest.approx(300) and 300 >= ethernet.IDLE_NS
+    for last, ns in ((0, 300), (1, 350)):
+        s, data = Sender(), FRAMES[f"a frame that ends with a {last}"]
+        s.send(data)
+        td, en = s.pins()
+        end = len(en) - en[::-1].index(1)
+        high = end - (len(td[:end]) - td[:end][::-1].index(0))
+        assert high * NS == pytest.approx(ns) and ethernet.IDLE_NS <= high * NS <= ethernet.IDLE_MOST_NS, f"high for {high} clocks after a {last}"
 
 
 def test_two_frames_and_the_gap_between_them():
-    """The second begins as the first did. The host's port cannot fill the
-    chip faster than the gap asks for."""
-    s, frames = Sender(), [random_frame(64), random_frame(75)]
-    waited = [s.send(data) for data in frames]
-    if found := wrong(*s.pins(), frames):
+    """The second begins as the first did. It is the shortest there is, and
+    the host pushes it with the port at its fastest: on the pins the driver is
+    off between the two for longer than the gap asks for, 9.6 us or 576
+    clocks."""
+    s, frames = Sender(), [random_frame(75), random_frame(64)]
+    waited = [s.send(data, fill=model.Host.FRAME) for data in frames]
+    td, en = s.pins()
+    if found := wrong(td, en, frames):
         fail(found)
-    assert waited == [65, 76] and 66 * model.Host.FRAME * NS > ethernet.GAP_NS
+    off = en.index(0, en.index(1))
+    gap = en.index(1, off) - off
+    assert waited == [76, 65] and gap * NS >= ethernet.GAP_NS and 1 not in td[off + 1:off + gap], f"the driver is off for {gap} clocks"
 
 
 def test_the_longest_frame():
-    """With the port at its fastest: 82 bytes wait, 108 get out whole and 109
-    do not, because the 109th is not there in time. Of 81 bytes all wait."""
+    """With the port at its fastest: N and 81 bytes wait, 108 get out whole
+    and 109 do not, because the 109th is not there in time. Of 81 bytes all
+    wait."""
     for length, whole in ((LONGEST, True), (LONGEST + 1, False)):
         s, data = Sender(), random_frame(length)
         assert s.send(data) == WAITING
