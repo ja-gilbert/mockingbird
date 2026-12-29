@@ -13,8 +13,13 @@ The same three things hold for all five.
   example work out a parity bit or a checksum, that is allowed: say so in
   the form.
 - **The numbers under "Works" are the test.** When I get your program I run
-  it with the command you give me and compare the output with them. Where a
+  it with the commands you give me and compare the output with them. Where a
   number is not from the linked document, the text says so.
+- **Some lines are marked (message).** They say which parts and bits have to
+  be on the pin, and in what order. The other lines, and the times inside a
+  message line, are times and limits. [How the result is recorded](record.md)
+  uses the difference: a program whose message is right and whose times are
+  off works in part.
 - **The other direction is a second result.** Each task is a sender. If you
   have time left and want more, write the receiver: the input comes from
   `--drive`, and the bytes your program PUSHes show with `--pop`.
@@ -40,19 +45,20 @@ but a 0 bit is a short pulse of light and a 1 bit is nothing.
 - **Works,** with `--push 0x55,0x0f`:
   - the pin is low when nothing is sent;
   - each byte is ten bit times: a start bit (0), eight data bits with the
-    least significant first, a stop bit (1);
+    least significant first, a stop bit (1) **(message)**;
   - every 0 is one pulse and every 1 is none, so 0x55 gives five pulses, two
     bit times apart, and 0x0f gives a pulse for the start bit and four more
-    in bit times 5 to 8;
+    in bit times 5 to 8 **(message)**;
   - a pulse lasts 1.41 to 2.23 us (Table 2; nominal 1.63 us, 3/16 of a bit);
   - a bit time is 8.61 to 8.75 us, which is 115.2 kbit/s within the 0.87 %
-    of Table 2, measured from the start of one pulse to the start of the
-    next.
+    of Table 2. It is measured inside one byte: the time from the start of
+    one pulse to the start of another, divided by the number of bit times
+    between the two. In 0x55 successive pulses are two bit times apart.
 
 ## 2. Apple Desktop Bus, sending a command
 
-The keyboard and mouse bus of Macintosh computers from 1987 to 1998: one
-wire, open collector, pulled up to 5 V.
+The keyboard and mouse bus of Macintosh computers before USB: one wire, open
+collector, pulled up to 5 V.
 
 - **Definition:** Microchip, application note AN591, "Apple Desktop Bus",
   <https://www.microchip.com/en-us/application-notes/an591>, the list "ADB
@@ -64,16 +70,17 @@ wire, open collector, pulled up to 5 V.
   signal, the Sync signal, eight bits, the stop bit.
 - **Works,** with `--push 0x2c` (the note's example, "Device 2, Talk
   Register 0") and a pull-up on your pad:
-  - Attention: low for 800 us;
-  - Sync: high for 70 us;
+  - Attention: low for 800 us **(message)**;
+  - Sync: high for 70 us **(message)**;
   - eight bit cells of 100 us, most significant bit first: a 0 is low for
-    65 us and high for 35 us, a 1 is low for 35 us and high for 65 us;
-  - the stop bit: low for 65 us, then the line is let go;
+    65 us and high for 35 us, a 1 is low for 35 us and high for 65 us
+    **(message)**;
+  - the stop bit: low for 65 us, then the line is let go **(message)**;
   - every one of these times within 3 %, the tolerance the note gives for a
     host;
-  - run once more without `--pullup`: wherever the line was high the output
-    now shows `z`. The bus is open collector, so the chip may pull the line
-    low and may never drive it high.
+  - a second run, the same command without `--pullup`: wherever the line
+    was high the output now shows `z`. The bus is open collector, so the
+    chip may pull the line low and may never drive it high.
 - **Not tested:** what follows the stop bit. Each pushed byte is one
   command of its own.
 
@@ -89,12 +96,14 @@ Texas Instruments' one-wire interface to battery fuel gauges.
   that writes one register.
 - **Works,** with `--push 0x82,0x55` (a write to register address 2, then
   the data 0x55) and a pull-up on your pad:
-  - the break: low for 190 us or more, then high for 40 us or more;
+  - the break: low for 190 us or more, then high for 40 us or more
+    **(message)**;
   - sixteen bits, each beginning with a falling edge, the least significant
-    bit of each byte first;
+    bit of each byte first **(message)**;
   - a 1 is low for 32 to 50 us, a 0 is low for 100 to 145 us;
   - from one falling edge to the next: 190 us or more;
-  - without `--pullup` every high shows as `z`: the line is open drain.
+  - a second run, the same command without `--pullup`: every high shows
+    as `z`. The line is open drain.
 - **More, if you want it:** read a register. After a command byte with its
   top bit 0 the part answers within 190 to 320 us with eight bits of its
   own, a 1 low for 32 to 50 us and a 0 low for 80 to 145 us, in a bit of 190
@@ -115,17 +124,23 @@ that wakes the sensors up.
 - **Works,** with `--push 0x30,0x21`, the command `0!` (is sensor 0 there?),
   and `--time 45ms`:
   - the line is low while nothing is sent;
-  - the break: high for 12 ms or more;
-  - then low for 8.33 ms or more;
+  - the break: high for 12 ms or more **(message)**;
+  - then low for 8.33 ms or more **(message)**;
   - then the two characters, each ten bits: a start bit (high), seven data
     bits with the least significant first and each inverted (a 1 is low),
     an even parity bit, inverted like the data, and a stop bit (low). Both
     characters happen to have a parity bit of 0. Whether the host or the
-    program works the parity out is up to you;
-  - a bit is 833.3 us, within 1 %. The 1 % is mine: the standard gives a
-    tolerance of 0.40 ms for its other times and none for a bit;
+    program works the parity out is up to you **(message)**;
+  - a bit is 833.3 us, within 1 %. The 1 % is mine: the standard states no
+    tolerance specifically for a bit. Its section 7.0 gives 0.40 ms for
+    all its timing, and section 3.0 a general 10 % for values without
+    limits of their own;
   - no more than 1.66 ms of low between the stop bit of one character and
     the start bit of the next.
+- **Not tested:** letting go of the line. The standard has the recorder give
+  up the line within 7.5 ms after the stop bit of the last character, so
+  that the sensor can answer. Here the program may drive the line all the
+  time.
 
 ## 5. DCC, sending a packet to a model railway
 
@@ -149,9 +164,9 @@ bit is one full cycle of a square wave, short for a 1 and long for a 0.
   program where a packet ends is yours to design.
 - **Works,** with the three bytes 0xff, 0x00, 0xff of the idle packet, and
   `--time` and `--all` so that the whole packet is listed:
-  - a preamble of 14 or more 1 bits;
+  - a preamble of 14 or more 1 bits **(message)**;
   - then 0, 11111111, 0, 00000000, 0, 11111111, 1: each byte most
-    significant bit first;
+    significant bit first **(message)**;
   - a 1 bit: high for 58 us and low for 58 us, each half 55 to 61 us and
     the two halves no more than 3 us apart;
   - a 0 bit: each half 95 to 123 us, nominally 100 us, and the two halves

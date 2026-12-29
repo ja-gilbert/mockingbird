@@ -47,3 +47,5 @@ Name or handle to credit, or "anonymous":
 
 9. Anything else:
 ```
+
+*Written by Claude; see docs/ai-use.md.*

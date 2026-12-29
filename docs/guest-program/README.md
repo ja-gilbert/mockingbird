@@ -21,8 +21,11 @@ no package to install.
 competition write-up, whatever it is. A program that works, one that half
 works, and "I stopped after an hour because this page made no sense" are all
 results, and the last kind helps me most. Your program is published as you
-sent it. You are named, by name or handle, or left out: you choose.
-[How the result is recorded](record.md) has the details.
+sent it. You are named, by name or handle, or left out: you choose. Until
+January 18, 2027, the day I submit, you can take your name off or take the
+whole result back; the write-up then says only that one guest withdrew.
+[How the result is recorded](record.md) has the details, and what a
+withdrawal cannot undo.
 
 ## The few rules
 
@@ -32,9 +35,10 @@ sent it. You are named, by name or handle, or left out: you choose.
    may read anything in the repository. If you had to open the Python model,
    the tests or the Verilog to find something out, that is a finding: the
    documents should have said it.
-3. **Ask me anything.** Every question and every answer of mine is written
-   down and published with the result. A question is not a failure, it is
-   data.
+3. **Ask me anything,** in an issue on this repository or by direct message
+   where you found this request (Discord or Reddit). Every question and
+   every answer of mine is written down and published with the result. A
+   question is not a failure, it is data.
 4. **Use the tools you normally use, and say which.** That includes AI
    assistants. But the question is what a person can do with these documents,
    so say what the assistant did and what you did.
@@ -113,7 +117,7 @@ most likely to want:
 | `--time 3ms` | how long to run. Without it the run ends when nothing more can happen, or after 20 ms |
 | `--pullup 8` | a pull-up on a bidirectional pad: while nobody drives it, it reads 1 |
 | `--drive 1=1:100us,0:8.68us,1` | levels from outside on an input: 1 for 100 us, 0 for 8.68 us, then 1 |
-| `--loop 1=0` | a wire from output 0 to input 1 |
+| `--loop 1=0` | a wire from output 0 to input 1. `--loop 1=8` is a wire from pad 8: input 1 reads the level on that pad's wire |
 | `--trace` | every instruction as it executes, with X, Y, ISR and OSR after it |
 | `--all` | every level of a pin; without it the list stops after 60 |
 | `--window 100us:300us` | the part of the run that the chart shows |
@@ -133,12 +137,15 @@ you would rather do another one that is simple, publicly defined and not in
 ## What to send back
 
 - your program, the `.s` file, as it is;
-- the command line you ran it with, and its output;
+- every command line you ran it with for the result, and the output of each.
+  Protocols 2 and 3 ask for a second run without the pull-up;
 - [the form](feedback.md), filled in. It is short.
 
-Send them by opening an issue on this repository, or to me directly if you
-want to stay anonymous. I would like to have them by January 10, 2027: the
-competition closes on January 18.
+Send them by opening an issue on this repository, or by direct message where
+you found this request (Discord or Reddit). An issue is public and shows
+your GitHub handle, so send a direct message if you want to stay anonymous.
+I would like to have them by January 10, 2027: the competition closes on
+January 18.
 
 Thank you. Whatever you find, it goes in.
 
