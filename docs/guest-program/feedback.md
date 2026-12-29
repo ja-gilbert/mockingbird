@@ -1,0 +1,51 @@
+# Form for the guest program
+
+Copy this into your message or issue and fill it in. Short answers are fine.
+Nothing here is edited before it is published, except that your name is left
+out if you ask for that.
+
+```
+Protocol:
+Name or handle to credit, or "anonymous":
+
+1. Time
+   Reading, before the first line of the program:
+   Writing and debugging:
+   Total, and over how many sittings:
+
+2. You
+   Have you written for a microcontroller, an FPGA or an assembler before?
+   Had you seen this repository, or a PIO-style engine such as the RP2040's,
+   before?
+   Did you know the protocol already?
+
+3. What you opened besides the reading list
+   (other programs, mockingbird/model.py or asm.py, tests, src/, anything
+   outside the repository about this chip)
+
+4. Help
+   Questions you asked me, and whether the answer helped:
+   Tools that wrote or suggested part of the program (an AI assistant, for
+   example), and what they did:
+
+5. Where the documents let you down
+   For each place: the file and section, what you needed to know, and how
+   you found out in the end (guessed, tried it in the model, read the code,
+   asked).
+
+6. What you had to guess
+   Things you assumed and are still not sure of.
+
+7. The result, in your own judgement
+   Works by the list's definition / works in part (what is missing) /
+   does not work (where it stopped):
+   What the host has to do for your program (what bytes it pushes):
+
+8. The chip
+   One thing about the instruction set that got in your way:
+   One thing that was pleasant:
+
+9. Anything else:
+```
+
+*Written by Claude; see docs/ai-use.md.*

@@ -1508,6 +1508,37 @@ write.
 Claude drafted this entry and the one of the same date in docs/decisions.md,
 and its script added them to the two files.
 
+## 12-29-2026
+
+Claude's review of my plan on 12-28 proposed asking somebody who has never seen
+the chip to write a program from the documents, and I wanted to do it. In a
+cloud session Claude wrote what a guest needs: mockingbird/run.py with
+tests/test_run.py, and the four pages in docs/guest-program, which are the
+request, the list of five protocols, the form and the page on how a result is
+recorded. It read the public definition of each protocol and took the numbers
+under "Works" from there. It wrote a rough program for each of the five to see
+that it fits the chip. Those are not in the repository.
+
+Claude then had two sessions that had not been shown the chip do the request
+from a fresh clone, one protocol each, and checked their two programs against
+the list itself. It repaired the request and the command from what they reported
+and left the chip's documents as they were. Its list of where those documents
+were thin is held back until the guests are done.
+
+Another session of Claude reviewed the pull request once. From its report
+Claude repaired the --loop option of the command, widened the comparison with
+the model from one program to every program, made the rules for a result in
+record.md exact and corrected five places in the other pages.
+
+Claude also drafted the posts with which I ask for a guest. I read the four
+pages and the posts before I used them.
+
+Claude drafted this entry and the one in docs/decisions.md and put them into the
+two files in its pull request.
+
+Totals: the 38 new tests pass. The other suites run on GitHub with the pull
+request.
+
 ## 12-28-2026
 
 On the evening of 12-27 a Claude Code session reviewed my RTL for the CRC
