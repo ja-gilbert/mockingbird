@@ -1,0 +1,264 @@
+"""mockingbird/run.py, the command that runs one program on the model and shows
+the pins: does it show what the model did, and do its inputs behave as its
+help says? Written by Claude; see docs/ai-use.md."""
+from pathlib import Path
+
+import pytest
+
+from mockingbird import asm, isa, model, run
+
+REPO = Path(__file__).resolve().parents[1]
+HZ = 50e6
+BIT = 8 * 54        # clocks in a bit of programs/uart_tx.s and uart_rx.s at CLKDIV 54
+
+
+def program(name):
+    return asm.assemble((REPO / "programs" / f"{name}.s").read_text())
+
+
+def uart_levels(data):
+    """An 8N1 frame for each byte, as the level of every bit: start, bit 0 first, stop."""
+    return [bit for byte in data for bit in [0] + [(byte >> k) & 1 for k in range(8)] + [1]]
+
+
+def started(text, **how):
+    return run.run(asm.assemble(text), limit=20000, **how)
+
+
+def test_shows_the_frames_of_the_uart_sender():
+    data = [0x55, 0xA3, 0x00, 0xFF]
+    res, e = run.run(program("uart_tx"), push=data, limit=10 ** 6)
+    points = run.levels(res, 0, "out")
+    assert points[:2] == [(0, 0), (54, 1)]           # low from reset until the first SETP, one tick in
+    first = points[2][0]
+    line = [level for (t, level), (until, _) in zip(points[2:], points[3:] + [(res.end, 0)])
+            for _ in range((until - t) // BIT)]
+    assert all((until - t) % BIT == 0 for (t, _), (until, _) in zip(points[2:-1], points[3:]))
+    assert line[:len(data) * 10] == uart_levels(data)
+    assert [b for _, b in res.pushed] == data
+    assert first > res.pushed[0][0] and first % 54 == 0   # after the port took the byte, on a tick
+    assert "nothing more can happen" in res.why and e.stalled
+
+
+def test_is_the_model_and_nothing_else():
+    """The same program in the bare model, with the same host: the same pin on every clock."""
+    data = [0x12, 0xFE, 0x80]
+    res, _ = run.run(program("uart_tx"), push=data, time=30000)
+    chip = model.Chip()
+    chip.clock(run.SETTLE)
+    chip.trace.clear()
+    chip.load(program("uart_tx"))
+    chip.start()
+    host = model.Host(chip)
+    host.send(*data)
+    for _ in range(30000):
+        host.clock()
+        chip.clock()
+    points = run.levels(res, 0, "out")
+    shown = [level for (t, level), (until, _) in zip(points, points[1:] + [(res.end, 0)]) for _ in range(until - t)]
+    assert shown == [0] + chip.pin_trace(0)[:-1]     # a level is shown from the edge that made it
+    assert res.end == 30000 and res.why == "the time given with --time is over"
+
+
+def test_a_driven_input_reaches_the_program():
+    data = [0x55, 0x0F, 0xC1]
+    steps, t = [(0, 1)], 1000
+    for level in uart_levels(data):
+        steps.append((t, level))
+        t += BIT
+    res, _ = run.run(program("uart_rx"), pop=True, drive={1: steps}, limit=10 ** 6)
+    assert [b for _, b in res.popped] == data
+    points = run.levels(res, 1, "in")
+    assert points[0] == (0, 1) and points[1] == (1000, 0)   # at the clock that was asked for
+
+
+def test_the_synchronizer_delay_of_a_driven_input():
+    """docs/isa-v0.md: a level present before clock edge t is seen by an instruction executing at
+    edge t + 2 or later. A level given for clock 100 is on the wire from edge 100 on, so before
+    edge 101: the WAIT completes at edge 103 and the SETP after it at 104."""
+    text = ".pin A 1\n.pin B 0\nWAIT PIN A, 1\nSETP PIN B, 1\nstop: WAIT PIN A, 0\n"
+    res, _ = started(text, drive={1: [(0, 0), (100, 1)]}, trace=2)
+    assert [t for t, *_ in res.executed] == [103, 104]
+    assert run.levels(res, 0, "out") == [(0, 0), (104, 1)]
+
+
+PAD = """.pin P 8
+.cfg SHIFT 0
+      SETP PIN P, 0
+      SETP DIR P, 0 [3]
+      IN   PIN P, 1         ; nobody drives the pad
+      PUSH
+      SETP DIR P, 1 [3]
+      IN   PIN P, 1         ; the program pulls it low
+      PUSH
+      SETP DIR P, 0
+stop: PULL
+"""
+
+
+def test_a_pad_reads_its_own_level_a_pull_up_or_nothing():
+    res, _ = started(PAD, pop=True, pullup={8})
+    assert [b for _, b in res.popped] == [1, 0]
+    assert [level for _, level in run.levels(res, 8, "pad")] == [1, 0, 1]
+    res, _ = started(PAD, pop=True)
+    assert [b for _, b in res.popped] == [0, 0]
+    assert [level for _, level in run.levels(res, 8, "pad")] == ["z", 0, "z"]
+    res, _ = started(PAD, pop=True, drive={8: [(0, 1)]})
+    assert [b for _, b in res.popped] == [1, 0] and not res.fights     # a 1 from outside is no fight
+
+
+def test_a_pad_driven_high_against_a_zero_is_reported():
+    text = ".pin P 8\nSETP PIN P, 1\nSETP DIR P, 1\nstop: PULL\n"
+    res, _ = started(text, drive={8: [(0, 0)]})
+    assert res.fights == {8: 2}
+    assert run.levels(res, 8, "pad") == [(0, 0), (2, 1)]
+
+
+def test_loop_wires_an_output_to_an_input():
+    text = ".pin A 0\n.pin B 1\nSETP PIN A, 1 [3]\nIN PIN B, 1\nPUSH\nstop: PULL\n"
+    res, _ = started(text, pop=True, loop={1: 0})
+    assert [b for _, b in res.popped] == [1]
+    res, _ = started(text, pop=True)
+    assert [b for _, b in res.popped] == [0]
+
+
+def test_times():
+    assert run.clocks("100us", HZ) == 5000
+    assert run.clocks("2.5ms", HZ) == 125000
+    assert run.clocks("40ns", HZ) == 2
+    assert run.clocks("1s", HZ) == 50_000_000
+    assert run.clocks("8.68us", HZ) == 434
+    assert run.clocks("12t", HZ, 54) == 648
+    assert run.clocks("700", HZ) == 700
+    for bad in ("", "us", "-3us", "1.5", "3 ms x", "0x10", "1e3us"):
+        with pytest.raises(run.RunError):
+            run.clocks(bad, HZ)
+    assert run.span(432, HZ) == "8.64 us" and run.span(1, HZ) == "20 ns"
+    assert run.span(125000, HZ) == "2.5 ms" and run.span(50_000_001, HZ) == "1 s"
+
+
+def test_waves(tmp_path):
+    assert run.wave("1:100us,0:8.68us,1", HZ, 1) == [(0, 1), (5000, 0), (5434, 1)]
+    assert run.wave("z:10 0:2t 1", HZ, 54) == [(0, None), (10, 0), (118, 1)]
+    file = tmp_path / "wave.txt"
+    file.write_text("# a start bit\n1:100us   # idle\n0:8.68us\n1\n")
+    assert run.wave(f"@{file}", HZ, 1) == [(0, 1), (5000, 0), (5434, 1)]
+    for bad in ("", "2:10us", "1:0", "1:10us,0:xx", "high:3us"):
+        with pytest.raises(run.RunError):
+            run.wave(bad, HZ, 1)
+
+
+def test_a_program_that_never_waits_ends_at_the_limit():
+    res, e = run.run(asm.assemble(".pin A 0\nloop: SETP PIN A, 1\nSETP PIN A, 0\nJMP loop\n"), limit=3000)
+    assert res.end == 3000 and "still at work after 3000 clocks" in res.why and not e.stalled
+    assert len(run.levels(res, 0, "out")) == 2001        # the level at time 0, then two edges every 3 clocks
+
+
+def test_the_run_does_not_end_before_the_engine_has_seen_the_last_byte_or_edge():
+    """A slow tick: the engine still shows 'waiting' for up to CLKDIV clocks after what it waits for came."""
+    text = ".pin A 0\n.cfg CLKDIV 5000\nloop: PULL\nSETP PIN A, 1\nSETP PIN A, 0\nJMP loop\n"
+    res, _ = run.run(asm.assemble(text), push=[1, 2, 3], limit=10 ** 6)
+    assert len(run.levels(res, 0, "out")) == 7 and "nothing more can happen" in res.why
+    text = ".pin A 0\n.pin B 1\n.cfg CLKDIV 5000\nloop: WAIT PIN B, 1\nSETP PIN A, 1\nWAIT PIN B, 0\nSETP PIN A, 0\nJMP loop\n"
+    res, _ = run.run(asm.assemble(text), drive={1: [(0, 0), (30000, 1), (60000, 0)]}, limit=10 ** 6)
+    assert [t for t, _ in run.levels(res, 0, "out")] == [0, 40000, 70000] and "nothing more can happen" in res.why
+
+
+def test_a_word_that_was_not_loaded_is_reported():
+    res, _ = started(".pin A 0\nSETP PIN A, 1\n")
+    assert len(res.notes) == 1 and "executed word 1, which this program did not load" in res.notes[0]
+    res, _ = started(".pin A 0\nSETP PIN A, 1\nstop: PULL\n")
+    assert res.notes == []
+
+
+def test_trace_lists_what_was_executed():
+    res, _ = started(".pin A 0\nSET X, 5\nMOV Y, ~X\nSETP PIN A, 1\nstop: PULL\n", trace=10)
+    assert [(t, pc, x, y) for t, pc, _, x, y, _, _ in res.executed] == [(1, 0, 5, 0), (2, 1, 5, 250), (3, 2, 5, 250)]
+    res, _ = started(".pin A 0\nloop: SETP PIN A, 1\nJMP loop\n", trace=7)
+    assert len(res.executed) == 7
+
+
+def test_chart_and_runs():
+    text = ".pin A 0\n.pin P 9\nSETP PIN A, 1 [2]\nSETP PIN A, 0 [3]\nSETP DIR P, 1\nSETP PIN A, 1\nstop: PULL\n"
+    prog = asm.assemble(text)
+    res, _ = run.run(prog, time=12, limit=100)
+    rows = run.signals(res, prog, {}, {}, set())
+    assert rows == [("out 0 A", 0, "out"), ("pad 9 P", 9, "pad")]
+    lines = run.chart(rows, res, HZ, 0, 12, 12)
+    assert lines[0] == "out 0 A  _/--\\____/--"            # an edge is shown where the new level begins
+    assert lines[1] == "pad 9 P  ........____"
+    assert "one column is 1 clock = 20 ns" in lines[-1]
+    assert run.chart(rows, res, HZ, 0, 12, 3)[0] == lines[0]      # never narrower than 20 columns
+    wide = run.chart(rows, res, HZ, 0, 12, 20)
+    res2, _ = run.run(prog, time=48, limit=100)
+    assert run.chart(rows, res2, HZ, 0, 48, 24)[0] == "out 0 A  /-\\_/" + 19 * "-"      # two clocks a column
+    assert wide[0] == lines[0]
+    assert run.runs_text(run.levels(res, 0, "out"), 12, HZ, 1, 60) == [
+        "0 for 20 ns", "1 for 60 ns", "0 for 100 ns", "1 for 60 ns (to the end)"]
+    assert run.runs_text(run.levels(res, 0, "out"), 12, HZ, 1, 2)[2].startswith("... and 2 more")
+    assert run.signals(res, prog, {}, {}, set(), only={9}) == [("pad 9 P", 9, "pad")]
+
+
+def test_vcd(tmp_path):
+    text = ".pin A 0\n.pin P 9\nSETP PIN A, 1 [2]\nSETP PIN A, 0 [3]\nSETP DIR P, 1\nstop: PULL\n"
+    prog = asm.assemble(text)
+    res, _ = run.run(prog, time=12, limit=100)
+    file = tmp_path / "pins.vcd"
+    run.write_vcd(file, run.signals(res, prog, {}, {}, set()), res, HZ)
+    assert file.read_text().split("\n") == [
+        "$timescale 1ps $end", "$scope module mockingbird $end",
+        "$var wire 1 ! out_0_A $end", '$var wire 1 " pad_9_P $end',
+        "$upscope $end", "$enddefinitions $end",
+        "#0", "0!", 'z"', "#20000", "1!", "#80000", "0!", "#160000", '0"', "#240000", ""]
+
+
+def test_the_command(capsys, tmp_path):
+    vcd = tmp_path / "tx.vcd"
+    run.main([str(REPO / "programs" / "uart_tx.s"), "--push", "0x55", "--width", "90", "--vcd", str(vcd)])
+    out = capsys.readouterr().out
+    assert f"8 of {isa.DEPTH} words" in out and "A tick is 54 clocks = 1.08 us at 50 MHz." in out
+    assert out.count("  0 for 8.64 us = 8 ticks\n") == 5 and out.count("  1 for 8.64 us = 8 ticks\n") == 4
+    assert "host: the port took 0x55 at" in out
+    assert "engine: waiting (the TX FIFO is empty: it waits for a byte from the host) at word 1: loop:  PULL" in out
+    assert vcd.read_text().count("\n0!") == 6
+    assert all(len(line) <= 90 for line in out.split("\n") if line.startswith("out 0 TX "))
+    wave = "1:20us," + ",".join(f"{b}:{BIT}" for b in uart_levels([0x41])) + ",1"
+    run.main([str(REPO / "programs" / "uart_rx.s"), "--pop", "--drive", f"RX={wave}", "--cfg", "CLKDIV=54"])
+    assert "host: popped 0x41 at" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("args, said", [
+    (["--drive", "5=1"], "inputs 5, 6 and 7 are the host port's"),
+    (["--drive", "1=3:10us"], "bad level"),
+    (["--pullup", "3"], "only the pads, 8 to 15"),
+    (["--push", "256"], "256 is not a byte"),
+    (["--push", "0b11"], "bad number"),
+    (["--time", "soon"], "bad time"),
+    (["--cfg", "CTRL=1"], "the registers are CLKDIV"),
+    (["--show", "16"], "pin 16 does not exist"),
+])
+def test_what_the_command_refuses(args, said):
+    with pytest.raises(SystemExit) as stop:
+        run.main([str(REPO / "programs" / "uart_tx.s")] + args)
+    assert said in str(stop.value)
+
+
+def test_an_assembler_error_is_shown_with_its_line(tmp_path):
+    file = tmp_path / "bad.s"
+    file.write_text(".pin A 0\nSETP PIN A, 2\n")
+    with pytest.raises(SystemExit) as stop:
+        run.main([str(file)])
+    assert "line 2: value must be 0 or 1" in str(stop.value)
+    with pytest.raises(SystemExit) as stop:
+        run.main([str(tmp_path / "none.s")])
+    assert "none.s" in str(stop.value)
+
+
+def test_every_program_of_the_repository_runs():
+    """No program makes the command fall over, whatever it does with nothing connected."""
+    for file in sorted((REPO / "programs").glob("*.s")):
+        prog = asm.assemble(file.read_text())
+        res, e = run.run(prog, push=[1, 2, 3], pop=True, limit=4000, pullup={8, 9})
+        rows = run.signals(res, prog, {}, {}, {8, 9})
+        assert run.chart(rows, res, HZ, 0, res.end, 60) and run.where(e, prog), file.name
+        assert 0 < res.end <= 4000 and len(prog.words) <= isa.DEPTH
