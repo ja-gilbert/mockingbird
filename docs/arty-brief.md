@@ -2,6 +2,7 @@
 
 Jamie writes this wrapper, its constraints file and its build script. Claude
 wrote the host driver, the bench and this brief, not the wrapper.
+How the three files came to be written is in docs/ai-use.md under 12-28-2026.
 
 ## Goal
 
