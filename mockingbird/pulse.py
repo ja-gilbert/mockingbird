@@ -3,9 +3,9 @@ tests. Written by Claude; see docs/ai-use.md.
 
 The HC-SR04 as its data sheets describe it: a pulse of at least 10 us on
 TRIG; the sensor sends eight cycles of 40 kHz and then holds ECHO high
-for the time the sound took there and back, 150 us to 25 ms, or 38 ms
-when nothing answers. The distance in centimetres is that time in us
-divided by 58."""
+for the time the sound took there and back. The distance in centimetres is
+that time in us divided by 58, and the range is 2 to 400 cm: 116 us to
+23.2 ms. How long ECHO is with nothing in range is not in them."""
 
 GO = [0]            # what the host pushes for one measurement: any byte
 

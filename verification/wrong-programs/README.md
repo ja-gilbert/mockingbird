@@ -38,6 +38,8 @@ good one, only a reader can tell.
 
 | Program | Wrong versions | Caught | Pass, listed with a reason |
 |---|---|---|---|
+| pdm_rx.s | 54 | 52 | 2 |
+| pulse_width.s | 76 | 66 | 10 |
 | quadrature.s | 98 | 93 | 5 |
 | rc5_rx.s | 98 | 93 | 5 |
 | usb_rx.s | 152 | 141 | 11 |

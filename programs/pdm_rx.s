@@ -17,6 +17,10 @@
 ; 192 clocks, faster than the port takes one. CLKDIV 7 and more are below
 ; 1 MHz.
 ;
+; The first bytes are not sound yet. An MP34DT01-M gives valid data 10 ms
+; after its first clock edge, so the host drops the first 1303 bytes at
+; CLKDIV 6, and again after the clock has stood still.
+;
 ; The PUSH does not wait: the clock must not stop. A host that falls behind
 ; loses bytes, with RX_OVF set.
 ;
