@@ -203,7 +203,7 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 | 10 | PS/2, host to device (version 1 chip) | Fits in 32 words, one page: the parity bit is made in the engine and the device's acknowledge goes back to the host as a byte (note 10) | program and tests by Claude: model tests in `tests/test_ps2_tx.py` against Claude's own device, which reports a request shorter than 100 us and a DAT that moves while CLK is high: all 256 bytes, every corner of the clock, a device that does not acknowledge, no device, the CLKDIV range 44 to 361 pinned from both sides, and row 9's checking receiver on the same wires; a chip-level test of two bytes, every pad as in the model on every clock, the first byte read by sigrok's ps2 decoder; 141 versions with one change each, 112 caught and 29 that still meet the header: a spare tick where the device sets the pace, two instructions in an order that makes no difference, a count of the zeros in place of the ones, which has the same parity in eight bits, and a PUSH that does not block | proved |
 | 11 | CAN (version 1 chip) | Fits in part. A transmitter in 64 words, both pages, that waits for a free bus, sends the start bit, stuffs, loses an arbitration within the bit and reads the ACK slot, and a listener in 26 words. The CRC is the host's, and nothing on the chip acknowledges a frame or sends an error frame, so it is not a full node (note 11) | programs and tests by Claude: model tests in `tests/test_can.py` on a bus with Claude's own nodes, which check stuffing, form and CRC and acknowledge only a right frame: the transmitter's pad equal to the stuffed frame on every clock, at four bit rates; arbitration against a node at 18 starts and between two engines; the listener with frames three bits apart and its window of senders pinned from both sides; each shortfall stated by a test; a chip-level test with two transmitters, the listener and a node on one bus, every pad as in the model on every clock, with sigrok's can decoder reading the three frames; 387 versions of the two programs with one change each, 343 caught and 44 that still meet the header: a spare tick where no bit is on the bus, two instructions in an order that makes no difference, a guard that changes nothing, a PUSH or PULL that blocks or does not, and a sample point one tick off that reads the same window | proved, for the transmitter and the listener |
 | 12 | Low-speed USB (version 1 chip) | Fits in part. A transmitter of packets in 64 words, both pages, that does the NRZI coding, the bit stuffing and the end of packet and moves both lines in one clock, and a listener in 32 words that syncs on every edge of D+ and marks the end of each packet. CRC5 and CRC16 are the host's, and no program can answer a packet in time, so it is neither a device nor a host (note 12) | programs and tests by Claude: model tests in `tests/test_usb.py`: the transmitter's two pads equal to the line states of the packet on every clock; the CRC functions held to known packets; the listener with packets two bit times apart from a sender at 1.5 Mbit/s and its window of senders pinned from both sides, with every edge on time and with edges 75 and 152 ns early or late; each shortfall stated by a test; sigrok's usb_signalling and usb_packet decoders, which compute both CRCs themselves, reading a SETUP stage from the model's lines; a chip-level test with a status stage on two pads and an answer from another sender, every pad as in the model on every clock, with the same decoders; 393 versions of the two programs with one change each, 363 caught and 30 that still meet the header: a spare tick where no bit is on the lines, two instructions in an order that makes no difference, a guard that changes nothing, a first count that the SYNC sets again, and a first sample one tick off | proved, for the transmitter and the listener |
-| 13 | 10 Mbit Ethernet, 10BASE-T (version 1 chip) | Fits in part, in simulation and with a clock of 60 MHz, where the chip is signed off at 50: a sender in 54 words on all four engines, for whole frames of up to 108 bytes, and a receiver in 32 words on one, for frames of up to 150 with the other three as its queue. One chip with both takes turns, for 107 bytes in and 108 out. The standard goes to 1518. The check sequence is the host's. The receiver takes edges that are 8.2 ns off, where 13.5 are asked for. At 50 MHz half a bit is 2.5 clocks. The link pulse alone fits at 50 MHz, in 8 words (note 13) | programs and tests by Claude: model tests in `tests/test_eth_tx.py`: both pins equal on every clock to the line that `mockingbird/ethernet.py` defines, for seven kinds of frame, two frames in a row and the longest frame, which is pinned from both sides; a host that is too slow; the link pulses between frames; a chip-level test with a link pulse and frames of 64 and 108 bytes through the host port at its fastest, every pad as in the model on every clock, with sigrok's ook decoder reading every bit after the first; 234 versions of the sender with one change each, 215 caught and 19 that move the start of a frame or change nothing on the line. The receiver in `tests/test_eth_rx.py`: seven kinds of frame at every twelfth of a clock; every edge moved, in five patterns, with the limit pinned from both sides; a sender that is up to 2 % fast or slow, with the edges it then leaves room for; a line that opens late, a wrong first bit, wrong preambles and delimiters, link pulses and frames that break off; the longest frames with the host at any place. Both programs in `tests/test_eth_port.py`: one chip that takes turns, and one chip that hears another. Two chip-level tests: a frame of 150 bytes; and an ARP request and a ping that one chip takes in and answers; the edges that come in are moved by 8.2 ns, and sigrok's decoder reads all five frames. 157 versions of the receiver with one change each, 147 caught and 10 that do the same a clock later or look at an idle line once more or less. The link pulse at 50 MHz: a model test of three pulses and a chip-level test of the first; 36 versions, all caught | proved, for both directions and the link pulse |
+| 13 | 10 Mbit Ethernet, 10BASE-T (version 1 chip) | Fits in part, in simulation and with a clock of 60 MHz, where the chip is signed off at 50: a sender in 54 words on all four engines, for whole frames of up to 108 bytes, and a receiver in 32 words on one, for frames of up to 150 with the other three as its queue. One chip with both takes turns, for 107 bytes in and 108 out. The standard goes to 1518. The check sequence is the host's. The receiver takes edges that are 8.2 ns off, where 13.5 are asked for, and after a frame of 64 bytes it hears the next one from 168 us on, where 9.6 are allowed. At 50 MHz half a bit is 2.5 clocks. The link pulse alone fits at 50 MHz, in 8 words (note 13) | programs and tests by Claude: model tests in `tests/test_eth_tx.py`: both pins equal on every clock to the line that `mockingbird/ethernet.py` defines, for seven kinds of frame, two frames in a row and the longest frame, which is pinned from both sides; a host that is too slow; the link pulses between frames; a chip-level test with a link pulse and frames of 64 and 108 bytes through the host port at its fastest, every pad as in the model on every clock, with sigrok's ook decoder reading every bit after the first; 234 versions of the sender with one change each, 215 caught and 19 that move the start of a frame or change nothing on the line. The receiver in `tests/test_eth_rx.py`: seven kinds of frame at every twelfth of a clock; every edge moved, in five patterns, with the limit pinned from both sides; a sender that is up to 2 % fast or slow, with the edges it then leaves room for; a line that opens late, a wrong first bit, wrong preambles and delimiters, link pulses and frames that break off; the longest frames with the host at any place; what follows a frame that came in, pinned from both sides. Both programs in `tests/test_eth_port.py`: one chip that takes turns, two frames in without a turn, and one chip that hears another. Two chip-level tests: a frame of 150 bytes; and an ARP request and a ping that one chip takes in and answers; the edges that come in are moved by 8.2 ns, and sigrok's decoder reads all five frames. 157 versions of the receiver with one change each, 147 caught and 10 that do the same a clock later or look at an idle line once more or less. The link pulse at 50 MHz: a model test of three pulses and a chip-level test of the first; 36 versions, all caught | proved, for both directions and the link pulse |
 | 14 | WS2812 LEDs | Fits the first WS2812B datasheet; misses limits of the WS2812B-V5 datasheet and of the original WS2812's (note 14) | program written by hand; paced tests in `tests/test_ws2812*.py`; chip-level test | - |
 | 15 | 1-Wire master, standard and overdrive speed (version 1 chip) | Fits in 23 words, one page, both speeds from the same words | program written by hand from `docs/onewire-brief.md`; paced tests in `tests/test_onewire.py` against Claude's simulated devices, the brief's eleven times held at both speeds with 50 ns to spare, the device at every corner of its four data-sheet windows on a wire that rises at once and slowly; three chip-level tests, one clock for clock with the model and one beside UART on a second engine; sigrok's 1-Wire decoders on the RTL's run; sockit_owm's device model in Verilog on the RTL at both speeds; 29 versions with one change each, 17 caught and 12 that still meet the brief | proved |
 | 16 | I2C target, 100 and 400 kHz (version 1 chip) | Fits in 63 of the 64 words, both pages; the chip has no filter for the spikes a fast-mode device has to suppress (note 16) | program and tests by Claude: model tests with every limit and 50 ns to spare, random traffic with a second device and with CLR at random clocks, controller and target on two engines of one chip; three chip-level tests; cocotbext-i2c's controller and sigrok's decoder on the RTL; 30 broken versions all caught | proved |
@@ -967,16 +967,20 @@ decoder, set to Manchester, reads every bit after the first.
 
 `programs/eth_rx.s`, 32 words, added the same day by Claude, receives, on one
 engine. It waits until the line has been low for 18 clocks, takes 0 1 1 for the
-end of the start of frame delimiter, without asking for all eight bits, and
-then times every byte from one edge, the one in the middle of its first bit.
-The other seven bits are read at fixed clocks after it, and between two bytes
-the program looks for the next one, so a sender's clock that is a little off
-does not add up over a frame. The other three engines hold the same words and
-make the queue longer. The line still brings a byte in 48 clocks and the host
-port takes one in 196, so frames end at 150 bytes, and at 115 when the host
-begins to pop only after the end. The host knows that a frame is over when a
-POP finds nothing. It then pushes one byte, and the program listens for the
-next frame.
+end of the start of frame delimiter, without asking for all eight bits, and then
+times every byte from one edge, the one in the middle of its first bit. The
+other seven bits are read at fixed clocks after it, and between two bytes the
+program looks for the next one, so a sender's clock that is a little off does
+not add up over a frame. The other three engines hold the same words and make
+the queue longer. The line still brings a byte in 48 clocks and the host port
+takes one in 196, so frames end at 150 bytes, and at 115 when the host begins to
+pop only after the end. The host knows that a frame is over when a POP finds
+nothing. It then pushes one byte, and the program listens for the next frame.
+That POP comes late, by 2.5 us for each byte of the frame, because the host is
+slower than the line: the chip hears a frame that begins 168 us after the end of
+one of 64 bytes, or 380 us after one of 150, and loses one that begins earlier.
+With two bytes pushed ahead it hears two frames 9.6 us apart, but their bytes
+come in one piece, 157 at most, and nothing marks where the first ends.
 
 One chip is a whole port with both programs, one direction at a time. Engine 0
 has the receiver. The other three have the sender's words, of which two pass
@@ -1008,15 +1012,17 @@ clock, a line that opens anywhere in the first 30 bits, a first bit that is
 wrong, as the data sheet of a transceiver (ML4658) allows, the wrong preambles
 and delimiters of the UNH laboratory's MAC test suite (4.1.7 and 4.1.9), link
 pulses of 20 to 500 ns, a start inside a frame, a line that breaks off in any
-half bit, up to 7 bits left over at the end (4.1.8 there), and the longest
-frames with the host at any place. tests/test_eth_port.py turns one chip round,
-lets one chip hear another, holds the 15.5 us from both sides and gives up a
-frame. On the RTL, test/test_eth_rx_chip.py takes in a frame of 150 bytes, and
-in a second test one chip gets an ARP request and a ping and answers both. From
-the fifth bit on, every edge that comes in is moved by 8.2 ns. The test makes
-the answers, as a host would; the chip carries them. Every pad is the model's
-on every clock, and sigrok's ook decoder reads all five frames from the lines.
-Of 157 versions of the receiver with one fault 147 are caught.
+half bit, up to 7 bits left over at the end (4.1.8 there), the longest frames
+with the host at any place, and what follows a frame that came in, with the 168
+us held from both sides. tests/test_eth_port.py turns one chip round, lets one
+chip hear another, holds the 15.5 us from both sides, takes two frames in
+without a turn and gives up a frame. On the RTL, test/test_eth_rx_chip.py takes
+in a frame of 150 bytes, and in a second test one chip gets an ARP request and a
+ping and answers both. From the fifth bit on, every edge that comes in is moved
+by 8.2 ns. The test makes the answers, as a host would; the chip carries them.
+Every pad is the model's on every clock, and sigrok's ook decoder reads all five
+frames from the lines. Of 157 versions of the receiver with one fault 147 are
+caught.
 
 The clock. The chip is constrained and signed off at 50 MHz. The slow corner of
 its layout is 88.05 MHz (GitHub run 52336112353). Nothing has run at 60 MHz
@@ -1027,19 +1033,22 @@ test sent frames of 64 and 92 bytes.
 
 The shortfalls. A frame of the standard can have 1518 bytes, and here one that
 goes out has 108 at most and one that comes in 107, or 150 without the sender.
-That is enough for an ARP request and for the ping of Linux in its default
-size, 102 bytes. The check sequence is the host's in both directions: it has 32
-bits and the CRC register of an engine 16. The receiver takes 0 1 1 for the
+That is enough for an ARP request and for the ping of Linux in its default size,
+102 bytes. The check sequence is the host's in both directions: it has 32 bits
+and the CRC register of an engine 16. The receiver takes 0 1 1 for the
 delimiter, so a preamble with 0 1 1 in it can lose the frame, and a frame
 without a delimiter is dropped only by the host's check of the check sequence.
-Up to 7 bits too many at the end come as one more byte. A port does not hear
-while it sends or turns round, nor for 15.5 us after its own frame, and it does
-not notice a collision. The host has to wait until a frame is out before it
-pushes the next; filling the chip then takes longer than the 9.6 us that have
-to be between two frames. The three pins are logic levels: a port needs a line
-driver, a line receiver and a transformer, and no other port has seen a frame
-or sent one. The standard, IEEE 802.3, was not read; mockingbird/ethernet.py
-says where its numbers come from.
+Up to 7 bits too many at the end come as one more byte. Frames of less than 64
+bytes, and what is left of one that breaks off, are passed on, where a receiver
+drops them: that is the host's too. After a frame that came in the chip does not
+hear until the host has popped it all, 168 us after 64 bytes, where the next
+frame may come after 9.6. A port does not hear while it sends or turns round,
+nor for 15.5 us after its own frame, and it does not notice a collision. The
+host has to wait until a frame is out before it pushes the next; filling the
+chip then takes longer than the 9.6 us that have to be between two frames. The
+three pins are logic levels: a port needs a line driver, a line receiver and a
+transformer, and no other port has seen a frame or sent one. The standard, IEEE
+802.3, was not read; mockingbird/ethernet.py says where its numbers come from.
 
 The link pulse alone fits at 50 MHz. `programs/link_pulse.s`, 8 words, added on
 12-27 by Claude, sends a pulse of 5 clocks, 100 ns, every 803,020 clocks, 16.06
@@ -2316,7 +2325,7 @@ Ranked by how many rows each one blocks or hurts.
 | H. RX_OVF clears only with a full engine clear | Found while fixing the UART receiver: clearing restarts the program and empties both FIFOs | 1, 2, 9 |
 | I. 8-bit data path | Frames that are not a multiple of 8 bits are packed and unpacked by the host | 7, 8, 9 |
 | J. Refilling OSR costs three ticks at every byte boundary | The jump, the PULL and the counter reload stretch the last low time of each byte. In row 14 that ruled out any tick above 100 ns and caps the margin at 80 ns. The spec's deferred autopull item names word count as its trigger; here the pressure is timing | 14; in 26 the first bit of every byte is 2 ticks longer |
-| K. The status byte does not say where a program waits | A program is stalled at a WAIT as it is at a PULL or a PUSH, so a receiver cannot show the host that a frame is over by stopping. Row 37 takes a byte from the host at the frame's end instead, and the empty TX FIFO is the mark. In row 13 a POP that finds nothing is the mark, because the line is faster than the port, and the receiver then waits for a byte too | 37: two bytes from the host for every frame; 13: one |
+| K. The status byte does not say where a program waits | A program is stalled at a WAIT as it is at a PULL or a PUSH, so a receiver cannot show the host that a frame is over by stopping. Row 37 takes a byte from the host at the frame's end instead, and the empty TX FIFO is the mark. In row 13 a POP that finds nothing is the mark, because the line is faster than the port, and the receiver then waits for a byte too. The mark comes 2.5 us late for each byte of the frame, and the receiver does not hear meanwhile | 37: two bytes from the host for every frame; 13: one, and 168 us without hearing after a frame of 64 bytes |
 
 What worked in the chip's favour: the delay field made retiming a bit rate a
 matter of editing numbers; OUT to a pin group made JTAG's two outputs one

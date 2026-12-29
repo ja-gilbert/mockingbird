@@ -2435,17 +2435,28 @@
   next frame in too late. The program went from 36 words to 32 and fits one
   page. Of its 157 versions with one fault 147 are caught, and the other 10 have
   a reason in verification/wrong-programs.
-- **Tests.** 49 model tests for the receiver and 22 for both programs on one
+- **Tests.** 52 model tests for the receiver and 23 for both programs on one
   chip and on two. On the RTL one chip gets an ARP request and a ping and
   answers both. The answers are made by the test, in the place of a host. The
   edges that come in are moved by 8.2 ns, every pad is the model's, and sigrok
   reads the frames both ways. mockingbird/ethernet.py has two new functions,
   which turn its line into edges that can be moved; what was there has not
   changed.
-- **What it does not do.** The host checks the check sequence. The chip does not
-  hear while it sends or turns round, does not notice a collision, and loses the
-  end of a frame that is too long, with RX_OVF set.
-- **Totals.** 2108 Python and 119 chip tests pass, and so do the engine, FIFO,
+- **After a frame that came in the chip does not hear for a long time.** The
+  host is slower than the line, so the POP that finds nothing comes 2.5 us late
+  for each byte of the frame, and only then does the host push the byte that
+  lets the next frame in. After 64 bytes the next frame is heard if it begins
+  168 us later, and lost at 164.5 us and at the 9.6 us that the gap may be.
+  After 150 bytes it is 380 us. With bytes pushed ahead two frames 9.6 us apart
+  both come, but as one piece of up to 157 bytes, without a mark between them. A
+  review of the pull request by another Claude session found that no file said
+  this, nor that frames of less than 64 bytes reach the host. Both are in the
+  header now, and four new tests hold the numbers.
+- **What it does not do.** The host checks the check sequence and drops frames
+  that are too short. The chip does not hear while it sends or turns round, does
+  not notice a collision, and loses the end of a frame that is too long, with
+  RX_OVF set.
+- **Totals.** 2112 Python and 119 chip tests pass, and so do the engine, FIFO,
   long and outside benches. 8 tests against an EEPROM model are skipped, as on
   main, because its file is not in the repository.
 - **Still not checked.** Gate level, a layout's delays at 60 MHz, a board, a

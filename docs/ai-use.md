@@ -1065,7 +1065,12 @@ Claude then had a second session of its own check both programs. That one got
 the protocol and the two files, and not the tests or how the programs came
 about. It read public pages on 10BASE-T first, wrote down what the line has to
 look like, and then tried the programs against that. What it found is in
-docs/decisions.md. Its scripts are not in the repository.
+docs/decisions.md. Its scripts are not in the repository. A third session then
+reviewed the pull request, as one does for each pull request of Claude's. It
+found two things that no file said: how long the receiver does not hear after a
+frame that came in, and that frames which are too short reach the host. Claude
+measured the first, added four tests and wrote both into the header, the probe
+and the entry.
 
 Claude drafted this part and its entry in docs/decisions.md too, and opened the
 pull request.
