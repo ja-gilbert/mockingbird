@@ -2570,3 +2570,78 @@
 - **Still not checked.** Precheck and gate level with the setting: this branch's
   run is the first. The pattern goes by the names of the pads. If the process
   files rename them, the fault can come back, as loud as before.
+
+## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
+
+- **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing
+  under src/ changes.** fpga/arty_top.v gives it a 50 MHz clock, a reset and a
+  host, and wires its 24 pins to the board's Pmod connectors, flash, Ethernet
+  PHY and USB serial port. I wrote it from docs/arty-brief.md, which Claude
+  wrote, after ChatGPT had given me an outline in words. fpga/arty.xdc and
+  fpga/build.tcl are lines that ChatGPT showed me and I typed in. docs/ai-use.md
+  says how. No board has run yet.
+- **The first host is the PC.** A bridge in the wrapper turns bytes from the
+  board's USB serial port into frames on the host port, at 1,000,000 baud, and a
+  break on that line resets the chip and the bridge. So the board needs nothing
+  but its USB cable. With sw[3] up a host on Pmod JB takes the bridge's place.
+  The contract is the brief's: Claude proposed it and I took it.
+- **The clock is CLK100MHZ halved by one flip-flop, through a BUFG.** The
+  wrapper has one clock, so an MMCM buys nothing, and the bench could not
+  simulate one. fpga/build.tcl stops when the 50 MHz clock is missing after
+  synthesis.
+- **Where the brief leaves room, the wrapper has these numbers.** A break is the
+  line low for 5,000 clocks, where more than 500 and at most 50,000 are asked.
+  SCK is high for 8 clocks and low for 8, with 8 between CS and the edges at
+  both ends, where the port needs 4. rst_n stays low for 64 to 67 clocks,
+  depending on what caused the reset, where 64 are asked. A reply starts 366
+  clocks after its command, where 1,000 are allowed.
+- **Two changes after the review.** sw[3] now passes two flip-flops before it
+  reaches the reset and the break, and the four synchronizers carry ASYNC_REG,
+  so that Vivado keeps each pair together. Both were remarks of Claude's review,
+  and the lines are mine. The other switches pass no flip-flop, and sw[3] still
+  chooses the host's pins directly: a switch that is moved in mid-run can cut a
+  frame or a byte.
+- **The bench is the real chip inside my wrapper, with Claude's driver at the
+  serial port.** make UNIT=arty, by Claude: 31 tests, 28.40 ms simulated. Eleven
+  of the brief's twelve requirements have tests by name, and the first, the
+  ports, is checked by reading. A frame of every kind gets the reply that the
+  Python model gives, and a watch holds the eight rules of the host port in all
+  31 tests. The flash and the PHY in the bench are Claude's models, not their
+  makers'. The driver, mockingbird/host.py with board.py and flash.py, has 61
+  tests of its own against a model of the bridge.
+- **44 broken versions of my wrapper, one change each: 40 fail, and each message
+  names its fault.** The four that pass are no holes: a synchronizer with one
+  flip-flop less, twice, which simulation cannot see, a receiver bit of 49
+  clocks, and a pause of 1 clock after a frame. The brief still holds with the
+  last two. One version found a hole in the bench: two status bits swapped in a
+  reply passed, because no reply had RX_FULL or RX_OVF set. The test now sends
+  83 commands, and a program fills its RX FIFO until both are set.
+- **What the bridge does not do.** From a PC that is 0.5 % fast, 177 commands in
+  a row get their replies, where the brief asks for 64; after that a reply is
+  lost without a sign. A line that is low for 700 to 2,500 clocks is no break
+  and leaves one byte in the bridge until a break or a reset. With sw[3] up the
+  bridge still answers the PC. No test sees the LEDs.
+- **The pins.** All 47 pins of fpga/arty.xdc agree with the brief and with
+  Vivado's I/O report, and 46 with Digilent's Arty-A7-100-Master.xdc, checked by
+  script. The 47th is L16, the flash's clock, which Digilent's file does not
+  have: it is from the LiteX project's board file and a thread in Digilent's
+  forum.
+- **Vivado 2026.2 routes it and writes a bitstream.** 2,466 of 63,400 lookup
+  tables (3.89 %), 88 of them as distributed RAM, 2,015 flip-flops, no latch, no
+  block RAM, no MMCM. All 5,385 endpoints meet their timing. On the 50 MHz
+  clock, at 20 ns, the worst setup slack is 9.880 ns, on a path inside the chip,
+  and the worst hold slack is 0.024 ns. The smallest setup slack of the design
+  is 8.027 ns, on the one path from the 50 MHz clock to the 100 MHz clock, the
+  divider's own flip-flop, which has 10 ns. Its hold slack is 0.284 ns. No DRC
+  message, no error, no critical warning. Of the 10 warnings four are about
+  src/engine.v: Vivado takes its constant PULL for an I/O property and ignores
+  it, which changes nothing in the build.
+- **Totals.** With the wrapper in the tree 115 suites pass, none fails and none
+  is skipped: 2069 Python, 26 engine, 6 FIFO and 114 chip tests, the long runs,
+  the benches against outside models, and the 31 on the wrapper.
+- **Still not checked.** No board has run: that is the next branch. The bench is
+  RTL simulation with ideal pins: no delay, no metastability, no bounce, and a
+  wire where the board has a BUFG. fpga/arty.xdc gives the pins no timing, as
+  the brief says, so Vivado times nothing at the pins, and its figures are for
+  this FPGA and not for the ASIC. Hold is met by 0.024 ns in Vivado's model and
+  no more. Only the board can confirm L16. The FPGA's pull-ups are weak.
