@@ -2821,6 +2821,59 @@
   first commit of the file. Git does not show that it was fixed before the
   recordings were opened: the commits were made afterwards, from saved files.
 
+## 12-28-2026 (PS/2 receivers keep their place when a PC holds the clock)
+
+- **The fault.** After a byte a PC can hold CLK low, so that the keyboard waits:
+  the inhibit. If CLK had risen by then, that is one more falling edge.
+  programs/ps2_rx.s and programs/ps2_rx_parity.s took it for a start bit and
+  lost their place: from a PC that does this after every byte they read only the
+  first. Claude found it by playing recordings of real devices, from the sigrok
+  project, to the receivers.
+- **One more instruction in each.** After the edge that should begin a frame,
+  JMP PIN looks at DAT. High is no start bit, and the program waits for the next
+  edge. The largest CLKDIVs stay 750 and 583.
+- **Two of the recordings are tests now,** in tests/recordings with source,
+  license and hash: a keyboard on a PC, and one with a host that only listens.
+  Both programs read all 18 bytes of each in the model. On the RTL the chip test
+  plays the first key, and Claude played both whole recordings once.
+- **After a lost clock edge** neither program came back without a CLR. With the
+  instruction they do, at a frame that happens to fit, 17 frames later on
+  average with typed letters. programs/ps2_rx.s checks nothing and pushes a
+  wrong byte for every frame until then. programs/ps2_rx_parity.s was silent
+  before, and would have pushed three wrong bytes on the way.
+- **So programs/ps2_rx_parity.s waits after a stop bit of 0,** which is the
+  start bit of the next frame, read out of step. Claude added this when it had
+  measured the above; I had agreed to the one instruction. The program looks for
+  a start bit again when DAT has been high for 1.2 ms. Within a byte that is 1
+  ms at most, ten bits at the slowest clock of IBM's book. A lost edge now costs
+  two frames with typed letters, and a wrong byte in one line of a hundred.
+- **The price.** Four more words: 32, a full page. A good frame less than 1.2 ms
+  after a stop bit of 0 is lost. The wait is sound for a CLKDIV of 42 to 181;
+  frames in step are read up to 583 as before. The header says what happens
+  outside.
+- **Eleven existing tests change.** Six with the instruction: the words of
+  programs/ps2_rx.s (two), the looks at DAT (one), noise on DAT, which now has
+  to be low at a start bit (one), what a lost and an extra edge do to
+  programs/ps2_rx.s (two). None asks for less. Four with the wait: their good
+  frame came 50 us after a stop bit of 0 and now comes 1.2 ms after it, which
+  asks for less and is the price above. One asks for more, that an idle line
+  brings the program back.
+- **What stays.** A wrong byte whose parity and stop bit fit; a host cannot tell
+  it from a right one. With a PC that holds the clock, its pulse is the eleventh
+  edge of a frame that lost one, and one such frame in five is pushed wrong. A
+  lost edge of the start bit can do the same for as long as a key repeats. A
+  frame that the PC cuts short and a byte from the PC can still cost the place.
+  Both headers say so and tests show it.
+- **Wrong versions.** 215 versions of the two programs with one change each, 194
+  caught, 21 listed with a reason in verification/wrong-programs. Row 9 of the
+  probe has these counts now, so the numbers check holds it to them and no
+  longer names it as out of date; its test counts 13 such rows for 14.
+- **Tests.** 49 new Python tests and two on the chip: 2385 Python and 122 chip
+  tests pass, and so do the engine, FIFO, long and outside benches.
+- **Still not done.** The header of programs/ps2_tx.s still says that a receiver
+  on the same wires counts the request as an edge. That is over, and it gets a
+  pull request of its own. No keyboard has been on the chip's pins.
+
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
 - **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing
