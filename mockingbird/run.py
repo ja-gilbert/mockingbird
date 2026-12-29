@@ -22,7 +22,11 @@ How an input gets its level:
     5, 6 and 7 are the host port's and stay 0 here;
   - inputs 8 to 15 are the bidirectional pads (uio). A pad that the program
     drives reads its own level. A pad that it does not drive reads what
-    --drive puts on it, or 1 with --pullup, or 0.
+    --drive or --loop puts on it, or 1 with --pullup, or 0;
+  - --loop IN=OUT is a wire to an input. From 0 to 7, OUT is one of the pins
+    that the chip always drives. From 8 to 15 it is a pad, and the input reads
+    the level on that pad's wire: what the program drives while it drives, and
+    otherwise what --drive or the pull-up gives the pad, or nothing.
 The chip's synchronizer then adds its two clocks, as docs/isa-v0.md says: a
 level that is on the wire before clock edge t is seen by an instruction that
 executes at edge t + 2 or later. A time in the output is a clock edge: a level
@@ -42,6 +46,7 @@ from . import asm, isa, model
 UNITS = {"ns": 1e-9, "us": 1e-6, "ms": 1e-3, "s": 1.0}
 LIMIT = "20ms"          # where a run ends that never comes to rest
 SETTLE = 4              # clocks before time 0, so that the first levels are through the synchronizer
+HOST_PINS = (isa.HOST_CS, isa.HOST_SCK, isa.HOST_MOSI)
 
 
 class RunError(Exception):
@@ -139,6 +144,16 @@ def run(prog, push=(), pop=False, time=None, limit=None, drive=None, loop=None, 
     """Run an assembled Program on engine 0 of the model. Times are in clocks.
     drive: {pin: [(clock, level)]}, loop: {input pin: output pin}. -> Result, Engine"""
     drive, loop = dict(drive or {}), dict(loop or {})
+    for pin, src in loop.items():
+        if pin in HOST_PINS:
+            raise RunError(f"--loop {pin}={src}: inputs 5, 6 and 7 are the host port's")
+        if pin in drive:
+            raise RunError(f"--loop {pin}={src}: --drive gives input {pin} its level already")
+        if src == pin and pin >= 8:
+            raise RunError(f"--loop {pin}={src}: a pad reads its own level without a wire")
+        if src >= 8 and src in loop:
+            raise RunError(f"--loop {pin}={src}: pad {src} gets its own level from --loop {src}={loop[src]}; "
+                           f"wire input {pin} to that source")
     chip = model.Chip()
     pins, e = chip.pins, chip.engines[0]
     res = Result()
@@ -157,7 +172,15 @@ def run(prog, push=(), pop=False, time=None, limit=None, drive=None, loop=None, 
                 if bit and given == 0 and pin not in res.fights:
                     res.fights[pin] = now[0]
             elif pin in loop:
-                bit = (out >> loop[pin]) & 1
+                src = loop[pin]
+                if src < 8 or (oe >> (src - 8)) & 1:
+                    bit = (out >> src) & 1            # the chip drives the far end of the wire
+                elif outside.get(src) is not None:
+                    bit = outside[src]
+                elif src in pullup:
+                    bit = 1
+                else:                                 # a pad that nobody drives, and no pull-up on it
+                    bit, floating = 0, floating | 1 << pin
             elif given is not None:
                 bit = given
             elif pin in pullup:
@@ -198,8 +221,15 @@ def run(prog, push=(), pop=False, time=None, limit=None, drive=None, loop=None, 
 
     e._exec = watched
 
+    def note(t, out, oe, wire):
+        """One entry for a clock: an input that changes at the clock at which the chip
+        moves a pin replaces the entry that the chip's move made."""
+        if res.changes and res.changes[-1][0] == t:
+            res.changes.pop()
+        res.changes.append((t, out, oe, wire))
+
     out, oe, wire = pins.out, pins.oe, wires()
-    res.changes.append((0, out, oe, wire))
+    note(0, out, oe, wire)
     left, got = len(host.tx), 0
     quiet = 0
     rest = 2 * max(e.clkdiv, 1) + 8               # clocks an engine has to wait, after the last thing
@@ -226,7 +256,7 @@ def run(prog, push=(), pop=False, time=None, limit=None, drive=None, loop=None, 
             quiet = 0
             if new != wire:
                 wire = new
-                res.changes.append((t, out, oe, wire))
+                note(t, out, oe, wire)
         pins.inp = wire & 0xFFFF
         host.clock()
         chip.clock()
@@ -235,7 +265,7 @@ def run(prog, push=(), pop=False, time=None, limit=None, drive=None, loop=None, 
         now[0] = t
         if pins.out != out or pins.oe != oe:
             out, oe, wire = pins.out, pins.oe, wires()
-            res.changes.append((t, out, oe, wire))
+            note(t, out, oe, wire)
         quiet = quiet + 1 if e.stalled or not e.run else 0
         if len(host.tx) != left:
             left = len(host.tx)
@@ -427,7 +457,8 @@ def main(argv=None):
                          "1=1:100us,0:8.68us,1. The last level stays. On a pad, z means that nothing outside "
                          "drives it. PIN=@FILE reads the list from a file, where # starts a comment")
     ap.add_argument("--loop", action="append", default=[], metavar="IN=OUT",
-                    help="wire an output pin to an input pin, such as 1=0: input 1 reads what output 0 drives")
+                    help="wire an output pin to an input pin, such as 1=0: input 1 reads what output 0 drives. "
+                         "With a pad as OUT, 8 to 15, the input reads the level on that pad's wire")
     ap.add_argument("--pullup", default="", metavar="PINS",
                     help="pads with a pull-up, such as 8,9: a pad that nobody drives reads 1")
     ap.add_argument("--cfg", action="append", default=[], metavar="NAME=VALUE",
@@ -457,7 +488,7 @@ def main(argv=None):
         for item in args.drive:
             pin, _, text = item.partition("=")
             idx = pin_index(pin, prog.pins)
-            if idx in (isa.HOST_CS, isa.HOST_SCK, isa.HOST_MOSI):
+            if idx in HOST_PINS:
                 raise RunError(f"--drive {item}: inputs 5, 6 and 7 are the host port's")
             drive[idx] = wave(text, hz, clkdiv)
         for item in args.loop:
@@ -502,6 +533,8 @@ def main(argv=None):
     for name, pin, kind in rows:
         what = {"out": "what the chip drives", "in": "the level given to this input",
                 "pad": "the level on the wire; z: nobody drives it, and it reads 0"}[kind]
+        if kind == "in" and loop.get(pin, 0) >= 8:
+            what = f"the level on the wire of pad {loop[pin]}; z: nobody drives it, and the input reads 0"
         out.append(f"{name} ({what}), from time 0:")
         parts = runs_text(levels(res, pin, kind), res.end, hz, clkdiv, 10 ** 9 if args.all else 60)
         out.extend("  " + p for p in parts)

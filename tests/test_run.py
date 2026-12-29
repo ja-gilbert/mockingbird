@@ -122,6 +122,82 @@ def test_loop_wires_an_output_to_an_input():
     assert [b for _, b in res.popped] == [0]
 
 
+LOOPED = """.pin P 8
+.pin B 1
+.cfg SHIFT 0
+      SETP PIN P, 0
+      SETP DIR P, 0 [3]
+      IN   PIN B, 1         ; the pad is let go, and its latch holds 0
+      PUSH
+      SETP DIR P, 1 [3]
+      IN   PIN B, 1         ; the pad drives 0
+      PUSH
+      SETP DIR P, 0
+      SETP PIN P, 1 [3]
+      IN   PIN B, 1         ; let go again, and the latch holds 1
+      PUSH
+stop: PULL
+"""
+
+
+def test_loop_from_a_pad_is_the_level_on_its_wire():
+    """A wire from pad 8 to input 1 carries what is on the pad's wire, which is the
+    pad's latch only while the pad drives."""
+    res, _ = started(LOOPED, pop=True, loop={1: 8}, pullup={8})
+    assert [b for _, b in res.popped] == [1, 0, 1]
+    assert [level for _, level in run.levels(res, 1, "in")] == [1, 0, 1]
+    assert [level for _, level in run.levels(res, 8, "pad")] == [1, 0, 1]
+    res, _ = started(LOOPED, pop=True, loop={1: 8})
+    assert [b for _, b in res.popped] == [0, 0, 0]
+    assert [level for _, level in run.levels(res, 1, "in")] == ["z", 0, "z"]
+    res, _ = started(LOOPED, pop=True, loop={1: 8}, drive={8: [(0, 1)]})
+    assert [b for _, b in res.popped] == [1, 0, 1]
+    res, _ = started(LOOPED, pop=True, loop={1: 8}, drive={8: [(0, 0)]})
+    assert [b for _, b in res.popped] == [0, 0, 0]
+    assert [level for _, level in run.levels(res, 1, "in")] == [0]
+
+
+def test_loop_into_a_pad():
+    """Output 0 wired to pad 9: the pad reads the output while it does not drive."""
+    text = (".pin A 0\n.pin P 9\n.cfg SHIFT 0\nSETP PIN A, 1 [3]\nIN PIN P, 1\nPUSH\n"
+            "SETP PIN A, 0 [3]\nIN PIN P, 1\nPUSH\nstop: PULL\n")
+    res, _ = started(text, pop=True, loop={9: 0})
+    assert [b for _, b in res.popped] == [1, 0]
+    assert [level for _, level in run.levels(res, 9, "pad")] == [0, 1, 0]
+
+
+@pytest.mark.parametrize("how, said", [
+    (dict(loop={5: 0}), "inputs 5, 6 and 7 are the host port's"),
+    (dict(loop={7: 8}), "inputs 5, 6 and 7 are the host port's"),
+    (dict(loop={1: 0}, drive={1: [(0, 1)]}), "--drive gives input 1 its level already"),
+    (dict(loop={8: 8}), "a pad reads its own level without a wire"),
+    (dict(loop={1: 8, 8: 0}), "pad 8 gets its own level from --loop 8=0"),
+])
+def test_wires_that_are_refused(how, said):
+    with pytest.raises(run.RunError) as stop:
+        started(LOOPED, **how)
+    assert said in str(stop.value)
+
+
+def test_a_level_that_is_there_from_the_start_is_seen_by_the_first_instruction():
+    """The run begins with the levels of time 0 already through the synchronizer."""
+    text = ".pin B 1\n.pin P 8\n.cfg SHIFT 0\nIN PIN B, 1\nPUSH\nIN PIN P, 1\nPUSH\nstop: PULL\n"
+    res, _ = started(text, pop=True, drive={1: [(0, 1)]}, pullup={8}, trace=1)
+    assert [b for _, b in res.popped] == [1, 1]
+    assert res.executed[0][0] == 1                      # the first instruction completes at edge 1
+    res, _ = started(text, pop=True)
+    assert [b for _, b in res.popped] == [0, 0]
+
+
+def test_an_input_that_changes_as_the_chip_moves_a_pin_gives_one_entry():
+    """Pad 8 is let go at edge 2, and at that clock the level from outside changes: no
+    level of no length in the list."""
+    text = ".pin P 8\nSETP DIR P, 1\nSETP DIR P, 0\nstop: PULL\n"
+    res, _ = started(text, drive={8: [(0, 0), (2, 1)]})
+    assert run.levels(res, 8, "pad") == [(0, 0), (2, 1)]
+    assert [t for t, *_ in res.changes] == sorted({t for t, *_ in res.changes})
+
+
 def test_times():
     assert run.clocks("100us", HZ) == 5000
     assert run.clocks("2.5ms", HZ) == 125000
@@ -229,6 +305,7 @@ def test_the_command(capsys, tmp_path):
 
 @pytest.mark.parametrize("args, said", [
     (["--drive", "5=1"], "inputs 5, 6 and 7 are the host port's"),
+    (["--loop", "6=0"], "inputs 5, 6 and 7 are the host port's"),
     (["--drive", "1=3:10us"], "bad level"),
     (["--pullup", "3"], "only the pads, 8 to 15"),
     (["--push", "256"], "256 is not a byte"),
