@@ -4,7 +4,7 @@ Claude, like 13 of the 16 programs; see docs/ai-use.md.
 In the tests of a program its lines come from a sender that was written for
 this project, often by the hand that wrote the program: a wrong idea of the
 protocol could be in both. The lines of this file were made elsewhere, by a
-mouse, a GPS receiver, a MacBook's power supply; one of the 32 recordings
+mouse, a GPS receiver, a MacBook's power supply; one of the 35 recordings
 that are played here, the LIN frames, comes from a generator and not from a
 device. Two more, of a PS/2 keyboard, are in the same folder and have their
 tests in tests/test_ps2_inhibit.py. tests/recordings/README.md says what each
@@ -386,6 +386,7 @@ def test_an_spi_controller_at_1_mhz():
     ("pca9571_sequence", "SDA", "SCL", 0x25),                                       # a port expander
     ("ds3231_ex1", "SDA", "SCL", 0x68),                                             # a clock
     ("samsung_syncmaster203b", "sda", "scl", 0x50),                                 # a monitor, asked who it is
+    ("ad5258_read_once_bug_stop", "SDA", "SCL", 0x1A),                              # SCL pulses once after a STOP
 ])
 def test_an_i2c_controller(name, sda, scl, address):
     """programs/i2c_target.s in the place of the recorded device: at its
@@ -434,3 +435,32 @@ def test_usb_power_delivery():
         else:
             theirs[-1][1].append(int(text[3:], 16))
     assert len(got) == 61 and got == theirs
+
+
+def qi_says(header, m):
+    """A packet in the words of sigrok's decoder."""
+    if header == 0x71:
+        return f"Identification: Version = {m[0] >> 4}.{m[0] & 15}, Manufacturer = {bytes(m[1:3]).hex()}, Device = {bytes(m[3:]).hex()}"
+    if header == 0x51:
+        return (f"Configuration: Power Class = {m[0] >> 7}, Maximum Power = {m[0] & 63}, Prop = {m[2] >> 7},Count = {m[2] & 7},"
+                f" Window Size = {m[3] >> 3}, Window Offset = {m[3] & 7}")
+    name = {1: "Signal Strength", 3: "Control Error", 4: "Received Power"}[header]
+    return f"{name}: {m[0] - 256 if header == 3 and m[0] > 127 else m[0]}"
+
+
+@pytest.mark.parametrize("div", [1620, 1650, 1680])
+@pytest.mark.parametrize("name, count", [("gpmq8005a-nexus5", 24), ("noname-samsung5", 18)])
+def test_a_qi_power_receiver(name, count, div):
+    """What a phone on a charging pad tells the pad: who it is, and then how
+    much more power it wants or less. Read with the header's CLKDIV for Qi,
+    1650, and with the ends of the range around it. The line is not quiet
+    between the packets, so the host tries after every byte whether a packet
+    ends in it."""
+    got, last = [], []
+    for byte in played(name, "bmc_rx", {1: "0"}, CLKDIV=div).bytes:
+        last = [*last, byte][-30:]                          # the longest packet is 16
+        if byte and (packet := bmc.qi_read(bmc.pop(last))):
+            got.append(qi_says(*packet))
+            last = []
+    said = sigrok(name, "qi:qi=0", "qi=packets")
+    assert len(got) == count and [line for text in got for line in (text, "Checksum OK")] == said
