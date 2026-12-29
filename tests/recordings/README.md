@@ -1,7 +1,9 @@
-# Recordings of real devices
+# Recordings of real devices, and one of a generator
 
-Lines that a logic analyzer recorded at real devices, for tests whose input
-nobody on this project made. Claude picked the files and wrote this page; see
+Lines that a logic analyzer recorded, for tests whose input nobody on this
+project made: 32 recordings, 31 of real devices and one, stress.sr, of LIN
+frames that a generator made. Five of the 31 are one STM32 board at five
+settings of its UART. Claude picked the files and wrote this page; see
 docs/ai-use.md.
 
 They come byte for byte from

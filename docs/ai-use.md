@@ -1077,7 +1077,8 @@ pull request.
 
 Later the same day, recordings of real devices. Claude had proposed more checks
 of the programs that exist, and I said yes. In a cloud session it picked 32
-recordings from sigrok-dumps, the example files of the sigrok project, and wrote
+recordings from sigrok-dumps, the example files of the sigrok project, 31 of
+real devices and one of LIN frames from a generator, and wrote
 mockingbird/player.py, tests/test_player.py, tests/test_recorded_devices.py,
 test/test_recordings_chip.py and tests/recordings/README.md. The reader of the
 files, mockingbird/recording.py, and its test were written by another session,

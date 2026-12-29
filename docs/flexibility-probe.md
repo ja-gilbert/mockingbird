@@ -190,9 +190,10 @@ to the real port's rate. "Paper" means an assessment with reasons, not run.
 ## Results
 
 The programs that receive in rows 1, 2, 6, 11, 12, 16, 19, 24, 27, 33, 35, 37,
-47 and 50 to 53 were also given recordings of real devices, and read in them
-what sigrok's decoders read: `tests/test_recorded_devices.py`. Source, license
-and limits are in `tests/recordings/README.md`.
+47 and 50 to 53 were also given recordings of real devices, row 50 those of a
+generator, and read in them what sigrok's decoders read:
+`tests/test_recorded_devices.py`. Source, license and limits are in
+`tests/recordings/README.md`.
 
 | # | Protocol and setting | Verdict | Evidence | v1 |
 |---|---|---|---|---|

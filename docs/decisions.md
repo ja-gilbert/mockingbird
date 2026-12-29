@@ -2463,15 +2463,16 @@
   line receiver and transformer, and another Ethernet port. IEEE 802.3 itself
   was not read.
 
-## 12-28-2026 (recordings of real devices as tests of the receiving programs)
+## 12-28-2026 (recordings as tests of the receiving programs)
 
 - **What was missing.** In the tests of a receiving program its lines came from
   a sender that Claude wrote, like most of the programs. A wrong idea of the
   protocol could be in both, and no test would show it.
-- **32 recordings of real devices now go through 16 programs.** UARTs at four
-  speeds, a GPS receiver, MIDI, Modbus, CAN, LIN, DMX512, DALI, a USB mouse, USB
-  Power Delivery, SPI, I2C, a card reader, three remote controls and five
-  sensors. tests/test_recorded_devices.py plays each at its full length into the
+- **32 recordings now go through 16 programs, 31 of real devices and one of
+  generated LIN traffic.** UARTs at four speeds, a GPS receiver, MIDI, Modbus,
+  CAN, LIN, DMX512, DALI, a USB mouse, USB Power Delivery, SPI, I2C, a card
+  reader, three remote controls and five sensors.
+  tests/test_recorded_devices.py plays each at its full length into the
   unchanged program on the model. What the host pops has to be what sigrok's
   decoder reads in the same file, and every checksum has to be right.
 - **Four programs answer, too.** i2c_target.s and spi_target.s stand in for the

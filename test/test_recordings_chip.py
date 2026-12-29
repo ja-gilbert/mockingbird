@@ -1,5 +1,5 @@
 """Recordings of four real devices at the same time, one on each engine of
-the chip. Written by Claude, like three of the programs; see
+the chip. Written by Claude, like two of the four programs; see
 docs/ai-use.md. tests/test_recorded_devices.py plays 32 recordings at their
 full length into the model, compares them with sigrok's decoders and says
 what each device is; tests/recordings/README.md says where they come from.

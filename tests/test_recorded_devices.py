@@ -1,11 +1,13 @@
 """Recordings of real devices into the programs that receive. Written by
-Claude, like the programs; see docs/ai-use.md.
+Claude, like 13 of the 16 programs; see docs/ai-use.md.
 
-In the tests of a program its lines come from a sender that was written here,
-by the hand that wrote the program: a wrong idea of the protocol would be in
-both. The lines of this file were made elsewhere, by a mouse, a GPS receiver,
-a phone charger. tests/recordings/README.md says what each recording is, where
-it comes from and which ones were left out. Each is played at its full length
+In the tests of a program its lines come from a sender that was written for
+this project, often by the hand that wrote the program: a wrong idea of the
+protocol could be in both. The lines of this file were made elsewhere, by a
+mouse, a GPS receiver, a MacBook's power supply; one of the 32 recordings,
+the LIN frames, comes from a generator and not from a device.
+tests/recordings/README.md says what each recording is, where it comes from
+and which ones were left out. Each is played at its full length
 into the unchanged program (mockingbird/player.py), and what the host pops is
 compared with what sigrok's own decoder reads in the same file. Where the
 protocol has a checksum, it has to be right too.
@@ -307,9 +309,10 @@ def test_dmx512_senders(name, channel, frames, size, lit):
 
 
 def test_a_lin_bus():
-    """Frames of one to eight bytes and a checksum at a changing load, and
-    eight headers that nobody answers. The host asks for the 58 frames that
-    have an answer, and gets each byte of them."""
+    """Frames of one to eight bytes and a checksum at a changing load, made
+    by a generator and not by a device, and eight headers that nobody
+    answers. The host asks for the 58 frames that have an answer, and gets
+    each byte of them."""
     said, frames = sigrok("stress", "uart:rx=LIN-Bus:baudrate=19200,lin", "lin=data"), []
     for text in said:
         if text.startswith("ID"):
@@ -410,10 +413,10 @@ def test_an_i2c_controller(name, sda, scl, address):
 
 
 def test_usb_power_delivery():
-    """A phone-size supply and a MacBook negotiate: 61 packets on the CC wire,
-    each with a right CRC-32. After the last bit of a packet the line has one
-    more edge, or two, and the program gives the host a byte or two more for
-    them, so the host finds the packets by what is in them."""
+    """A MacBook of 2015 and its power supply negotiate: 61 packets on the CC
+    wire, each with a right CRC-32. After the last bit of a packet the line
+    has one more edge, or two, and the program gives the host a byte or two
+    more for them, so the host finds the packets by what is in them."""
     name = "apple_power_brick"
     got, frame = [], []
     for byte in played(name, "bmc_rx", {1: "CC1"}).bytes:
