@@ -16,22 +16,29 @@
 ; byte with 2A (write) and 2A + 1 (read). SET takes 0..127, so for A from
 ; 0x40 up the byte is inverted first, as here: 123 = 255 - 0x84 and
 ; 122 = 255 - 0x85. For A below 0x40 use MOV X, ISR and the two bytes as
-; they are.
+; they are. A cannot be 0x01: with it the target would pull SDA low after
+; every STOP. UM10204, table 4, reserves 0x01 for CBUS, and no I2C device may
+; answer it.
 ;
 ; Pins: open drain like the controller programs, level 0 and the direction
 ; bit pulls low. SCL must be the pin after SDA: IN PIN SDA, 2 reads both in
 ; one clock, and init writes both with one OUT.
 ;
 ; State between bytes is in OSR: 0xFF the address byte comes next, 0 a data
-; byte. A START or STOP is seen at any time while the target is not
-; addressed, and between bytes while it is addressed for a write, which is
-; where a controller puts them. Two limits follow, each measured by a test:
-; - In the middle of a byte of a write, a START or STOP is not seen.
+; byte. A START or STOP is seen before the first bit of an address byte and
+; of every byte of a write, which is where a controller puts them, and at
+; any time in the data of other devices. After a STOP the target waits for
+; the next START, whatever SCL does until then. Two limits follow, each
+; measured by a test:
+; - In the middle of an address byte, or of a byte written to this target, a
+;   START or STOP is not seen: the bits before and after it count as one
+;   byte. After a broken address byte the target misses the transfer in
+;   which that byte ends, unless it comes out as the target's own address.
 ; - A read ends only with the controller's NACK. A START or STOP in a read is
 ;   not seen at all: the target goes on sending its TX bytes in whatever
 ;   transfer comes next, to any address, and once the TX FIFO is empty it
 ;   holds SCL low, which stops the whole bus.
-; After either, the target is out of step until the host issues CLR.
+; After either, the target can be out of step until the host issues CLR.
 ;
 ; Timing at CLKDIV 1, one clock = one tick, set by the delay fields: SDA moves
 ; 360 ns or more after SCL falls and is valid within 480 ns, and when the
@@ -66,10 +73,10 @@ wack:  SETP DIR SCL, 1 [8]      ; from page 1 with SCL low: hold it, a byte to a
        JMP  byte
        NOP                      ; not used
 cond:  SET  Y, 3
-       JMP  X!=Y, pre           ; SDA was low and rose: a STOP
-       MOV  OSR, ~NULL          ; SDA fell: a START, the address byte comes next
+       MOV  OSR, ~NULL          ; no data: after a START the address byte comes next
+       JMP  X!=Y, last          ; SDA was low and rose: a STOP, to idle by way of page 1
 st2:   WAIT PIN SCL, 0
-pre:   MOV  ISR, NULL
+       MOV  ISR, NULL
 byte:  WAIT PIN SCL, 1
        IN   PIN SDA, 2          ; SCL and SDA of one clock: 2 + the first bit
        MOV  X, ISR
@@ -85,7 +92,7 @@ bit:   WAIT PIN SCL, 1
        IN   PIN SDA, 1
        WAIT PIN SCL, 0
        JMP  X--, bit
-       MOV  X, OSR              ; word 31: a whole byte runs on into page 1
+last:  MOV  X, OSR              ; word 31: a whole byte runs on into page 1
 ; ---- page 1: the address, the read side, and waiting for a START
 done:  JMP  !X, tail            ; a data byte: page 0 acknowledges it
        MOV  X, ~ISR             ; address
