@@ -1052,6 +1052,24 @@ sheet and a patent that Claude read. Nobody read the standard itself.
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
 
+The receiver followed the same evening, from the same session:
+programs/eth_rx.s, tests/test_eth_rx.py, tests/test_eth_port.py for both
+programs on one chip, test/test_eth_rx_chip.py, two functions in
+mockingbird/ethernet.py, the list of its wrong versions, one line in the header
+of programs/eth_tx.s, and the lines in the probe and docs/info.md. sigrok's
+decoder reads the frames that come in and those that go out. Once, outside the
+repository, Claude gave the ARP and ping frames of the chip test to scapy, a
+packet library: it takes the two answers for answers to the two requests.
+
+Claude then had a second session of its own check both programs. That one got
+the protocol and the two files, and not the tests or how the programs came
+about. It read public pages on 10BASE-T first, wrote down what the line has to
+look like, and then tried the programs against that. What it found is in
+docs/decisions.md. Its scripts are not in the repository.
+
+Claude drafted this part and its entry in docs/decisions.md too, and opened the
+pull request.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
