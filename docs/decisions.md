@@ -2463,6 +2463,38 @@
   line receiver and transformer, and another Ethernet port. IEEE 802.3 itself
   was not read.
 
+## 12-28-2026 (recordings as tests of the receiving programs)
+
+- **What was missing.** In the tests of a receiving program its lines came from
+  a sender that Claude wrote, like most of the programs. A wrong idea of the
+  protocol could be in both, and no test would show it.
+- **32 recordings now go through 16 programs, 31 of real devices and one of
+  generated LIN traffic.** UARTs at four speeds, a GPS receiver, MIDI, Modbus,
+  CAN, LIN, DMX512, DALI, a USB mouse, USB Power Delivery, SPI, I2C, a card
+  reader, three remote controls and five sensors.
+  tests/test_recorded_devices.py plays each at its full length into the
+  unchanged program on the model. What the host pops has to be what sigrok's
+  decoder reads in the same file, and every checksum has to be right.
+- **Four programs answer, too.** i2c_target.s and spi_target.s stand in for the
+  recorded device: at every rise of the clock SDA and MISO have to be as that
+  device had them. dht22.s and dali_query.s stand in for the recorded
+  controller.
+- **On the RTL** a part of four recordings runs at the same time, one on each
+  engine, at the recorded speed (test/test_recordings_chip.py).
+- **The files are in the repository,** 92 kB in tests/recordings, unchanged from
+  sigrok-dumps at a fixed commit, public domain by its README. The page beside
+  them gives source, author and hash of each file, and what was left out and
+  why. A check that has to pass before a merge should not depend on another
+  server.
+- **How much they catch.** Alone they fail 1,094 of the 1,844 one-fault versions
+  of the 16 programs. They come on top of the programs' own tests.
+- **Two faults found, not cured here.** i2c_target.s loses its place when SCL
+  pulses once between a STOP and the next START. For Qi, the CLKDIV in the
+  header of bmc_rx.s and the reader in mockingbird/bmc.py find at most 14 of 42
+  recorded packets. Both get a pull request of their own.
+- **Cost.** 8 s for the Python tests, 1.04 ms of simulated time for the chip
+  test.
+
 ## 12-28-2026 (CRC instruction hardened; I/O pads kept out of synthesis)
 
 - **The CRC instruction is hardened and merged, and the freeze is back.** The
