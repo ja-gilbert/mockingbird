@@ -204,14 +204,17 @@ def uart(c):
     if not found:
         return None
     r = max(found, key=lambda r: r.bits)
-    if any(other.idle != r.idle and other.bits > r.bits - MARGIN for other in found):
+    other = max((x for x in found if x.idle != r.idle and x.bits > r.bits - MARGIN), key=lambda x: x.bits, default=None)
+    if other:                           # nothing shows the level at rest: then the usual one, high, is given
+        r = r if r.idle else other
         r.why.append("no pause is long enough to show the level at rest: inverted it could be read as well")
     if r.format[0] == "8":
         bus(r)
     if r.ps2 and not r.baud:
         r.family, r.text = "PS/2 data", f"the data line of a PS/2 device, {si(r.rate, 'bit/s')} (8O1)"
     else:
-        r.text = (f"{r.baud or r.rate:.0f} baud, {r.format}" + ("" if r.idle else ", inverted (idle low)")
+        rest = ", or inverted: no pause shows the level at rest" if other else "" if r.idle else ", inverted (idle low)"
+        r.text = (f"{r.baud or r.rate:.0f} baud, {r.format}" + rest
                   + (f", {r.use}" if r.use else "") + (", or the data line of a PS/2 device" if r.ps2 else ""))
     return r
 
