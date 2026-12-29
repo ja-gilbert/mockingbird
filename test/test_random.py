@@ -34,9 +34,10 @@ the default run does not get there.
 
 Not covered: a reading of the spec that the model and the RTL share; host
 timing outside the legal limits, and a host that clocks through a reset; a
-glitch or metastability on an input (inputs move with the clock); protocol
-rules (the programs are random); CLKDIV written to a running engine (finding 1
-at cfg()); a 16-bit divider count that wraps; gate level beyond the default run.
+glitch or metastability on an input (inputs move with the clock; edges that are
+seen a clock late are in tests/test_late_edges.py); protocol rules (the programs
+are random); CLKDIV written to a running engine (finding 1 at cfg()); a 16-bit
+divider count that wraps; gate level beyond the default run.
 
 Run from test/:   make                               (the chip bench, this module last)
 alone:            make COCOTB_TEST_MODULES=test_random
