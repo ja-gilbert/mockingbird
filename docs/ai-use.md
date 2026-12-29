@@ -1448,3 +1448,55 @@ Totals for the CRC instruction, from the review: 1913 Python, 26 engine, 6 FIFO
 and 114 chip tests pass, and so do the long runs and the benches against outside
 models. For the setting: the 26 engine tests again. The other suites run on
 GitHub with the push.
+
+Later the same day, the chip on an Arty A7-100T. On 12-22 a planning session
+wrote docs/arty-brief.md for a wrapper that puts the chip on the board, and a
+prompt in stages for Claude Code. The pins, the switches, the serial bridge and
+its numbers are its proposals, which I took. It tried the contract first in
+simulation with a scratch wrapper of its own, which I never saw.
+
+On 12-26, in the first stage, Claude Code wrote the driver for the PC:
+mockingbird/host.py, mockingbird/board.py, mockingbird/flash.py,
+tests/bridge_model.py, tests/test_host.py and docs/host-driver.md. It broke the
+driver in 32 ways in scratch copies and closed two holes in its own tests that
+this showed. On 12-28, in the second stage, it wrote the bench: test/tb_arty.v,
+test/test_arty.py and the lines for UNIT=arty in test/Makefile. It proved the
+bench with scratch wrappers of its own outside the repository, right ones and
+broken ones, which I never saw.
+
+I wrote fpga/arty_top.v myself from the brief. Before that I gave ChatGPT the
+brief and asked how such a wrapper is laid out, and it gave me an outline in
+words and showed me no Verilog. fpga/arty.xdc and fpga/build.tcl are different.
+I did not know XDC or Tcl, so ChatGPT explained the syntax and showed me the
+lines of both files, the whole of each. I took notes and typed them in, and
+checked each part before moving on.
+
+My first version of the wrapper passed 30 of the 31 tests. I pasted it into a
+planning session, which read it against the brief and named three things to look
+at: rst_n came from a comparison and not from a flip-flop, a wire was used above
+its declaration, and a break did nothing while sw[3] was up. From the message of
+the failing test it told me that the serial line to the PC had no start value,
+and to look at every register that drives a pin. It wrote no line of the
+wrapper. I made the changes after that.
+
+In the third stage one session ran my wrapper, measured its times with a script
+of its own and reviewed it against the twelve requirements of the brief. Two of
+its remarks I acted on: sw[3] reached the reset with no synchronizer, and
+nothing told Vivado that my pairs of flip-flops are synchronizers. I added the
+two flip-flops and the ASYNC_REG attributes myself, and the next session ran the
+new file before anything else. That session made the 44 broken versions of my
+wrapper in scratch copies, found the hole in its own bench that
+docs/decisions.md describes, and closed it in test/test_arty.py. It compared
+fpga/arty.xdc with the brief and with Digilent's file by script, read
+fpga/build.tcl, and gave me the four lines that start Vivado from a Windows
+prompt. I ran Vivado. A last session read Vivado's reports, checked its I/O
+report against the brief by script, ran every suite again and proposed the
+commits and the text of the pull request. None of these sessions changed a line
+of the three files in fpga/: the reviews are findings and remarks.
+
+Claude drafted this part and the entry in docs/decisions.md, and its script
+added them to the two files.
+
+Totals: 61 new Python tests for the driver and 31 new tests on the wrapper. 2069
+Python, 26 engine, 6 FIFO and 114 chip tests pass, and so do the long runs and
+the benches against outside models.
