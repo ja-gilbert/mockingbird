@@ -13,10 +13,12 @@ FOLDER = REPO / "verification" / "wrong-programs"
 spec = importlib.util.spec_from_file_location("run", FOLDER / "run.py")
 run = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(run)
-# Any program that has a list, and a SET to write another way. It is not named here, because run.py takes a test file that
-# names a program for one of its tests.
-NAME = min(p.stem for p in (FOLDER / "passes").glob("*.txt") if re.search(r"SET +[XY],", (REPO / "programs" / f"{p.stem}.s").read_text()))
-PROGRAM = (REPO / "programs" / f"{NAME}.s").read_text()
+# The shortest program with something on its list and a SET to write another way: one more word has to fit in it. It is not
+# named here, because run.py takes a test file that names a program for one of its tests.
+TEXTS = {p.stem: (REPO / "programs" / f"{p.stem}.s").read_text() for p in (FOLDER / "passes").glob("*.txt")}
+NAME = min((name for name, text in TEXTS.items() if re.search(r"SET +[XY],", text) and run.listed(name)),
+           key=lambda name: (len(asm.assemble(TEXTS[name]).words), name))
+PROGRAM = TEXTS[NAME]
 LISTED = run.listed(NAME)
 
 

@@ -1,0 +1,20 @@
+# Wrong versions of programs/eth_tx.s that no test catches: what is wrong | why it may pass
+word 1, SETP PIN TD, 0: one tick more | the driver is off: the wait for the next N begins a clock later
+word 2, PULL: one tick more | the frame begins a clock later
+word 3, MOV X, OSR: one tick more | the frame begins a clock later
+word 3, MOV X, OSR: changes places with word 4 | SET Y, 42 does not touch X or OSR
+word 4, SET Y, 42: one tick more | the frame begins a clock later
+word 5, MOV OSR, Y: one tick more | the frame begins a clock later
+word 5, MOV OSR, Y: changes places with word 6 | one writes OSR and the other ISR, both from Y
+word 6, MOV ISR, ~Y: one tick more | the frame begins a clock later
+word 7, SET Y, 26: one tick more | the frame begins a clock later
+word 14, PUSH: does not wait | engine 3 waits for this byte, so its queue is empty
+word 18, PUSH: does not wait | engine 3 takes each byte 2 clocks later, so its queue is empty
+word 32, SETP PIN EN, 0: one tick more | at the start of the part, before a frame is pushed
+word 32, SETP PIN EN, 0: changes places with word 33 | ends a broken link pulse: either pin may go first
+word 33, SETP PIN TD, 0: one tick more | at the start of the part, before a frame is pushed
+word 38, OUT PIN TD, 1: one tick less | the PULL after it waits for the next byte, which comes at the same clock as before
+word 40, PULL: one tick more | a byte takes a clock longer through the queue, and the line takes one every 48
+word 41, MOV ISR, OSR: one tick more | a byte takes a clock longer through the queue, and the line takes one every 48
+word 42, PUSH: one tick more | a byte takes a clock longer through the queue, and the line takes one every 48
+word 43, JMP fifo: one tick more | a byte takes a clock longer through the queue, and the line takes one every 48

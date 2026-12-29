@@ -1,0 +1,1 @@
+# Wrong versions of programs/link_pulse.s that no test catches: none

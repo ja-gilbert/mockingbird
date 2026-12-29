@@ -38,6 +38,8 @@ good one, only a reader can tell.
 
 | Program | Wrong versions | Caught | Pass, listed with a reason |
 |---|---|---|---|
+| eth_tx.s | 234 | 215 | 19 |
+| link_pulse.s | 36 | 36 | 0 |
 | pdm_rx.s | 54 | 52 | 2 |
 | pulse_width.s | 76 | 66 | 10 |
 | quadrature.s | 98 | 93 | 5 |

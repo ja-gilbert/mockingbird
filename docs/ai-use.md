@@ -1035,6 +1035,23 @@ gone, and the reasons in the two lists of wrong versions.
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
 
+Later the same day, 10 Mbit Ethernet. I had asked Claude for a last look at what
+the competition page names and the chip does not do. In a cloud session it tried
+frames on the unchanged chip, against row 13 of its own probe, and they went
+through. It told me that what it had said before was wrong, and I said yes to
+programs for the repository.
+
+Another session wrote programs/eth_tx.s, mockingbird/ethernet.py,
+tests/test_eth_tx.py, test/test_eth_tx_chip.py, the reasons in the two new lists
+of wrong versions, and the changes in the probe, docs/info.md, the header of
+programs/link_pulse.s and tests/test_wrong_programs.py. It started from the idea
+of the first session's trial and wrote the program anew. The check from outside
+is sigrok's decoder. The numbers of the standard are from web pages, a data
+sheet and a patent that Claude read. Nobody read the standard itself.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still

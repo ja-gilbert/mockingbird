@@ -2351,6 +2351,52 @@
   engine, FIFO, long and outside benches.
 - **Still not checked.** No ranger and no microphone has been on the pins.
 
+## 12-28-2026 (10 Mbit Ethernet: a sender, and two old sentences corrected)
+
+- **10 Mbit Ethernet is not out of reach.** The entry of 12-07 on the clock says
+  that it fits at neither clock, and the one of 12-27 on Manchester that it
+  still does not fit. Both rest on row 13 of docs/flexibility-probe.md, which
+  Claude wrote and which was wrong. They stay as they were written; this entry
+  corrects them.
+- **What the old reasoning missed.** It counted on one engine, which cannot code
+  a bit and fetch the next byte in the same 6 clocks, and on a FIFO that is
+  empty when the frame begins. But two engines can share a pin, one for each
+  half of a bit, and with the links of 11-30 the other two make the queue
+  longer: the length N and 81 bytes wait in the chip before the first bit goes
+  out.
+- **programs/eth_tx.s, 54 words, by Claude, on the chip as it is.** The chip
+  makes the preamble, the start of frame delimiter, the Manchester code, the end
+  of the frame and an enable for a line driver, and between frames the link
+  pulses. Row 13 and its note are new.
+- **It needs a clock of 60 MHz,** where half a bit is 3 clocks. The chip stays
+  constrained and signed off at 50 MHz. The slow corner of its layout is 88.05
+  MHz (GitHub run 52336112353), but nothing has run at 60 yet, neither at gate
+  level nor on a board. At 50 MHz half a bit is 2.5 clocks. A trial by Claude
+  made halves of 60 and 40 ns there and sent 92 bytes; every edge was 5 ns off,
+  and that version is not in the repository.
+- **What it does not do.** A frame ends at 108 bytes, where the standard allows
+  1518, because the line takes a byte in 48 clocks and the host port brings one
+  in 196. The host works out the check sequence, which has 32 bits; the CRC
+  register has 16. The sender takes all four engines, and there is no receiver
+  yet.
+- **Tests.** 27 model tests hold both pins to the definition on every clock and
+  the limits from both sides. On the RTL frames of 64 and 108 bytes go through
+  the host port at its fastest; the line is the definition's, every pad the
+  model's, and sigrok reads the bits. Of 234 versions with one fault 215 are
+  caught, and the other 19 have a reason in verification/wrong-programs. For
+  link_pulse.s, whose header changes, all 36 are caught.
+- **One change in tests/test_wrong_programs.py.** It took the first program that
+  has a list and puts one more word in front of it. eth_tx.s is now the first
+  and its first page is full, so the test takes the shortest one. Of 15 faults
+  planted in run.py the same 13 make it fail as before; the other two change no
+  verdict.
+- **Totals.** 2036 Python and 117 chip tests pass, and so do the engine, FIFO,
+  long and outside benches. 8 tests against an EEPROM model are skipped, as on
+  main, because its file is not in the repository.
+- **Still not checked.** Gate level, a layout's delays at 60 MHz, a board, a
+  line driver and transformer, and another Ethernet port. IEEE 802.3 itself was
+  not read: the numbers are from the pages that mockingbird/ethernet.py names.
+
 ## 12-28-2026 (CRC instruction hardened; I/O pads kept out of synthesis)
 
 - **The CRC instruction is hardened and merged, and the freeze is back.** The
