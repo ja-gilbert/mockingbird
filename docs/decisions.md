@@ -2397,6 +2397,72 @@
   line driver and transformer, and another Ethernet port. IEEE 802.3 itself was
   not read: the numbers are from the pages that mockingbird/ethernet.py names.
 
+## 12-28-2026 (10 Mbit Ethernet: a receiver, and one chip as a port)
+
+- **programs/eth_rx.s, 32 words, by Claude, on the chip as it is.** One engine
+  reads the line and the other three make the queue longer. The host pops while
+  a frame comes in, so 150 bytes get through. It finds the end of a frame in a
+  POP that finds nothing, because the line is four times as fast as the host
+  port.
+- **One chip sends and receives, one at a time.** eth_tx.s goes into engines 1
+  to 3 and eth_rx.s into engine 0. The host turns the chip round with START and
+  LINK and loads nothing again. START counts from the next CLR, so it is written
+  ahead, and the turn itself is 5 frames of the host's port to send and 4 to
+  listen, 16 and 13 us. Frames may have 107 bytes in and 108 out.
+- **60 MHz, as for the sender.** The chip stays constrained and signed off at 50
+  MHz. The slow corner of its layout is 88.05 MHz (GitHub run 52336112353), but
+  nothing has run at 60 yet, neither at gate level nor on a board.
+- **Edges may be 8.2 ns off their place, and a receiver should take 13.5.** The
+  program times a byte from one edge, and the chip sees an edge up to a clock
+  late, so 8.3 ns is the limit at 60 MHz. A sender's clock that is off takes
+  from the same margin: 6 ns are left at 0.5 %, 0.3 ns at 2 %. More would need a
+  second engine that weighs many edges. A long or noisy cable can be too much
+  for this receiver.
+- **A second session checked both programs from the protocol alone.** It did not
+  see how they were made or tested. On a clean line it found no wrong bit and no
+  wrong time, but seven places where the receiver's header said too much or
+  nothing. One was a fault: a first preamble bit that is wrong, which a
+  transceiver's data sheet allows, lost the frame. The search for the start of a
+  frame looks once more now and takes it. The others are limits, and the header
+  and the tests have them now: 0 1 1 counts as the delimiter, bits left over
+  come as one more byte, the receive-only table sends no link pulses, a sender
+  that is 2 % fast gets one byte less through, a frame that the host gives up
+  takes one more turn, and after its own frame the port is deaf for 15.5 us,
+  where an answer may come after 9.6.
+- **The wrong versions made the program shorter.** In the first round 36 of 166
+  got through. They pointed to instructions that changed nothing and to cases
+  that no test had, such as a preamble that breaks off or a host that lets the
+  next frame in too late. The program went from 36 words to 32 and fits one
+  page. Of its 157 versions with one fault 147 are caught, and the other 10 have
+  a reason in verification/wrong-programs.
+- **Tests.** 52 model tests for the receiver and 23 for both programs on one
+  chip and on two. On the RTL one chip gets an ARP request and a ping and
+  answers both. The answers are made by the test, in the place of a host. The
+  edges that come in are moved by 8.2 ns, every pad is the model's, and sigrok
+  reads the frames both ways. mockingbird/ethernet.py has two new functions,
+  which turn its line into edges that can be moved; what was there has not
+  changed.
+- **After a frame that came in the chip does not hear for a long time.** The
+  host is slower than the line, so the POP that finds nothing comes 2.5 us late
+  for each byte of the frame, and only then does the host push the byte that
+  lets the next frame in. After 64 bytes the next frame is heard if it begins
+  168 us later, and lost at 164.5 us and at the 9.6 us that the gap may be.
+  After 150 bytes it is 380 us. With bytes pushed ahead two frames 9.6 us apart
+  both come, but as one piece of up to 157 bytes, without a mark between them. A
+  review of the pull request by another Claude session found that no file said
+  this, nor that frames of less than 64 bytes reach the host. Both are in the
+  header now, and four new tests hold the numbers.
+- **What it does not do.** The host checks the check sequence and drops frames
+  that are too short. The chip does not hear while it sends or turns round, does
+  not notice a collision, and loses the end of a frame that is too long, with
+  RX_OVF set.
+- **Totals.** 2112 Python and 119 chip tests pass, and so do the engine, FIFO,
+  long and outside benches. 8 tests against an EEPROM model are skipped, as on
+  main, because its file is not in the repository.
+- **Still not checked.** Gate level, a layout's delays at 60 MHz, a board, a
+  line receiver and transformer, and another Ethernet port. IEEE 802.3 itself
+  was not read.
+
 ## 12-28-2026 (CRC instruction hardened; I/O pads kept out of synthesis)
 
 - **The CRC instruction is hardened and merged, and the freeze is back.** The

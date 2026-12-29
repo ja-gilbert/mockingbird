@@ -38,6 +38,8 @@
 ;
 ; EN is high while the chip drives the line. TD and EN are logic levels: a
 ; port needs a line driver with an enable and a transformer behind them.
+;
+; eth_rx.s receives. Its header says how one chip does both.
 .pin TD 0
 .pin EN 1
 .cfg SHIFT 1               ; OUT_RIGHT: least significant bit first

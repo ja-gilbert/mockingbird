@@ -38,6 +38,7 @@ good one, only a reader can tell.
 
 | Program | Wrong versions | Caught | Pass, listed with a reason |
 |---|---|---|---|
+| eth_rx.s | 157 | 147 | 10 |
 | eth_tx.s | 234 | 215 | 19 |
 | link_pulse.s | 36 | 36 | 0 |
 | pdm_rx.s | 54 | 52 | 2 |

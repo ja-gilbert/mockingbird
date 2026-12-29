@@ -40,3 +40,29 @@ def line(data, half):
     """The levels of a whole transmission up to the end of its last bit, half
     clocks for each half of a bit: preamble, delimiter and these bytes."""
     return manchester.encode(manchester.bits_of([*PREAMBLE, DELIMITER, *data]), half)
+
+
+def changes(levels, start=0.0, half=HALF_NS, move=lambda n, level: 0.0, idle=300.0):
+    """What a receiver sees of line(data, 1): [(ns, level), ...], one for every
+    change of a wire that is low before and after. Half a bit takes half ns,
+    and the start of idle, high, idle ns. move(n, level) is added to the time
+    of the change to this level that begins half bit n: an edge that comes
+    early or late."""
+    out, now = [], 0
+    for n, level in enumerate([*levels, 1]):
+        if level != now:
+            out.append((start + n * half + move(n, level), level))
+            now = level
+    return [*out, (start + len(levels) * half + idle, 0)]
+
+
+def sampled(line, clocks, period):
+    """What a chip takes in of such a list: the level at each of its clocks,
+    period ns apart, the first at 0."""
+    out, level, k = [], 0, 0
+    for n in range(clocks):
+        while k < len(line) and line[k][0] <= n * period:
+            level = line[k][1]
+            k += 1
+        out.append(level)
+    return out

@@ -1,0 +1,11 @@
+# Wrong versions of programs/eth_rx.s that no test catches: what is wrong | why it may pass
+word 3, JMP !PIN, hunt: one tick more | the loop looks at the line every other clock, and a pulse of the preamble is 6 long
+word 7, JMP PIN, sfd: becomes a NOP | the next look sees that rise a clock later, and the first byte is timed from an edge of its own
+word 25, JMP !X, start: one tick more | the program listens again a clock later
+word 25, JMP !X, start: goes to quiet | one look for a low line in place of nine, as Y is 0; no edge came where a frame has one, so none is on the line
+word 26, PULL: one tick more | the program listens again a clock later
+word 27, JMP X--, start: one tick more | the program listens again a clock later
+word 28, PULL: one tick more | a byte takes a clock longer through the queue, and the line brings one every 48
+word 29, MOV ISR, OSR: one tick more | a byte takes a clock longer through the queue, and the line brings one every 48
+word 30, PUSH: one tick more | a byte takes a clock longer through the queue, and the line brings one every 48
+word 31, JMP fifo: one tick more | a byte takes a clock longer through the queue, and the line brings one every 48
