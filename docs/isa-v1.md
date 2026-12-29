@@ -11,23 +11,23 @@ page grows into the full version 1 spec later.
 | Name | v1 value | Notes |
 |---|---|---|
 | NENGINES | 4 | the most the host frame's 2-bit `eng` field can address |
-| DEPTH | 64 | program words per engine, in two pages of 32 words; 32 in v0 |
+| DEPTH | 256 | program words per engine, in eight pages of 32 words; 64 until 2026-12-29, 32 in v0 |
 | FIFO_DEPTH | 16 | bytes in each TX and each RX FIFO; 4 in v0 |
 
-The host frame format is unchanged. One instruction is new: CRC, below.
+The host frame format is unchanged. Two instructions are new: CRC and JMPF.
 
-Host command 5 stays reserved in version 1 and is ignored, like 6 and 7:
-there is no PEEK. The frame still returns the ID, the status and rx_head.
+Host commands 5 and 7 stay reserved and are ignored: there is no PEEK. 6 is
+CFG2, see "CRC of 32 bits". The frame still returns ID, status and rx_head.
 
 ## Config registers
 
 | reg | Name | Bits | Meaning |
 |---|---|---|---|
 | 1 | CTRL | 0 RUN, 1 CLR, 2 CLR_OVF | CLR is a self-clearing pulse; CLR_OVF clears RX_OVF only, see below |
-| 2 | START | 5:0 | PC loaded by CLR; bits 4:0 in v0 |
-| 5 | PTR | 5:0 | program load pointer, auto-increments on PROG; bits 4:0 in v0 |
+| 2 | START | 15:8 LAST, 7:0 START | START is the PC loaded by CLR, bits 5:0 until 2026-12-29; LAST is the last word of the program, see "The last word" |
+| 5 | PTR | 7:0 | program load pointer, auto-increments on PROG; bits 5:0 until 2026-12-29, 4:0 in v0 |
 | 6 | LINK | 2 EN, 1:0 SRC | while EN = 1, this engine's TX FIFO is fed from engine SRC's RX FIFO |
-| 7 | POLY | 15:0 | the polynomial of this engine's CRC register, see "CRC register" |
+| 7 | POLY | 15:0 | the low half of the polynomial of this engine's CRC register, see "CRC register" and "CRC of 32 bits" |
 
 CLKDIV is written while the engine is stopped, or the write is followed by a
 CLR. The divider compares its running count with CLKDIV on every clock, so
@@ -216,21 +216,21 @@ shows them; test/test_engine_random.py drives the engine by them.
 
 ## Program memory in two pages
 
-PC is 6 bits and program memory is 64 x 16 bits per engine: two pages of 32
-words, words 0 to 31 and words 32 to 63.
+PC is 8 bits and program memory is 256 x 16 bits per engine since 2026-12-29
+("Program memory of 256 words"): eight pages of 32 words. It was 64, two pages.
 
-- **PC + 1.** Runs through both pages: from word 31 on to word 32, and from
-  word 63 back to word 0.
-- **JMP.** A taken JMP stays in its page, `PC <= {PC[5], target}`. This is
+- **PC + 1.** Runs through the pages: from word 31 on to word 32, and from
+  the last word back to word 0. The last word is 63 unless LAST moves it.
+- **JMP.** A taken JMP stays in its page, `PC <= {PC[7:5], target}`. This is
   version 0's rule, `{PC[msb:5], target}`, which had no effect with one page
-  and has one now. The assembler refuses a target in the other page.
-- **Longer programs.** A program longer than 32 words therefore gets from
-  the first page to the second only by running on past word 31, and back
-  only by running on past word 63.
-- **START.** Can point into either page, so one engine can hold two
+  and has one now. The assembler refuses a target in another page.
+- **Longer programs.** A program longer than 32 words gets from one page to
+  the next by running on past the end of the page, to the first page by
+  running on past the last word, and anywhere by JMPF ("Far jump").
+- **START.** Can point into any page, so one engine can hold several
   programs, and the host picks one with START and CLR.
-- **PTR + 1.** Runs through both pages in the same way and wraps at 64.
-- **MOV PC.** Stays reserved: there is no far jump.
+- **PTR + 1.** Runs through the pages in the same way and wraps at 256.
+- **MOV PC.** Stays reserved. The far jump is an instruction of its own.
 
 ## Assembler checks
 
@@ -248,17 +248,17 @@ each rule in both directions.
 
 ## CRC register
 
-Added 2026-12-27 (docs/decisions.md). Each engine has a 16-bit register,
-CRC, and one instruction that works on it. Opcodes 10 to 15 stay reserved
-and execute as NOPs.
+Added 2026-12-27 (docs/decisions.md). Each engine has a register, CRC, of 16
+bits then and of 32 since 2026-12-29 ("CRC of 32 bits"), and one instruction
+that works on it. Opcodes 11 to 15 stay reserved and execute as NOPs.
 
 | op | Mnemonic | arg | Effect |
 |---|---|---|---|
-| 9 | CRC | `[7] load, [1:0] source` (load 0), `[7] load, [0] ones` (load 1) | load 1: the register is loaded, with zeros (ZEROS) or with ones (ONES). load 0: the register takes in one bit from the source: 0 OSR, 1 ISR, 2 PIN, 3 SHIFT. The other bits of arg are ignored; the assembler writes 0. |
+| 9 | CRC | `[7] load, [1:0] source` (load 0), `[7] load, [1] swap, [0] ones` (load 1) | load 1: the register is loaded, with zeros (ZEROS) or with ones (ONES), or with swap = 1 its halves change places (SWAP, see "CRC of 32 bits"). load 0: the register takes in one bit from the source: 0 OSR, 1 ISR, 2 PIN, 3 SHIFT. The other bits of arg are ignored; the assembler writes 0. |
 
 - **Taking in a bit.** With d the bit from the source: if `CRC[0] xor d` is
   1, `CRC <= (CRC >> 1) xor POLY`; if it is 0, `CRC <= CRC >> 1`. A 0 comes
-  in at bit 15.
+  in at the top bit, bit 31.
 - **The sources.** OSR is the bit the next OUT of one bit would send:
   OSR[0] with OUT_RIGHT = 1, OSR[7] with 0. ISR is the bit the last IN of
   one bit put there: ISR[7] with IN_RIGHT = 1, ISR[0] with 0. PIN is the
@@ -271,7 +271,7 @@ and execute as NOPs.
   highest bit that is set marks the width of the CRC: 0xA001 is the 16-bit
   polynomial usually written 0x8005, 0x4CD1 is CAN's 15-bit 0x4599 and
   0x14 is USB's 5-bit 0x05. `isa.crc_poly` turns one form into the other.
-  A width above 16 does not fit.
+  A width above 16 takes POLYH as well: see "CRC of 32 bits".
 - **ZEROS and ONES.** ZEROS makes the register 0. ONES puts a 1 into every
   bit from bit 0 up to the highest set bit of POLY and a 0 into the bits
   above it, which is the all-ones start of a CRC of that width. With POLY =
@@ -332,3 +332,125 @@ it.
 
 A mode 0 host that rests SCK low between frames and changes MOSI on the
 falling edge keeps all three without doing anything for them.
+
+## Program memory of 256 words
+
+Added 2026-12-29 (docs/decisions.md). Program memory is 256 x 16 bits per
+engine, eight pages of 32 words, and it is no longer made of flip-flops:
+each engine has one memory macro of the process,
+`RM_IHPSG13_1P_256x16_c2_bm_bist`. PC, START and PTR are 8 bits.
+
+- **Nothing moves in time.** Every instruction executes in the clock in
+  which it executed with the flip-flop memory, and every pin, status bit
+  and FIFO byte is as before. A host and a program written for 64 words
+  work unchanged: see "The last word" for the one rule that makes it so.
+- **Loading.** As before: PTR, then PROG frames, each written at PTR at its
+  command edge while RUN = 0, and PTR + 1 wraps at 256. A PROG frame to a
+  running engine is ignored and disturbs nothing: the engine goes on
+  executing its program word for word, at its speed.
+- **A word loaded where PC stands.** A stopped engine executes, at its
+  first tick after RUN is set, the word that is in memory at PC then. That
+  holds also for a word the host has just loaded at that very address,
+  when the frame that sets RUN is the next one.
+- **Not reset, and undefined at first.** As in "Reset": a word that was
+  never written since power-up is undefined, and reset does not change the
+  memory. The macro has no reset pin. Until its program is loaded, an
+  engine is kept stopped.
+- **The macro's one port** reads or writes one word in a clock. The chip
+  writes in the clock of a PROG word and reads in every other clock.
+
+Two rules join "What src/engine.v expects of its ports":
+
+- **fetch** is the address the program memory reads at the coming clock
+  edge. In every clock, whatever rst_n, tick and clr are, it is the value
+  pc has after that edge: 0 while rst_n is low, start_pc in the clock of a
+  clr, the next PC in a clock that completes an instruction, and pc itself
+  in every other clock.
+- **instr** is the word the memory read at the last clock edge. The memory
+  reads at fetch in every clock in which the host does not use it, so in
+  every clock in which an instruction can execute, instr is the word at
+  pc. In the clock after a PROG word instr is undefined; the engine is
+  stopped in that clock, because a PROG word is written only with RUN = 0
+  and RUN is set by a later frame.
+
+## The last word
+
+Added 2026-12-29 (docs/decisions.md). Bits 15:8 of the START register are
+LAST, the address of the last word of the program.
+
+- **PC + 1 from the last word is word 0.** An instruction that completes
+  at word LAST and is not a taken JMP or JMPF is followed by word 0. At
+  every other word PC + 1 is the next word, and word 0 follows word 255.
+- **A jump goes first.** A JMP or JMPF at word LAST that is taken goes to
+  its target; one that is not taken is followed by word 0.
+- **0 means 63.** With bits 15:8 written as 0, the last word is 63. Reset
+  leaves the register at 0. So a host that writes START as it did for the
+  64-word memory, and a host that never writes it, gets what it had: word
+  0 follows word 63. Five of the programs of 2026-12-27 fill 64 words and
+  run on into word 0. For a memory used to its end, LAST is 255.
+- **Read like START's neighbours.** LAST is read in the clock an
+  instruction executes. A START write changes it at the command edge, and
+  the instruction at that edge uses the old value. CLR loads bits 7:0 into
+  PC and leaves LAST alone.
+- **PC above LAST** is no error: PC + 1 runs on, through word 255 to word
+  0. PTR takes no notice of LAST.
+- **The assembler** takes `.cfg LAST n`, 1 to 255, and puts it into the
+  upper byte of the START value it carries with the program. It refuses a
+  program of more than 64 words that has no `.cfg LAST`.
+- **The engine's port.** `last` is the last word itself, 63 for a register
+  that holds 0.
+
+## Far jump
+
+Added 2026-12-29 (docs/decisions.md). Opcodes 11 to 15 stay reserved and
+execute as NOPs.
+
+| op | Mnemonic | Word | Effect |
+|---|---|---|---|
+| 10 | JMPF | `[15:12] 10, [11:9] cond, [8] ignored, [7:0] target` | If cond holds, `PC <= target`, any of the 256 words. Else PC + 1, by the rule of "The last word". |
+
+- **The conditions** are the eight of JMP with the same numbers, and X--
+  and Y-- count down on a far jump as on a JMP, only when it is taken.
+- **No delay.** JMPF is the one instruction without a delay field: bits
+  11:9 hold the condition. The delay counter is 0 after it, taken or not,
+  so the next instruction executes at the next tick. Bit 8 is ignored; the
+  assembler writes 0 and refuses a delay in brackets.
+- **JMP is unchanged.** It keeps its delay and stays in its page.
+- **Never stalls.** PIN and !PIN read the synchronized input that JMPPIN
+  selects, as JMP does.
+- **Assembler.** `JMPF [cond,] label`, with the conditions written as for
+  JMP. The label can be in any page.
+
+## CRC of 32 bits
+
+Added 2026-12-29 (docs/decisions.md). The CRC register and its polynomial
+are 32 bits. Everything in "CRC register" holds with that width; a program
+and a host that use 16 bits or less see no difference.
+
+- **POLYH** is the upper half of the polynomial: bits 31:16, where POLY
+  (config register 7) is bits 15:0. The highest set bit of the 32 marks
+  the width, up to 32. 0xEDB88320 is the 32-bit polynomial usually written
+  0x04C11DB7, of Ethernet: POLY 0x8320, POLYH 0xEDB8.
+- **CFG2, host command 6.** The frame is that of CFG, with a second bank of
+  eight registers for each engine. Register 0 of it is POLYH, 16 bits, 0
+  after reset, written at any time, unchanged by CLR. Registers 1 to 7 of
+  the bank are reserved and a write to them is ignored.
+- **A write to POLY clears POLYH.** So a host that knows only POLY always
+  gets a CRC of 16 bits or less. For a wider one, write POLY first and
+  POLYH after it. A write to POLYH leaves POLY alone.
+- **ONES** fills from bit 0 up to the highest set bit of the 32-bit
+  polynomial. A step shifts all 32 bits, with a 0 into bit 31.
+- **CRCL and CRCH** are still CRC[7:0] and CRC[15:8].
+- **SWAP.** `CRC SWAP` is a load with arg bit 1 set (arg 0x82): CRC[31:16]
+  and CRC[15:0] change places. Nothing else changes, and a second SWAP
+  puts them back. Bit 0 is ignored when bit 1 is set. CRCL and CRCH then
+  read what was CRC[23:16] and CRC[31:24].
+- **Sending a wide CRC** needs no SWAP: the sender of "CRC register"
+  shifts the register as it goes, so `MOV OSR, CRCL` brings the next eight
+  bits each time, four times for 32 bits.
+- **Checking a wide CRC.** Compare CRCL and CRCH, `CRC SWAP`, compare
+  again. An Ethernet frame taken in with its check sequence leaves
+  0xDEBB20E3.
+- **The engine's port.** `poly` is 32 bits, POLYH above POLY.
+- **The assembler** takes `.cfg POLYH`, and `isa.crc_poly` gives all 32
+  bits.

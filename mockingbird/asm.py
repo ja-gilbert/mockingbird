@@ -19,6 +19,7 @@ class AsmError(Exception):
 class Program:
     words: list
     cfg: dict = field(default_factory=dict)     # register name -> value, from .cfg
+    cfg2: dict = field(default_factory=dict)    # the same for the second bank (POLYH)
     pins: dict = field(default_factory=dict)    # pin name -> index, from .pin
     labels: dict = field(default_factory=dict)
     listing: list = field(default_factory=list)  # (addr, word, source line)
@@ -28,8 +29,11 @@ _LABEL = re.compile(r"^(\w+):\s*(.*)$")
 _INSTR = re.compile(r"^(\w+)\s*(.*?)\s*(?:\[([^\[\]]*)\])?$")
 _NUM = re.compile(r"[0-9]+|0[xX][0-9a-fA-F]+")
 # Bits of each config register: docs/isa-v0.md "Config registers", with CTRL,
-# START, PTR, LINK and POLY as docs/isa-v1.md widened or added them.
-_CFG_BITS = {"CLKDIV": 16, "CTRL": 3, "START": 6, "SHIFT": 2, "JMPPIN": 4, "PTR": 6, "LINK": 3, "POLY": 16}
+# START, PTR, LINK and POLY as docs/isa-v1.md widened or added them. LAST is
+# no register of its own: it is bits 15:8 of START, and .cfg START gives the
+# other eight. POLYH is in the second bank.
+_CFG_BITS = {"CLKDIV": 16, "CTRL": 3, "START": 8, "SHIFT": 2, "JMPPIN": 4, "PTR": 8, "LINK": 3, "POLY": 16,
+             "LAST": 8, "POLYH": 16}
 
 
 def _num(s):
@@ -45,7 +49,7 @@ def _need(ok, msg):
 
 
 def assemble(text, depth=isa.DEPTH):
-    pins, cfg, labels, items = {}, {}, {}, []
+    pins, cfg, cfg2, labels, items, last = {}, {}, {}, {}, [], None
     for lineno, raw in enumerate(text.splitlines(), 1):
         line = raw.split(";", 1)[0].strip()
         if not line:
@@ -63,11 +67,17 @@ def assemble(text, depth=isa.DEPTH):
                 if d == ".pin" and len(rest) == 2:
                     _need(rest[0] not in pins, f"{rest[0]} is already pin {pins.get(rest[0])}")
                     pins[rest[0]] = _num(rest[1])
-                elif d == ".cfg" and len(rest) == 2 and rest[0].upper() in isa.CFG:
+                elif d == ".cfg" and len(rest) == 2 and rest[0].upper() in _CFG_BITS:
                     reg, value = rest[0].upper(), _num(rest[1])
                     top = (1 << _CFG_BITS[reg]) - 1
                     _need(value <= top, f"{reg} {value} is not in 0..{top}")
-                    cfg[reg] = value
+                    if reg == "LAST":
+                        _need(value > 0, "LAST 0 is not a last word: in the register 0 stands for 63")
+                        last = value
+                    elif reg in isa.CFG2:
+                        cfg2[reg] = value
+                    else:
+                        cfg[reg] = value
                 elif d == ".word" and len(rest) == 1:      # raw word, for testing encodings
                     items.append((lineno, raw.strip(), ".word", [rest[0]], 0))
                 else:
@@ -84,6 +94,10 @@ def assemble(text, depth=isa.DEPTH):
         except AsmError as e:
             raise AsmError(f"line {lineno}: {e}") from None
     _need(len(items) <= depth, f"program has {len(items)} words, memory holds {depth}")
+    _need(len(items) <= isa.LAST_DEFAULT + 1 or last is not None,
+          f"program has {len(items)} words and no .cfg LAST: without it the word after {isa.LAST_DEFAULT} is word 0")
+    if last is not None:
+        cfg["START"] = isa.start_value(cfg.get("START", 0), last)
 
     words, listing = [], []
     for addr, (lineno, src, mnem, ops, delay) in enumerate(items):
@@ -93,12 +107,16 @@ def assemble(text, depth=isa.DEPTH):
                 _need(0 <= w < 1 << 16, f"word {w:#x} does not fit 16 bits")
             else:
                 op, arg = _encode(mnem, ops, addr, labels, pins)
-                w = isa.encode(op, delay, arg)
+                if op == isa.JMPF:      # arg is (condition, target) here
+                    _need(src.split(";", 1)[0].rstrip()[-1:] != "]", "JMPF has no delay: its condition is where the delay is")
+                    w = isa.encode_jmpf(*arg)
+                else:
+                    w = isa.encode(op, delay, arg)
         except AsmError as e:
             raise AsmError(f"line {lineno}: {e}") from None
         words.append(w)
         listing.append((addr, w, src))
-    return Program(words, cfg, pins, labels, listing)
+    return Program(words, cfg, cfg2, pins, labels, listing)
 
 
 def _pin(tok, pins, allow_dir=True):
@@ -125,13 +143,16 @@ def _encode(mnem, ops, addr, labels, pins):
     if mnem == "NOP":
         _need(n == 0, "NOP takes no operands")
         mnem, ops, n = "MOV", ["Y", "Y"], 2
-    if mnem == "JMP":
-        _need(n in (1, 2), "JMP takes [cond,] target")
+    if mnem in ("JMP", "JMPF"):
+        _need(n in (1, 2), f"{mnem} takes [cond,] target")
         cond = ops[0].upper().replace(" ", "") if n == 2 else ""
         _need(cond in isa.COND and (n == 1 or cond), f"bad condition {ops[0]!r}")
         tgt = ops[-1]
         target = labels[tgt] if tgt in labels else _num(tgt)
-        _need(target >> 5 == addr >> 5, f"target {tgt!r} is outside this 32-word page")
+        if mnem == "JMPF":
+            _need(target < isa.DEPTH, f"target {tgt!r} is not a word of the memory, 0..{isa.DEPTH - 1}")
+            return isa.JMPF, (isa.COND[cond], target)
+        _need(target >> 5 == addr >> 5, f"target {tgt!r} is outside this 32-word page: JMPF reaches any word")
         return isa.JMP, (isa.COND[cond] << 5) | (target & 31)
     if mnem == "WAIT":
         _need(n == 2, "WAIT takes PIN name, polarity")
@@ -174,11 +195,11 @@ def _encode(mnem, ops, addr, labels, pins):
         _need(v in (0, 1), "value must be 0 or 1")
         return isa.SETP, (is_dir << 7) | (v << 6) | idx
     if mnem == "CRC":
-        _need(n == 1, "CRC takes ZEROS|ONES|OSR|ISR|PIN|SHIFT")
+        _need(n == 1, "CRC takes ZEROS|ONES|SWAP|OSR|ISR|PIN|SHIFT")
         what = ops[0].upper()
-        if what in ("ZEROS", "ONES"):
-            return isa.CRC, isa.CRC_LOAD | (isa.CRC_ONES if what == "ONES" else 0)
-        _need(what in isa.CRCSRC, f"bad CRC operand {ops[0]!r}: ZEROS|ONES|OSR|ISR|PIN|SHIFT")
+        if what in ("ZEROS", "ONES", "SWAP"):
+            return isa.CRC, isa.CRC_LOAD | {"ZEROS": 0, "ONES": isa.CRC_ONES, "SWAP": isa.CRC_SWAP}[what]
+        _need(what in isa.CRCSRC, f"bad CRC operand {ops[0]!r}: ZEROS|ONES|SWAP|OSR|ISR|PIN|SHIFT")
         return isa.CRC, isa.CRCSRC[what]
     raise AsmError(f"unknown mnemonic {mnem}")
 
@@ -193,6 +214,8 @@ def main(argv=None):
             print(f"{w:04x}" if hexonly else f"{addr:2d}: {w:04x}  {src}")
         if not hexonly and prog.cfg:
             print("cfg:", prog.cfg)
+        if not hexonly and prog.cfg2:
+            print("cfg2:", prog.cfg2)
 
 
 if __name__ == "__main__":

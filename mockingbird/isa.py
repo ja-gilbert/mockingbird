@@ -3,16 +3,18 @@ reference model and the tests. Field layouts are in docs/isa-v0.md, with the
 version 1 changes in docs/isa-v1.md."""
 
 WIDTH = 8
-DEPTH = 64
+DEPTH = 256       # program words per engine: eight pages of PAGE words
+PAGE = 32
 FIFO_DEPTH = 16
 NPINS = 16
 
-# Opcodes, instr[15:12]. CRC is the version 1 instruction of docs/isa-v1.md,
-# "CRC register"; 10 to 15 are reserved.
-JMP, WAIT, IN, OUT, PUSH, PULL, MOV, SET, SETP, CRC = range(10)
-OPNAME = ["JMP", "WAIT", "IN", "OUT", "PUSH", "PULL", "MOV", "SET", "SETP", "CRC"]
+# Opcodes, instr[15:12]. CRC and JMPF are the version 1 instructions of
+# docs/isa-v1.md, "CRC register" and "Far jump"; 11 to 15 are reserved.
+JMP, WAIT, IN, OUT, PUSH, PULL, MOV, SET, SETP, CRC, JMPF = range(11)
+OPNAME = ["JMP", "WAIT", "IN", "OUT", "PUSH", "PULL", "MOV", "SET", "SETP", "CRC", "JMPF"]
 
-# JMP conditions, arg[7:5]
+# JMP conditions, arg[7:5]. JMPF has the same eight in instr[11:9], where the
+# other instructions have their delay, and its target in all of arg.
 COND = {"": 0, "!X": 1, "X--": 2, "!Y": 3, "Y--": 4, "X!=Y": 5, "PIN": 6, "!PIN": 7}
 
 # MOV register codes (arg[7:5] dst, arg[2:0] src) and operations (arg[4:3])
@@ -20,15 +22,19 @@ COND = {"": 0, "!X": 1, "X--": 2, "!Y": 3, "Y--": 4, "X!=Y": 5, "PIN": 6, "!PIN"
 REG = {"X": 0, "Y": 1, "ISR": 2, "OSR": 3, "NULL": 4, "PC": 5, "CRCL": 6, "CRCH": 7}
 MOVOP = {"": 0, "~": 1, "::": 2}
 
-# CRC: arg[7] = 1 loads the register, with zeros or, when arg[0] = 1, with
-# ones up to the top bit of POLY; arg[7] = 0 takes in one bit from the source
-# in arg[1:0]
-CRC_LOAD, CRC_ONES = 0x80, 0x01
+# CRC: arg[7] = 1 sets the register as a whole: its two halves change places
+# when arg[1] = 1, else it is loaded with ones up to the top bit of POLY when
+# arg[0] = 1, else with zeros; arg[7] = 0 takes in one bit from the source in
+# arg[1:0]
+CRC_LOAD, CRC_ONES, CRC_SWAP = 0x80, 0x01, 0x02
 CRCSRC = {"OSR": 0, "ISR": 1, "PIN": 2, "SHIFT": 3}
-CRC_WIDTH = 16
+CRC_WIDTH = 32
 
 # Config registers, host CFG command reg field
 CFG = {"CLKDIV": 0, "CTRL": 1, "START": 2, "SHIFT": 3, "JMPPIN": 4, "PTR": 5, "LINK": 6, "POLY": 7}
+# The second bank, host CFG2 command reg field: docs/isa-v1.md, "CRC of 32 bits"
+CFG2 = {"POLYH": 0}
+LAST_DEFAULT = 63       # START bits 15:8 are LAST, the last word of the program; 0 there means this
 CTRL_RUN = 1
 CTRL_CLR = 2
 CTRL_CLR_OVF = 4        # clears RX_OVF only: program and FIFOs carry on
@@ -41,7 +47,7 @@ SHIFT_IN_RIGHT = 2
  ST_TX_EMPTY, ST_RX_FULL, ST_RX_OVF) = [1 << i for i in range(7)]
 
 # Host port
-CMD_STATUS, CMD_PROG, CMD_CFG, CMD_PUSH, CMD_POP, CMD_PEEK = range(6)
+CMD_STATUS, CMD_PROG, CMD_CFG, CMD_PUSH, CMD_POP, CMD_PEEK, CMD_CFG2 = range(7)
 HOST_ID = 0x4D
 HOST_CS, HOST_SCK, HOST_MOSI = 5, 6, 7  # input-space indices
 HOST_MISO = 7                           # output-space index
@@ -53,8 +59,35 @@ def encode(op, delay, arg):
 
 
 def decode(word):
-    """-> (op, delay, arg)"""
+    """-> (op, delay, arg). For JMPF the middle field is not a delay: see jmpf_cond."""
     return word >> 12, (word >> 8) & 0xF, word & 0xFF
+
+
+def encode_jmpf(cond, target):
+    """JMPF: the condition in instr[11:9], instr[8] = 0, the target word in arg."""
+    assert 0 <= cond < 8 and 0 <= target < DEPTH
+    return (JMPF << 12) | (cond << 9) | target
+
+
+def jmpf_cond(word):
+    return (word >> 9) & 7
+
+
+def delay_of(word):
+    """The delay an instruction asks for. JMPF has none: its field holds the condition."""
+    return 0 if word >> 12 == JMPF else (word >> 8) & 0xF
+
+
+def start_value(start, last=LAST_DEFAULT):
+    """The START register for a program that begins at word `start` and whose
+    last word is `last`: PC + 1 from there is word 0."""
+    assert 0 <= start < DEPTH and 0 < last < DEPTH
+    return (last << 8) | start
+
+
+def last_of(start_reg):
+    """LAST as the engine uses it: START bits 15:8, where 0 means 63."""
+    return (start_reg >> 8) & 0xFF or LAST_DEFAULT
 
 
 def cnt_field(n):
@@ -71,7 +104,9 @@ def crc_poly(poly, width):
     """The POLY value for a CRC of `width` bits whose polynomial is `poly` as
     it is usually written, top term left out (0x8005 for CRC-16): the same
     bits in reverse order, so that the term below the top one is in bit
-    width - 1 and marks the width. 0x8005, 16 -> 0xA001."""
+    width - 1 and marks the width. 0x8005, 16 -> 0xA001. The low 16 bits of
+    the result go to POLY and the rest to POLYH: 0x04C11DB7, 32 -> 0xEDB88320,
+    so POLY 0x8320 and POLYH 0xEDB8."""
     assert 1 <= width <= CRC_WIDTH and 0 < poly < 1 << width and poly & 1
     return int(f"{poly:0{width}b}"[::-1], 2)
 
@@ -84,6 +119,11 @@ def crc_ones(poly_reg):
 def crc_step(crc, poly_reg, bit):
     """The CRC register after it took in one bit."""
     return (crc >> 1) ^ (poly_reg if (crc ^ bit) & 1 else 0)
+
+
+def crc_swap(crc):
+    """The CRC register after its halves changed places."""
+    return ((crc << 16) | (crc >> 16)) & 0xFFFFFFFF
 
 
 def host_frame(cmd, eng, reg, data):

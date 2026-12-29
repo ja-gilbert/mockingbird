@@ -51,8 +51,9 @@ class Engine:
         self.start = 0
         self.out_right = self.in_right = False
         self.jmppin = 0
+        self.last = isa.LAST_DEFAULT      # START bits 15:8: PC + 1 from this word is word 0
         self.ptr = 0
-        self.poly = 0                     # POLY register: the CRC polynomial, bit-reversed
+        self.poly = 0                     # POLYH and POLY, 32 bits: the CRC polynomial, bit-reversed
         self.link = 0                     # LINK register: bit 2 enable, bits 1:0 source engine
         self.index, self.peers = 0, [self]  # set by Chip: this engine's number, all engines
         self.tx, self.rx = deque(), deque()
@@ -88,6 +89,7 @@ class Engine:
                 self.clr()
         elif reg == isa.CFG["START"]:
             self.start = val & (isa.DEPTH - 1)
+            self.last = isa.last_of(val)
         elif reg == isa.CFG["SHIFT"]:
             self.out_right = bool(val & isa.SHIFT_OUT_RIGHT)
             self.in_right = bool(val & isa.SHIFT_IN_RIGHT)
@@ -98,7 +100,12 @@ class Engine:
         elif reg == isa.CFG["LINK"]:
             self.link = val & 7
         elif reg == isa.CFG["POLY"]:
-            self.poly = val
+            self.poly = val               # the low half; the high half is cleared
+
+    def host_cfg2(self, reg, val):
+        """Host command 6: the second bank of config registers."""
+        if reg == isa.CFG2["POLYH"]:
+            self.poly = ((val & 0xFFFF) << 16) | (self.poly & 0xFFFF)
 
     def tx_linked(self):
         """This engine's TX FIFO is fed by a link, so it is closed to the host."""
@@ -145,14 +152,17 @@ class Engine:
         done = self._exec(word, inp)
         self.stalled = not done
         if done:
-            self.delay = (word >> 8) & 0xF
+            self.delay = isa.delay_of(word)
 
     def _exec(self, word, inp):
         """Apply one instruction. False = stalled, nothing changed."""
         op, _, arg = isa.decode(word)
-        nxt = (self.pc + 1) % isa.DEPTH
-        if op == isa.JMP:
-            cond, target = arg >> 5, arg & 31
+        nxt = 0 if self.pc == self.last else (self.pc + 1) % isa.DEPTH
+        if op in (isa.JMP, isa.JMPF):
+            if op == isa.JMP:           # stays in its page of 32 words
+                cond, target = arg >> 5, (self.pc & ~(isa.PAGE - 1)) | (arg & (isa.PAGE - 1))
+            else:                       # any word
+                cond, target = isa.jmpf_cond(word), arg
             pin = (inp >> self.jmppin) & 1
             if cond == 2:
                 take = self.x != 0
@@ -166,7 +176,7 @@ class Engine:
                 take = {0: True, 1: self.x == 0, 3: self.y == 0, 5: self.x != self.y,
                         6: pin == 1, 7: pin == 0}[cond]
             if take:
-                nxt = (self.pc & ~31) | target
+                nxt = target
         elif op == isa.WAIT:
             if (inp >> (arg & 15)) & 1 != arg >> 7:
                 return False
@@ -204,7 +214,7 @@ class Engine:
         elif op == isa.MOV:
             dst, mop, src = arg >> 5, (arg >> 3) & 3, arg & 7
             if dst <= 3 and src != 5 and mop <= 2:   # anything else is a NOP
-                val = (self.x, self.y, self.isr, self.osr, 0, 0, self.crc & M8, self.crc >> 8)[src]
+                val = (self.x, self.y, self.isr, self.osr, 0, 0, self.crc & M8, (self.crc >> 8) & M8)[src]
                 if mop == 1:
                     val = ~val & M8
                 elif mop == 2:
@@ -226,7 +236,10 @@ class Engine:
             self.pins.write(arg >> 7, arg & 15, (arg >> 6) & 1)
         elif op == isa.CRC:
             if arg & isa.CRC_LOAD:
-                self.crc = isa.crc_ones(self.poly) if arg & isa.CRC_ONES else 0
+                if arg & isa.CRC_SWAP:
+                    self.crc = isa.crc_swap(self.crc)
+                else:
+                    self.crc = isa.crc_ones(self.poly) if arg & isa.CRC_ONES else 0
             else:
                 bit = (self.osr & 1 if self.out_right else self.osr >> 7,    # the bit the next OUT of one bit sends
                        self.isr >> 7 if self.in_right else self.isr & 1,     # the bit the last IN of one bit took
@@ -278,8 +291,12 @@ class Chip:
         e.host_cfg(isa.CFG["PTR"], 0)
         for w in prog.words:
             e.host_prog(w)
-        for name, val in {**prog.cfg, **cfg}.items():
-            e.host_cfg(isa.CFG[name], val)
+        values = {**prog.cfg, **prog.cfg2, **cfg}
+        for name in sorted(values, key=lambda n: n in isa.CFG2):    # the second bank last: a write to POLY clears POLYH
+            if name in isa.CFG2:
+                e.host_cfg2(isa.CFG2[name], values[name])
+            else:
+                e.host_cfg(isa.CFG[name], values[name])
 
     def start(self, eng=0):
         self.engines[eng].host_cfg(isa.CFG["CTRL"], isa.CTRL_RUN | isa.CTRL_CLR)

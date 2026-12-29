@@ -285,19 +285,20 @@ TWO_PAGES = (                           # the listing of test/test_engine.py: te
 
 def test_pc_and_ptr_run_through_two_pages():
     """The 64-word listing in the model alone, one word per clock. A load from
-    PTR 0 fills both pages and leaves PTR at 0 again. Clock 0 is the first
+    PTR 0 fills both pages and leaves PTR at 64, the next of 256 words. LAST
+    is 63 after a reset, so word 0 follows word 63. Clock 0 is the first
     after the start, at which word 0 raises pin 0. Word w runs at clock w up to
     the JMP at word 34, the loop in page 1 takes clocks 35 to 44 through three
     taken JMPs, and from word 38 on word w runs at clock w + 7: pc + 1 goes
     from word 31 on to word 32 and from word 63 back to word 0. A CLR with
     START in page 1 starts there."""
     prog = asm.assemble(TWO_PAGES)
-    assert len(prog.words) == isa.DEPTH == 64 and prog.labels == {"body": 35, "test": 37}
+    assert len(prog.words) == 64 and prog.labels == {"body": 35, "test": 37}
     chip = model.Chip()
     e = chip.engines[0]
     chip.load(prog, CLKDIV=1)
-    assert e.mem == prog.words, f"memory after the load: {[f'{w:04x}' for w in e.mem]}"
-    assert e.ptr == 0
+    assert e.mem[:64] == prog.words, f"memory after the load: {[f'{w:04x}' for w in e.mem[:64]]}"
+    assert e.ptr == 64 and e.last == 63
     chip.start()
     chip.clock(72)                                      # clocks 0 to 71: every word, then word 0 again
     got = {}
