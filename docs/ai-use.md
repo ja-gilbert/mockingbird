@@ -1525,13 +1525,18 @@ the list itself. It repaired the request and the command from what they reported
 and left the chip's documents as they were. Its list of where those documents
 were thin is held back until the guests are done.
 
+Another session of Claude reviewed the pull request once. From its report
+Claude repaired the --loop option of the command, widened the comparison with
+the model from one program to every program, made the rules for a result in
+record.md exact and corrected five places in the other pages.
+
 Claude also drafted the posts with which I ask for a guest. I read the four
 pages and the posts before I used them.
 
 Claude drafted this entry and the one in docs/decisions.md and put them into the
 two files in its pull request.
 
-Totals: the 26 new tests pass. The other suites run on GitHub with the pull
+Totals: the 38 new tests pass. The other suites run on GitHub with the pull
 request.
 
 ## 12-28-2026

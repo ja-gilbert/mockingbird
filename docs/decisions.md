@@ -2507,7 +2507,10 @@
   every pin that moved with how long each lasted, a chart, and where the engine
   stands. Inputs get their levels from --drive, --loop and --pullup, and --vcd
   writes a waveform file. The command only watches mockingbird/model.py:
-  tests/test_run.py compares it with the bare model on every clock.
+  tests/test_run.py runs every program in programs/ through the command and
+  through the bare model, at its own speed and at CLKDIV 1, and compares all
+  sixteen outputs, the eight directions, the input levels and the popped bytes
+  on every clock.
 - **Five protocols to pick from,** none of them in programs/: IrDA SIR, a
   command on the Apple Desktop Bus, an HDQ write, an SDI-12 break and command, a
   DCC packet. docs/guest-program/protocols.md gives each its public definition
@@ -2518,8 +2521,10 @@
 - **How a result is recorded was fixed before anybody was asked:**
   docs/guest-program/record.md. The program as sent, the form word for word,
   every question and answer, a check line by line, and all of it published
-  whatever comes out. One or two guests are not a measurement, and the page says
-  what I will not claim.
+  whatever comes out. The result is one of five words by rules that the page
+  gives. A guest can take a result back until 01-18-2027; it is then counted as
+  withdrawn and nothing of it is shown. One or two guests are not a
+  measurement, and the page says what I will not claim.
 - **A guest works from the tag guest-1,** a frozen copy, because the chip is
   about to change.
 - **Tried without a person first.** Two sessions of Claude that had not been
@@ -2532,7 +2537,7 @@
   fits the chip rests on rough programs of Claude's, 11 to 26 words, that are
   not in the repository. A session of Claude that gets through says nothing
   about a person's evening.
-- **Cost.** 26 tests in tests/test_run.py, Python only, under a second.
+- **Cost.** 38 tests in tests/test_run.py, Python only, about six seconds.
 
 ## 12-28-2026 (CRC instruction hardened; I/O pads kept out of synthesis)
 
