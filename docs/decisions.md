@@ -2362,7 +2362,8 @@
   a bit and fetch the next byte in the same 6 clocks, and on a FIFO that is
   empty when the frame begins. But two engines can share a pin, one for each
   half of a bit, and with the links of 11-30 the other two make the queue
-  longer: 82 bytes wait in the chip before the first bit goes out.
+  longer: the length N and 81 bytes wait in the chip before the first bit goes
+  out.
 - **programs/eth_tx.s, 54 words, by Claude, on the chip as it is.** The chip
   makes the preamble, the start of frame delimiter, the Manchester code, the end
   of the frame and an enable for a line driver, and between frames the link

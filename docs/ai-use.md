@@ -1046,8 +1046,8 @@ tests/test_eth_tx.py, test/test_eth_tx_chip.py, the reasons in the two new lists
 of wrong versions, and the changes in the probe, docs/info.md, the header of
 programs/link_pulse.s and tests/test_wrong_programs.py. It started from the idea
 of the first session's trial and wrote the program anew. The check from outside
-is sigrok's decoder. The numbers of the standard are from web pages and a data
-sheet that Claude read. Nobody read the standard itself.
+is sigrok's decoder. The numbers of the standard are from web pages, a data
+sheet and a patent that Claude read. Nobody read the standard itself.
 
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
