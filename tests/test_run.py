@@ -60,6 +60,80 @@ def test_is_the_model_and_nothing_else():
     assert res.end == 30000 and res.why == "the time given with --time is over"
 
 
+def square(pin, t):
+    """What the comparison below puts on inputs 0 to 4: each a square wave of its own period."""
+    return (t // (700 + 400 * pin)) & 1
+
+
+def bare(prog, data, n, cfg, pullup):
+    """The model with nothing of run.py around it, for n clocks: a host that pushes
+    data and pops, square waves on inputs 0 to 4, the pads reading their own level
+    while they drive and their pull-up otherwise. -> [(out, oe, input levels)], one
+    entry for every clock, as they stand before that clock's edge."""
+    chip = model.Chip()
+    pins = chip.pins
+
+    def wire(t):
+        level = 0
+        for pin in range(isa.NPINS):
+            if pin >= 8 and (pins.oe >> (pin - 8)) & 1:
+                bit = (pins.out >> pin) & 1
+            elif pin < 5:
+                bit = square(pin, t)
+            else:
+                bit = int(pin in pullup)
+            level |= bit << pin
+        return level
+
+    pins.inp = wire(0)
+    chip.clock(4)               # the levels of time 0 go through the synchronizer before the start
+    chip.load(prog, **cfg)
+    chip.start()
+    host = model.Host(chip, pop=True)
+    host.send(*data)
+    seen = []
+    for t in range(n):
+        pins.inp = wire(t)
+        seen.append((pins.out, pins.oe, pins.inp))
+        host.clock()            # the order the model asks for: the host first
+        chip.clock()
+    return seen, host.rx
+
+
+def spread(points, n):
+    """[(clock, level)] -> the level in every clock up to n."""
+    return [level for (t, level), (until, _) in zip(points, points[1:] + [(n, 0)]) for _ in range(until - t)]
+
+
+@pytest.mark.parametrize("cfg, pullup, n", [
+    ({}, set(range(8, 16)), 12000),         # each program at its own speed, a pull-up on every pad
+    ({"CLKDIV": 1}, set(), 6000),           # an instruction every clock, nothing on the pads
+], ids=["own speed", "CLKDIV 1"])
+def test_every_program_is_shown_as_the_bare_model_runs_it(cfg, pullup, n):
+    """For every program of the repository: all sixteen outputs, the eight directions and
+    the level on every input, on every clock, and the bytes the host pops, are those of
+    the model run without run.py. Then the lists that the command prints from them."""
+    data = [0x55, 0xA3, 0x00, 0xFF, 0x0F]
+    drive = {pin: [(t, square(pin, t)) for t in range(0, n, 700 + 400 * pin)] for pin in range(5)}
+    for file in sorted((REPO / "programs").glob("*.s")):
+        prog = asm.assemble(file.read_text())
+        seen, popped = bare(prog, data, n, cfg, pullup)
+        res, _ = run.run(prog, push=data, pop=True, time=n, drive=drive, pullup=pullup, cfg=cfg)
+        times = [t for t, *_ in res.changes]
+        assert times == sorted(set(times)) and res.end == n, file.name
+        state = spread([(t, (out, oe, wire & 0xFFFF)) for t, out, oe, wire in res.changes], n)
+        assert state == seen, file.name
+        assert [b for _, b in res.popped] == popped, file.name
+        for pin in range(isa.NPINS):
+            if pin < 8:
+                assert spread(run.levels(res, pin, "out"), n) == [(out >> pin) & 1 for out, _, _ in seen], file.name
+            if pin < 5:
+                assert spread(run.levels(res, pin, "in"), n) == [square(pin, t) for t in range(n)], file.name
+            if pin >= 8:
+                pad = [(inp >> pin) & 1 if (oe >> (pin - 8)) & 1 or pin in pullup else "z" for _, oe, inp in seen]
+                assert spread(run.levels(res, pin, "pad"), n) == pad, file.name
+
+
 def test_a_driven_input_reaches_the_program():
     data = [0x55, 0x0F, 0xC1]
     steps, t = [(0, 1)], 1000
