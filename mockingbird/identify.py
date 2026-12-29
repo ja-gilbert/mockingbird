@@ -184,8 +184,8 @@ class Uart(Reading):
 class Frame:
     begin: float                        # us from the start of the piece
     byte: object                        # a number, None for a wrong frame, "break" for a line that never idles in it
-    ends: str                           # "next": the next one starts right behind the stop bit; or the line idles after
-                                        # it, and the last edge was as "late" as it can be in a frame, or "early"
+    gap: float                          # bits from its end to the next edge like the one that began it
+    late: bool                          # was the last edge in it as late as it can be?
     falls: list                         # (bits, us) from the start bit's edge to each later edge like it
 
 
@@ -222,23 +222,25 @@ def uart_reading(c, idle, T, d, name, price):
     got = [f for part in each for f in part]
     good = [f for f in got if isinstance(f.byte, int)]
     wrong, breaks = sum(f.byte is None for f in got), sum(f.byte == "break" for f in got)
-    if len(good) < 3 or breaks > len(good) or wrong > 1 + len(good) // 32 or other_words(good, data, parity, stops):
+    if len(good) < 3 or breaks > len(good) or wrong > 1 + len(good) // 32:
         return None
     falls = [x for f in good for x in f.falls]
     if sum(k for k, _ in falls) > 20:   # the unit once more, over whole frames
         T = sum(k * t for k, t in falls) / sum(k * k for k, _ in falls)
-    kinds = len({f.byte for f in good})
+    kinds, checks = len({f.byte for f in good}), (parity != "")
+    sure, some = stop_bits_right(good, data)
     # a check counts once for every byte, and never more often than the frames where a piece's start was chosen allow
-    bits = min(stop_bits_right(good, data) + (parity != "") * kinds,
-               sum(f.ends != "early" for f in good) + (parity != "") * len(good) - 2 * sum(passed))
+    bits = min(sure + checks * kinds, some + checks * len(good) - 2 * sum(passed)) - other_words(good, form)
     rate, seen = 1e6 / T, stop_bits_seen(each, T, 2 + data + (parity != ""))
     baud, ps2 = nearest(rate, BAUDS + ROUND), name == "8O1" and idle and 9500 < rate < 17000
-    price += rare + 3 * (1 - idle) - (3 if ps2 else -4 if not baud else 1 if baud in ROUND
+    price += rare + 3 * (1 - idle) - (3 if ps2 else -6 if not baud else 1 if baud in ROUND
                                       else 5 if abs(baud / rate - 1) < 0.005 else 3)
     return Uart("UART", "", bits - WRONG * wrong - 2 * breaks - price,
                 [f"{len(good)} frames with the stop bit{' and the parity' if parity else ''} right, {kinds} different "
                  f"bytes; {wrong} wrong"], rate, [f.byte for f in good],
-                "7N1, or 8N1 with a top bit that is always 1" if name == "7N1" and seen[0] != "1" else name[:2] + seen,
+                "7N1, or 8N1 with a top bit that is always 1" if name == "7N1" and seen[0] != "1"
+                else f"{name[:2]}{seen}, or 8N{seen} with {'an even' if parity == 'E' else 'an odd'} number of ones in "
+                f"each of these bytes" if data == 7 and parity and kinds < NEED else name[:2] + seen,
                 baud, idle, ps2, each)
 
 
@@ -277,7 +279,7 @@ def frames(c, piece, k, idle, T, d, form, most=inf):
             break                       # the piece ends inside this frame
         good = fits and all(bits[-stops:]) and (not parity or sum(bits[1:-stops]) % 2 == (parity == "O"))
         byte = "break" if not any(bits) else number(bits[1:1 + data]) if good else None
-        out.append(Frame(begin, byte, "next" if t < (n + 0.6) * T else "early" if bits[-stops - 1] else "late", falls))
+        out.append(Frame(begin, byte, t / T - n, not bits[-stops - 1], falls))
         if byte is None:
             bad, j = bad + 1, k + 2     # try again at the next edge like the first
         else:
@@ -288,31 +290,39 @@ def frames(c, piece, k, idle, T, d, form, most=inf):
 
 
 def stop_bits_right(good, data):
-    """Evidence from the stop bits. One that the next frame follows at once counts in full. Where the line idles after a
-    frame, every burst that is not longer than a frame looks right, and bursts of 8 bits are common. The last edge says
-    more: in random bursts it comes as late as it can in one of four, in frames in one of two."""
-    following, late, early = ({f.byte for f in good if f.ends == ends} for ends in ("next", "late", "early"))
+    """Evidence from the stop bits: for the different bytes, and the frames that may count. One that the next frame
+    follows at once counts in full, if the pauses are whole bits: the data wire of a clocked bus has bytes with a pause
+    of any length between. Where the line idles after a frame, every burst that is not longer than a frame looks right,
+    and bursts of 8 bits are common. The last edge says more: in random bursts it comes as late as it can in one of
+    four, in frames in one of two."""
+    soon = sorted(f.gap for f in good if f.gap < 0.6)
+    most = 0.6 if soon and soon[len(soon) // 2] < 0.15 else -1
+    following = {f.byte for f in good if f.gap < most}
+    late, early = ({f.byte for f in good if f.gap >= most and f.late == x} for x in (True, False))
     late, early = len(late - following), len(early - late - following)
-    return len(following) + (max(min(8, late), late - 0.6 * early) if data > 7 else min(3, late))
+    return (len(following) + (max(min(8, late), late - 0.6 * early) if data > 7 else min(3, late)),
+            sum(f.gap < most or f.late for f in good))
 
 
 def stop_bits_seen(each, T, n):
     """How many, from how soon a frame follows another. n: the bits of a frame with one of them"""
     steps = [(b.begin - a.begin) / T for part in each for a, b in zip(part, part[1:]) if isinstance(a.byte, int)]
-    one, two = sum(s < n + 0.6 for s in steps), sum(n + 0.6 < s < n + 1.4 for s in steps)
-    return "2" if two >= 3 and one < 0.2 * two else "1" if one else " with one or more stop bits"
+    one, two = sum(s < n + 0.8 for s in steps), sum(n + 0.8 <= s < n + 1.4 for s in steps)
+    return "2" if two >= 3 and one <= two / 50 else "1" if one else " with one or more stop bits"
 
 
-def other_words(good, data, parity, stops):
-    """Do most of these frames say that the line is no UART, but has a code of shorter words?"""
-    def most(test):
-        return sum(map(test, rows)) > 0.75 * len(rows)
-    rows = [[0, *(f.byte >> k & 1 for k in range(data)), *[None] * (parity != ""), *[1] * stops] for f in good]
-    n, kinds = len(rows[0]), len({f.byte for f in good})
-    if kinds > 4 and any(most(lambda row: (lv, lv) not in zip(row, row[1:data + 1])) for lv in (0, 1)):
-        return True                     # never two bits in a row at one of the levels: single pulses
-    return kinds > 1 and any(most(lambda row: all(row[at - 1:at + 1] == [1, 0] for at in range(size, n, size)))
-                             for size in range(3, n) if n % size == 0)  # a stop and a start bit inside of the frame too
+def other_words(good, form):
+    """The bits of evidence that the frames are words of a shorter code. A frame of such a code always looks like one;
+    of a UART's bytes about half do when they are text, and fewer of others."""
+    data, parity, stops, _ = form
+    rows = [[0, *(byte >> k & 1 for k in range(data)), *[None] * (parity != ""), *[1] * stops]
+            for byte in {f.byte for f in good}]
+    n = len(rows[0])
+    tests = [lambda row, lv=lv: (lv, lv) not in zip(row, row[1:data + 1]) for lv in (0, 1)]     # single pulses
+    tests += [lambda row, size=size: all(row[at - 1:at + 1] == [1, 0] for at in range(size, n, size))
+              for size in range(3, n) if n % size == 0]         # a stop and a start bit inside of the frame too
+    like = max(sum(map(test, rows)) for test in tests)
+    return max(0.0, like - 2.5 * (len(rows) - like))
 
 
 def bus(r):
@@ -320,7 +330,7 @@ def bus(r):
     messages = []                       # (after a break, bytes)
     for part in r.each:
         now, broke, last = [], False, 0.0
-        for f in [*part, Frame(inf, "end", "", [])]:
+        for f in [*part, Frame(inf, "end", inf, False, [])]:
             if now and (not isinstance(f.byte, int) or (f.begin - last) * r.rate > 25e6):   # silence for 1.4 bytes
                 messages.append((broke, now))
                 now, broke = [], False
@@ -462,7 +472,7 @@ def usb_packet(levels, over, k_level):
     return data[1], tuple(data[1:]) if over and usb.check(data) == "" else None
 
 
-# ---- codes with an edge in every bit: Manchester and biphase mark, and DALI, Qi and USB Power Delivery on them
+# ---- codes with an edge in every bit: Manchester and biphase mark, DALI on it, and Qi and USB Power Delivery
 
 def biphase(c):
     """Every length is one half bit or two, and between two double ones the single ones are even in number. That is so in
@@ -509,23 +519,16 @@ def biphase(c):
         return None                     # the double ones in pairs too: a bit is two equal halves, another code
     different = {tuple(row) for row in rows}
     r = Reading("Manchester", f"or biphase mark code, {si(5e5 / T, 'bit/s')}",
-                bits - WRONG * len(odd) - 1.5 * len(scraps) - len(different) - 1 - 2 * strange,
+                bits - WRONG * len(odd) - 1.5 * len(scraps) - len(different) - 7 - 2 * strange,
                 [f"every length is one or two half bits of {T:.4g} us; {checks} times the single ones between two double "
                  f"ones were even in number, {len(odd)} different ones odd"], 5e5 / T)
-    lines = [[lv for lv, k in row for _ in range(k)] for row in different]
-    for special in (dali, qi, usb_pd):
-        special(r, lines, T, idles.most_common(1)[0][0])
+    dali(r, [[lv for lv, k in row for _ in range(k)] for row in different], T, idles.most_common(1)[0][0])
     return r
 
 
 def differ(line):
     """Half bits: is each bit two different ones?"""
     return all(a != b for a, b in zip(line[::2], line[1::2]))
-
-
-def marks(line, at):
-    """Half bits -> the bits of biphase mark code, from half bit at"""
-    return [int(a != b) for a, b in zip(line[at::2], line[at + 1::2])]
 
 
 def dali(r, lines, T, idle):
@@ -542,33 +545,66 @@ def dali(r, lines, T, idle):
             r.why[-1] = "frames of 8 bits at 1200 bit/s: the answers of DALI devices, or DSI"
             return
         r.family, r.text = "DALI", si(r.rate, "bit/s") + ("" if level else ", inverted (idle low)")
-        r.bits += 3 + min(9, 3 * len(sizes))
+        r.bits += 9 + min(9, 3 * len(sizes))
         return
 
 
-def qi(r, lines, T, idle):
-    good = {str(got) for line in lines if 235 < T < 265 for at in (0, 1) for got in [bmc.qi_read(marks(line, at))]
-            if got}
-    if good:
-        r.family, r.text = "Qi", f"a wireless power receiver's packets, {si(r.rate, 'bit/s')}"
-        r.bits += 15 * len(good)
-        r.why.append(f"Qi: {len(good)} different packets with every parity bit and the checksum right")
+def half_bits(c, guess):
+    """The unit near guess, and the levels in units of it of every stretch of 12 or more lengths that are all one or
+    two: what is on the line between packets does not matter"""
+    single = [sorted(t for t in c.every(lv) if abs(t - guess) <= 0.25 * guess + c.err) for lv in (0, 1)]
+    if c.err > 0.3 * guess or min(map(len, single)) < 6:
+        return guess, []
+    low, high = (x[len(x) // 2] for x in single)
+    T, lines, time, units = (low + high) / 2, [], 0.0, 0
+    for piece in c.pieces:
+        now, took = [], 0.0
+        for (_, t), (lv, k) in zip([*piece, (None, None)], [*in_units(c, piece, T, (low - high) / 2), (None, None)]):
+            if k in (1, 2):
+                now += [lv] * k
+                took += t
+                continue
+            if len(now) > 12:
+                lines.append(now + [1 - now[-1]])           # the last half bit may be a part of a longer length
+                time, units = time + took, units + len(now)
+            now, took = [], 0.0
+    return time / units if units else T, lines
 
 
-def usb_pd(r, lines, T, idle):
-    if not 1.5 < T < 1.9:
-        return
-    good = {str(got) for line in lines for at in (0, 1) for got in [bmc.pd_read(marks(line, at))] if got}
+def marks(line, at):
+    """Half bits -> the bits of biphase mark code, from half bit at"""
+    return [int(a != b) for a, b in zip(line[at::2], line[at + 1::2])]
+
+
+def qi(c):
+    T, lines = half_bits(c, 250)
+    good, wrong = set(), 0
+    for line in lines if 220 < T < 280 else ():
+        both = [marks(line, at) for at in (0, 1)]
+        got = {str(x) for x in map(bmc.qi_read, both) if x}
+        good |= got
+        wrong += not got and any("1" * 11 + "0" in "".join(map(str, bits[:-22])) for bits in both)
+    if not good:
+        return None
+    return Reading("Qi", f"a wireless power receiver's packets, {si(5e5 / T, 'bit/s')}", 15 * len(good) - WRONG * wrong,
+                   [f"Qi: {len(good)} different packets with every parity bit and the checksum right; {wrong} wrong"],
+                   5e5 / T, sorted(good))
+
+
+def usb_pd(c):
+    T, lines = half_bits(c, 1.667)
+    good = {str(x) for line in lines for at in (0, 1) for x in [bmc.pd_read(marks(line, at))] if x}
     row, longest = 0, 0                 # the preamble, 0 1 0 1: a double length and two single ones again and again
     for line in lines:
         runs = [len(run) for run in "".join(map(str, line)).replace("01", "0 1").replace("10", "1 0").split()]
         for k in range(3, len(runs)):
             row = row + 1 if runs[k] == runs[k - 3] and sorted(runs[k - 2:k + 1]) == [1, 1, 2] else 0
             longest = max(longest, row)
-    if good or longest >= 18:
-        r.family, r.text = "USB PD", f"USB Power Delivery, {si(r.rate, 'bit/s')}"
-        r.bits += 4 + 6 * (longest >= 18) + 30 * len(good)
-        r.why.append(f"USB PD: 300 kbit/s, a preamble of 0 1 0 1 and {len(good)} different packets with the CRC right")
+    if not 1.48 < T < 1.87 or not good and longest < 18:
+        return None
+    return Reading("USB PD", f"USB Power Delivery, {si(5e5 / T, 'bit/s')}", 12 * (longest >= 18) + 30 * len(good),
+                   [f"USB PD: 300 kbit/s, a preamble of 0 1 0 1 and {len(good)} different packets with the CRC right"],
+                   5e5 / T, sorted(good))
 
 
 # ---- infrared remote controls
@@ -583,7 +619,7 @@ def infrared(c):
         if c.most > 730 and c.err < 135:            # or pauses of one unit and of three could not be told apart
             found += [distance(c, burst, name, *code) for name, code in PULSES.items()] + [sirc(c, burst)]
         if c.most > 930 and c.err < 180:
-            found += [two_phase(c, burst, *code) for code in (RC5, RC6)]
+            found += [two_phase(c, burst, *code) for code in (RC5, *RC6)]
     return max((r for r in found if r), key=lambda r: r.bits, default=None)
 
 
@@ -651,15 +687,15 @@ def sirc(c, burst):
 
 
 def rc6(x):
-    """A leader of 6 units on and 2 off, a 1, three bits, one of twice the length, 16 bits"""
+    """A leader of 6 units on and 2 off, a 1, three bits, one of twice the length, 16 bits or, in mode 6, more"""
     return x[:9] == [1] * 6 + [0, 0, 1] and differ(x[8:16] + x[20:]) and x[16] == x[17] != x[18] == x[19]
 
 
 # Manchester code on a carrier, a message of a fixed length between two gaps: name, unit in us, units in a message, the
 # units before the first burst, what a message has to be, bits for one message, and the text
 RC5 = ("RC-5", 889, 28, [0], differ, 4, "14 bits with half bits of 889 us")
-RC6 = ("RC-6", 444.4, 52, [], rc6, 10, "a leader of 2.67 and 0.89 ms, a start bit and 20 bits, the fourth at twice the "
-       "length, with half bits of 444 us")
+RC6 = [("RC-6", 444.4, 20 + 2 * n, [], rc6, 10, f"a leader of 2.67 and 0.89 ms, a start bit, four bits, the fourth at "
+        f"twice the length, and {n} more, with half bits of 444 us") for n in (16, 20, 24, 28, 32)]
 
 
 def two_phase(c, burst, name, u, size, before, valid, worth, text):
@@ -823,7 +859,8 @@ def leds(c):
         return None
     wrong = len(cells) - len(short) - len(long)
     wrong += sum(not (-0.08 * P - c.err <= a + b - P <= 0.3 * P + c.err or b > 6) for a, b in cells)
-    wrong += sum(max(x) - min(x) > 0.12 + 1.5 * c.err for x in (short, long))
+    wrong += sum(max(x) - min(x) > 0.3 + c.err for x in (short, long))      # the data sheet allows 150 ns either way
+    P = sum(whole) / len(whole)
     return Reading("WS2812", f"addressable LEDs, {si(1e6 / P, 'bit/s')}", 8 + min(8, len(cells) / 4) - WRONG * wrong,
                    [f"WS2812: {len(cells)} bits of {P:.3g} us, high for {sum(short) / len(short):.2g} us or for "
                     f"{sum(long) / len(long):.2g} us; {wrong} wrong"], 1e6 / P)
@@ -858,29 +895,33 @@ def sent(c):
 
 # ---- a line that only repeats, or one that carries bits and no more is known of it
 
+SAME = 0.02                             # the periods of a clock differ by 2 % at most
+
+
 def steady(c):
     """A clock or PWM: the time from an edge to the next one like it is always the same"""
     found = []
+    if c.clkdiv == 1 and c.low_end() < 10 * c.tick:
+        return None                     # a clock faster than capture.s can follow gives lengths like these too
     for level in (0, 1):
-        cells = [x for piece in c.pairs(level) for x in piece]
+        cells = [x for piece in c.pairs(level) for x in piece[:-1] + [x for x in piece[-1:] if x[1] < inf]]
         whole = sorted(a + b for a, b in cells if a + b < inf)
         if len(whole) < 6 or whole[len(whole) // 2] < 60 * c.tick and c.clkdiv > 1:
             continue                    # a smaller CLKDIV would say more
         P = whole[len(whole) // 2]
-        same = [abs(a + b - P) <= 0.012 * P + c.err for a, b in cells]
+        same = [abs(a + b - P) <= SAME * P + c.err for a, b in cells]
         n, most = len(same), sum(same)
         P = sum(a + b for (a, b), s in zip(cells, same) if s) / most
-        on, near = [a for (a, _), s in zip(cells, same) if s], 0.01 * P + c.err
+        on, near = [a for (a, _), s in zip(cells, same) if s], SAME * P + c.err
         steps = sorted(on)
         low, middle, high = [100 * (t if level else P - t) / P for t in (steps[0], steps[most // 2], steps[-1])]
-        bits = min(30, most * min(3, log2(max(1, P / (2 * c.err + 0.024 * P)))))            # 3 or less for a period
+        bits = min(30, most * min(3, log2(max(1, P / (2 * c.err + 2 * SAME * P)))))     # 3 or less for a period
         name, text = "", si(1e6 / P, "Hz")
         if sum(abs(a - steps[most // 2]) <= near for a in on) >= 0.98 * most:
-            many = bursts(c, cells, same, P) if most < 0.98 * n else 0
-            if many is not None:
-                name, text = "clock", f"{text}, high for {middle:.0f} % of the time"
-                text += (f", in bursts of {many}" if many else ", in bursts") if most < 0.98 * n else ""
-                bits -= 4 * (most < 0.98 * n)
+            many = bursts(cells, same, P) if most < 0.98 * n else ""
+            if many == "" or many and 15 < middle < 85:         # what is not even nearly half on is no clock with pauses
+                name, text = "clock", f"{text}, high for {middle:.0f} % of the time{many}"
+                bits -= 4 * (many != "")
         elif most >= 0.98 * n:
             kinds = 1 + sum(b - a > near for a, b in zip(steps, steps[1:]))
             changes = sum(abs(a - b) > near for a, b in zip(on, on[1:]))
@@ -891,16 +932,19 @@ def steady(c):
     return max(found, key=lambda r: r.bits, default=None)
 
 
-def bursts(c, cells, same, P):
-    """How many periods are in a burst, 0 if that varies, None if the longer periods are no gaps between bursts"""
-    longer = [min(a, c.most) + min(b, c.most) for (a, b), s in zip(cells, same) if not s]
+def bursts(cells, same, P):
+    """What to say of the bursts, or None if the other periods are no gaps between bursts: always as many periods in one,
+    or never less than eight"""
+    other = [a + b for (a, b), s in zip(cells, same) if not s]
     row = "".join("x" if s else " " for s in same)
     runs = [len(run) + 1 for run in row.split()]
     whole = runs[1:-1] or runs          # the first and the last may be cut
     size, often = Counter(whole).most_common(1)[0]
-    if min(longer) < 1.2 * P or sum(same) < 12 or row.count("  ") > len(row) // 50:
+    if sum(same) < 12 or sum(t < P for t in other) > len(row) // 50:
         return None
-    return size if size > 3 and often >= 0.8 * len(whole) and len(whole) > 2 else 0 if min(whole) > 7 else None
+    if size > 7 and often >= 0.8 * len(whole) and len(whole) > 2:
+        return f", in bursts of {size}"
+    return ", in bursts" if min(whole) > 7 and min(other) > 1.2 * P and row.count("  ") <= len(row) // 50 else None
 
 
 def servo(c):
@@ -932,7 +976,7 @@ def bit_time(c):
 
 # ---- the answer
 
-READERS = (uart, can_bus, usb_low, biphase, infrared, dht, one_wire, cec, leds, sent)
+READERS = (uart, can_bus, usb_low, biphase, qi, usb_pd, infrared, dht, one_wire, cec, leds, sent)
 ON_CARRIER = (infrared, biphase)
 ON_MANCHESTER = ("RC-5", "RC-6", "DALI", "Qi", "USB PD")
 STEADY = ("clock", "PWM", "servo")
@@ -964,7 +1008,10 @@ def identify(pieces, clkdiv, hz=50e6, least=None):
         found.append(r)
     good = [r for r in found if r.bits >= NEED]
     if any(r.family in ON_MANCHESTER for r in good):
+        under = max([r.bits for r in good if r.family == "Manchester"], default=0)
         good = [r for r in good if r.family != "Manchester"]                    # the code under it, and no rival
+        for r in good:
+            r.bits += under * (r.family in ("Qi", "USB PD"))                    # which is evidence for these two as well
     plain = None if good or not exact else servo(c) or steady(c)
     if plain:
         found.append(plain)
