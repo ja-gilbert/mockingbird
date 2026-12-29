@@ -10,8 +10,13 @@
 ; a low and a high together, from fall to fall, with t - 10; the host's
 ; side is mockingbird/capture.py. A phase of 515 ticks or more gives 255,
 ; and the program waits for its end, so the bytes stay in step with the
-; phases. A phase has to last 4.5 ticks: a shorter one may be missed, and
-; then low and high are swapped.
+; phases. A phase of 5 ticks or more is always counted, in a row of any
+; length. A shorter one sets the program back by what it lacks of 5
+; ticks, and a longer one gives that back: six phases of 4.5 ticks in a
+; row are all seen and three of 4 ticks, and of longer rows some are not.
+; A phase that is not seen counts, with the one after it, as part of the
+; phase before, so low and high stay in step. A single pulse of 2 ticks
+; between longer phases is seen, with a count of 0.
 ;
 ; The PUSH does not wait, since the line does not: a host that does not
 ; pop loses bytes, with RX_OVF set, and then no longer knows low from

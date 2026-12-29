@@ -125,6 +125,67 @@ def test_the_shortest_phase():
     assert missed, "phases of 4 ticks were all seen: the header says too little"
 
 
+def test_a_row_of_short_phases():
+    """From 5 ticks a phase, a row of any length is counted: 300 phases of
+    95 clocks, wherever the first edge falls. A shorter phase sets the
+    program back by what it lacks of 5 ticks: six of 86 clocks in a row
+    are all seen and three of 76, and of seven and of four some are not.
+    A longer phase gives the time back: after four of 86 clocks one of
+    7 ticks, twelve times over, and all are seen. What is counted here is
+    every PUSH, so the host's pops play no part."""
+    def pushes(lengths, offset):
+        r = run(phases([300 + offset, *lengths, 300]), pop=False)
+        return sum(name == "PUSH" for _, name, _ in r.seen) - 2
+
+    for offset in range(0, 38, 3):
+        assert pushes([95] * 300, offset) == 300, offset
+    for length, n in ((86, 6), (76, 3)):
+        assert all(pushes([length] * n, offset) == n for offset in range(38)), (length, n)
+        assert any(pushes([length] * (n + 1), offset) != n + 1 for offset in range(38)), (length, n)
+    assert all(pushes(([86] * 4 + [7 * DIV]) * 12, offset) == 60 for offset in range(38))
+
+
+def test_a_pulse_of_two_ticks():
+    """A single pulse of 38 clocks, 2 ticks, between two long phases is
+    seen wherever it falls, with a count of 0. One of 37 clocks is missed
+    at one place of a look, and then the three phases are one byte."""
+    for offset in range(38):
+        r = run(phases([300 + offset, 600, 38, 600, 600]))
+        assert len(r.rx) == 5 and r.rx[2] == 0, (offset, r.rx)
+    shorter = [run(phases([300 + offset, 600, 37, 600, 600])).rx for offset in range(38)]
+    assert sorted(len(rx) for rx in shorter) == [3] + [5] * 37
+    one = next(rx for rx in shorter if len(rx) == 3)
+    assert abs(capture.ticks(one[1]) * DIV - 1237) < 2 * DIV, one
+
+
+def test_a_missed_phase_does_not_swap_low_and_high():
+    """Random lines full of phases shorter than 5 ticks, with some that
+    are too long to count. Every byte is pushed after a look that found
+    the line at the other level, as it was 2 clocks before: high after
+    the first byte, low after the second, and so on. So a phase that is
+    not seen is part of the phase around it, and the bytes stay low,
+    high, low, whatever the line does."""
+    rng, n, short, long = random.Random(5), 0, 0, 0
+    for k in range(30):
+        div = rng.choice([1, 2, 5, 19])
+        lengths = []
+        while sum(lengths) < 20000 * div:
+            ticks = rng.choice([rng.uniform(0.3, 5)] * 12 + [rng.uniform(5, 40)] * 3 + [600])
+            lengths.append(max(1, int(ticks * div)))
+        levels = phases(lengths, lead=40 * div)
+        r = Run(SOURCE, CLKDIV=div, idle={SIG: 1})
+        first = len(r.chip.trace)
+        r.clock(len(levels), levels={SIG: levels})
+        ends = [i for i, (_, name, _) in enumerate(r.seen) if name == "PUSH"]
+        for j, i in enumerate(ends):
+            look, name, _ = r.seen[i - 2]                           # the JMP or the WAIT before MOV ISR, ~X
+            assert name in ("JMP", "WAIT"), (k, j, name)
+            long += name == "WAIT"
+            assert levels[look - first - 2] == 1 - j % 2, (k, div, j)
+        n, short = n + len(ends), short + sum(length < 5 * div for length in lengths)
+    assert n > 5000 and short > 8000 and long > 500, (n, short, long)
+
+
 # ---- SENT
 
 def messages(n, seed, data=6):
