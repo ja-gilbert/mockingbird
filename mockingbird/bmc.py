@@ -143,10 +143,19 @@ def qi_read(bits):
     The header's start bit may be missing. In a row of ones an edge can be the
     start of a bit or its middle, and where a preamble's first edge was a
     middle, bmc_rx.s takes all of them for starts. The first 0, which is the
-    start bit, puts it right and is not read: the header follows the ones."""
+    start bit, puts it right and is not read: the header follows the ones.
+    Its low bits may be ones themselves, at most seven of them before a 0, so
+    a header is looked for at the 0 that ends a row of ones and up to seven
+    bits before it, and nowhere else in the row. Ten ones in a row would also
+    read as a header 0xFF with its parity and stop bit, and a long preamble
+    has ten ones: a packet with the header 0xFF whose start bit is missing is
+    therefore not read."""
     for at in range(4, len(bits)):
         if bits[at - 4:at] == [1, 1, 1, 1]:
-            packet = qi_message(bits[at:]) or qi_message([0] + bits[at:])
+            ones = 0
+            while ones < 8 and at + ones < len(bits) and bits[at + ones]:
+                ones += 1
+            packet = ones < 8 and (qi_message(bits[at + ones:]) or qi_message([0] + bits[at:]))
             if packet:
                 return packet
     return None

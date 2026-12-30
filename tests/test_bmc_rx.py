@@ -124,6 +124,65 @@ def test_qi_packets():
     assert bmc.qi_read(bmc.pop(slow.rx)) == (0x01, [0x80])
 
 
+def long_qi_packets():
+    """The four headers of the longest packets, 27 bytes of message, each
+    with a message that makes the checksum byte 0xFF."""
+    for header in range(0xFC, 0x100):
+        message, total = [(7 * k + 3) & 255 for k in range(26)], header ^ 0xFF
+        for byte in message:
+            total ^= byte
+        assert bmc.qi_size(header) == 27 and bmc.qi_packet(header, message + [total])[-10:-2] == [1] * 8
+        yield header, message + [total]
+
+
+def test_qi_a_long_preamble_is_not_taken_for_a_header():
+    """Ten ones behind a 0 are a byte 0xFF with its parity and stop bit, and
+    a preamble of 14 ones or more has four ones and ten more. qi_read() tries
+    a packet without its first start bit, and until the review of this change
+    it tried that at every one of a preamble: with a header of 0xFC to 0xFF
+    and a checksum byte of 0xFF it then read the ten ones as a header 0xFF
+    and 27 wrong bytes behind it, right in every parity bit and in the
+    checksum. Here are those packets with every preamble, also with their
+    first bits not received, and each with the longest preamble through the
+    program."""
+    for header, message in long_qi_packets():
+        for preamble in range(11, 26):
+            bits = bmc.qi_packet(header, message, preamble)
+            for cut in range(8):
+                assert bmc.qi_read(bits[cut:]) == (header, message), (header, preamble, cut)
+            headless = bits[:1 + preamble] + bits[2 + preamble:]         # the start bit not read
+            # the price: the header 0xFF is read with its start bit, and not without
+            assert bmc.qi_read(headless) == (None if header == 0xFF else (header, message)), (header, preamble)
+        got = bmc.pop(run(line(bmc.qi_packet(header, message, 25))).rx)
+        assert bmc.qi_read(got) == (header, message)
+
+
+@pytest.mark.parametrize("preamble", [11, 14, 15, 25])
+def test_qi_one_wrong_bit_in_a_long_packet(preamble):
+    """From the header on, every wrong bit makes qi_read() refuse the packet,
+    save the first start bit, which it does not need. A wrong bit in the
+    preamble leaves the packet as it is or, where fewer than four ones are
+    left, loses it. One place is different, and no reader can help it: a 0
+    in the preamble with four ones before it and ten behind it is a start
+    bit and a header 0xFF, and with this checksum the bytes behind it are a
+    packet that is right in every bit the code can check."""
+    header, message = next(long_qi_packets())
+    bits = bmc.qi_packet(header, message, preamble)
+    start = 1 + preamble                                    # the header's start bit
+    for at in range(len(bits)):
+        wrong = list(bits)
+        wrong[at] ^= 1
+        got = bmc.qi_read(wrong)
+        if at > start:
+            assert got is None, at
+        elif at == start - 11 and at >= 5:
+            assert got == (0xFF, [header, *message[:-1]]), at
+        elif at == start or at < start - 4:
+            assert got == (header, message), at
+        else:
+            assert got is None, at
+
+
 @pytest.mark.parametrize("before", [0, 1])
 @pytest.mark.parametrize("speed", [1920, 2000, 2080])
 def test_qi_at_both_ends_of_its_speed_from_either_level(speed, before):
