@@ -579,6 +579,11 @@ nothing to it. The 50 ns margin rule takes three clocks at 50 MHz and at
 | 50 MHz | 3.571 MHz | 60 ns | 100 ns |
 | 60 MHz | 4.286 MHz | 50 ns | 83 ns |
 
+These are the least times, also for a controller whose clock does not move
+with the chip's: `test/test_spi_phase_chip.py` puts the edges of SCK at 16
+places between two clocks, and MISO is there 60 to 80 ns before the rising
+edge.
+
 At a half period of 6 clocks the bytes are still right, but MISO has 40 ns
 at 50 MHz. At 5 the work after a byte's last bit no longer fits in the high
 time and the bytes are wrong.

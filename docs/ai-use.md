@@ -1178,6 +1178,40 @@ and the records of the runs in verification/spec-only/, and corrected the texts.
 Totals: 83 new chip tests, in the long run. 2,336 Python, 63 engine and FIFO,
 120 chip and 89 long tests pass, and so do the benches against outside models.
 
+Later the same day, input edges that come between two clocks, the second half of
+the checks that began with the recordings. A search for gaps had tried it that
+morning, in a copy. It broke no program inside its stated limits, but it said
+that one line about the SPI target in docs/flexibility-probe.md was wrong.
+Claude was to write the tests and to correct the line.
+
+It wrote tests/test_late_edges.py, which runs tests of the 48 programs that
+look at a pin a second time, with late edges. To choose them it ran the tests of
+those programs that way and read each one that failed: all but one hold a moment
+or a last value to the clock, and that one gives the I2C target a setup time
+60 ns under the standard's. Then it measured the SPI target on the RTL with a
+controller whose clock does not move with the chip's, and the line was right:
+the trial had counted one clock twice. So the line stays, and
+test/test_spi_phase_chip.py now holds it in nanoseconds.
+
+The Ethernet receiver was merged while this waited for its turn. Its tests have
+the line in nanoseconds, and 26 of the 75 fail with the coin: each has a sender
+that is off the chip's speed or edges moved to the limit, where the coin counts
+a clock twice. Eight with a sender in step with the chip are in the table.
+
+A second Claude session, which had not written these tests, reviewed the pull
+request. It found no fault in a program. It found two tests in the table in
+which no input moves, a last test that did not notice a missing row, and
+sentences that said more than was true. Claude took the two tests out, made the
+last test follow what each test loads into the chip, and corrected the
+sentences.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 355 new Python tests and 1 new chip test. Every suite passes: 2,691
+Python tests, 63 of the engine, the FIFO and the Arty wrapper, 121 chip tests,
+89 in the long runs and 38 against outside models.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
