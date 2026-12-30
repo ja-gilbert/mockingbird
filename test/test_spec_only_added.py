@@ -6,6 +6,9 @@ the page had left it open, and those two had no test: what MISO shows on clocks 
 when SCK is high for one clock. The sentences were written with the RTL open, and so were these tests: they hold the
 chip to its documents, but they are not part of the reading by someone who had not seen it. They use the frozen
 bench, spec_bench.py, and change nothing in it.
+
+Changed on 2026-12-30 with that bench for the chip with its program memory in macros: the ID byte in the two expected
+replies is 0x6D.
 """
 
 from spec_bench import *  # noqa: F403  the instructions, the frame driver and the names of the document
@@ -39,7 +42,7 @@ async def test_miso_is_0_on_clocks_beyond_24(b):
     it."""
     await b.run(0, halted([SET(X, 0), MOV(ISR, X, INVERT), PUSH()]))
     await b.clock(8)
-    right = [int(c) for c in f"{0x4D15FF:024b}"]
+    right = [int(c) for c in f"{0x6D15FF:024b}"]
     for clocks in (25, 26, 31, 32, 33, 48):
         bits, mark = await long_frame(b, STATUS << 21, clocks)
         expect(bits[:24], right, f"the reply of a frame of {clocks} clocks")
@@ -54,10 +57,10 @@ async def test_the_9th_bit_when_sck_is_high_for_one_clock(b):
     """isa-v1, Sentences made exact: "With SCK high for 1 clock the ID is right, the 9th bit reads 0, and status and
     rx_head come one bit late." The frozen test holds the ID and the late bits and leaves the 9th out. Outside the
     host's limits, so this is the document's description of RTL simulation, not a promise to a host. The second model
-    of spec_chip.py, frozen before the sentence was written, has a 1 there: this test is for the chip only."""
+    of spec_chip.py had a 1 there as it was frozen; it follows the sentence since 2026-12-30."""
     await b.run(0, halted([SET(X, 0), MOV(ISR, X, INVERT), PUSH()]))
     await b.clock(8)
-    right = [int(c) for c in f"{0x4D15FF:024b}"]
+    right = [int(c) for c in f"{0x6D15FF:024b}"]
     for low in (3, 4, 5, 9):
         r = await b.send(STATUS, 0, high=1, low=low, check=False)
         expect(r.bits, [*right[:8], 0, *right[8:23]], f"the reply with SCK 1 high and {low} low")

@@ -7,9 +7,26 @@ checks by their numbers in promises.md and quotes the ones it leans on.
 
 Everything goes through the pins: host frames in, pads and replies out. Times are edges of the core clock (see
 spec_bench.py); "edge 0" is the first one that samples SCK high for a bit, as in isa-v1, "Host port timing".
+
+Changed by Claude on 2026-12-30 for the chip with its program memory in macros (ID byte 0x6D), from docs/isa-v1.md
+as it stands on the branch isa/sram, without opening that branch's src/, mockingbird/ or its other tests. With only
+the ID changed, 73 of the 81 tests passed on that chip. Ten were rewritten because their sentence had changed, three
+of which had passed all the same: the load pointer, config bits without a name, reserved opcodes, the tick and delay
+of every instruction, what leaves the CRC register alone, CRC ZEROS and ONES (now with SWAP), host commands 6 and 7,
+jumps and pages, START, and the random run against the second model. The eighth test that failed, that of the data
+sheet's example, was right: docs/info.md still printed the replies with the old ID, and is corrected. Six are new,
+for the sections of 2026-12-29: the last word (two), the far jump, a word loaded where PC stands, PROG frames to a
+running engine, and a published CRC of 32 bits. By then the session had read the RTL of the chip before this one
+(tag chip-v1), so for the new chip this is the reading of someone who has not seen its RTL, but has seen its
+predecessor's. The file as it was frozen on 2026-12-28 is in the history of main.
+
+Not in this file: host command 5 (PEEK) and register 7 of engine 0's second bank (FALLBACK), which the sections of
+2026-12-30 added. No test here sends a whole frame with either. test_spec_only_readback.py holds those two
+sections, and the second model has them since then.
 """
 
 import os
+import random
 
 from spec_bench import *  # noqa: F403  the instructions, the frame driver and the names of the document
 from spec_bench import RX_OVF as OVF
@@ -25,6 +42,21 @@ def dumped(b, edge, div=1):
     """What DUMP showed when its first word executed at that edge: osr, x, y, isr, crc."""
     osr, x, y, isr, low, high = (b.bus(edge + 2 * k * div) for k in range(6))
     return osr, x, y, isr, low | high << 8
+
+
+# The same and the upper half of the CRC register: "Compare CRCL and CRCH, `CRC SWAP`, compare again."
+SHOW_CRC = [MOV(OSR, CRCL), SHOW, MOV(OSR, CRCH), SHOW, CRC_SWAP(), MOV(OSR, CRCL), SHOW, MOV(OSR, CRCH), SHOW]
+DUMP32 = [*DUMP[:7], *SHOW_CRC]
+
+
+def shown_crc(b, edge):
+    """What SHOW_CRC showed of the register as it stood before, when its first word executed at that edge."""
+    return sum(b.bus(edge + k) << 8 * i for i, k in enumerate((1, 3, 6, 8)))
+
+
+def dumped32(b, edge):
+    """What DUMP32 showed when its first word executed at that edge: osr, x, y, isr, all 32 bits of crc."""
+    return *dumped(b, edge)[:4], shown_crc(b, edge + 7)
 
 
 
@@ -43,7 +75,7 @@ async def patch(b, eng, old, new):
 async def registers_are_reset(b, eng):
     """Every register that a program or the host can see is 0. Starts with RUN alone, because CLR would clear them."""
     r = await b.send(STATUS, eng)
-    expect((r.id, r.status, r.head), (0x4D, TX_EMPTY, 0), f"reply for engine {eng} after a reset")
+    expect((r.id, r.status, r.head), (0x6D, TX_EMPTY, 0), f"reply for engine {eng} after a reset")
     b.inputs_to(0x0001)                                             # input 0 high: JMPPIN = 0 looks there
     for w in halted([
             # Each register inverted (FF if it was 0) and then the zeros that OUT leaves behind.
@@ -76,14 +108,14 @@ async def registers_are_reset(b, eng):
 @promise("R2", "R7", "P7", "G8", "D1", "C9", "C14", "A2", "X8", "X9", "X16", power_up=True)
 async def test_one_reset_clock_from_power_up(b):
     """isa-v1, Reset: "One edge with rst_n low puts everything except program memory into its reset state"; "every pin
-    level and direction is 0". info.md: "Send `000000`. The reply is `4D 10 00`"."""
+    level and direction is 0". info.md: "Send `000000`. The reply is `6D 10 00`"."""
     await b.clock(20)
     await b.reset(clocks=1, after=0)
     edge = b.n
     await b.clock(8)
     expect(b.rows(edge, b.n, miso=True), [(0, 0, 0)] * 9, "outputs from the reset edge on")
     r = await b.frame(0x000000)                                     # CS falls 8 clocks after rst_n went high
-    expect((r.id, r.status, r.head), (0x4D, 0x10, 0x00), "the first reply")
+    expect((r.id, r.status, r.head), (0x6D, 0x10, 0x00), "the first reply")
     for eng in range(4):
         await registers_are_reset(b, eng)
 
@@ -223,7 +255,7 @@ async def test_a_frame_cut_by_a_reset_is_lost(b):
         b.at(cut + 1, b.reset_to, 1)
         await b.send(CFG, 0, CTRL, RUN, clocks=bits, hold=2, gap=9)
         r = await b.send(STATUS, 0)
-        expect((r.id, r.status, r.head), (0x4D, TX_EMPTY, 0), f"first reply after a reset inside bit {bits}")
+        expect((r.id, r.status, r.head), (0x6D, TX_EMPTY, 0), f"first reply after a reset inside bit {bits}")
         await b.clock(8)
         expect(b.rows(b.n, b.n), [(0, 0, 0)], "the engine has not started")
 
@@ -300,7 +332,7 @@ async def test_miso_belongs_to_the_host_port(b):
         await b.run(eng, [MOV(OSR, NULL, INVERT), OUT(4 + eng, 8), SETP(7, 1), SETP(7, 0), SETP(7, 1), JMP(0)])
     for k in range(12):
         r = await b.send(STATUS, k % 4, gap=10 + k)
-        expect((r.id, r.status, r.head), (0x4D, RUNNING | TX_EMPTY, 0), "a reply while four engines write output 7")
+        expect((r.id, r.status, r.head), (0x6D, RUNNING | TX_EMPTY, 0), "a reply while four engines write output 7")
         quiet = [b.trace[e][0] >> 7 for e in range(r.last + 3 + 3, b.n + 1)]
         expect(set(quiet), {0}, "MISO between two frames")
 
@@ -506,24 +538,29 @@ async def test_all_sixteen_delays(b):
         expect(b.changes(eng, want[0][0]), want, f"a pad with delays from 0 to 15 at CLKDIV {div}")
 
 
-@promise("T6", "T7", "T9", "X15", "D5", "F14", "F17", "F15")
+@promise("T6", "T7", "T9", "X15", "D5", "F14", "F17", "F15", "V3")
 async def test_every_other_instruction_takes_one_tick_and_its_delay(b):
     """isa-v0: "Only three things stall"; info.md: "Everything else takes exactly one tick, so a program's timing can be
-    counted by hand."  With the TX FIFO empty and the RX FIFO full, and then the other way round."""
+    counted by hand."; isa-v1, Far jump: "The delay counter is 0 after it, taken or not, so the next instruction
+    executes at the next tick."  With the TX FIFO empty and the RX FIFO full, and then the other way round."""
     def kinds(a, d):
         """One of each kind that cannot stall here, as the word at address a with delay d."""
         return [*(JMP(a + 1, cond, d) for cond in range(8)), WAIT(3, 0, d), IN(8, 3, d), IN_NULL(2, d), OUT(8, 4, d),
                 OUT_DIR(8, 8, d), PUSH_NOBLOCK(d), PULL_NOBLOCK(d), MOV(Y, X, d=d), MOV(ISR, OSR, REVERSE, d),
                 MOV(NULL, X, d=d), MOV(X, RESERVED, d=d), MOV(CRCL, X, d=d), SET(Y, 5, d), SETP(9, 1, d),
-                SETP_DIR(9, 1, d), *(CRC(source, d) for source in range(4)), CRC_ONES(d), CRC_ZEROS(d),
-                *(word(op, b.rng.getrandbits(8), d) for op in range(10, 16))]
+                SETP_DIR(9, 1, d), *(CRC(source, d) for source in range(4)), CRC_ONES(d), CRC_ZEROS(d), CRC_SWAP(d),
+                # "JMPF is the one instruction without a delay field ... Bit 8 is ignored"
+                *(JMPF(a + 1, cond) | (d & 1) << 8 for cond in range(8)),
+                *(word(op, b.rng.getrandbits(8), d) for op in range(11, 16))]
 
     for full_rx, half in ((True, 0), (True, 1), (False, 0), (False, 1)):
         fill = [SET(X, 15), PUSH(), JMP(1, X_DEC)] if full_rx else [PUSH(), PULL(), NOP]
         words, delays = [*fill, SET(X, 2), SETP(0, 1)], []
         for k in range(len(kinds(0, 0)) // 2 + half):
-            delays.append(0 if full_rx else 1 + k % 15)
-            words += [kinds(len(words), delays[-1])[2 * k + 1 - half], SETP(0, k % 2)]
+            d = 0 if full_rx else 1 + k % 15
+            w = kinds(len(words), d)[2 * k + 1 - half]
+            delays.append(0 if w >> 12 == 10 else d)
+            words += [w, SETP(0, k % 2)]
         await b.load(0, halted(words))
         await b.ctrl(0, CLR)
         for k in range(0 if full_rx else 16):
@@ -741,11 +778,12 @@ async def test_jump_on_every_input(b):
         await b.clock(4)
 
 
-@promise("F3", "N2", "N1", "N3", "A3")
+@promise("F3", "N2", "N1", "N3", "A3", "V4", "K3", "K6")
 async def test_a_jump_stays_in_its_page(b):
-    """isa-v1, Program memory in two pages: "A taken JMP stays in its page"; PC + 1 runs "from word 31 on to word 32,
-    and from word 63 back to word 0". A chain of jumps through all the words of a page, then the words at the
-    borders."""
+    """isa-v1, Program memory in two pages: "eight pages of 32 words"; "A taken JMP stays in its page, `PC <=
+    {PC[7:5], target}`"; PC + 1 runs "from word 31 on to word 32, and from the last word back to word 0. The last word
+    is 63 unless LAST moves it." A chain of jumps through all the words of a page, in each of the eight, then the
+    words at the borders."""
     order = [0, 11, 4, 15, 8, 1, 12, 5, 14, 9, 2, 13, 6, 3, 10, 7]
     for odd in (0, 1):                                              # pairs at even addresses, then at odd ones
         chain = [k for k in order if not (odd and k == 15)]         # the pair 31, 32 would lie in both pages
@@ -753,8 +791,8 @@ async def test_a_jump_stays_in_its_page(b):
         for place, k in enumerate(chain):
             page[2 * k + odd] = SETP(0, 1 - place % 2, k)           # the delay tells which pair it was
             page[2 * k + odd + 1] = JMP(2 * chain[(place + 1) % len(chain)] + odd)
-        await b.load(0, page * 2)
-        for start in (0, 32):
+        await b.load(0, page * 8)
+        for start in range(0, 256, 32):
             await b.reset()
             await b.cfg(0, START, start + odd)
             t = await b.go(0)
@@ -777,10 +815,23 @@ async def test_a_jump_stays_in_its_page(b):
              (32, {32: JMP(7), 7: SETP(0, 1), 39: SETP(1, 1)}, [1], "a taken jump in word 32"),
              (0, {0: JMP(7), 7: SETP(0, 1), 39: SETP(1, 1)}, [0], "a taken jump in word 0"),
              (31, {31: JMP(31, d=3), 63: SETP(0, 1), 32: SETP(1, 1)}, [], "word 31 jumping to itself"),
-             (63, {63: JMP(63, d=3), 31: SETP(0, 1), 0: SETP(1, 1)}, [], "word 63 jumping to itself")]
+             (63, {63: JMP(63, d=3), 31: SETP(0, 1), 0: SETP(1, 1)}, [], "word 63 jumping to itself"),
+             # the six pages that came on 2026-12-29: "PC above LAST is no error"
+             (94, {94: NOP, 95: JMP(3), 67: SETP(0, 1), 3: SETP(1, 1), 35: SETP(2, 1), 99: SETP(3, 1)}, [0],
+              "a taken jump in word 95"),
+             (94, {94: NOP, 95: SETP(0, 1), 96: SETP(1, 1), 64: SETP(2, 1), 0: SETP(3, 1)}, [0, 1],
+              "running from word 95 to word 96"),
+             (160, {160: JMP(31), 191: JMP(0), 31: SETP(0, 1), 0: SETP(1, 1), 128: SETP(2, 1), 192: SETP(3, 1),
+                    161: SETP(4, 1)}, [], "jumps from word 160 to 191 and back, for ever"),
+             (254, {254: NOP, 255: JMP(9), 233: SETP(0, 1), 9: SETP(1, 1), 0: SETP(2, 1)}, [0],
+              "a taken jump in word 255"),
+             (254, {254: NOP, 255: SETP(0, 1), 0: SETP(1, 1), 224: SETP(2, 1), 64: SETP(3, 1)}, [0, 1],
+              "running from word 255 to word 0 with LAST = 0"),
+             (255, {255: JMP(31, d=3), 31: SETP(0, 1), 0: SETP(1, 1), 223: SETP(2, 1)}, [],
+              "word 255 jumping to itself")]
     for start, words, pads, what in cases:
         await b.reset()
-        behind = {(a + 1) % 64 for a in words if w_moves(words[a])} - {*words}      # stay there after a SETP
+        behind = {(a + 1) % 256 if a != 63 else 0 for a in words if w_moves(words[a])} - {*words}   # stay after a SETP
         for at, w in {**{a: JMP(a) for a in behind}, **words}.items():
             await b.cfg(0, PTR, at)
             await b.send(PROG, 0, 0, w)
@@ -796,39 +847,47 @@ def w_moves(w):
     return w >> 12 == 8
 
 
-@promise("G3", "N1", "N3", "A3", "S3", "R4", "F13", "C4", "G6")
-async def test_start_reaches_all_64_words(b):
-    """isa-v1, START: "Can point into either page". Each word raises one of 22 pads, and no two neighbours in the same
-    order occur twice, so the first two pads that go up name the word that ran first."""
+@promise("G3", "N1", "N3", "A3", "S3", "R4", "F13", "C4", "G6", "B1", "K1")
+async def test_start_reaches_all_256_words(b):
+    """isa-v1, START: "Can point into any page"; the register's bits "7:0 START". Each word raises one of 22 pads, and
+    no two neighbours in the same order occur twice, so the first two pads that go up name the word that ran first.
+    LAST is 255 for the first half of the words, so word 0 follows word 255, and 0 for the other half, where it
+    follows word 63."""
     pads = [*range(7), *range(8, 23)]                               # bits of uo_out, then uio_out, then uio_oe
-    marks = [*range(22), *((3 * k + 1) % 22 for k in range(22)), *((5 * k + 3) % 22 for k in range(20))]
-    assert len({(marks[k], marks[k - 1]) for k in range(64)}) == 64
+    table, marks, used = random.Random(2), [0], set()               # this seed makes the pairs 63, 0 and 255, 0 new too
+    for k in range(1, 256):
+        marks.append(table.choice([m for m in range(22) if m != marks[-1] and (m, marks[-1]) not in used]))
+        used.add((marks[-1], marks[-2]))
+    pairs = [(marks[k + 1], marks[k]) for k in range(255)] + [(marks[0], marks[63]), (marks[0], marks[255])]
+    assert len({*pairs}) == 257 and all(a != z for a, z in pairs), "two places look the same"
     await b.load(1, [SETP_DIR(pads[k] - 8, 1) if pads[k] > 15 else SETP(pads[k], 1) for k in marks])
-    for start in range(64):
+    for start in b.rng.sample(range(256), 256):
         await b.reset()                                             # pads low; the program stays
-        await b.cfg(1, START, start)
+        end = 255 if start % 2 else 63
+        await b.cfg(1, START, LAST(end if end == 255 else 0, start))
         t = await b.go(1)
         up = [uo | uio << 8 | oe << 16 for uo, uio, oe in b.rows(t - 1, t + 1)]
-        one, two = (1 << pads[marks[(start + k) % 64]] for k in (0, 1))
+        one, two = (1 << pads[marks[k]] for k in (start, 0 if start == end else (start + 1) % 256))
         want = [0, one, one | two]
-        expect(up, want, f"pads up to the second word from START = {start}")
+        expect(up, want, f"pads up to the second word from START = {start}, last word {end}")
 
 
-@promise("G6", "N4", "C4", "C16", "R4", "S2")
+@promise("G6", "N4", "C4", "C16", "R4", "S2", "K7", "B3")
 async def test_the_load_pointer(b):
     """isa-v0: PROG writes "`mem[eng][PTR] <= data; PTR <= PTR + 1`, only while the engine's RUN = 0; ignored otherwise,
-    PTR unchanged".  isa-v1: PTR + 1 "wraps at 64"."""
+    PTR unchanged".  isa-v1: PTR + 1 "wraps at 256"; "PTR takes no notice of LAST"."""
     show = lambda v: [SET(X, v), MOV(OSR, X), SHOW]                 # noqa: E731
     await b.load(0, [*show(0x11), *show(0x22), *show(0x33), JMP(9)])
     await b.load(1, halted(show(0x7E)))
-    await b.cfg(0, PTR, 62)
-    for w in (SET(X, 0x44), MOV(OSR, X), SHOW, SET(X, 0x55), MOV(OSR, X)):      # words 62, 63, 0, 1, 2
+    await b.cfg(0, START, LAST(1))                                  # LAST is 1 while the words go in
+    await b.cfg(0, PTR, 254)
+    for w in (SET(X, 0x44), MOV(OSR, X), SHOW, SET(X, 0x55), MOV(OSR, X)):      # words 254, 255, 0, 1, 2
         await b.send(PROG, 0, 0, w)
-    await b.cfg(0, START, 62)
+    await b.cfg(0, START, LAST(255, 254))                           # "For a memory used to its end, LAST is 255."
     t = await b.go(0)
     await b.until(t + 20)
     expect([b.bus(t + 2), b.bus(t + 3), b.bus(t + 7), b.bus(t + 10)], [0x44, 0x44, 0x22, 0x33],
-           "words 62, 63 and 0 to 8")
+           "words 254, 255 and 0 to 8")
     expect(b.bus(t + 5), 0x44, "word 3 still shows X = 0x55 only at word 5")
     # While the engine runs, PROG is ignored, the reply says so, and PTR (now 3) stays.
     for _ in range(3):
@@ -1091,14 +1150,14 @@ async def test_set(b):
 
 @promise("F14", "F17", "F16", "X16", "F11")
 async def test_reserved_opcodes_do_nothing(b):
-    """isa-v1: "Opcodes 10 to 15 stay reserved and execute as NOPs."; isa-v0: "`NOP` is the assembler alias for
+    """isa-v1: "Opcodes 11 to 15 stay reserved and execute as NOPs."; isa-v0: "`NOP` is the assembler alias for
     `MOV Y, Y`"."""
     assert NOP == 0x6021
     load = [SET(X, 0x6D), MOV(ISR, X, INVERT), CRC_ONES(), CRC(FROM_CRC), SET(X, 0x13), MOV(OSR, X, REVERSE),
             SET(X, 0x35), SET(Y, 0x4E)]
     b.inputs_to(0xFFFF)
     for turn in range(3):
-        idle = [word(op, b.rng.getrandbits(8)) for op in range(10, 16) for _ in range(5)] + [NOP] * 4
+        idle = [word(op, b.rng.getrandbits(8)) for op in range(11, 16) for _ in range(6)] + [NOP] * 4
         b.rng.shuffle(idle)
         t = await b.run(0, halted([*load, *idle, *DUMP]), poly=0xA001, shift=turn, jmppin=1)
         await b.until(t + 64)
@@ -1214,7 +1273,7 @@ async def test_each_status_bit_by_itself(b):
     "rx_head reads 0 while RX_VALID is 0"."""
     async def is_now(status, head, what):
         r = await b.send(STATUS, 2)
-        expect((r.id, r.status, r.head), (0x4D, status, head), what)
+        expect((r.id, r.status, r.head), (0x6D, status, head), what)
 
     await b.load(2, [JMP(0)])
     await is_now(0x10, 0, "stopped and empty")
@@ -1349,13 +1408,13 @@ async def test_fields_a_command_does_not_use(b):
 @promise("G14", "C5", "G3", "G4", "G5", "G6")
 async def test_config_bits_without_a_name(b):
     """isa-v0, Config registers, column "Bits". Reading 9(a) of promises.md: bits of the data that a register does not
-    have are ignored."""
+    have are ignored. START is not among them since 2026-12-29: its bits 15:8 are LAST, here 0 for word 63."""
     await b.load(0, [WAIT(1, 1), OUT(0, 1), MOV(OSR, ISR), SHOW, JMP(46, PIN_1), SETP(1, 1), JMP(46), JMP(47)], at=40)
-    await b.cfg(0, START, 0xFFC0 | 40)
+    await b.cfg(0, START, 40)
     await b.cfg(0, SHIFT, 0xFFFC | OUT_RIGHT)
     await b.cfg(0, JMPPIN, 0xFFF0 | 2)
     await b.cfg(0, LINK, 0xFFF8 | 3)                                # EN is 0
-    await b.cfg(0, PTR, 0xFFC0 | 46)
+    await b.cfg(0, PTR, 0xFF00 | 46)
     await b.send(PROG, 0, 0, SETP(2, 1))                            # word 46 in place of what was there
     await b.ctrl(0, 0xFFF8 | RUN | CLR)
     b.pin(2, 1)
@@ -1367,28 +1426,58 @@ async def test_config_bits_without_a_name(b):
     expect(await b.status(0) & RUNNING, 0, "status after a CTRL write with bits 2 to 0 at 0")
 
 
-@promise("C8", "C4")
-async def test_commands_5_6_and_7_do_nothing(b):
-    """isa-v1: "Host command 5 stays reserved in version 1 and is ignored, like 6 and 7: there is no PEEK. The frame
-    still returns the ID, the status and rx_head.\""""
-    t = await b.run(1, halted([SET(X, 0x5A), MOV(ISR, X), PUSH(), SETP(0, 1)]))
-    await b.until(t + 6)
+@promise("C8", "C4", "W3", "W7")
+async def test_command_7_does_nothing_and_6_is_the_second_bank(b):
+    """isa-v1: "6 is CFG2, see "CRC of 32 bits". 7 stays reserved and is ignored. Every frame but a PEEK frame still
+    returns ID, status and rx_head."; CRC of 32 bits: "Register 0 of it is POLYH ... Registers 1 to 6, and register 7
+    of the other engines, are reserved and a write to them is ignored." Engine 1 shows its registers and what ONES
+    loads, before and after. Host command 5 and register 7 of engine 0 are not sent here."""
+    words = [SET(X, 0x5A), MOV(ISR, X), PUSH(), SETP(0, 1), SET(Y, 0x33), WAIT(1, 1), CRC_ONES(), *DUMP32]
+    for eng in (0, 2, 3):
+        await b.run(eng, halted([SETP(eng + 3, 1)]))
+    t = await b.run(1, halted(words), poly=0x0021, shift=OUT_RIGHT, jmppin=2)
+    await b.cfg(1, LINK, 3)                                         # EN is 0
+    await b.until(t + 8)
+    idle = (1 | 1 << 3 | 1 << 5 | 1 << 6, 0, 0)                     # this engine's pad 0 and one of each other
     for running in (1, 0):
         await b.ctrl(1, running)
         await b.push(1, 0x77)
         await b.cfg(1, PTR, 3)
-        for cmd in (5, 6, 7):
-            for reg in range(8):
-                r = await b.send(cmd, 1, reg, b.rng.getrandbits(16))
-                expect((r.id, r.status, r.head), (0x4D, RX_VALID | (RUNNING if running else 0), 0x5A),
-                       f"reply of command {cmd}")
-    expect(b.rows(b.n, b.n), [(1, 0, 0)], "pads")
+        for cmd, regs in ((7, range(8)), (6, range(1, 8))):
+            for reg in regs:
+                for data in (0xFFFF, b.rng.getrandbits(16), 0):
+                    r = await b.send(cmd, 1, reg, data)
+                    expect((r.id, r.status, r.head), (0x6D, RX_VALID | STALLED | (RUNNING if running else 0), 0x5A),
+                           f"reply of command {cmd}, register {reg}")
+        expect(b.rows(b.n, b.n), [idle], "pads")
     for w in (SETP(1, 1), JMP(4)):                                  # PTR is still 3
         await b.send(PROG, 1, 0, w)
     expect(await b.pop_all(1), [0x5A], "the RX FIFO")
+    await b.push(1, 0x77)                                           # the byte that the stopped engine was given stays
+    await b.ctrl(1, RUN)                                            # no CLR: it goes on in its WAIT
+    e = b.n + 8
+    b.release(1, 1, e)
+    await b.until(e + len(DUMP32) + 2)
+    expect(dumped32(b, e + 2), (0, 0x5A, 0x33, 0, 0x3F), "OSR, X, Y, ISR, and ONES with POLY = 0021 and POLYH = 0")
+    expect(await b.status(1), RUNNING, "status: the pushed byte is still in the TX FIFO, CLKDIV and LINK as written")
+    expect(b.rows(b.n, b.n)[0][0], idle[0], "pads of the other engines, and of this one without its word 3")
     t = await b.go(1)
     await b.until(t + 8)
-    expect(b.rows(b.n, b.n), [(3, 0, 0)], "pads after word 3 has been replaced")
+    expect(b.rows(b.n, b.n)[0][0], idle[0] | 2, "pads after word 3 has been replaced: START and JMPPIN as written")
+    # Register 0 of the second bank is this engine's POLYH and nothing else.
+    await b.ctrl(1, 0)
+    await b.cfg(1, PTR, 3)
+    for w in words[3:5]:
+        await b.send(PROG, 1, 0, w)
+    for eng, high in ((1, 0x0400), (2, 0x8000)):
+        await b.cfg2(eng, POLYH, high)
+    b.pin(1, 0)
+    await b.ctrl(1, CLR)
+    await b.ctrl(1, RUN)                                            # "unchanged by CLR"
+    e = b.n + 8
+    b.release(1, 1, e)
+    await b.until(e + len(DUMP32) + 2)
+    expect(dumped32(b, e + 2)[4], 0x07FFFFFF, "ONES with POLY = 0021 and POLYH = 0400")
 
 
 async def broken_off(b, value, late):
@@ -1413,12 +1502,12 @@ async def test_frames_shorter_and_longer_than_24_clocks(b):
     clock after CS."""
     await b.load(0, halted([SETP(0, 1)]))
     await b.push(0, 0x99)
-    right = [int(c) for c in f"{0x4D0000:024b}"]                    # status 00: stopped, a byte in the TX FIFO
+    right = [int(c) for c in f"{0x6D0000:024b}"]                    # status 00: stopped, a byte in the TX FIFO
     for clocks in range(24):
         r = await b.frame(CFG << 21 | CTRL << 16 | RUN, clocks=clocks)
         expect(r.bits, right[:clocks], f"the reply of a frame of {clocks} clocks")
     r = await b.send(STATUS, 0)
-    expect((r.id, r.status, r.head), (0x4D, 0, 0), "a whole frame after the short ones")
+    expect((r.id, r.status, r.head), (0x6D, 0, 0), "a whole frame after the short ones")
     for late in (1, 2, 3):                                          # SCK rises for the 24th time when CS is high again
         await broken_off(b, CFG << 21 | CTRL << 16 | RUN, late)
         expect(await b.status(0), 0, f"status after 23 bits and an SCK pulse {late} clocks behind CS")
@@ -1428,7 +1517,7 @@ async def test_frames_shorter_and_longer_than_24_clocks(b):
     lengths = (25, 31, 32, 33, 47, 48, 49, 56, 72)
     for k, clocks in enumerate(lengths):
         r = await b.frame(HOST_PUSH << 21 | 0xA0 + k, clocks=clocks, tail=more)
-        expect((r.id, r.status, r.head), (0x4D, 0, 0), f"reply of a frame of {clocks} clocks")
+        expect((r.id, r.status, r.head), (0x6D, 0, 0), f"reply of a frame of {clocks} clocks")
     await b.load(0, [PULL(), MOV(ISR, OSR), PUSH(), JMP(0)])
     expect(b.rows(b.n, b.n), [(0, 0, 0)], "the engine has still not run")
     await b.ctrl(0, RUN)
@@ -1453,9 +1542,9 @@ async def test_frames_at_the_limits_and_slower(b):
         v = b.rng.getrandbits(8)
         for _ in range(2):                                          # twice, so that each shape also follows itself
             r = await b.send(HOST_PUSH, 0, 0, v, **shape)
-            expect((r.id, r.status, r.head), (0x4D, idle, 0), f"reply of a PUSH with {shape}")
+            expect((r.id, r.status, r.head), (0x6D, idle, 0), f"reply of a PUSH with {shape}")
             r = await b.send(POP, 0, 0, 0, **shape)
-            expect((r.id, r.status, r.head), (0x4D, idle | RX_VALID, v ^ F), f"reply of a POP with {shape}")
+            expect((r.id, r.status, r.head), (0x6D, idle | RX_VALID, v ^ F), f"reply of a POP with {shape}")
 
 
 @promise("U1", "M1", "M6", "U5", "U2", "C19", "C20", "C21", "C22")
@@ -1467,9 +1556,9 @@ async def test_a_host_with_a_clock_of_its_own(b):
     for k in range(40):
         v, slack = b.rng.getrandbits(8), (0, 0, 25_000, 90_000)[k % 4]
         r = await b.free_frame(HOST_PUSH << 21 | 2 << 19 | v, slack)
-        expect((r.id, r.status, r.head), (0x4D, idle, 0), f"reply of PUSH {k}")
+        expect((r.id, r.status, r.head), (0x6D, idle, 0), f"reply of PUSH {k}")
         r = await b.free_frame(POP << 21 | 2 << 19, slack)
-        expect((r.id, r.status, r.head), (0x4D, idle | RX_VALID, v ^ F), f"reply of POP {k}")
+        expect((r.id, r.status, r.head), (0x6D, idle | RX_VALID, v ^ F), f"reply of POP {k}")
 
 
 @promise("M2")
@@ -1478,7 +1567,7 @@ async def test_the_reply_is_late_when_sck_is_too_fast(b):
     or low for 2". Outside the limits, so this holds the document's description, not a promise to a host. Reading 7(b)
     of promises.md: with SCK high for 1 clock the ID is right and what follows it is late."""
     await b.run(0, halted([SET(X, 0x65), MOV(ISR, X, INVERT), PUSH()]))
-    right = [int(c) for c in f"{0x4D159A:024b}"]
+    right = [int(c) for c in f"{0x6D159A:024b}"]
     r = await b.send(STATUS, 0)
     expect(r.bits, right, "the reply at the limits")
     for high in (4, 6, 9):
@@ -1498,7 +1587,7 @@ async def test_miso_moves_two_clocks_after_sck_is_seen_low(b):
         for high, low in ((4, 4), (5, 8)):
             n = b.n
             r = await b.send(STATUS, 0, high=high, low=low)
-            expect((r.id, r.status, r.head), (0x4D, 0x15, v), "the reply")
+            expect((r.id, r.status, r.head), (0x6D, 0x15, v), "the reply")
             # the k-th fall of SCK comes half a clock after this edge
             for k in range(1, 24):
                 fall = n + 4 + k * high + (k - 1) * low
@@ -1716,32 +1805,32 @@ async def frame_with_sck_high(b, value, first_fall, end_high):
     return r
 
 
-@promise("M18")
+@promise("M18", "Y1", "Y2")
 async def test_a_mode_3_host(b):
-    """isa-v1: "The port is SPI mode 0 only. A mode 3 host reads the ID byte one bit early (0x9A in place of 0x4D),
+    """isa-v1: "The port is SPI mode 0 only. A mode 3 host reads the ID byte one bit early (0xDA in place of 0x6D),
     although its commands are carried out.\""""
     await b.load(0, [PULL(), MOV(ISR, OSR), PUSH(), JMP(0)])
     for value in (CFG << 21 | CTRL << 16 | RUN | CLR, HOST_PUSH << 21 | 0xC6, HOST_PUSH << 21 | 0x39):
         r = await frame_with_sck_high(b, value, 4, True)
-        expect(r.id, 0x9A, "the ID as a mode 3 host reads it")
+        expect(r.id, 0xDA, "the ID as a mode 3 host reads it")
     expect(await b.pop_all(0), [0xC6, 0x39], "two bytes pushed in mode 3 through a program started in mode 3")
 
 
-@promise("U3", "U2")
+@promise("U3", "U2", "Y2")
 async def test_sck_falling_inside_the_frame(b):
-    """isa-v1: an SCK fall that reaches the port inside the new frame: "the host reads the ID byte one bit early (0x9A
-    in place of 0x4D), like a mode 3 host. Status, rx_head and the command are still right.\""""
+    """isa-v1: an SCK fall that reaches the port inside the new frame: "the host reads the ID byte one bit early (0xDA
+    in place of 0x6D), like a mode 3 host. Status, rx_head and the command are still right.\""""
     await b.run(0, [PULL(), MOV(ISR, OSR), PUSH(), JMP(0)])
     idle = RUNNING | STALLED | TX_EMPTY
     for fall in (1, 2, 3, 5):                                       # clocks after CS has fallen
         v = 0x80 | b.rng.getrandbits(7)
         r = await frame_with_sck_high(b, HOST_PUSH << 21 | v, fall, False)
-        expect((r.id, r.status, r.head), (0x9A, idle, 0), f"reply of a PUSH, SCK falls {fall} clocks after CS")
+        expect((r.id, r.status, r.head), (0xDA, idle, 0), f"reply of a PUSH, SCK falls {fall} clocks after CS")
         r = await frame_with_sck_high(b, POP << 21, fall, False)
-        expect((r.id, r.status, r.head), (0x9A, idle | RX_VALID, v),
+        expect((r.id, r.status, r.head), (0xDA, idle | RX_VALID, v),
                f"reply of a POP, SCK falls {fall} clocks after CS")
         r = await b.send(STATUS, 0)
-        expect((r.id, r.status, r.head), (0x4D, idle, 0), "the next frame, by the rules")
+        expect((r.id, r.status, r.head), (0x6D, idle, 0), "the next frame, by the rules")
 
 
 # ============================================================================================================= RX_OVF
@@ -2113,7 +2202,7 @@ def crc_program(role, width, ones, lsb_first, inverted, as_data):
             crc_byte if width > 8 else JMP(23), SET(X, max(width, 9) - 9), *bits(20, True), *show, JMP(27)]
 
 
-@promise("X1", "X3", "X4", "X5", "X6", "X7", "X8", "X9", "X10", "X11", "X12", "X13", "X14", "E1", "F6", "F5")
+@promise("X1", "X3", "X4", "X5", "X6", "X7", "X8", "X9", "X10", "X11", "X12", "X13", "X14", "E1", "F6", "F5", "W1")
 async def test_crc_against_published_values(b):
     """isa-v1: "The register takes the bits of a message in the order they are on the line, whichever end of a byte goes
     first. After the last one, CRC[0] is the first bit of the CRC to send"; "A CRC sent as it is leaves 0 in the
@@ -2154,8 +2243,9 @@ async def test_crc_against_published_values(b):
 
 @promise("X3", "X6", "X8", "E1", "C17", "X1")
 async def test_crc_one_bit_at_a_time(b):
-    """isa-v1: "if `CRC[0] xor d` is 1, `CRC <= (CRC >> 1) xor POLY`; if it is 0, `CRC <= CRC >> 1`. A 0 comes in at bit
-    15."; POLY is "16 bits for each engine, 0 after reset, written at any time like LINK. CLR does not change it.\""""
+    """isa-v1: "if `CRC[0] xor d` is 1, `CRC <= (CRC >> 1) xor POLY`; if it is 0, `CRC <= CRC >> 1`. A 0 comes in at the
+    top bit, bit 31."; with a polynomial of 16 bits "a program and a host that use 16 bits or less see no difference";
+    POLY is "16 bits for each engine, 0 after reset, written at any time like LINK. CLR does not change it.\""""
     loop = [CRC(FROM_PIN), MOV(OSR, CRCL), OUT(8, 8), MOV(OSR, CRCH), OUT_DIR(8, 8), JMP(0)]
     for eng in range(4):
         await b.load(eng, loop, clkdiv=1, jmppin=8 + eng)
@@ -2214,38 +2304,57 @@ async def test_crc_sources(b):
                        f"CRCL, CRCH, OSR and ISR after the arguments {some}, SHIFT = {shift}")
 
 
-@promise("X1", "X2", "X9", "X8")
-async def test_crc_zeros_and_ones(b):
+@promise("X1", "X2", "X9", "X8", "W1", "W2", "W3", "W4", "W5", "W6", "W8", "W9")
+async def test_crc_zeros_ones_and_swap(b):
     """isa-v1: "ZEROS makes the register 0. ONES puts a 1 into every bit from bit 0 up to the highest set bit of POLY
-    and a 0 into the bits above it ... With POLY = 0, ONES loads 0."; "The other bits of arg are ignored\""""
-    # From a register full of something else each time. POLY is written while the program runs.
-    show = [MOV(OSR, CRCL), SHOW, MOV(OSR, CRCH), SHOW]
-    t = await b.run(1, [MOV(OSR, NULL, INVERT), CRC_ZEROS(), CRC(FROM_OSR), CRC_ONES(), *show,
-                        MOV(OSR, NULL, INVERT), CRC(FROM_OSR), CRC(FROM_OSR), CRC_ZEROS(), *show, JMP(0)])
-    for width in range(17):
+    and a 0 into the bits above it ... With POLY = 0, ONES loads 0."; "The other bits of arg are ignored". CRC of 32
+    bits: "ONES fills from bit 0 up to the highest set bit of the 32-bit polynomial."; "A write to POLY clears POLYH
+    ... A write to POLYH leaves POLY alone."; SWAP: "CRC[31:16] and CRC[15:0] change places ... Bit 0 is ignored when
+    bit 1 is set. CRCL and CRCH then read what was CRC[23:16] and CRC[31:24].\""""
+    # From a register full of something else each time. POLY and POLYH are written while the program runs.
+    loop = [MOV(OSR, NULL, INVERT), CRC_ZEROS(), CRC(FROM_OSR), CRC_ONES(), *SHOW_CRC,
+            MOV(OSR, NULL, INVERT), CRC(FROM_OSR), CRC(FROM_OSR), CRC_ZEROS(), *SHOW_CRC, JMP(0)]
+    t = await b.run(1, loop)
+
+    async def loaded(what):
+        """What ONES and ZEROS load in the next turn of the loop that begins after now."""
+        e = t + -(-(b.n - t) // len(loop)) * len(loop)
+        await b.until(e + len(loop))
+        expect(shown_crc(b, e + 17), 0, f"ZEROS with {what}")
+        return shown_crc(b, e + 4)
+
+    wide = False
+    for width in b.rng.sample(range(33), 33):
         top = 1 << width >> 1
-        for poly in {top, (1 << width) - 1, top | b.rng.getrandbits(16) & (1 << width) - 1}:
-            await b.cfg(1, POLY, poly)
-            e = t + -(-(b.n - t) // 17) * 17
-            await b.until(e + 17)
-            got = [b.bus(e + k) for k in (5, 7, 13, 15)]
-            ones = (1 << width) - 1
-            expect(got, [ones & F, ones >> 8, 0, 0], f"ONES and ZEROS with POLY = {poly:04X}")
-    # All 128 arguments with bit 7 set.
-    program = halted([CRC_ONES(), NOP, *show, CRC_ZEROS(), NOP, *show])
-    await b.load(1, program, poly=0x1234)
+        for poly in {top, (1 << width) - 1, top | b.rng.getrandbits(32) & (1 << width) - 1}:
+            await b.cfg(1, POLY, poly & 0xFFFF)                     # clears POLYH
+            if poly >> 16 or not wide:
+                await b.cfg2(1, POLYH, poly >> 16)
+            wide = poly >> 16
+            expect(await loaded(f"the polynomial {poly:08X}"), (1 << width) - 1, f"ONES with the polynomial {poly:08X}")
+    for reg, value, ones in ((POLY, 0x0100, 0x1FF), (POLYH, 0x0001, 0x1FFFF), (POLYH, 0, 0x1FF),
+                             (POLYH, 0x8000, 0xFFFFFFFF), (POLY, 0x0004, 7), (POLYH, 0x0010, 0x1FFFFF), (POLY, 0, 0)):
+        await (b.cfg2 if reg == POLYH else b.cfg)(1, reg, value)
+        expect(await loaded("POLY and POLYH written one at a time"), ones,
+               f"ONES after {'POLYH' if reg == POLYH else 'POLY'} = {value:04X}")
+    # All 128 arguments with bit 7 set, each after ONES and after ZEROS. The polynomial has 20 bits.
+    program = halted([CRC_ONES(), NOP, *SHOW_CRC, CRC_ZEROS(), NOP, *SHOW_CRC])
+    await b.load(1, program, poly=0x00081234)
     for arg in b.rng.sample(range(128), 128):
-        spot = 7 if arg & 1 else 1                                  # ONES after ZEROS and the other way round
         await b.ctrl(1, 0)
-        await b.cfg(1, PTR, spot)
-        await b.send(PROG, 1, 0, word(9, 0x80 | arg))
-        if spot == 7:
-            await b.cfg(1, PTR, 1)
-            await b.send(PROG, 1, 0, NOP)
+        for spot in (1, 12):
+            await b.cfg(1, PTR, spot)
+            await b.send(PROG, 1, 0, word(9, 0x80 | arg))
         t = await b.go(1)
-        await b.until(t + 13)
-        got = b.bus(t + spot + 2) | b.bus(t + spot + 4) << 8
-        expect(got, 0x1FFF if arg & 1 else 0, f"CRC with argument {0x80 | arg:02X}")
+        await b.until(t + len(program))
+        got = [shown_crc(b, t + 2), shown_crc(b, t + 13)]
+        want = [0xFFFF000F, 0] if arg & 2 else [0xFFFFF, 0xFFFFF] if arg & 1 else [0, 0]
+        expect(got, want, f"CRC with argument {0x80 | arg:02X}, after ONES and after ZEROS")
+    # "a second SWAP puts them back", and SWAP is not a load: the register goes on from where it was.
+    words = [CRC_ONES(), CRC(FROM_CRC), CRC_SWAP(), CRC(FROM_CRC), CRC_SWAP(1), CRC_SWAP(), *SHOW_CRC]
+    t = await b.run(1, halted(words), poly=0x80000000)
+    await b.until(t + len(words) + 2)
+    expect(shown_crc(b, t + 7), 0x7FFFBFFF, "ONES of 32 bits, a step, SWAP, a step, SWAP and SWAP")
 
 
 @promise("X16", "E1", "X4", "X5", "A1")
@@ -2255,19 +2364,21 @@ async def test_nothing_else_changes_the_crc_register(b):
     quiet = [w for w in (IN(0, 8), IN_NULL(3), OUT(0, 5), OUT_DIR(0, 8), PUSH(), PUSH_NOBLOCK(), PULL(), PULL_NOBLOCK(),
                          SET(X, 0x55), SET(Y, 0x2A), SETP(3, 1), SETP_DIR(9, 1), WAIT(0, 0), MOV(RESERVED, CRCH),
                          MOV(CRCL, X), MOV(CRCH, Y), MOV(OSR, CRCL), MOV(ISR, CRCH),
-                         *(word(op, b.rng.getrandbits(8)) for op in range(10, 16)))]
+                         *(word(op, b.rng.getrandbits(8)) for op in range(11, 16)))]
     crc = [CRC_ONES(), CRC(FROM_PIN), CRC(FROM_PIN)]
-    want = 0xFFFF
+    want = 0xFFFFFFFF
     for _ in range(2):
-        want = want >> 1 ^ (0x9C41 if want & 1 else 0)
+        want = want >> 1 ^ (0x9C41A5E3 if want & 1 else 0)
     jumps = [JMP(len(crc) + 1 + cond, cond) for cond in range(8)]
-    words = [*crc, *jumps, *quiet, *DUMP]
-    await b.load(2, halted(words), poly=0x9C41)
+    jumps += [JMPF(len(crc) + 9 + cond, cond) for cond in range(8)]
+    words = [*crc, *jumps, *quiet, *DUMP32]
+    await b.load(2, halted(words), poly=0x9C41A5E3)
     await b.ctrl(2, CLR)
     await b.push(2, 0x11)
     t = (await b.ctrl(2, RUN)).edge + 1
     await b.until(t + len(words) + 1)
-    expect(dumped(b, t + len(words) - len(DUMP))[4], want, "the CRC register after 32 other instructions")
+    expect(dumped32(b, t + len(words) - len(DUMP32))[4], want,
+           f"the CRC register after {len(jumps) + len(quiet)} other instructions")
     # Six CRC instructions, and the four registers behind them.
     words = [SET(X, 0x5A), MOV(OSR, X, INVERT), SET(X, 0x3C), MOV(ISR, X), SET(X, 0x71), SET(Y, 0x0E), CRC_ONES(),
              CRC(FROM_OSR),
@@ -2362,11 +2473,11 @@ async def test_the_higher_engine_wins_a_pin(b):
 # ====================================================================================== the example of the data sheet
 
 
-@promise("D1", "D2", "D3", "D4", "F6", "C9")
+@promise("D1", "D2", "D3", "D4", "F6", "C9", "Y1")
 async def test_the_example_of_the_data_sheet(b):
-    """info.md: "Send `000000`. The reply is `4D 10 00`"; "These frames load `programs/uart_tx.s`, queue the byte
+    """info.md: "Send `000000`. The reply is `6D 10 00`"; "These frames load `programs/uart_tx.s`, queue the byte
     `0x55` and start the engine. The byte leaves on `uo[0]` as 8N1 at 115200 baud."; "A later `000000` frame replies
-    `4D 1C 00` ... Push more bytes at any time." The frames are typed in as they stand in the table."""
+    `6D 1C 00` ... Push more bytes at any time." The frames are typed in as they stand in the table."""
     async def reply(value):
         r = await b.frame(value)
         return f"{r.id:02X} {r.status:02X} {r.head:02X}"
@@ -2390,20 +2501,255 @@ async def test_the_example_of_the_data_sheet(b):
             e = int(e + 9.5 * bit)
         return got
 
-    expect(await reply(0x000000), "4D 10 00", "the reply to 000000")
+    expect(await reply(0x000000), "6D 10 00", "the reply to 000000")
     for value in "450000 208040 205080 208600 207007 203001 200644 208540 200001 430001 400036 410002 600055".split():
         await reply(int(value, 16))
     r = await b.frame(0x410001)
     expect(await characters(1, r.edge + 1), [0x55], "the byte on uo[0]")
     await b.clock(1000)
     expect(b.level(0, b.n), 1, "the idle line")
-    expect(await reply(0x000000), "4D 1C 00", "the reply to a later 000000")
+    expect(await reply(0x000000), "6D 1C 00", "the reply to a later 000000")
     since, more = b.n, [0x00, 0xFF, 0xA3, 0x31]
     for v in more:
         r = await b.frame(0x600000 | v)
         expect(r.status & TX_FULL, 0, "bit 1 of the reply to a push")
     expect(await characters(4, since), more, "four more bytes")
-    expect(await reply(0x000000), "4D 1C 00", "the reply to a later 000000")
+    expect(await reply(0x000000), "6D 1C 00", "the reply to a later 000000")
+
+
+# ======================================================================================= the sections of 2026-12-29
+
+
+async def place(b, eng, words, last_word=63):
+    """Write these words, each at its address, and behind every SETP that none of them follows a jump to itself, so
+    that the pads show how far the engine came."""
+    behind = {0 if a == last_word else (a + 1) % 256 for a in words if w_moves(words[a])} - {*words}
+    for at, w in {**{a: JMP(a) for a in behind}, **words}.items():
+        await b.cfg(eng, PTR, at)
+        await b.send(PROG, eng, 0, w)
+
+
+def went_up(b, t):
+    """The pads 0 to 6 that went up from edge t on, in that order."""
+    return [k for _, k in sorted((b.changes(k, t)[0][0], k) for k in range(7) if b.changes(k, t))]
+
+
+@promise("K1", "K2", "K3", "K5", "K6", "V1", "B1")
+async def test_the_last_word(b):
+    """isa-v1, The last word: "An instruction that completes at word LAST and is not a taken JMP or JMPF is followed by
+    word 0. At every other word PC + 1 is the next word, and word 0 follows word 255."; "A JMP or JMPF at word LAST
+    that is taken goes to its target; one that is not taken is followed by word 0."; "With bits 15:8 written as 0, the
+    last word is 63. Reset leaves the register at 0."; "PC + 1 runs on, through word 255 to word 0."; "CLR loads bits
+    7:0 into PC and leaves LAST alone." Each case: START, LAST as written, the words that matter, the pads that go up
+    one after the other."""
+    x1, up = SET(X, 1), lambda k: SETP(k, 1)                        # noqa: E731
+    cases = [(4, 5, {4: NOP, 5: up(0), 0: up(1), 6: up(2)}, [0, 1], "PC + 1 from the last word"),
+             (4, 5, {4: NOP, 5: JMP(9), 9: up(0), 0: up(1), 6: up(2)}, [0], "a taken JMP in the last word"),
+             (4, 5, {4: x1, 5: JMP(9, X_ZERO), 9: up(0), 0: up(1), 6: up(2)}, [1], "a JMP not taken in the last word"),
+             (4, 5, {4: NOP, 5: JMPF(200), 200: up(0), 0: up(1), 6: up(2)}, [0], "a taken JMPF in the last word"),
+             (4, 5, {4: x1, 5: JMPF(200, X_ZERO), 200: up(0), 0: up(1), 6: up(2)}, [1],
+              "a JMPF not taken in the last word"),
+             (5, 5, {5: up(0), 0: up(1), 6: up(2)}, [0, 1], "START on the last word"),
+             (0, 1, {0: up(0), 1: up(1), 2: up(2)}, [0, 1], "LAST = 1: two words in turn"),
+             (99, 100, {99: NOP, 100: up(0), 0: up(1), 101: up(2)}, [0, 1], "LAST = 100, in the fourth page"),
+             (99, 100, {99: NOP, 100: JMP(7), 103: up(0), 0: up(1), 7: up(2)}, [0], "a taken JMP in word 100 = LAST"),
+             (254, 255, {254: NOP, 255: up(0), 0: up(1)}, [0, 1], "LAST = 255"),
+             (62, 255, {62: NOP, 63: up(0), 64: up(1), 0: up(2)}, [0, 1], "word 63 with LAST = 255"),
+             (62, 63, {62: NOP, 63: up(0), 0: up(1), 64: up(2)}, [0, 1], "word 63 with LAST = 63"),
+             (62, 0, {62: NOP, 63: up(0), 0: up(1), 64: up(2)}, [0, 1], "word 63 with LAST = 0, which means 63"),
+             (6, 5, {6: up(0), 7: up(1), 0: up(2)}, [0, 1], "PC above LAST runs on"),
+             (254, 5, {254: up(0), 255: up(1), 0: up(2), 1: up(3), 6: up(4)}, [0, 1, 2, 3],
+              "PC above LAST, through word 255 to word 0"),
+             (4, 5, {4: up(0), 5: up(1), 0: up(2), 1: NOP, 2: NOP, 3: up(3), 6: up(5)}, [0, 1, 2, 3],
+              "round again: words 4, 5, 0 to 3, and 4 and 5 once more")]
+    for start, end, words, pads, what in cases:
+        await b.reset()
+        await place(b, 0, words, end or 63)
+        await b.cfg(0, START, LAST(end, start))
+        t = await b.go(0)
+        await b.until(t + 12)
+        expect(went_up(b, t), pads, what)
+    # An instruction that stalls at the last word completes there, and word 0 follows when it does.
+    await b.reset()
+    b.pin(1, 0)
+    await place(b, 0, {4: NOP, 5: WAIT(1, 1), 0: up(0), 6: up(1)}, 5)
+    await b.cfg(0, START, LAST(5, 4))
+    t = await b.go(0)
+    e = b.n + 9
+    b.release(1, 1, e)
+    await b.until(e + 4)
+    expect((b.changes(0, t), b.changes(1, t)), ([(e + 1, 1)], []), "a WAIT in the last word, then word 0")
+    # "Reset leaves the register at 0": LAST = 5 is gone after it, and START with it.
+    await b.reset()
+    await place(b, 0, {**{a: NOP for a in range(5)}, 5: up(0), 6: up(1)})
+    await b.cfg(0, START, LAST(5, 3))
+    await b.reset()
+    t = await b.go(0)
+    await b.until(t + 12)
+    expect((b.changes(0, t), b.changes(1, t)), ([(t + 5, 1)], [(t + 6, 1)]), "words 0 to 6 after a reset")
+    # CLR, three times: from START, through the last word, to word 0.
+    await b.reset()
+    await place(b, 0, {4: SETP(0, 1), 5: SETP(0, 0), 0: SETP(1, 1), 1: SETP(1, 0), 2: JMP(2), 6: SETP(2, 1)}, 5)
+    await b.cfg(0, START, LAST(5, 4))
+    for way in ("RUN | CLR", "RUN | CLR again", "CLR, then RUN"):
+        if way[0] == "C":
+            await b.ctrl(0, CLR)
+            t = (await b.ctrl(0, RUN)).edge + 1
+        else:
+            t = await b.go(0)
+        await b.until(t + 8)
+        expect([b.changes(k, t - 2) for k in range(3)], [[(t, 1), (t + 1, 0)], [(t + 2, 1), (t + 3, 0)], []],
+               f"{way}: words 4, 5, 0 and 1")
+
+
+@promise("K4", "M10")
+async def test_the_moment_last_changes(b):
+    """isa-v1, The last word: "LAST is read in the clock an instruction executes. A START write changes it at the
+    command edge, and the instruction at that edge uses the old value." Word 1 completes k edges after the command
+    edge."""
+    for k in (-1, 0, 1):
+        # LAST goes from 63 to 1: with the old value word 2 follows word 1, with the new one word 0
+        e, _ = await at_command(b, [WAIT(1, 1), NOP, SETP(1, 1)], k, CFG, START, LAST(1))
+        expect(b.changes(1, e - 2), [(e + 1, 1)] if k < 1 else [], f"word 1, {k} edges after LAST became 1")
+        await b.reset()
+        # LAST goes from 1 to 63: with the old value word 0 follows, and word 2 only the next time round
+        e, _ = await at_command(b, [WAIT(1, 1), NOP, SETP(1, 1)], k, CFG, START, 0, start=LAST(1))
+        expect(b.changes(1, e - 2), [(e + 3 if k < 1 else e + 1, 1)], f"word 1, {k} edges after LAST became 63")
+        await b.reset()
+
+
+@promise("V1", "V2", "V5", "K6", "B1")
+async def test_far_jump(b):
+    """isa-v1, Far jump: "If cond holds, `PC <= target`, any of the 256 words. Else PC + 1"; "The conditions are the
+    eight of JMP with the same numbers, and X-- and Y-- count down on a far jump as on a JMP, only when it is taken.";
+    "PIN and !PIN read the synchronized input that JMPPIN selects, as JMP does." The test of JMP's conditions again,
+    with the word behind the jump in another page each time."""
+    pairs = [(0, 0), (0, 7), (1, 0), (1, 1), (128, 255), (0, 128), (255, 254), (16, 16)]
+    far = [167, 250, 33, 64, 129, 219]
+    await b.load(0, [PULL(), MOV(X, OSR), PULL(), MOV(Y, OSR), SETP(0, 0)])
+    for at in far:
+        await b.load(0, [MOV(OSR, X), SHOW, MOV(OSR, Y), SHOW, JMPF(0)], at=at)
+    for cond in (ALWAYS, X_ZERO, X_DEC, Y_ZERO, Y_DEC, X_NE_Y):
+        await b.ctrl(0, 0)
+        await b.cfg(0, PTR, 5)
+        for w in (JMPF(far[cond], cond), SETP(0, 1), JMPF(far[cond])):
+            await b.send(PROG, 0, 0, w)
+        await b.ctrl(0, CLR)
+        for v in (v for pair in pairs for v in pair):
+            await b.push(0, v)
+        r = await b.ctrl(0, RUN)
+        t = r.edge + 1
+        await b.until(t + 14 * len(pairs))
+        for x, y in pairs:
+            holds = [True, x == 0, x != 0, y == 0, y != 0, x != y][cond]
+            more = 0 if holds else 2                                # words 6 and 7 run only when the jump is not taken
+            expect(b.level(0, t + 6), more // 2, f"JMPF {cond} with X = {x} and Y = {y}: word after the jump ran")
+            after = (x - (cond == X_DEC and holds), y - (cond == Y_DEC and holds))
+            expect((b.bus(t + 7 + more), b.bus(t + 9 + more)), after, f"X and Y after JMPF {cond} on {x} and {y}")
+            t += 11 + more
+    # PIN and !PIN on every input, as in the test of JMP.
+    await b.reset()
+    for eng, cond in ((2, PIN_1), (3, PIN_0)):
+        pad = eng - 2
+        await b.load(eng, [SETP(pad, 1), JMPF(0)], at=131 + 40 * pad)
+        await b.run(eng, [JMPF(131 + 40 * pad, cond), SETP(pad, 0), JMPF(0)])
+    for j in range(16):
+        await b.cfg(2, JMPPIN, j)
+        await b.cfg(3, JMPPIN, j)
+        for only in (1, 0):                                         # input j alone high, then alone low
+            levels = 1 << j if only else 0xFFFF ^ 1 << j
+            if j == CS and not only:
+                levels &= ~(1 << SCK)                               # CS falls with SCK low, as the host's rules ask
+            b.inputs_to(levels | (1 << CS if j != CS else 0), 0xFFFF)
+            await b.clock(12)
+            expect((b.level(0, b.n), b.level(1, b.n)), (only, 1 - only),
+                   f"JMPF PIN and JMPF !PIN with input {j} {'high' if only else 'low'}")
+        b.inputs_to(1 << CS, 0xFFFF)
+        await b.clock(4)
+
+
+@promise("B4", "B1", "C4")
+async def test_a_word_loaded_where_pc_stands(b):
+    """isa-v1, Program memory of 256 words: "A stopped engine executes, at its first tick after RUN is set, the word
+    that is in memory at PC then. That holds also for a word the host has just loaded at that very address, when the
+    frame that sets RUN is the next one.\""""
+    for at in (1, 63, 64, 131, 255):
+        after = 0 if at == 63 else (at + 1) % 256                   # LAST is 0
+        await b.reset()
+        await place(b, 0, {at: JMP(at), after: JMP(after)})
+        await b.cfg(0, START, at)
+        t = await b.go(0)
+        await b.until(t + 5)                                        # it turns in that word
+        await b.ctrl(0, 0)
+        await b.cfg(0, PTR, at)
+        await b.send(PROG, 0, 0, SETP(1, 1))
+        r = await b.ctrl(0, RUN)                                    # the next frame; no CLR, so PC is where it was
+        await b.clock(6)
+        expect(b.changes(1, t), [(r.edge + 1, 1)], f"word {at}, loaded where PC stood: the first tick after RUN")
+        await b.ctrl(0, 0)                                          # and with CLR, which puts PC there
+        await b.cfg(0, PTR, at)
+        await b.send(PROG, 0, 0, SETP(2, 1))
+        first = await b.go(0)
+        await b.clock(6)
+        expect(b.changes(2, t), [(first, 1)], f"word {at}, loaded at START: the first tick after RUN | CLR")
+
+
+@promise("B3", "B2", "C4")
+async def test_a_prog_frame_does_not_disturb_a_running_engine(b):
+    """isa-v1, Program memory of 256 words: "A PROG frame to a running engine is ignored and disturbs nothing: the
+    engine goes on executing its program word for word, at its speed." The engine moves a pad at every tick, so a
+    word read late, lost or overwritten would show."""
+    for div in (1, 2, 3):
+        await b.reset()
+        await b.load(0, WALK, clkdiv=div)
+        t = await b.go(0, div)
+        for k in range(24):
+            await b.cfg(0, PTR, b.rng.randrange(64))                # any of the words that run
+            await b.send(PROG, 0, 0, b.rng.getrandbits(16), gap=4 + k % 7)
+        await b.clock(64 * div + 8)                                 # once round after the last of them
+        for e in range(t, b.n + 1):
+            expect(b.trace[e][0] & 3, walked(1 + (e - t) // div), f"CLKDIV {div}: pads at edge {e - t} of the run")
+
+
+PUSH_CRC = [MOV(ISR, CRCL), PUSH(), MOV(ISR, CRCH), PUSH(), CRC_SWAP(), MOV(ISR, CRCL), PUSH(), MOV(ISR, CRCH), PUSH()]
+
+
+@promise("W1", "W2", "W5", "W8", "W10", "W11", "W12", "X10", "X11", "X12")
+async def test_crc_32_against_published_values(b):
+    """isa-v1, CRC of 32 bits: "0xEDB88320 is the 32-bit polynomial usually written 0x04C11DB7, of Ethernet: POLY
+    0x8320, POLYH 0xEDB8."; "A step shifts all 32 bits, with a 0 into bit 31."; "`MOV OSR, CRCL` brings the next
+    eight bits each time, four times for 32 bits."; "An Ethernet frame taken in with its check sequence leaves
+    0xDEBB20E3." The published check value of this CRC (CRC-32/ISO-HDLC: all ones at the start, the low bit of a byte
+    first, sent inverted) for the nine bytes 123456789 is 0xCBF43926."""
+    check = 0xCBF43926
+    send = [WAIT(1, 1), CRC_ONES(), SET(Y, 8), PULL(), SET(X, 7), CRC(FROM_OSR), OUT(8, 1), JMP(5, X_DEC),
+            JMP(3, Y_DEC),
+            *PUSH_CRC, CRC_SWAP(),                                  # words 9 to 18: "a second SWAP puts them back"
+            SET(Y, 3), MOV(OSR, CRCL, INVERT), SET(X, 7), OUT(8, 1), CRC(FROM_CRC), JMP(22, X_DEC), JMP(20, Y_DEC),
+            *PUSH_CRC]
+    take = [CRC_ONES(), SET(Y, 12), PULL(), SET(X, 7), CRC(FROM_OSR), OUT(9, 1), JMP(4, X_DEC), JMP(2, Y_DEC),
+            *PUSH_CRC]
+    b.pin(1, 0)
+    for eng, words in ((0, send), (1, take)):
+        await b.load(eng, halted(words), shift=OUT_RIGHT, poly=0xEDB88320)
+        await b.ctrl(eng, CLR)
+    for v in b"123456789":
+        await b.push(0, v)
+        await b.push(1, v)
+    for k in range(4):
+        await b.push(1, check >> 8 * k & F)                         # the check sequence, as it goes over the line
+    await b.ctrl(1, RUN)
+    await b.ctrl(0, RUN)
+    e = b.n + 8
+    b.release(1, 1, e)
+    await b.until(e + 400)
+    # WAIT at e, two words, nine bytes of 27 ticks, eleven words, then the OUT of bit k of byte j of the CRC
+    line = [b.level(8, e + 259 + 27 * j + 3 * k) for j in range(4) for k in range(8)]
+    expect(line, [check >> i & 1 for i in range(32)], "the CRC on the line, bit 0 first")
+    register = check ^ 0xFFFFFFFF
+    expect(await b.pop_all(0), [register >> 8 * k & F for k in range(4)] + [0] * 4,
+           "the sender's register after the message, and after it has sent the CRC")
+    expect(await b.pop_all(1), [0xE3, 0x20, 0xBB, 0xDE], "the register after the message and its check sequence")
 
 
 # ================================================================================================= everything at once
@@ -2412,8 +2758,10 @@ async def test_the_example_of_the_data_sheet(b):
 def random_word(rng):
     """Any instruction whose meaning the document leaves in no doubt, with fewer stalls and jumps than pure chance
     has."""
-    op = rng.choice([0, 0, 1, 2, 2, 3, 3, 3, 4, 5, 5, 6, 6, 6, 7, 7, 8, 9, 9, rng.randrange(16)])
+    op = rng.choice([0, 0, 1, 2, 2, 3, 3, 3, 4, 5, 5, 6, 6, 6, 7, 7, 8, 9, 9, 10, rng.randrange(16)])
     arg = rng.getrandbits(8)
+    if op == 10:
+        return 10 << 12 | rng.getrandbits(12)                       # JMPF: any condition, any word, bit 8 as it comes
     if op == 1:
         arg &= 0x8F
         if arg & 15 in HOST:
@@ -2434,7 +2782,8 @@ def random_word(rng):
 async def test_random_programs_against_the_second_model(b):
     """Four engines with random programs, random pins and a random host, compared after every clock with spec_chip.py,
     which says for each clock what the two documents say. SPEC_ONLY_ROUNDS and SPEC_ONLY_SEED make the run longer or
-    another."""
+    another. All 256 words of each engine are written first, from a PTR that wraps on the way, so a far jump, a START
+    or a LAST can lead anywhere; later rounds write 64 words anew."""
     rounds, seed = int(os.environ.get("SPEC_ONLY_ROUNDS", "2")), int(os.environ.get("SPEC_ONLY_SEED", "1"))
     rng, twin, log = random.Random(seed), Chip(), []
     free = [k for k in range(16) if k not in HOST]
@@ -2462,11 +2811,11 @@ async def test_random_programs_against_the_second_model(b):
     await b.reset()                                                 # both start from here
     b.every = compare
     await b.reset()
-    for _ in range(rounds):
+    for turn in range(rounds):
         for eng in range(4):
             await host(CFG, eng, CTRL, 0)
-            await host(CFG, eng, PTR, 0)
-            for _ in range(64):
+            await host(CFG, eng, PTR, rng.randrange(256))
+            for _ in range(64 if turn else 256):
                 await host(PROG, eng, 0, random_word(rng))
         for _ in range(400):
             eng = rng.randrange(4)
@@ -2485,17 +2834,25 @@ async def test_random_programs_against_the_second_model(b):
             elif pick < 0.75:
                 await host(CFG, eng, CTRL, rng.choice([RUN, RUN | CLR, RUN | CLR, RUN | CLR_OVF, rng.randrange(8)]),
                            **timing)
-            elif pick < 0.90:
-                reg, bits = rng.choice([(START, 6), (SHIFT, 2), (JMPPIN, 4), (LINK, 3), (POLY, 16), (PTR, 6)])
+            elif pick < 0.82:
+                reg, bits = rng.choice([(START, 8), (SHIFT, 2), (JMPPIN, 4), (LINK, 3), (POLY, 16), (PTR, 8)])
                 await host(CFG, eng, reg, rng.getrandbits(bits), **timing)
+            elif pick < 0.86:                                       # LAST: near where the engine may be, or any
+                end = rng.choice([0, 255, rng.randrange(256), twin.engines[eng].pc, (twin.engines[eng].pc + 2) % 256])
+                await host(CFG, eng, START, LAST(end, rng.randrange(256)), **timing)
+            elif pick < 0.90:                                       # the second bank: POLYH and the reserved ones
+                await host(CFG2, eng, rng.choice([POLYH, POLYH, POLYH, rng.randrange(8 if eng else 7)]),
+                           rng.choice([0, 1 << rng.randrange(16), rng.getrandbits(16)]), **timing)
             elif pick < 0.94:                                       # another speed, by the document's first recipe
                 await host(CFG, eng, CTRL, 0, **timing)
                 await host(CFG, eng, CLKDIV, rng.choice([0, 1, 2, 3, 4, 7, 19, rng.randrange(300)]), **timing)
                 await host(CFG, eng, CTRL, RUN | CLR, **timing)
             elif pick < 0.97:
                 await host(PROG, eng, 0, random_word(rng), **timing)     # nothing happens if it runs
-            elif pick < 0.99:
-                await host(rng.randrange(8), eng, 0, 0, clocks=rng.randrange(24), **timing)
+            elif pick < 0.98:
+                await host(rng.choice([0, 1, 2, 3, 4, 6, 7]), eng, 0, 0, clocks=rng.randrange(24), **timing)
+            elif pick < 0.99:                                       # the command that is left reserved
+                await host(7, eng, rng.randrange(8), rng.getrandbits(16), **timing)
             else:
                 await b.reset(rng.choice([1, 2]), 8)
     b.every = None

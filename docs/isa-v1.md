@@ -360,7 +360,7 @@ In version 0:
   IN bit from there is 0. OSR and ISR shift by n all the same.
 - **Bits without a use** (Config registers, Host port). Data bits that a config
   register does not have are ignored. So are the fields that a command does not
-  use: reg outside CFG, data in STATUS and POP, data[15:8] in PUSH.
+  use: reg outside CFG and CFG2, data in STATUS and POP, data[15:8] in PUSH.
 - **Clocks beyond 24** (Host port). They change nothing, and MISO is 0 on them.
 - **"The final SCK falling edge is optional"** (Host port). SCK need not fall
   before CS rises. It has to be low again 2 core clocks before the next fall of

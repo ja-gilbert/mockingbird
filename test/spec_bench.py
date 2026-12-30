@@ -11,14 +11,18 @@ b.trace[n] holds the outputs as they stand after edge n.
 
 The same tests run on two things: the chip in a simulator through cocotb, and the second model of spec_chip.py in
 plain Python (python spec_dry_run.py), which is how they were tried out before the RTL was opened.
+
+Changed by Claude on 2026-12-30 for the chip with its program memory in macros (ID byte 0x6D), from docs/isa-v1.md
+as it stands on the branch isa/sram, without opening that branch's src/, mockingbird/ or its other tests: JMPF,
+CRC SWAP, host command 6 and POLYH are new here. By then the session had read the RTL of the chip before it (tag
+chip-v1). The file as it was for chip-v1 is in the history of main.
 """
 
 import random
 from collections import defaultdict
 
-from spec_chip import (CFG, CLKDIV, CS, CTRL, ID, JMPPIN, LINK, MISO, MOSI, POLY, POP, PROG, PTR, PUSH as HOST_PUSH,
-                       SCK, SHIFT,
-                       START, STATUS, Chip)
+from spec_chip import (CFG, CFG2, CLKDIV, CS, CTRL, ID, JMPPIN, LINK, MISO, MOSI, POLY, POLYH, POP, PROG, PTR,
+                       PUSH as HOST_PUSH, SCK, SHIFT, START, STATUS, Chip)
 
 PERIOD = 20_000                            # ps: 50 MHz
 RUN, CLR, CLR_OVF = 1, 2, 4
@@ -59,6 +63,19 @@ def SETP_DIR(idx, level, d=0): return word(8, 0x80 | level << 6 | idx, d)
 def CRC(source, d=0): return word(9, source, d)
 def CRC_ZEROS(d=0): return word(9, 0x80, d)
 def CRC_ONES(d=0): return word(9, 0x81, d)
+def CRC_SWAP(d=0): return word(9, 0x82, d)
+
+
+def JMPF(target, cond=ALWAYS):
+    """[15:12] 10 | [11:9] cond | [8] ignored | [7:0] target: the one instruction without a delay"""
+    assert 0 <= target < 256 and 0 <= cond < 8
+    return 10 << 12 | cond << 9 | target
+
+
+def LAST(n, start=0):
+    """A value for the START register: [15:8] LAST | [7:0] START"""
+    assert 0 <= n < 256 and 0 <= start < 256
+    return n << 8 | start
 
 
 NOP = MOV(Y, Y)
@@ -334,6 +351,10 @@ class Bench:
     async def cfg(self, eng, reg, value):
         return await self.send(CFG, eng, reg, value)
 
+    async def cfg2(self, eng, reg, value):
+        """Host command 6: the second bank."""
+        return await self.send(CFG2, eng, reg, value)
+
     async def ctrl(self, eng, value):
         return await self.send(CFG, eng, CTRL, value)
 
@@ -354,14 +375,17 @@ class Bench:
         return got
 
     async def load(self, eng, words, at=0, **config):
-        """Stop the engine, write the words from that address on, then the registers named."""
+        """Stop the engine, write the words from that address on, then the registers named. poly can have 32 bits:
+        POLY is written first and POLYH after it, as the document asks."""
         await self.ctrl(eng, 0)
         await self.cfg(eng, PTR, at)
         for w in words:
             await self.send(PROG, eng, 0, w)
         for name, v in config.items():
-            await self.cfg(eng,
-                           dict(clkdiv=CLKDIV, start=START, shift=SHIFT, jmppin=JMPPIN, link=LINK, poly=POLY)[name], v)
+            await self.cfg(eng, dict(clkdiv=CLKDIV, start=START, shift=SHIFT, jmppin=JMPPIN, link=LINK,
+                                     poly=POLY)[name], v & 0xFFFF)
+            if name == "poly" and v >> 16:
+                await self.cfg2(eng, POLYH, v >> 16)
 
     async def go(self, eng, clkdiv=1):
         """RUN | CLR. Returns the edge of the first tick: 4 + CLKDIV after edge 0 of the last bit."""
