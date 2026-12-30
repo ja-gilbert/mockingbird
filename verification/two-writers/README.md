@@ -19,7 +19,8 @@ run side by side on the model.
    documents, the assembler and the model (`mockingbird/asm.py`, `isa.py`,
    `model.py` and nothing else of `mockingbird/`), and three texts that are
    kept here:
-   - `TASK.md`, the same for all six;
+   - `TASK.md`, the same for all six but for one number: it asks them to stop
+     after about 45 minutes of work, and the one for `i2c_target` said 60;
    - `<name>/definition.md`: what the protocol's own documents say, taken
      from them by a reader with every source named (the 16550 data sheets,
      Bosch's CAN specification 2.0, NXP's UM10204 and so on);
@@ -36,23 +37,28 @@ run side by side on the model.
    bytes the host pops, the order of the levels on every pin, and each time
    on a pin against the definition's limit. The inputs are the frames of the
    first programs' tests, random frames from fixed seeds, senders that are
-   too fast and too slow, and broken input.
+   too fast and too slow, and broken input. Both programs of a pair get the
+   same input, clock for clock.
 
 The second programs are not in `programs/` and are not part of the entry.
+Every file here is Claude's. The files that a second writer got or
+delivered have two lines at the top that say so, added afterwards; below
+them each is as it was. `results.txt`, `results-full.txt` and
+`wrong-first.txt` are what the two scripts print.
 
 ## Result
 
 `results.txt` is the short run, which `tests/test_two_writers.py` repeats
 and compares line for line. `results-full.txt` has the long sweeps as well.
 
-**Inside the protocol the two programs of every pair do the same.** The table
-sums up the `same` lines of `results-full.txt`.
+**On whole frames that begin on an idle line, the two programs of every pair
+do the same.** The table sums up the `same` lines of `results-full.txt`.
 
 | Program | words, first / second | The same from both |
 |---|---|---|
 | `uart_rx_parity` | 16 / 21 | all 256 bytes; each with a wrong parity bit; each with a stop bit of 0; 600 random frames good and bad; senders 2 % fast and slow |
 | `rc5_rx` | 20 / 31 | 207 frames, extended commands among them; remote controls 10 % fast and slow; bursts 178 us longer and shorter |
-| `bmc_tx` | 29 / 24 | 39 frames, three of them USB Power Delivery packets: the two lines are equal clock for clock from the first driven clock to the end of the last bit |
+| `bmc_tx` | 29 / 24 | 40 frames of 1 to 2048 bits, three of them USB Power Delivery packets: the two lines are equal clock for clock from the first driven clock to the end of the last bit |
 | `can_rx` | 26 / 31 | 130 frames acknowledged and 130 not: the same 1,352 and 1,327 bytes, every frame with a right CRC; senders 1 % fast and slow |
 | `ps2_tx` | 32 / 64 | every corner of the device's clock times and three delays before it clocks; 256 bytes; a device that does not acknowledge |
 | `i2c_target` | 64 / 64 | the 16 transfers of the first program's tests; 60 runs of random traffic with a second device on the bus; forty bytes with a late host |
@@ -61,38 +67,34 @@ The second writers never saw `mockingbird/can.py`, `irp.py`, `bmc.py`,
 `ps2.py`, `uartx.py` or `i2c.py`, which build the frames for the first
 programs' tests. Their programs read and write those frames correctly, so
 this is also a check of those six files against a second reading of each
-protocol.
+protocol. Neither side read a frame format wrongly.
 
-**There are 25 lines where the two differ, and all of them are outside the
-frames of the protocol**: broken input, the end of a frame, or a time for
-which the definition gives only a limit. None is a frame format read wrongly
-by either side. Grouped by what they say:
+**There are 30 lines where the two differ.** 20 of them are seven places
+where the first program does less than the definition asks. Two are places
+where the second does less. Eight are times and cases that the definition
+leaves open.
 
-### The first program does less than the definition asks (stated in its header each time)
+### Seven shortfalls of the first programs
 
-- **`i2c_target`, ten lines.** A START or STOP in the middle of a byte, and a
-  read that the controller ends without a NACK. UM10204 says a device has to
-  reset its bus logic at every START. The first program does not see these:
-  it gets out of step, gives the host wrong bytes (`84 11 e1 56` where `84
-  11 84 5a` was written), stops acknowledging, and after a read that ended
-  without a NACK it holds the bus with no end. The second program handles
-  all ten, also in 64 words. Its price: it holds SCL low at every ACK, and at
-  400 kHz it moves SDA 300 ns after SCL falls, which is the limit with no
-  margin, where the first keeps 360 ns.
-- **`uart_rx_parity`, one line.** After a stop bit of 0 the first program
-  waits for a high line. The 16550 takes the 0 for the next start bit and
-  goes on. With the next frame straight after the bad one, the first program
-  loses the frames that follow in 256 of 256 cases, the second in 1. The
-  comment in the first program's test, that no receiver can tell where such
-  a frame begins, says too much.
-- **`ps2_tx`, one line.** With no device on the wires the first program
-  holds DAT low and waits with no end. The definition gives the device 15
-  ms to begin clocking. The second program gives up, lets the wires go and
-  tells the host: after 15.1 ms by its writer's own measurement; the
-  comparison looks once, after 40 ms.
-- **`can_rx`, one line.** A dominant pulse of 100 to 500 ns on an idle bus
-  makes the first program push 0xFF, an empty frame, which the host's reader
-  throws away. The second pushes nothing.
+In each of these the second program does what the definition or the sheet
+asks, and the first does not. No program is changed here.
+
+| | What the first program does | The definition | Does its header say so? |
+|---|---|---|---|
+| 1 | `i2c_target`, ten lines: a START or STOP in the middle of a byte, and a read that the controller ends without a NACK. It gets out of step, gives the host wrong bytes (`84 11 e1 56` where `84 11 84 5a` was written), stops acknowledging, and after a read that ended without a NACK it holds the bus with no end | UM10204: a device resets its bus logic at every START | Partly. It states both limits for a data byte of a write and for a read. It says that a START is seen at any time while the target is not addressed, and one after 4 bits of the address byte is not |
+| 2 | `uart_rx_parity`, four lines: a low pulse shorter than half a bit on an idle line is taken for a start bit. When two good frames follow within 10 bit times, they are not both read in 104 of 156 runs, and in up to 42 of those the host gets a byte that was never sent. With 14 bit times of idle after the pulse every frame is read | The 16550 looks at the line again in the middle of the start bit and drops a start that is high there (two of the four data sheets describe it, two only name it) | No |
+| 3 | `uart_rx_parity`, one line: after a stop bit of 0 it waits for a high line. With the next frame straight after the bad one, it loses the frames that follow in 256 of 256 cases, the second program in 1 | The 16550 takes the 0 for the next start bit and goes on | It says what the program does, not what is lost. The comment in its test, that no receiver can tell where such a frame begins, says too much |
+| 4 | `can_rx`, two lines: started in the middle of a frame, it loses the next whole frame at 47 of 143 places. It waits for up to 11.2 bit times of free bus, and the end of one frame and the gap to the next are 11 | Bosch's text names no time in which a frame on the bus may be missed. The sheet: started in the middle of a frame, give the host nothing of it. That a node which joins waits for 11 recessive bits is from ISO 11898, which was not read | No. The header says that the wait keeps it from beginning in the middle of a frame, and says nothing of the frame after |
+| 5 | `can_rx`, one line: a dominant pulse of 100 to 500 ns on an idle bus makes it push 0xFF, an empty frame, which the host's reader throws away | Not in the definition. The sheet says what the host gets for a frame, and this is none | No |
+| 6 | `ps2_tx`, one line: with no device on the wires it holds DAT low and waits with no end. The second program gives up, lets the wires go and tells the host: after 15.1 ms by its writer's own measurement; the comparison looks once, after 40 ms | The device has 15 ms to begin clocking; after that it is an error | Yes |
+| 7 | `bmc_tx`, one line: a frame whose first byte carries one bit (9, 17, 25 or 33 bits here) from a host at the port's fastest: the next byte is not there in time, and a level is held for 4.34 us, where the code never holds one for more than 3.36 us | The sheet gives frames of 1 to 2048 bits | Yes: only such a frame is too short for the host port, and no USB Power Delivery packet is one. The sheet, written from the header, left it out |
+
+The first version of this comparison did not show numbers 2 and 4. It left
+14 bit times of idle after the pulse, and it started in mid-frame at one
+place only, where the first program happens to be right; its README then
+said that every difference was outside the protocol. A review on 12-29
+found both by trying other distances. So a `same` line says that the inputs
+that were tried show no difference, and not more.
 
 ### The second program does less
 
@@ -103,16 +105,19 @@ by either side. Grouped by what they say:
   the second program tells the host that every byte failed although the
   device took them. The first is right.
 
+The second `i2c_target` handles all of number 1 in the same 64 words. Its
+price is in the next list: it holds SCL low at every ACK, and at 400 kHz it
+moves SDA 300 ns after SCL falls, which is the limit with no margin, where
+the first keeps 360 ns.
+
 ### The definition leaves it open, and both are inside its limits
 
-- **`bmc_tx`, four lines**: how the line is let go after the last bit (2.2
-  to 5.8 us, at most 23 allowed), the gap to the next frame (34.7 and 30.7
-  us, at least 25) and what a late byte from the host does.
+- **`bmc_tx`, three lines**: how the line is let go after the last bit (2.2
+  to 5.8 us, at most 23 allowed) and the gap to the next frame (34.7 and
+  30.7 us, at least 25).
 - **`rc5_rx`, three lines**: a frame that breaks off. The first pushes the
   bits that came, marked so that the host can see how many, as its header
   says. The second pushes nothing.
-- **`can_rx`, one line**: how long the bus has to be free after a start
-  before a frame is taken: 11 bit times and 8.
 - **`i2c_target`, two lines**: the clock stretching named above, and a read
   that begins while the RX FIFO is full, where the first drops the address
   byte and sets RX_OVF and the second holds SCL for 930 us and loses
@@ -134,27 +139,34 @@ versions that `verification/wrong-programs/run.py` makes of each of the six,
 drawn with a fixed seed. The first program's own tests play no part.
 `wrong-first.txt` is the result.
 
-| Program | wrong versions tried | noticed |
-|---|---|---|
-| `uart_rx_parity` | 20 of 83 | 17 |
-| `rc5_rx` | 20 of 98 | 15 |
-| `bmc_tx` | 20 of 132 | 20 |
-| `can_rx` | 20 of 120 | 19 |
-| `ps2_tx` | 20 of 141 | 16 |
-| `i2c_target` | 20 of 282 | 10 |
+| Program | tried | the comparison says "different" | a limit is broken | only a number changes | not noticed |
+|---|---|---|---|---|---|
+| `uart_rx_parity` | 20 of 83 | 17 | 0 | 0 | 3 |
+| `rc5_rx` | 20 of 98 | 11 | 0 | 4 | 5 |
+| `bmc_tx` | 20 of 132 | 14 | 1 | 5 | 0 |
+| `can_rx` | 20 of 120 | 16 | 0 | 3 | 1 |
+| `ps2_tx` | 20 of 141 | 11 | 0 | 5 | 4 |
+| `i2c_target` | 20 of 282 | 8 | 1 | 1 | 10 |
+| all | 120 | 77 | 2 | 18 | 23 |
 
-97 of 120 are noticed. Of the 23 that are not, 14 are one tick more at some
-word, which often changes nothing that the protocol sees. The other nine
-change something that the short comparison does not look at.
+For 77 of the 120 the comparison says so itself: a line that was `same`
+becomes DIFF, there are more DIFF lines, or the run stops. For 2 more, a
+note says that a limit of the definition is NOT KEPT. For 18 only a number
+or a byte changes, in a note or in a line that was DIFF before: a time of
+115 us becomes 113 us. Someone who holds the report against `results.txt`
+sees that, as the test does, but the comparison does not call it a
+difference. 23 leave the report as it was. 14 of those are one tick more at
+some word, which often changes nothing that the protocol sees.
 
 For `rc5_rx`, which has a list of the wrong versions its own tests let
-pass, the two can be set side by side. The comparison misses five of the 20.
-The program's tests catch four of those five, and the fifth is on the list
-as a change that makes no difference. Those tests catch 93 of all 98.
+pass, the two can be set side by side. The comparison leaves five of the 20
+unnoticed. The program's tests catch four of those five, and the fifth is
+on the list as a change that makes no difference. Those tests catch 93 of
+all 98.
 
 So the comparison is a second look at how the protocol was read, and not a
 replacement for a program's tests. It is weakest for `i2c_target`, where it
-notices half.
+says "different" for 8 of 20.
 
 ## What this does not show
 
@@ -174,9 +186,13 @@ notices half.
   the wrong pin would get a second program with the same wrong pin.
 - That a second writer saw nothing else rests on its folder, its
   instruction and the list of opened files in its NOTES.md. One of the six
-  reported that it had been given background text about the project at its
-  start, with nothing in it about another program.
-- Six of the 43 programs that Claude wrote were done.
+  said in its last message to the session that it had been given
+  background text about the project at its start, with nothing in it about
+  another program. That message was not kept: no NOTES.md has it, and which
+  of the six it was is not recorded.
+- Six of the 45 programs that Claude wrote were done.
+- A `same` line is as strong as its inputs. The review of 12-29 found two
+  that were too weak, as said above; others may be.
 - The comparison runs on the model, which `verification/model` proves equal
   to the RTL. No second program was run on the chip.
 
