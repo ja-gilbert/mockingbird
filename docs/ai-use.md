@@ -1256,16 +1256,23 @@ programs/ps2_rx.s and programs/ps2_rx_parity.s. When it measured what a lost
 clock edge costs with them, it added the wait for an idle line to
 programs/ps2_rx_parity.s, which is more than I had said yes to. It wrote
 tests/test_ps2_inhibit.py, test/test_ps2_inhibit_chip.py, the tests of the wait
-in tests/test_ps2_parity.py, the changes in eleven existing tests and the one in
+in tests/test_ps2_parity.py, the changes in twelve existing tests and the one in
 the numbers check, note 9 of the probe with its row, and the reasons in the two
 lists of wrong versions. The two recordings are neither Claude's nor mine:
 tests/recordings/README.md says who added them to the sigrok project and under
 which license they are.
 
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
-request.
+request. On 12-30 a second session of Claude, which had not written the change,
+reviewed it once. It found no fault in the two programs. It found that the texts
+understated the price of the wait, that the test of programs/ps2_tx.s with a
+receiver on the same wires gave a reason that was no longer true, and that the
+table of what a lost edge costs could not be made again from the repository.
+Claude corrected the texts and the two headers, added tests for each point, and
+put the script behind the table, with its inputs and results, into
+verification/ps2-lost-edge.
 
-Totals: 49 new Python tests and 2 new chip tests. 2,385 Python, 63 engine and
+Totals: 63 new Python tests and 2 new chip tests. 2,399 Python, 63 engine and
 FIFO, 122 chip and 89 long tests pass, and so do the benches against outside
 models.
 

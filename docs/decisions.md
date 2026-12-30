@@ -2837,42 +2837,72 @@
   Both programs read all 18 bytes of each in the model. On the RTL the chip test
   plays the first key, and Claude played both whole recordings once.
 - **After a lost clock edge** neither program came back without a CLR. With the
-  instruction they do, at a frame that happens to fit, 17 frames later on
-  average with typed letters. programs/ps2_rx.s checks nothing and pushes a
-  wrong byte for every frame until then. programs/ps2_rx_parity.s was silent
-  before, and would have pushed three wrong bytes on the way.
+  instruction they do, at a frame that happens to fit. With typed letters that
+  was 16 frames later on average for programs/ps2_rx_parity.s, and in one line
+  of six not before the line ended, 24 to 26 frames on. programs/ps2_rx.s checks
+  nothing and pushes a wrong byte for every frame until then.
+  programs/ps2_rx_parity.s was silent before, and would have pushed three wrong
+  bytes on the way.
 - **So programs/ps2_rx_parity.s waits after a stop bit of 0,** which is the
   start bit of the next frame, read out of step. Claude added this when it had
   measured the above; I had agreed to the one instruction. The program looks for
   a start bit again when DAT has been high for 1.2 ms. Within a byte that is 1
   ms at most, ten bits at the slowest clock of IBM's book. A lost edge now costs
-  two frames with typed letters, and a wrong byte in one line of a hundred.
-- **The price.** Four more words: 32, a full page. A good frame less than 1.2 ms
-  after a stop bit of 0 is lost. The wait is sound for a CLKDIV of 42 to 181;
-  frames in step are read up to 583 as before. The header says what happens
-  outside.
-- **Eleven existing tests change.** Six with the instruction: the words of
-  programs/ps2_rx.s (two), the looks at DAT (one), noise on DAT, which now has
-  to be low at a start bit (one), what a lost and an extra edge do to
+  two frames with typed letters, and a wrong byte in one line of a hundred. The
+  lines are made up, 1,100 of each kind: verification/ps2-lost-edge has the
+  script, its rules and every number, and a test holds them.
+- **The price.** Four more words: 32, a full page. And after a stop bit of 0
+  every frame is lost, good ones too, until DAT has been high for 1.2 ms. The
+  protocol allows the next frame 50 us after the last, and every start bit
+  begins the 1.2 ms again: a device that sends without such a pause is not read
+  until it makes one, or until a CLR. A test has seven good frames 50 us apart
+  and 300 us apart, all lost. In the two recordings DAT is high before every
+  frame for 1.78 ms or more with a PC and 2.28 ms or more without. That is two
+  recordings of keyboards with keys typed by hand, and no promise of the
+  protocol. This is the choice to say no to, if the price is too high: the
+  program with the one instruction alone is 28 words. The wait is sound for a
+  CLKDIV of 42 to 181; frames in step are read up to 583 as before. The header
+  says what happens outside.
+- **Twelve existing tests of PS/2 change.** Six with the instruction: the words
+  of programs/ps2_rx.s (two), the looks at DAT (one), noise on DAT, which now
+  has to be low at a start bit (one), what a lost and an extra edge do to
   programs/ps2_rx.s (two). None asks for less. Four with the wait: their good
-  frame came 50 us after a stop bit of 0 and now comes 1.2 ms after it, which
-  asks for less and is the price above. One asks for more, that an idle line
-  brings the program back.
+  frame came 20 or 50 us after a stop bit of 0 and now comes 1.2 ms after it,
+  which asks for less and is the price above. One asks for more, that an idle
+  line brings the program back. The twelfth is the test of programs/ps2_tx.s
+  with a receiver on the same wires. It said that the receiver counts the host's
+  request as an edge and loses its place; the request is passed over now. It
+  names the bytes that are popped where it asked for anything but fa 1c, and has
+  a later answer.
 - **What stays.** A wrong byte whose parity and stop bit fit; a host cannot tell
   it from a right one. With a PC that holds the clock, its pulse is the eleventh
   edge of a frame that lost one, and one such frame in five is pushed wrong. A
   lost edge of the start bit can do the same for as long as a key repeats. A
-  frame that the PC cuts short and a byte from the PC can still cost the place.
-  Both headers say so and tests show it.
+  frame that the PC cuts short can still cost the place. So can a byte that the
+  PC sends: programs/ps2_tx.s moves DAT one to two ticks after CLK falls, where
+  a receiver on the same wires looks for the start bit, and a 1 for bit 0 cost
+  the receiver its place at 10 of 25 places of the edge. The host still has to
+  CLR the receiver after each byte it sends. Both headers say so and tests show
+  it, with the CLR and without.
 - **Wrong versions.** 215 versions of the two programs with one change each, 194
   caught, 21 listed with a reason in verification/wrong-programs. Row 9 of the
   probe has these counts now, so the numbers check holds it to them and no
   longer names it as out of date; its test counts 13 such rows for 14.
-- **Tests.** 49 new Python tests and two on the chip: 2385 Python and 122 chip
+- **Tests.** 63 new Python tests and two on the chip: 2399 Python and 122 chip
   tests pass, and so do the engine, FIFO, long and outside benches.
-- **Still not done.** The header of programs/ps2_tx.s still says that a receiver
-  on the same wires counts the request as an edge. That is over, and it gets a
-  pull request of its own. No keyboard has been on the chip's pins.
+- **A review on 12-30 found the texts ahead of the tests.** A second Claude
+  session that had not written the change read it once. The first text said that
+  a good frame soon after a stop bit of 0 is lost, where it is every frame until
+  the line has been idle. The test with programs/ps2_tx.s still gave the reason
+  from before the change. And the numbers of what a lost edge costs came from
+  runs that were not in the repository. Claude corrected the texts, added a test
+  for each and the script with its inputs. No instruction of the two programs
+  changed.
+- **Still not done.** The header of programs/ps2_tx.s still gives the old reason
+  for the CLR, that a receiver on the same wires counts the request as an edge.
+  The request is passed over now and the CLR is still needed, for the reason
+  under "What stays". That header belongs to a third program and gets a pull
+  request of its own. No keyboard has been on the chip's pins.
 
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
