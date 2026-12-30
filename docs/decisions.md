@@ -2755,6 +2755,49 @@
 - **Cost.** About a minute for the Python test, 0.46 ms of simulated time for
   the chip test.
 
+## 12-28-2026 (a host tool names an unknown line, and where it is wrong)
+
+- **mockingbird/identify.py names what is on a line from the bytes of
+  programs/capture.s:** a UART with its rate and format, CAN, low-speed USB, a
+  remote control, 20 names in all, or "cannot tell". The competition page calls
+  such a chip "a useful tool for hardware debugging and reverse engineering";
+  this is the host's side of that. Claude wrote it. No program and no word of
+  the RTL changed.
+- **A wrong name is worse than none.** A reading counts the checks of its
+  protocol that came out right, in bits. A name takes 10, and 5 more than any
+  other reading has. docs/naming-a-signal.md has the method, every table and
+  every wrong answer.
+- **On recordings that nobody here made: 51 wrong names in the one blind run.**
+  The first version was frozen before 893 recordings of the sigrok project were
+  opened, and the right answers were written down from their notes before the
+  run. Of the 2,112 lines that move and that the notes describe, 1,494 were
+  right, 476 not named and 51 wrong; on 91 UART lines whose notes give no rate,
+  sigrok's own decoder agreed with 90. After repairs made with those recordings
+  in view it is 30 wrong: in 18 the recording agrees with the tool and not with
+  its note, and 12 are the tool's.
+- **On new lines made by the programs of this repository:** of 3,600 lines 3,504
+  right, 96 not named, none wrong. Of 5,000 lines to refuse, noise, random bits,
+  wires of buses with a clock and codes it does not know, one was named wrongly:
+  noise, called 1-Wire. It is left as found.
+- **On the chip.** capture.s on the RTL, popped through the host port, gives the
+  bytes that the tests count with. From them the tool names a UART at 921600
+  baud, low-speed USB and CAN at 1 Mbit/s, and refuses an 8b10b-like code.
+- **Where it ends.** One wire. Lengths to 2 ticks; phases from 5 ticks, 100 ns
+  at CLKDIV 1, to 513; the line has to come again; a line with phases shorter
+  than a host frame, 196 clocks, comes in pieces. All numbers are for a host as
+  fast as the port allows. With 30 us for a byte, 39 of the 3,600 answers are
+  wrong by the same rules.
+- **Found on the way, and not changed here.** The header of capture.s asks 4.5
+  ticks of a phase. That holds for four in a row, as its test has them; a long
+  row needs 5. And a pulse that is missed does not swap low and high, as the
+  header says it does. Both are tests now.
+- **Tests.** 62 new Python tests and 5 new chip tests. 2,398 Python and 125 chip
+  tests pass, and so do the engine, FIFO, wrapper, long and outside benches.
+- **Still not checked.** No board: the driver of the Arty wrapper does not run
+  capture.s yet. The scripts and the table of right answers for the 893
+  recordings are not in the repository; the first version of the tool is, as the
+  first commit of the file.
+
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
 - **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing

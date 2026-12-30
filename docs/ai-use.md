@@ -1212,6 +1212,29 @@ Totals: 355 new Python tests and 1 new chip test. Every suite passes: 2,691
 Python tests, 63 of the engine, the FIFO and the Arty wrapper, 121 chip tests,
 89 in the long runs and 38 against outside models.
 
+Later the same day, a tool that names an unknown line. Claude had proposed a
+host script that takes what programs/capture.s measures on a line and says what
+is on it, and I said yes. In a cloud session it wrote mockingbird/identify.py,
+the tool; mockingbird/lines.py, which has capture.s and a host on a line and
+draws the lines of the tests; tests/test_identify.py,
+tests/test_identify_recordings.py and test/test_identify_chip.py; and
+docs/naming-a-signal.md, with a note in the probe.
+
+It wrote down how an answer is judged before it wrote the tool, froze the tool
+before 893 recordings of the sigrok project were opened, wrote the right answers
+for them from their notes, and ran it once: 51 wrong names. It looked at each,
+repaired the tool twice, and reports the results side by side. The three
+versions are the first three commits of the tool. The scripts for those
+recordings and the table of right answers are Claude's too, and are not in the
+repository. In scratch it measured the three clock numbers of the host port that
+lines.py counts with on the RTL, in 5,292 frames.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 62 new Python tests and 5 new chip tests. 2,398 Python, 26 engine and
+125 chip tests pass.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
