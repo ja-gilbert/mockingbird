@@ -127,6 +127,7 @@ endif
 # request which adds a module there does not collide with this one. test/run_all.py reads this form too.
 ifeq ($(UNIT),)
 COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_sram_chip
+COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_readback_chip
 endif
 
 # include cocotb's make rules to take care of the simulator setup

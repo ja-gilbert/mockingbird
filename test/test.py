@@ -65,6 +65,23 @@ class SpiHost:
         for name in sorted(values, key=lambda n: n in isa.CFG2):    # the second bank last: a write to POLY clears POLYH
             await self.cfg(name, values[name], eng)
 
+    async def peek(self, eng=0):
+        """One PEEK frame (host command 5) -> the 16 bits of its reply: the read-back register as it
+        stood at this frame's reply latch, so the word of the PEEK before this one."""
+        ident, hi, lo = await self.xfer(isa.CMD_PEEK, eng)
+        assert ident == isa.HOST_ID, f"a PEEK frame's reply began with {ident:#04x}"
+        return hi << 8 | lo
+
+    async def read_back(self, eng, addr, n):
+        """n words of a stopped engine's macro from addr on: PTR, then n + 1 PEEK frames. The last frame
+        reads word addr + n too, which stays in the register: in simulation it is x if it was never written."""
+        await self.cfg("PTR", addr, eng)
+        return [await self.peek(eng) for _ in range(n + 1)][1:]
+
+    async def fallback(self, on):
+        """Engine 0's FALLBACK bit: register 7 of the second bank. The chip takes it while engine 0 is stopped."""
+        await self.xfer(isa.CMD_CFG2, 0, isa.FALLBACK_REG, int(on))
+
     async def push(self, byte, eng=0):
         """-> accepted"""
         _, st, _ = await self.xfer(isa.CMD_PUSH, eng, 0, byte)
