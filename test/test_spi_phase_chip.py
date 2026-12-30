@@ -1,12 +1,12 @@
 """programs/spi_target.s against a controller with a clock of its own, in
 nanoseconds. Written by Claude; see docs/ai-use.md.
 
-Everywhere else SCK moves with the chip's clock, and times are counted in
-clocks. Here it moves between two clocks: the half period is 140 ns, 7 clocks,
-the shortest that the program's header gives, and the pause after each byte is
-1.25 ns longer than that, so the 16 bytes of the frame meet the chip's clock at
-16 places, 1.25 ns apart. The table in note 6 of docs/flexibility-probe.md
-says what has to come out at every place:
+In the other tests of this program SCK moves with the chip's clock, and times
+are counted in clocks. Here it moves between two clocks: the half period is
+140 ns, 7 clocks, the shortest that the program's header gives, and the pause
+after each byte is 1.25 ns longer than that, so the 16 bytes of the frame meet
+the chip's clock at 16 places, 1.25 ns apart. The table in note 6 of
+docs/flexibility-probe.md says what has to come out at every place:
 
 - MISO changes 60 to 80 ns after SCK falls, so it stands for at least 60 ns
   before the rise that reads it;

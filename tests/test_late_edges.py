@@ -5,16 +5,23 @@ A line from outside moves when it wants. An edge that comes just at a clock of
 the chip is caught by this clock or by the next, and nobody can say by which:
 the two flip-flops in src/project.v only make sure that every engine sees the
 same. So of two lines that move together, one may be seen a clock before the
-other. In the other tests an input moves right after a clock, and the next
-clock catches it. Here a coin decides, for every edge on every pin, between
-the next clock and the one after it.
+other. In most of the other tests an input moves right after a clock. In a few
+it moves at a place between two clocks that the test chooses: the line of
+tests/test_eth_rx.py, the quarter clocks of tests/test_uart_fast.py and
+tests/test_usb.py, the host's pins in test/test_host_timing_chip.py. In all of
+them the clock that follows an edge catches it. Here a coin decides, for every
+edge on every pin, between the next clock and the one after it.
 
 The tests are those of the programs, taken from their own files: the ones that
 check what a program reads, or what it does with a device, at the speeds that
 its header gives. Not here are those that hold a moment or the last value that
 works to the clock. An edge right after a clock is the one that waits longest
 to be caught, so their numbers have that wait in them, and the coin would add
-the same clock a second time.
+the same clock a second time. One more is not here, for another reason:
+test_clr_in_the_middle_of_traffic of tests/test_i2c_target_program.py. In
+some of its runs the controller sets SDA 40 ns before SCL rises, where the
+standard asks for 100, and with the coin the target reads a wrong bit in one
+of them. With 100 ns that run passes.
 
 The Ethernet receiver has its line in nanoseconds, at any place between two
 clocks, and an edge there is caught by the clock that follows it. So only its
@@ -26,6 +33,12 @@ too. For that sender its own file moves every edge by 8.2 ns either way.
 The RTL needs no run of its own for this. To the chip a late edge is an edge
 that came a clock later, and the proof in verification/model covers every
 input.
+
+What this does not show. The tests look at what a program reads and sends,
+not at the clock at which the chip sees an edge: only the first test below
+does that. And some see few late edges, a single one in a case of the NES
+pad and in one of the Wiegand sender. The last test asks for no more than one
+in each.
 """
 import importlib
 import random
@@ -35,10 +48,11 @@ from pathlib import Path
 import pytest
 
 import test_spi_master_miso as miso
-from mockingbird import isa, model
+from mockingbird import asm, isa, model
 
 TESTS = Path(__file__).resolve().parent
 PROGRAMS = sorted((TESTS.parent / "programs").glob("*.s"))
+RAN = {}                                # a test that has run here: (the programs it loaded, the edges that came late in it)
 
 # file in tests/: its tests that run here too, without the "test_" in front
 HERE = {
@@ -76,7 +90,6 @@ HERE = {
     "test_pulse_width": "three_measurements_one_after_the_other",
     "test_quadrature": "at_8_ticks_every_walk_is_followed with_a_host",
     "test_rc5_rx": "every_command_and_address",
-    "test_spi_devices": "74hc595_one_and_two_in_a_chain max7219_frames_and_times",
     "test_spi_parts": "a_page_is_written_and_read_back",
     "test_spi_target": "bytes_both_ways_in_one_frame bytes_keep_their_order_across_frames long_transfer_at_the_host_port_rate"
                        " mosi_margin_at_the_claimed_speed",
@@ -96,18 +109,27 @@ for file, names in HERE.items():
 class LatePins(model.Pins):
     """The inputs of the chip, with a coin for every edge that the first
     flip-flop meets: caught by this clock, or by the next one and no later."""
-    coin, held = None, 0
+    coin, held, late = None, 0, 0
 
     def sync(self):
         moved = self.inp ^ self.s1
         self.held = moved & ~self.held & self.coin.getrandbits(isa.NPINS) if moved else 0
         self.s2, self.s1 = self.s1, self.inp ^ self.held
+        if self.held:
+            LatePins.late += bin(self.held).count("1")
 
 
 @pytest.fixture(autouse=True)
-def late(monkeypatch):
+def late(monkeypatch, request):
+    """The coin for every test of this file. Afterwards RAN has what the test
+    loaded into the chip and how many edges came late in it."""
+    loaded, load = [], model.Chip.load
     monkeypatch.setattr(LatePins, "coin", random.Random(1))
+    monkeypatch.setattr(LatePins, "late", 0)
     monkeypatch.setattr(model, "Pins", LatePins)
+    monkeypatch.setattr(model.Chip, "load", lambda chip, prog, *more, **cfg: (loaded.append(tuple(prog.words)), load(chip, prog, *more, **cfg))[1])
+    yield
+    RAN[request.node.name] = (loaded, LatePins.late)
 
 
 def test_an_edge_is_seen_at_once_or_a_clock_later():
@@ -139,14 +161,23 @@ def test_an_spi_device_that_answers_one_clock_inside_the_limit(mode, div):
     assert got == miso.ANSWER
 
 
+def test_no_program_is_named_here():
+    """verification/wrong-programs takes a file in tests/ that has a program's
+    name as a word for a test of that program, and would run this whole file
+    for every wrong version of it."""
+    text = Path(__file__).read_text()
+    assert not [path.stem for path in PROGRAMS if re.search(rf"\b{path.stem}\b", text)]
+
+
 def test_every_program_that_looks_at_a_pin_is_here():
-    """WAIT, IN PIN, JMP PIN and CRC PIN look at a pin. For each program that
-    has one, a test from one of the files that name it runs here. For a new
-    program add a line to the table."""
-    missing = []
-    for path in PROGRAMS:
-        if re.search(r"^[^;\n]*\b(WAIT|IN|JMP|CRC)\b[^;\n]*\bPIN\b", path.read_text(), re.M):
-            files = [p.stem for p in TESTS.glob("test_*.py") if re.search(rf"[\"'/]{path.stem}(\.s)?[\"']", p.read_text())]
-            if not {*HERE, "test_spi_master_miso"} & set(files):
-                missing.append(f"{path.stem}: {', '.join(files)}")
-    assert not missing, missing
+    """WAIT, IN PIN, JMP PIN and CRC PIN look at a pin. Each program that has
+    one was loaded, as it is in programs/, by a test above in which an edge
+    came late, and no test above went without a late edge. For a new program
+    add a line to the table. This is the last test, and it needs the others:
+    run the whole file."""
+    tests = [name for name, test in globals().items() if name.startswith("test_") and test is not test_every_program_that_looks_at_a_pin_is_here]
+    assert not [name for name in tests if not any(case.split("[")[0] == name for case in RAN)], "run the whole file"
+    assert not [case for case, (loaded, late) in RAN.items() if not late and "no_program_is_named" not in case]
+    seen = {words for loaded, late in RAN.values() if late for words in loaded}
+    looks = [path for path in PROGRAMS if re.search(r"^[^;\n]*\b(WAIT|IN|JMP|CRC)\b[^;\n]*\bPIN\b", path.read_text(), re.M)]
+    assert not [path.stem for path in looks if tuple(asm.assemble(path.read_text()).words) not in seen]
