@@ -61,16 +61,18 @@ that brought this check corrects them:
   caught and 6 pass. A test added on 12-28 caught one more: 93 and 5, as the
   list in verification/wrong-programs has it.
 
-For thirteen rows whose program has no list yet, the number of wrong versions
-in the row is not the number run.py makes today. In rows 2, 7, 8, 15, 16 and 17
-the versions were counted before run.py's rules: 20, 25, 34, 29, 30 and 20,
-where run.py makes 88, 49, 267, 106, 282 and 136. In rows 11, 34, 35, 44, 47,
-48 and 51 the count is off by one to three, so the program or the rules changed
-after it. The script names these thirteen in a list, STALE, and reports them at
-every run. It does not fail on them: the right numbers need the versions run
-again, which is what gives a program its list. It fails on any other count that
+For twelve rows whose program has no list yet, the number of wrong versions
+in the row is not the number run.py makes today. In rows 2, 7, 8, 15 and 17
+the versions were counted before run.py's rules: 20, 25, 34, 29 and 20, where
+run.py makes 88, 49, 267, 106 and 136. In rows 11, 34, 35, 44, 47, 48 and 51
+the count is off by one to three, so the program or the rules changed after
+it. The script names these twelve in a list, STALE, and reports them at every
+run. It does not fail on them: the right numbers need the versions run again,
+which is what gives a program its list. It fails on any other count that
 run.py does not make, and on an entry of the list whose sentence has changed.
-Row 9 was the fourteenth, until its two programs got their lists.
+Row 9 was the fourteenth, until its two programs got their lists. Row 16 was
+the thirteenth, until the versions of programs/i2c_target.s were run when the
+program changed on 12-28: the row has their count now, 282.
 
 ## What is not checked
 
@@ -79,7 +81,7 @@ The script prints this list at every run.
 - Times, rates and windows that a test measures. The tests assert most of
   them, but the script cannot tell which sentence belongs to which assertion.
 - Wrong versions of programs without a list: how many are caught and how
-  many pass, beyond the sum; and the thirteen counts in STALE.
+  many pass, beyond the sum; and the twelve counts in STALE.
 - A rate beside its CLKDIV, as in "CLKDIV 42 (99.2 kHz)". The script only
   looks whether the two give a whole number of ticks, and fails if they do
   not. It cannot work out how many ticks the program takes for a period, so
