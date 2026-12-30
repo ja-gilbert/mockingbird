@@ -1,3 +1,6 @@
+Written by Claude, as the second writer of this program; see ../README.md.
+From the next line on the file is as that writer delivered it.
+
 # NOTES: UART receiver with parity, second program
 
 Finished because the tests pass, inside the 45 minutes. 21 words.

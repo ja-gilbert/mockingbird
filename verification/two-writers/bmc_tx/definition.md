@@ -1,3 +1,6 @@
+Written by Claude from the documents named below; see ../README.md. From the
+next line on the file is as the second writer got it.
+
 USB POWER DELIVERY, BMC PHYSICAL LAYER
 
 METHOD NOTE: NO chapter 5 body text of the USB PD standard was read. Copies of the standard were cut inside the front matter. Every value below comes from PHY makers' data sheets that restate the standard, read once each through a small reading model.

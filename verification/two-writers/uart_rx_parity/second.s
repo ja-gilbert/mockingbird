@@ -1,3 +1,5 @@
+; Written by Claude, as the second writer of this program; see ../README.md.
+; From the next line on the file is as that writer delivered it.
 ; UART receiver, 8E1, 115200 baud, with parity and stop bit check
 ;
 ; RX   input 1 (ui_in[1]), rests high. JMPPIN is the same pin. No pad is driven.

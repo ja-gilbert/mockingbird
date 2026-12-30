@@ -1,3 +1,6 @@
+Written by Claude from the first program's header; see ../README.md. From the
+next line on the file is as the second writer got it.
+
 # Sheet: UART receiver with a parity check
 
 - Program for one engine. Core clock 50 MHz.

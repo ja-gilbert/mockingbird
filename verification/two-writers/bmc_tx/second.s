@@ -1,3 +1,5 @@
+; Written by Claude, as the second writer of this program; see ../README.md.
+; From the next line on the file is as that writer delivered it.
 ; USB Power Delivery BMC (biphase mark) transmitter, one engine.
 ;
 ; Pin:  TX = pad 8 (uio[0]). Released outside a frame. Never read.

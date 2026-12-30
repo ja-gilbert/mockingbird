@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 """Does the bench notice a wrong program? Each change below must be caught."""
 from try_common import *
 src = open('second.s').read()

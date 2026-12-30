@@ -1,3 +1,6 @@
+Written by Claude from the documents named below; see ../README.md. From the
+next line on the file is as the second writer got it.
+
 UART 16550 - what was actually read (read 2026-12-28)
 All text came through a reading model; quotes are as it returned them.
 

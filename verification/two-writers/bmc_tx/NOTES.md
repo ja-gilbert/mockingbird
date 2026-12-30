@@ -1,3 +1,6 @@
+Written by Claude, as the second writer of this program; see ../README.md.
+From the next line on the file is as that writer delivered it.
+
 # Notes, second writer, BMC transmitter
 
 Finished because the tests pass (`try_tx.py`), not because time ran out. 24 words.

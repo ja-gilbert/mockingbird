@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 """Where the program samples, tick by tick, against the definition's rules."""
 from canlib import *
 smp = PROG.labels['smp']

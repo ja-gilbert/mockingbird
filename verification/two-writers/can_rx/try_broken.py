@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 """Start in mid frame, false start of frame, long dominant, full FIFO."""
 from canlib import *
 r = random.Random(3)

@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 """Does the bench notice a broken program? Each edit must make try_all.py fail."""
 import subprocess, sys, tempfile, pathlib, shutil
 src = open('second.s').read()

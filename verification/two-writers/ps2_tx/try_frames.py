@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 """Right frames at the limits, times on the wires, sweep of device clocks."""
 from try_common import *
 def one(b=0xA5, **k):

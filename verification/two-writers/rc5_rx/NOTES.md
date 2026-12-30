@@ -1,3 +1,6 @@
+Written by Claude, as the second writer of this program; see ../README.md.
+From the next line on the file is as that writer delivered it.
+
 # Notes, second RC-5 receiver
 
 31 words. Stopped because the program passes its tests, before the 45 minutes.

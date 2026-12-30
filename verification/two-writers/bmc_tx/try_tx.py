@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 """Waves built from the definition, compared clock by clock with the model."""
 import random
 from mockingbird import asm, model

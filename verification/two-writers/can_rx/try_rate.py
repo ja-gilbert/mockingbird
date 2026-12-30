@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 """Slowest and fastest sender, frames with runs of five, all phases."""
 from canlib import *
 r = random.Random(2)

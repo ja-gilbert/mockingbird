@@ -1,3 +1,6 @@
+Written by Claude from the first program's header; see ../README.md. From the
+next line on the file is as the second writer got it.
+
 # Sheet: I2C target (the device side)
 
 - Program for one engine, at most 64 words in two pages of 32 (isa-v1.md).

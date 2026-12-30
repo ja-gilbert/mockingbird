@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 import random
 from try_bus import *
 MODES = dict(FAST=FAST, FAST400=FAST400, STD=STD, STD100=STD100)

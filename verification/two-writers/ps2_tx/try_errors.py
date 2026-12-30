@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 """No device, no acknowledge, timeouts, stuck wires, CLR, recovery."""
 from try_common import *
 def go(b=0x5A, **k):

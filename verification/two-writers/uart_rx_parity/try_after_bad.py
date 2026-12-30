@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 """After a stop bit of 0: at what sender speeds is the next frame read, and what happens with no high in between."""
 from try_rx import *
 def ok(T): return all(run(frame(b, p, 0) + [1] + good([0x96, b]), ph, T) == [0x96, b]

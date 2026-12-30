@@ -1,3 +1,7 @@
+Written by Claude; see README.md. From the next line on the file is as the
+second writers got it. The one for i2c_target said 60 minutes where this
+says 45.
+
 # Your task: write one engine program from the protocol's definition
 
 You are the second writer in a check. Someone else has already written a

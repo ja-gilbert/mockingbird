@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 """Bench: an I2C controller built from definition.md against second.s. Times in clocks of 20 ns."""
 from mockingbird import asm, model
 PROG = asm.assemble(open('second.s').read())

@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 """Waves from the definition. Times are in bit times T; fast=True runs the
 same program with CLKDIV 8 and T scaled by 8/347, so sweeps are affordable."""
 from mockingbird import asm, model

@@ -1,3 +1,5 @@
+; Written by Claude, as the second writer of this program; see ../README.md.
+; From the next line on the file is as that writer delivered it.
 ; I2C target, address 0x42, 100 kHz and 400 kHz. Second writer's program.
 ;
 ; Pins   SDA pad 8 (uio[0]), SCL pad 9 (uio[1]). Open drain: the output levels

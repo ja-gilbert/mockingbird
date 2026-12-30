@@ -1,3 +1,6 @@
+Written by Claude from the documents named below; see ../README.md. From the
+next line on the file is as the second writer got it.
+
 CAN SPECIFICATION 2.0, PART A (Robert Bosch GmbH, September 1991)
 
 METHOD NOTE: read 2026-12-29 through a small reading model from

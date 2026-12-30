@@ -1,3 +1,6 @@
+Written by Claude from the documents named below; see ../README.md. From the
+next line on the file is as the second writer got it.
+
 PHILIPS RC-5
 
 METHOD NOTE: text was read through a small reading model; figures were seen only as extracted label text. The web-fetch budget ran out before further copies could be read.

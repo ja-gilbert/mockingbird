@@ -1,3 +1,5 @@
+; Written by Claude, as the second writer of this program; see ../README.md.
+; From the next line on the file is as that writer delivered it.
 ; CAN 2.0 listener, second writer's version. One engine, 31 words.
 ;
 ; Pin     RX = input 1 (ui_in[1]), a transceiver's receive output:

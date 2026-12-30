@@ -1,3 +1,5 @@
+# Written by Claude, as the second writer of this program; see ../README.md.
+# From the next line on the file is as that writer delivered it.
 """Waves from definition.md, and what the sheet says the host must get."""
 import math, random
 from mockingbird import asm, model, isa

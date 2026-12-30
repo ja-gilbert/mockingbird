@@ -1,3 +1,6 @@
+Written by Claude, as the second writer of this program; see ../README.md.
+From the next line on the file is as that writer delivered it.
+
 # Notes: PS/2 host to device, second writer
 
 Stopped because the program passes its tests (well inside 45 minutes).
