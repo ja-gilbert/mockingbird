@@ -26,12 +26,14 @@ import random
 import re
 import shutil
 import subprocess
+from collections import Counter
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 
 import pytest
 
-from mockingbird import ps2, recording
+from mockingbird import asm, player, ps2, recording
 from test_ps2 import CORNERS, DIV, EARLY, FASTEST, IDLE, LATE, NAMES, US, counted
 from test_ps2_parity import QUICK, WAIT, Bench, to_device
 
@@ -134,6 +136,68 @@ def test_how_long_dat_is_high_before_a_frame_in_the_recordings():
 def test_the_recordings_of_a_keyboard(name, line):
     """Each program reads all 18 bytes of each recording."""
     play(name, recorded(line)).check(KEYS[line], f"the recording {line}")
+
+
+# (frames lost from the one without the edge on, wrong bytes pushed for them): at how many of the 198 places. Measured.
+WITHOUT_AN_EDGE = {
+    ("ps2_rx", PC): {(0, 0): 56, (1, 0): 1, (1, 1): 86, (2, 2): 9, (3, 2): 1, (7, 6): 1, (9, 8): 1, (10, 9): 1, (11, 10): 10, (12, 11): 10,
+                     (13, 12): 1, (14, 13): 10, (15, 14): 1, (16, 15): 10},
+    ("ps2_rx", ALONE): {(18 - j, 17 - j): 11 for j in range(18)},
+    ("ps2_rx_parity", PC): {(0, 0): 43, (1, 0): 68, (1, 1): 32, (2, 0): 53, (3, 1): 2},
+    ("ps2_rx_parity", ALONE): {(1, 0): 11, (2, 0): 185, (3, 1): 2},
+}
+
+
+@both
+@pytest.mark.parametrize("line", [PC, ALONE])
+def test_a_recording_with_one_clock_edge_taken_out(name, line):
+    """Each of the 198 falling edges that the keyboard makes in a recording,
+    eleven in each of 18 frames, taken out in turn: CLK stays high through that
+    low time. Everything else is as recorded, at the recording's full length
+    with no pause cut (mockingbird/player.py). The frames before are read each
+    time. Counted from the frame without the edge: how many frames are lost,
+    up to the last one that is not pushed as it was sent, and how many bytes
+    are pushed for them. Measured, for edges that we took out and not for ones
+    that a keyboard lost.
+
+    Without a PC. ps2_rx.s never gets back: it pushes a wrong byte for every
+    later frame but one, at all 198 places. ps2_rx_parity.s loses that frame
+    and the next and pushes nothing wrong at 196 places, 11 of them in the last
+    frame, which has no next. At the other two the edge of a start bit is gone
+    and the first 0 after it is taken for it: three frames lost and one wrong
+    byte, 63, pushed.
+
+    With a PC, whose pull after each frame is one more edge. It is counted as
+    the eleventh, so both programs are in step again for the next frame, but
+    what they read is the frame with its bits moved by one. ps2_rx_parity.s
+    pushes that byte when the parity fits: the right byte at 43 places, at each
+    of which every bit from the lost edge on is a 1, and a wrong byte in the
+    frame's place at 32. At 68 it drops the frame alone, at 53 that frame and
+    the next, and at two it pushes a wrong byte and loses three. ps2_rx.s
+    pushes a wrong byte in the frame's place at 86 places and the right one at
+    56, drops the frame at one, and at 55 it is out of step for 2 to 16
+    frames."""
+    taken = recording.read(HERE / "recordings" / f"{line}.sr", "Clock", "Data")
+    prog, (first, changes), keys = asm.assemble(PROGRAMS[name]), taken.lines["Clock"], KEYS[line]
+    per = len(changes) // (2 * len(keys))                   # the falling edges of a frame: with a PC one more, its pull
+    assert first == 1 and len(changes) == 2 * per * len(keys) and per == (12 if line == PC else 11)
+
+    def pushed(clock):
+        on = {prog.pins["CLK"]: player.line(replace(taken, lines={**taken.lines, "Clock": (1, clock)}), "Clock"), prog.pins["DAT"]: player.line(taken, "Data")}
+        return bytes(player.Player(prog).play(on, player.clock(taken, taken.samples) + 4000 * US).bytes)
+
+    assert pushed(changes) == keys
+    cost = Counter()
+    for j in range(len(keys)):
+        for edge in range(ps2.BITS):
+            k = j * per + edge
+            got = pushed(changes[:2 * k] + changes[2 * k + 2:])
+            assert got[:j] == keys[:j], f"frame {j} without edge {edge}: the frames before it are read as {got[:j].hex(' ')}"
+            rest, after, back = got[j:], keys[j:], 0
+            while back < min(len(rest), len(after)) and rest[-1 - back] == after[-1 - back]:
+                back += 1
+            cost[len(after) - back, len(rest) - back] += 1
+    assert dict(cost) == WITHOUT_AN_EDGE[name, line], sorted(cost.items())
 
 
 @pytest.mark.skipif(SIGROK is None, reason="sigrok-cli is not installed")
