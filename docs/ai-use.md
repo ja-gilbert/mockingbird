@@ -1229,11 +1229,19 @@ recordings and the table of right answers are Claude's too, and are not in the
 repository. In scratch it measured the three clock numbers of the host port that
 lines.py counts with on the RTL, in 5,292 frames.
 
+On 12-30 a second Claude session that had not written the tool reviewed the pull
+request. It found UART formats that the tool named wrongly every time, three
+wrong answers that the page had counted as right, a rule that the code did not
+keep as the page stated it, and that 15 of 28 one-line faults in the tool passed
+every test. Claude made a fourth version of the tool, the fourth commit of the
+file, wrote tests/test_identify_names.py, ran every table again and corrected
+the page and both entries.
+
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
 
-Totals: 62 new Python tests and 5 new chip tests. 2,398 Python, 26 engine and
-125 chip tests pass.
+Totals: 104 new Python tests and 5 new chip tests. 2,795 Python, 26 engine and
+126 chip tests pass.
 
 ## 12-27-2026
 

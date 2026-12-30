@@ -2759,44 +2759,67 @@
 
 - **mockingbird/identify.py names what is on a line from the bytes of
   programs/capture.s:** a UART with its rate and format, CAN, low-speed USB, a
-  remote control, 20 names in all, or "cannot tell". The competition page calls
+  remote control, 23 names in all, or "cannot tell". The competition page calls
   such a chip "a useful tool for hardware debugging and reverse engineering";
   this is the host's side of that. Claude wrote it. No program and no word of
   the RTL changed.
 - **A wrong name is worse than none.** A reading counts the checks of its
   protocol that came out right, in bits. A name takes 10, and 5 more than any
-  other reading has. docs/naming-a-signal.md has the method, every table and
-  every wrong answer.
+  other reading of the line has, whether that one has 10 or not. The code that a
+  protocol is made of, Manchester under RC-5, is no other reading.
+  docs/naming-a-signal.md has the method, every table and every wrong answer.
 - **On recordings that nobody here made: 51 wrong names in the one blind run.**
   The first version was frozen before 893 recordings of the sigrok project were
   opened, and the right answers were written down from their notes before the
   run. Of the 2,112 lines that move and that the notes describe, 1,494 were
   right, 476 not named and 51 wrong; on 91 UART lines whose notes give no rate,
   sigrok's own decoder agreed with 90. After repairs made with those recordings
-  in view it is 30 wrong: in 18 the recording agrees with the tool and not with
-  its note, and 12 are the tool's.
-- **On new lines made by the programs of this repository:** of 3,600 lines 3,504
-  right, 96 not named, none wrong. Of 5,000 lines to refuse, noise, random bits,
-  wires of buses with a clock and codes it does not know, one was named wrongly:
-  noise, called 1-Wire. It is left as found.
+  in view it is 30 wrong. 18 of them are explained by the recording: in 15 it
+  holds what the tool says and not what its note says, in 3 the answer is true
+  of the part of the line that capture.s can follow. 12 are the tool's.
+- **On new lines made by the programs of this repository, and UARTs drawn by
+  hand in 15 formats:** of 3,800 lines 3,678 right, 120 not named, 2 wrong, both
+  PS/2 data lines of 14,706 bit/s that were printed as 14400. Of 5,000 lines to
+  refuse, noise, random bits, wires of buses with a clock and codes it does not
+  know, one was named wrongly: noise, called 1-Wire. It is left as found. On a
+  seed that no version had been run on, 13: one wrong of 3,800, a PS/2 line
+  again, and one of 5,000, a select wire that pulses evenly, called a clock.
 - **On the chip.** capture.s on the RTL, popped through the host port, gives the
   bytes that the tests count with. From them the tool names a UART at 921600
   baud, low-speed USB and CAN at 1 Mbit/s, and refuses an 8b10b-like code.
 - **Where it ends.** One wire. Lengths to 2 ticks; phases from 5 ticks, 100 ns
   at CLKDIV 1, to 513; the line has to come again; a line with phases shorter
-  than a host frame, 196 clocks, comes in pieces. All numbers are for a host as
-  fast as the port allows. With 30 us for a byte, 39 of the 3,600 answers are
-  wrong by the same rules.
-- **Found on the way, and not changed here.** The header of capture.s asks 4.5
-  ticks of a phase. That holds for four in a row, as its test has them; a long
-  row needs 5. And a pulse that is missed does not swap low and high, as the
-  header says it does. Both are tests now.
-- **Tests.** 62 new Python tests and 5 new chip tests. 2,398 Python and 125 chip
-  tests pass, and so do the engine, FIFO, wrapper, long and outside benches.
+  than a host frame, 196 clocks, comes in pieces. Where two UART formats give
+  the same line, 7E2 and 8O1, the answer has both. Samsung, Sanyo and JVC remote
+  controls have no check, and a made-up code was called JVC once in the 20,000
+  lines to refuse of four seeds. All numbers are for a host as fast as the port
+  allows. With 30 us for a byte, 42 of the 3,800 answers are wrong by the same
+  rules.
+- **Found on the way.** The header of capture.s asks 4.5 ticks of a phase. That
+  holds for four in a row, as its test has them; a long row needs 5. And a pulse
+  that is missed does not swap low and high, as the header says it does. Both
+  are tests now. Note 47 of the probe said the same and is corrected; the header
+  is left for a pull request of its own.
+- **The review, 12-30, and a fourth version.** A second Claude session that had
+  not written the tool reviewed the pull request. What it found, and what was
+  done: 7E2 was called 8O1 every time, and other pairs of formats are one line
+  too, so the answer names both now. "None wrong" in the first table counted
+  three PS/2 lines printed as "UART 14400 baud" as right, because the judge went
+  by the measured rate and the answer printed a usual rate within 2.5 %; the
+  judge goes by the printed rate now, and a usual rate is printed within 2 %.
+  The margin of 5 bits was taken only against readings with 10 bits. This entry
+  said 20 names for 23. 15 of 28 one-line faults in the tool passed every test;
+  tests/test_identify_names.py has a line made by hand for every name now, and
+  all 28 are noticed. The numbers of this entry are those of the fourth version.
+  On the 893 recordings every line has the verdict it had.
+- **Tests.** 104 new Python tests and 5 new chip tests. 2,795 Python and 126
+  chip tests pass, and so do the engine, FIFO, wrapper, long and outside
+  benches.
 - **Still not checked.** No board: the driver of the Arty wrapper does not run
   capture.s yet. The scripts and the table of right answers for the 893
   recordings are not in the repository; the first version of the tool is, as the
-  first commit of the file.
+  first commit of the file. Git does not show that it was fixed before the
+  recordings were opened: the commits were made afterwards, from saved files.
 
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
