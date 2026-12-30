@@ -17,21 +17,35 @@ about it is red.
 
 ## What is checked
 
-On the day it was written the script found 191 numbers and worked out 149.
+On the day it was written the script found 207 numbers and worked out 149.
 
 | Number | Where | Worked out from |
 |---|---|---|
-| The words of a program | docs/flexibility-probe.md: each row of the result table, and every "programs/x.s, N words"; the other docs | the assembler |
-| Wrong versions made, caught and passing, for a program with a list | the probe's rows; the table in verification/wrong-programs/README.md | run.py's rules and passes/x.txt |
-| Wrong versions for a program without a list | the probe's rows | only that made is caught plus passing |
+| The words of a program | docs/flexibility-probe.md: each row of the result table, and every "programs/x.s, N words"; the other docs; the headers of programs/*.s | the assembler |
+| Wrong versions made, caught and passing, for a program with a list | the probe's rows and notes; the table in verification/wrong-programs/README.md | run.py's rules and passes/x.txt |
+| Wrong versions made, for a program without a list | the probe's rows | run.py's rules; caught and passing only by their sum |
 | Wrong edits made, caught, proven and left | the 12-28 column and the sentences of verification/wrong-edits/README.md | results.csv |
 | The host port's frame and byte rates | the probe | mockingbird/model.py |
-| A rate beside its CLKDIV | the probe | that the two give a whole number of ticks at 50 MHz, or at 60 where the text says so |
 | The length of a tick beside its CLKDIV | the headers of programs/*.s | 20 ns a clock, and the program's own .cfg line |
 
-A number of one of these kinds that no rule covers is an error too. A new
-sentence with a size in it has to get a rule, or an entry in the script's
-list of what is not checked, with the reason.
+The script finds a number by the words beside it. A number, or a list of
+numbers, before "words" is a size: "23 words", "18 and 17 words", "all 64
+program words". A sentence with "caught", or with a number before
+"versions", is about wrong versions: "98 versions with one change each, 93
+caught and 5", "36 versions, all caught", "Of 157 versions 147 are caught".
+A row that gives two sizes needs two programs of those sizes.
+
+Such a number that no rule explains is an error, and so is a sentence about
+wrong versions that the script cannot read. A new sentence of these kinds
+has to get a rule, or an entry in the script's lists of what is not checked,
+with the reason.
+
+A size or a count in other words is not seen at all, and so not checked: "a
+32-word page", "four of the 64 words", a count of wrong versions in a
+sentence with neither "versions" nor "caught". The first version of this
+script claimed more than that. A review on 12-29 changed numbers in wordings
+it did not read, and it stayed green; the wordings found then are read now,
+and tests/test_numbers.py holds each of them.
 
 ## What it found when it was first run
 
@@ -47,13 +61,16 @@ that brought this check corrects them:
   caught and 6 pass. A test added on 12-28 caught one more: 93 and 5, as the
   list in verification/wrong-programs has it.
 
-For ten rows whose program has no list yet, the number of wrong versions in
-the row is not the number run.py makes today. In rows 2, 8 and 15 the
-versions came from an earlier script with other rules: 20, 34 and 29, where
-run.py makes 88, 267 and 106. In rows 11, 34, 35, 44, 47, 48 and 51 the
-count is off by one to three, so the program or the rules changed after it.
-The script reports these and does not fail on them: the right numbers need
-the versions run again, which is what gives a program its list.
+For fourteen rows whose program has no list yet, the number of wrong
+versions in the row is not the number run.py makes today. In rows 2, 7, 8,
+9, 15, 16 and 17 the versions were counted before run.py's rules: 20, 25,
+34, 28, 29, 30 and 20, where run.py makes 88, 49, 267, 59, 106, 282 and 136.
+In rows 11, 34, 35, 44, 47, 48 and 51 the count is off by one to three, so
+the program or the rules changed after it. The script names these fourteen
+in a list, STALE, and reports them at every run. It does not fail on them:
+the right numbers need the versions run again, which is what gives a program
+its list. It fails on any other count that run.py does not make, and on an
+entry of the list whose sentence has changed.
 
 ## What is not checked
 
@@ -61,7 +78,14 @@ The script prints this list at every run.
 
 - Times, rates and windows that a test measures. The tests assert most of
   them, but the script cannot tell which sentence belongs to which assertion.
-- Wrong-version counts of programs without a list, beyond the sum.
+- Wrong versions of programs without a list: how many are caught and how
+  many pass, beyond the sum; and the fourteen counts in STALE.
+- A rate beside its CLKDIV, as in "CLKDIV 42 (99.2 kHz)". The script only
+  looks whether the two give a whole number of ticks, and fails if they do
+  not. It cannot work out how many ticks the program takes for a period, so
+  a rate that is half or twice the true one passes. These nine are counted
+  as not checked.
+- A size or a count in a wording the script does not read, as said above.
 - The 12-22 and 12-27 columns of verification/wrong-edits/README.md.
 - The numbers of the proofs in verification/formal, model and netlist. Each
   needs its proof run, or the hardened netlist.
@@ -73,7 +97,14 @@ The script prints this list at every run.
 ## How the script itself is tested
 
 `tests/test_numbers.py` makes each of the 149 numbers one more in a copy of
-its file and looks whether the script notices. It does for 147. The two it
-misses are listed in the test with the reason: a row with a program of 17
-words and one of 18, where the script does not know which the sentence
-means, and a rate written with no decimal place.
+its file and looks whether the script calls it wrong. It does for all 149.
+It does the same with the number made in each of the 47 sentences about
+wrong versions, also those of programs without a list. It puts a wrong
+number into each wording that the review of 12-29 found unread, splits
+sizes over a line end, and adds sentences that the script cannot read,
+which have to come out as errors. It also holds the script to the 207
+numbers it reads today, so that none drops out unseen.
+
+One more is a small change. A number that is wrong by more can still pass
+where the rule is weak: a size that happens to be the size of another
+program of the same row, and the rates named above.

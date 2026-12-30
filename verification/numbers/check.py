@@ -9,9 +9,14 @@ The docs say how many words a program has, how many wrong versions of it
 were made and caught, how many wrong edits of the RTL were caught, how long a
 tick is. Programs and tests change after such a sentence is written. This
 script finds those numbers in the text, works each one out again from the
-files, and fails when the two differ. It also fails on a number of a kind it
-knows that it has no rule for, so that a new sentence cannot go unchecked
-without somebody saying why.
+files, and fails when the two differ.
+
+It finds a number by the words beside it: a number or a list of numbers
+before "words" is a size, and a sentence with "caught" or with a number
+before "versions" is about wrong versions. Such a number that no rule
+explains is an error too, so that a new sentence of these kinds cannot go
+unchecked without somebody saying why. A size or a count in other words
+("a 32-word page", "four of the 64 words") is not seen at all.
 
 What it reads: docs/flexibility-probe.md, docs/info.md, the README files and
 the headers of programs/*.s. Not the two logs, whose entries say what was
@@ -55,8 +60,14 @@ NOT_CHECKED = (
     "Times, rates and windows that a test measures (\"reads a sender 3.2 % fast to 3.7 % slow\", \"SDA 360 ns after "
     "SCL\"): the tests that measure them assert most of them, and the script cannot tell which sentence belongs to "
     "which assertion.",
-    "Wrong-version counts of programs that have no list in verification/wrong-programs/passes yet: only that made = "
-    "caught + passing is checked. Where the number made is no longer what run.py makes today, the report says so.",
+    "Wrong versions of programs that have no list in verification/wrong-programs/passes yet: how many are caught and "
+    "how many pass is held only to the sum. The number made is held to what run.py makes today, but for the "
+    "sentences in STALE, which are known to be out of date and wait for a run of those versions.",
+    "A rate beside its CLKDIV (\"CLKDIV 42 (99.2 kHz)\"): only that the two give a whole number of ticks. How many "
+    "ticks the program takes for a period is not worked out, so a rate that is half or twice the true one passes.",
+    "A size or a count in a wording the script does not read: a number not followed by \"words\" (\"a 32-word "
+    "page\"), a number written as a word (\"four of the 64 words\"), and wrong versions in a sentence with neither "
+    "\"versions\" nor \"caught\".",
     "The 12-22 and 12-27 columns of verification/wrong-edits/README.md: results.csv keeps the 12-27 result of each "
     "edit, and the columns' other numbers are of runs on trees that are not main.",
     "Numbers of proofs in verification/formal, verification/model and verification/netlist (broken designs caught, "
@@ -143,6 +154,12 @@ def probe_notes(text):
     return notes
 
 
+def probe_note_spans(text):
+    """-> [(where a note begins, where it ends, the rows it is about)]"""
+    return [(m.start(), m.end(), [int(n) for n in re.findall(r"\d+", m[1])])
+            for m in re.finditer(r"^\*\*([\d, and]+?), [^*]*?\*\*(.*?)(?=^\*\*[\d, and]+?, |^## |\Z)", text, re.M | re.S)]
+
+
 def row_programs(n, rows, notes, seen=()):
     """The programs a row is about: those it names, those its note names, and those of a row it points to."""
     line = rows[n][1]
@@ -153,71 +170,89 @@ def row_programs(n, rows, notes, seen=()):
     return {name for name in names if words(name) is not None}
 
 
+NUM = r"(?:\d{1,3}(?:,\d{3})+|\d+)"
+
+# Where a number says how many words something has. The first group holds the number, or a list of them.
+SIZES = (
+    re.compile(rf"((?:{NUM}(?:,\s+|\s+and\s+|\s+or\s+|\s+to\s+))*{NUM})\s+(?:program\s+)?words\b"),      # 23 words; 18 and 17 words; 15 to 20 words
+    re.compile(rf"({NUM})\s+of\s+the\s+{NUM}\s+(?:program\s+)?words\b"),                                    # 63 of the 64 words
+    re.compile(rf"\bwords\s+and\s+an?\s+\w+\s+(?:of|in)\s+({NUM})(?=[:;,)|]|\.(?:\s|$))"),                    # ... of 29 words and a receiver of 29:
+)
+
+
+def sizes(text):
+    """Every number that stands as a count of words -> [(where it stands, the number)], in the text's order."""
+    found = {}
+    for pattern in SIZES:
+        for m in pattern.finditer(text):
+            for digits in re.finditer(NUM, m[1]):
+                found[m.start(1) + digits.start()] = number(digits[0])
+    return sorted(found.items())
+
+
+def the_memory(text, at, says):
+    """Whether the number at `at` is the size of the program memory: "the 64 words", "all 64 program words"."""
+    return says == isa.DEPTH and bool(re.search(r"\b(?:the|all)\s+$", text[max(0, at - 12):at]))
+
+
+def near(text, at):
+    """The words around a number, for the report: up to 40 characters of its line before it, and to "words"."""
+    end = re.compile(rf"{NUM}(?:\s+(?:program\s+)?words\b)?").match(text, at).end()
+    return " ".join(text[max(text.rfind("\n", 0, at) + 1, at - 40):end].split())
+
+
 def check_probe(text, out):
-    rows, notes = probe_rows(text), probe_notes(text)
+    rows, notes, spans = probe_rows(text), probe_notes(text), probe_note_spans(text)
+    stated = sizes(text)
+    in_a_row = set()
     for n, (at, line) in rows.items():
         programs = row_programs(n, rows, notes)
-        sizes = {name: words(name) for name in sorted(programs)}
+        have = {name: words(name) for name in sorted(programs)}
         cells = line.split("|")
         verdict_at = at + len("|".join(cells[:3])) + 1
-        for m in re.finditer(r"(\d+) (?:of the \d+ )?words", cells[3]):
-            f = Found(PROBE, text, verdict_at + m.start(1), int(m[1]), f"row {n}: {m[0]}")
-            if re.search(r"(?:of|in) the $", cells[3][:m.start()]) and int(m[1]) == isa.DEPTH and int(m[1]) not in sizes.values():
-                f.settle("checked", "the size of the program memory")
-            elif int(m[1]) in sizes.values():
-                f.settle("checked", " and ".join(f"programs/{k}.s" for k, v in sizes.items() if v == int(m[1])))
-            else:
-                f.settle("DRIFT", "the row's programs are " + (", ".join(f"{k}.s {v}" for k, v in sizes.items()) or "none that is named"))
-            out.append(f)
-        evidence_at = at + len("|".join(cells[:4])) + 1
-        for m in re.finditer(r"(\d+) versions([^;|]*?) with one change each, (\d+) caught and (\w+)", cells[4]):
-            counts = [int(m[1])] + [int(x) for x in re.findall(r"and (\d+) of", m[2])]
-            caught, rest = int(m[3]), number(m[4]) if m[4] in SMALL or m[4].isdigit() else None
-            f = Found(PROBE, text, evidence_at + m.start(1), sum(counts), f"row {n}: {sum(counts)} wrong versions, {caught} caught, {m[4]} passing")
-            out.append(f)
-            if rest is None or sum(counts) != caught + rest:
-                f.settle("DRIFT", "made is not caught plus passing")
+        free = Counter(have.values())                # a size the row states twice needs two programs of that size
+        for where, says in stated:
+            if not verdict_at <= where < verdict_at + len(cells[3]):
                 continue
-            subsets = [c for k in range(1, len(programs) + 1) for c in combinations(sorted(programs), k) if sum(len(made(p)) for p in c) == sum(counts)]
-            listed = [p for p in programs if passing(p) is not None]
-            if len(subsets) == 1 and all(passing(p) is not None for p in subsets[0]):
-                want = sum(len(passing(p)) for p in subsets[0])
-                names = ", ".join(f"passes/{p}.txt" for p in subsets[0])
-                f.settle("checked" if rest == want else "DRIFT", f"{names} lists {want} that pass, so {sum(counts) - want} are caught")
-            elif not subsets and listed and len(listed) == len(programs):
-                f.settle("DRIFT", "run.py makes " + ", ".join(f"{len(made(p))} of {p}.s" for p in sorted(programs)))
-            elif not subsets:
-                f.settle("not checked", "no list in passes/; the sum is right, but run.py makes "
-                         + ", ".join(f"{len(made(p))} of {p}.s" for p in sorted(programs)) + " today, so the program or the rules changed since")
+            in_a_row.add(where)
+            f = Found(PROBE, text, where, says, f"row {n}: {says} words")
+            if the_memory(text, where, says) and says not in have.values():
+                f.settle("checked", "the size of the program memory")
+            elif free[says]:
+                free[says] -= 1
+                f.settle("checked", " and ".join(f"programs/{k}.s" for k, v in have.items() if v == says))
+            elif says in have.values():
+                f.settle("DRIFT", f"the row says {says} words more often than it has programs of that size: "
+                         + ", ".join(f"{k}.s {v}" for k, v in have.items()))
             else:
-                f.settle("not checked", "no list in passes/ for " + ", ".join(sorted(set(subsets[0]) - set(listed))) + "; the sum and the number made are right")
+                f.settle("DRIFT", "the row's programs are " + (", ".join(f"{k}.s {v}" for k, v in have.items()) or "none that is named"))
+            out.append(f)
     # the notes and the rest: a program named with its size
-    covered = {f.at for f in out if f.file == PROBE}
-    for m in re.finditer(r"(\d+) words", text):
-        if m.start(1) in covered:
+    for where, says in stated:
+        if where in in_a_row:
             continue
-        f = Found(PROBE, text, m.start(1), int(m[1]), text[max(text.rfind("\n", 0, m.start()) + 1, m.start() - 40):m.end()].strip())
+        f = Found(PROBE, text, where, says, near(text, where))
         out.append(f)
-        before = text[max(0, m.start() - 160):m.start()]
-        named = re.search(r"programs/(\w+)\.s`?(?:,| \(| fills both pages,|:)\s*$", before)
+        named = re.search(r"programs/(\w+)\.s`?(?:,| \(| fills both pages,|:)\s*$", text[max(0, where - 160):where])
         if named and words(named[1]) is not None:
-            f.settle("checked" if words(named[1]) == f.says else "DRIFT", f"programs/{named[1]}.s is {words(named[1])} words")
+            f.settle("checked" if words(named[1]) == says else "DRIFT", f"programs/{named[1]}.s is {words(named[1])} words")
             continue
         for rule, (pattern, names) in RULES_WORDS.items():
-            if re.search(pattern, text[max(0, m.start() - 200):m.end() + 60], re.S):
-                sizes = sorted({words(name) for name in names} if names else {isa.DEPTH})
-                f.settle("checked" if sizes == [f.says] else "DRIFT", f"{rule}: {', '.join(map(str, sizes))}")
+            if re.search(pattern.replace(" ", r"\s+"), text[max(0, where - 200):where + 70], re.S):
+                want = sorted({words(name) for name in names} if names else {isa.DEPTH})
+                f.settle("checked" if want == [says] else "DRIFT", f"{rule}: {', '.join(map(str, want))}")
                 break
         else:
-            start = max(0, m.start() - 60)
-            near = [(text.find(mark, start, m.end() + 30), why) for (file, mark), why in NOT_CHECKED_WORDS.items() if file == PROBE]
-            near = [(at, why) for at, why in near if at >= 0]
-            if near:
-                f.settle("not checked", max(near)[1])           # the words that stand closest before the number
-            elif f.says == isa.DEPTH and re.search(r"\bthe $", text[start:m.start()]):
+            start = max(0, where - 60)
+            marks = [(text.find(mark, start, where + 40), why) for (file, mark), why in NOT_CHECKED_WORDS.items() if file == PROBE]
+            marks = [(at, why) for at, why in marks if at >= 0]
+            if marks:
+                f.settle("not checked", max(marks)[1])          # the words that stand closest before the number
+            elif the_memory(text, where, says):
                 f.settle("checked", "the size of the program memory")
             else:
                 f.settle("unknown", "no rule says what this is the size of")
+    check_versions(text, rows, notes, spans, out)
     # the host port's frame and byte rates
     frame = model.Host.FRAME
     for m in re.finditer(r"A frame is (\d+) clocks", text):
@@ -227,8 +262,9 @@ def check_probe(text, out):
         got = [int(g) for g in m.groups()]
         out.append(Found(PROBE, text, m.start(1), got[0], "host byte rates " + ", ".join(map(str, got)) + " kB/s")
                    .settle("checked" if got == want else "DRIFT", f"a byte a frame of {frame} clocks gives {', '.join(map(str, want))}"))
-    # a rate beside its CLKDIV: the two have to give a whole number of ticks, at 50 MHz or at 60 where the text says 60
-    for m in re.finditer(r"CLKDIV (\d+) \(([\d.]+) (k|M)Hz", text):
+    # A rate beside its CLKDIV: the two have to give a whole number of ticks, at 50 MHz or at 60 where the text says
+    # 60. How many ticks the program takes for a period is not worked out, so a rate that fits is not called checked.
+    for m in re.finditer(r"CLKDIV\s+(\d+)\s+\(([\d.]+)\s+(k|M)Hz", text):
         unit, digits = (1e3 if m[3] == "k" else 1e6), len(m[2].split(".")[1]) if "." in m[2] else 0
         clocks = [CLOCK_HZ] + ([60_000_000] if "60 MHz" in text[max(0, m.start() - 400):m.start()] else [])
         fits = []
@@ -237,7 +273,93 @@ def check_probe(text, out):
             exact = hz / int(m[1]) / ticks / unit
             fits.append((abs(exact - float(m[2])) <= 0.51 * 10 ** -digits, f"{ticks} ticks a period at {hz // 1_000_000} MHz give {exact:.{digits + 1}f}"))
         f = Found(PROBE, text, m.start(2), float(m[2]), f"CLKDIV {m[1]} ({m[2]} {m[3]}Hz)")
-        out.append(f.settle("checked" if any(ok for ok, _ in fits) else "DRIFT", next((d for ok, d in fits if ok), fits[0][1])))
+        if any(ok for ok, _ in fits):
+            f.settle("not checked", next(d for ok, d in fits if ok) + ", so the two fit; that the program takes that many ticks is not worked out")
+        else:
+            f.settle("DRIFT", fits[0][1] + ": no whole number of ticks gives this rate")
+        out.append(f)
+
+
+# ---- the probe: wrong versions of a program, made and caught
+
+# Counts of wrong versions in the probe that are not what run.py makes today: (where, the number the sentence
+# gives). The programs have no list in passes/ yet, and the right numbers need the versions run, which is what
+# gives a program its list. Any other count that run.py does not make is an error, and so is an entry here whose
+# sentence is gone or has become right.
+STALE = {
+    ("row 2", 20), ("row 7", 25), ("row 8", 34), ("row 9", 28), ("row 15", 29), ("row 16", 30), ("row 17", 20),     # far from today's: counted before run.py's rules
+    ("row 11", 387), ("row 34", 111), ("row 35", 150), ("row 44", 50), ("row 47", 72), ("row 48", 54), ("row 51", 253),  # off by one to three
+}
+
+CAUGHT = re.compile(rf"\b({NUM}|all|none)(?:\s+(?:are|were))?\s+caught\b(?:\s+and\s+({NUM}|{'|'.join(SMALL)})\b)?")
+MADE = re.compile(rf"\b({NUM})\s+(?:(?:broken|wrong)\s+)?versions\b")
+MORE = re.compile(rf"\b({NUM})\s+of\s+the\s+[a-z]+\b")
+
+
+def check_versions(text, rows, notes, spans, out):
+    """Every sentence that says how many wrong versions were caught: "N versions ..., M caught and K", "N broken
+    versions all caught", "Of N versions ... M are caught", "N of the receiver, M caught and K". A number before
+    "caught" with no count of versions before it, and a count of versions with no word of how many were caught,
+    are errors: the wording is one this script cannot read."""
+    def programs_at(where):
+        for n, (at, line) in rows.items():
+            if at <= where < at + len(line):
+                return f"row {n}", row_programs(n, rows, notes)
+        for start, end, numbers in spans:
+            if start <= where < end:
+                return "note " + ", ".join(map(str, numbers)), set().union(*(row_programs(n, rows, notes) for n in numbers if n in rows))
+        return f"line {text.count(chr(10), 0, where) + 1}", set()
+
+    used, end = set(), 0
+    for c in CAUGHT.finditer(text):
+        start = max([end, c.start() - 400] + [text.rfind(mark, 0, c.start()) + 1 for mark in ";|"])
+        clause = text[start:c.start()]
+        end = c.end()
+        counts = list(MADE.finditer(clause))[-1:]
+        counts += list(MORE.finditer(clause, counts[0].end())) if counts else list(MORE.finditer(clause))[-1:]
+        if not counts:
+            where, _ = programs_at(c.start(1))
+            out.append(Found(PROBE, text, c.start(1), 0, f"{where}: {' '.join(c[0].split())}")
+                       .settle("unknown", "no count of versions stands before it in a wording this script reads"))
+            continue
+        used |= {start + m.start(1) for m in counts}
+        total = sum(number(m[1]) for m in counts)
+        caught = total if c[1] == "all" else 0 if c[1] == "none" else number(c[1])
+        rest = number(c[2]) if c[2] else None
+        where, programs = programs_at(start + counts[0].start(1))
+        f = Found(PROBE, text, start + counts[0].start(1), total, f"{where}: {total} wrong versions, {caught} caught, {total - caught} passing")
+        f.places = [(start + m.start(1), start + m.end(1)) for m in counts] + [c.span(1)] + ([c.span(2)] if c[2] else [])
+        out.append(f)
+        if caught > total or (rest is not None and total != caught + rest):
+            f.settle("DRIFT", "made is not caught plus passing")
+            continue
+        makes = ", ".join(f"{len(made(p))} of {p}.s" for p in sorted(programs))
+        fits = [s for k in range(1, len(programs) + 1) for s in combinations(sorted(programs), k) if sum(len(made(p)) for p in s) == total]
+        with_list = [s for s in fits if all(passing(p) is not None for p in s)]
+        wants = {sum(len(passing(p)) for p in s) for s in with_list}
+        if not programs:
+            f.settle("unknown", "no row or note says which program this is about")
+        elif with_list and total - caught in wants:
+            s = next(s for s in with_list if sum(len(passing(p)) for p in s) == total - caught)
+            f.settle("checked", ", ".join(f"passes/{p}.txt" for p in s) + f" lists {total - caught} that pass, so {caught} are caught")
+        elif with_list and len(with_list) == len(fits):
+            f.settle("DRIFT", " or ".join(", ".join(f"passes/{p}.txt" for p in s) + f" lists {sum(len(passing(p)) for p in s)} that pass" for s in with_list))
+        elif fits:
+            without = sorted({p for s in fits for p in s if passing(p) is None})
+            f.settle("not checked", "no list in passes/ for " + ", ".join(without) + "; the sum and the number made are right")
+        elif (where, total) in STALE:
+            f.stale = (where, total)
+            f.settle("not checked", f"known to be out of date: run.py makes {makes} today, and the right numbers need those versions run")
+        else:
+            f.settle("DRIFT", f"run.py makes {makes}")
+    for entry in sorted(STALE - {getattr(f, "stale", None) for f in out}):
+        out.append(Found(PROBE, text, 0, entry[1], f"STALE: {entry[0]}, {entry[1]} versions")
+                   .settle("DRIFT", "no sentence is out of date in this way any more: take the entry out"))
+    for m in MADE.finditer(text):
+        if m.start(1) not in used:
+            where, _ = programs_at(m.start(1))
+            out.append(Found(PROBE, text, m.start(1), number(m[1]), f"{where}: {' '.join(m[0].split())}")
+                       .settle("unknown", "a count of versions with no word of how many were caught in a wording this script reads"))
 
 
 # A size in the probe that stands without its program's name: (words near it, the programs it is the size of, or
@@ -258,7 +380,7 @@ RULES_WORDS = {
 # ---- every scanned file: a program named with its size
 
 def check_named(file, text, out):
-    for m in re.finditer(r"programs/(\w+)\.s`?(?:,| \(| fills both pages,)\s+(\d+) words", text):
+    for m in re.finditer(r"programs/(\w+)\.s`?(?:,| \(| fills both pages,)\s+(\d+)\s+words", text):
         if words(m[1]) is None:
             continue
         f = Found(file, text, m.start(2), int(m[2]), f"programs/{m[1]}.s, {m[2]} words")
@@ -356,19 +478,32 @@ def check(given=None):
             check_named(file, text, out)
             if file.endswith(".s"):
                 check_header(file, text, out)
-            else:
-                for m in re.finditer(r"(\d+) words", text):
-                    if not any(f.file == file and f.at == m.start(1) for f in out):
-                        f = Found(file, text, m.start(1), int(m[1]), text[max(text.rfind("\n", 0, m.start()) + 1, m.start() - 40):m.end()].strip())
-                        memory = int(m[1]) == isa.DEPTH
-                        out.append(f.settle("checked" if memory else "unknown", "the size of the program memory" if memory else "no rule says what this is the size of"))
+            for where, says in sizes(text):
+                if any(f.file == file and f.at == where for f in out):
+                    continue
+                f = Found(file, text, where, says, near(text, where))
+                out.append(f)
+                own = words(Path(file).stem) if file.endswith(".s") else None
+                marks = [why for (name, mark), why in NOT_CHECKED_WORDS.items() if name == file and mark in text[max(0, where - 60):where + 40]]
+                if file.endswith(".s") and ";" not in text[text.rfind("\n", 0, where) + 1:where]:
+                    f.settle("unknown", "a size outside a comment")
+                elif own == says:
+                    f.settle("checked", f"the assembler gives {own} for this program")
+                elif marks:
+                    f.settle("not checked", marks[0])
+                elif the_memory(text, where, says) if file.endswith(".s") else says == isa.DEPTH:
+                    f.settle("checked", "the size of the program memory")
+                elif own is not None:
+                    f.settle("DRIFT", f"the assembler gives {own} for this program")
+                else:
+                    f.settle("unknown", "no rule says what this is the size of")
         if file == "verification/wrong-programs/README.md":
             check_wrong_programs(file, text, out)
         if file == "verification/wrong-edits/README.md":
             check_wrong_edits(file, text, out)
     probe = all_texts.get(PROBE, "")
     for (file, mark), why in NOT_CHECKED_WORDS.items():
-        if file == PROBE and mark not in probe:
+        if mark not in all_texts.get(file, ""):
             out.append(Found(file, probe, 0, 0, f'NOT_CHECKED_WORDS: "{mark}"').settle("DRIFT", "these words are no longer in the file: take the entry out"))
     return sorted(out, key=lambda f: (f.file, f.at))
 
