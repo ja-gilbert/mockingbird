@@ -15,10 +15,12 @@ needs one. Those of NOTHING have to be refused: the data wires of buses with a
 clock, noise, random bits, codes that nobody uses and protocols that the tool
 does not know. The tool is never told which of them a line is.
 
-    python -m mockingbird.lines SEED EACH known|nothing [file for every answer]
+    python -m mockingbird.lines SEED EACH known|nothing [file] [frame=CLOCKS]
 
 draws EACH lines of every function, names them, and prints how many answers
-were right, not named and wrong. docs/naming-a-signal.md has the tables.
+were right, not named and wrong; the file gets every answer. frame=1500 is a
+host that takes 1,500 clocks for a byte in place of the port's 196.
+docs/naming-a-signal.md has the tables and how an answer is judged.
 """
 import json
 import random
@@ -26,6 +28,7 @@ import sys
 import time
 from bisect import bisect_right
 from collections import Counter, deque
+from math import inf
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -153,16 +156,16 @@ def segment(line, clkdiv, begin=0, end=None, frame=FRAME):
         window *= 8
 
 
-def grab(line, end, most=4000, pieces=32, seconds=10, closing=True):
+def grab(line, end, most=4000, pieces=32, seconds=10, closing=True, frame=FRAME):
     """What a host gets from capture.s on this line -> a function from CLKDIV to pieces, for identify.search(). The line
     is played again for every call, up to clock end: the first seconds of it, 4000 bytes and 32 pieces at most. A piece
     ends where a byte was lost; the host starts the program again for the next one. closing: when nothing has come for
     515 ticks after the last byte, the host adds a LONG for the level that the line is still at; here that is read off
-    the line, which has not moved in the last 520 ticks."""
+    the line, which has not moved in the last 520 ticks. frame: the clocks from one frame of the host to the next."""
     def take(c):
         parts, at, n, stop = [], 0, 0, min(end, int(seconds * 50e6))
         while at is not None and at < stop and n < most and len(parts) < pieces:
-            got, at = segment(line, c, begin=at, end=stop)
+            got, at = segment(line, c, begin=at, end=stop, frame=frame)
             if got:
                 parts.append(got[:most - n])
                 n += len(parts[-1])
@@ -315,7 +318,34 @@ def frames(rng):
             feed += [(t, b) for b in f]
             t += 88 * (len(frame) + rng.randint(4, 20)) + 200
     tr = run("uart_tx_frames", feed, 400000, until=2000)
-    return scale(wire(tr, 0), c, rng), dict(family="UART", rate=HZ / 8 / c, format=fmt, use=what, program="uart_tx_frames")
+    return scale(wire(tr, 0), c, rng), dict(family="UART", rate=HZ / 8 / c, format=fmt, same=("8N1",), use=what,
+                                            program="uart_tx_frames")
+
+
+ANY = ["5N1", "6N1", "7N1", "7N2", "7E1", "7O1", "7E2", "7O2", "8N1", "8N2", "8E1", "8O1", "8E2", "8O2", "9N1"]
+
+
+def uart_any(rng):
+    """A UART in any of 15 formats, drawn by hand: no program of the repository sends most of them. same: the format
+    with the other number of stop bits, where that is this same line (a second stop bit is a pause of one bit)."""
+    form = rng.choice(ANY)
+    data, parity, stops = int(form[0]), form[1], int(form[2])
+    T, n = round(HZ / rng.choice(BAUDS)), rng.randint(4, 120)
+    pause = rng.choice([lambda: 0, lambda: 0, lambda: 1, lambda: rng.randint(0, 3), lambda: rng.randint(1, 29),
+                        lambda: rng.randint(0, 200) if rng.random() < 0.2 else 0])
+    bytes_ = [rng.randrange(512) for _ in range(n)] if data == 9 else [b & (1 << data) - 1 for b in text(rng, n)]
+    bits, least = [1] * 40, inf
+    for byte in bytes_:
+        idle = pause()
+        least = min(least, idle)
+        value = [byte >> k & 1 for k in range(data)]
+        bits += [0, *value, *[sum(value) % 2 ^ (parity == "O")] * (parity != "N"), *[1] * (stops + idle)]
+    at, edges = rng.randrange(T), []
+    for length in nrz(bits + [1] * 40 + [0], T):
+        at += length
+        edges.append(at)
+    same = (form[:2] + "1",) if stops == 2 else (form[:2] + "2",) if least else ()
+    return Line(1, edges[:-1]), dict(family="UART", rate=HZ / T, format=form, same=same, program="none: drawn by hand")
 
 
 def ir_nec(rng):
@@ -889,7 +919,7 @@ def other_codes(rng):
 
 # The names of these functions are part of the seed of a line: a new name gives other lines.
 KNOWN = [uart, uart, frames, ir_nec, ir_pattern, ir_pattern, manch, dali_, cec_, can_, usb_, pd, ws, dht_, servo_, pwm_,
-         stepper_, onewire_, sent_, ps2_]
+         stepper_, onewire_, sent_, ps2_, uart_any]
 NOTHING = [bus_line, noise, random_bits, pulse_code, other_codes]
 
 
@@ -905,17 +935,24 @@ def repeats(line):
     return 50e6 / P if sum(abs(g - P) <= 0.02 * P + 1 for g in gaps) >= 0.9 * len(gaps) else None
 
 
-def format_right(got, true):
-    """8N1, 8E1 ... against what the tool said"""
-    if got.startswith("7N1, or 8N1"):
-        return true[:2] in ("7N", "8N")
-    return got[:2] == true[:2] and (len(got) > 3 or got[2] == true[2])
+def format_right(names, truth):
+    """Is the format that was sent, or one that is this same line with the other number of stop bits, among those that
+    the tool gave? Another number of data bits or another parity is not taken for it."""
+    return any(name in names for name in (truth["format"], *truth.get("same", ())))
+
+
+def shown(a):
+    """The rate that the answer prints: for a UART and for CAN the usual rate that it took the measured one for, if
+    it took one"""
+    return getattr(a.reading, "baud", None) or a.reading.rate
 
 
 def verdict(line, truth, a):
-    """Is the Answer a right for this line? -> right, not named or wrong, and a note. Wrong is another family, a rate
-    that is off by more than 2 %, or a UART format that is not the line's. A line that is no protocol and only repeats
-    may be called a clock, if the rate is right."""
+    """Is the Answer a right for this line? -> right, not named or wrong, and a note. Wrong is another family, a
+    printed rate that is off by more than 2 %, or a UART whose formats do not include the line's. A line that is no
+    protocol and only repeats may be called a clock, if the rate is right. A clock, a PWM signal and a servo signal are
+    taken for each other, and the note says so: the tool calls a PWM signal of 50 % a clock. For a PS/2 data line
+    "UART 8O1, or the data line of a PS/2 device" is right, and the note says so."""
     want, got = truth["family"], a.family
     rate = truth.get("rate")
     if got is None:
@@ -931,15 +968,16 @@ def verdict(line, truth, a):
         return "right", "" if want == got else f"{want} called {got}"
     if want is None:
         return "wrong", f"called {got}"
-    if want == "PS/2 data" and got == "UART" and "PS/2" in a.text:
-        return "right", "UART or PS/2 data"
-    if want != got:
+    either = want == "PS/2 data" and got == "UART" and "PS/2" in a.text
+    if want != got and not either:
         return "wrong", f"{want} called {got}"
-    if rate and a.reading.rate and abs(a.reading.rate / rate - 1) > 0.02:
-        return "wrong", f"rate {a.reading.rate:.5g} for {rate:.5g}"
-    if truth.get("format") and not format_right(a.reading.format, truth["format"]):
+    if rate and a.reading.rate and abs(shown(a) / rate - 1) > 0.02:
+        return "wrong", f"rate {shown(a):.5g} for {rate:.5g}"
+    if either:
+        return "right", "UART or PS/2 data"
+    if truth.get("format") and not format_right(a.reading.names, truth):
         return "wrong", f"{truth['format']} called {a.reading.format}"
-    return "right", ""
+    return "right", "" if len(getattr(a.reading, "names", ())) < 2 else "more than one format"
 
 
 def draw(seed, name, k):
@@ -948,12 +986,12 @@ def draw(seed, name, k):
 
 
 def one(job):
-    seed, name, k = job
+    seed, name, k, frame = (*job, FRAME)[:4]
     line, truth = draw(seed, name, k)
     row = dict(draw=name, k=k, truth={key: x for key, x in truth.items() if isinstance(x, (str, int, float, type(None)))})
     if len(line.edges) < 3:
         return dict(row, verdict="right", note="nothing moves", text="", bits=0, found=[])
-    a = identify.search(grab(line, line.edges[-1] + 200000))
+    a = identify.search(grab(line, line.edges[-1] + 200000, frame=frame))
     right, note = verdict(line, truth, a)
     return dict(row, verdict=right, note=note, family=a.family, text=a.text, bits=round(a.bits, 1), clkdiv=a.clkdiv,
                 found=[(r.family, round(r.bits, 1)) for r in a.found[:3]])
@@ -972,10 +1010,12 @@ def table(rows):
 
 
 def main(argv):
+    frame = next((int(x[6:]) for x in argv if x.startswith("frame=")), FRAME)
+    argv = [x for x in argv if not x.startswith("frame=")]
     if len(argv) not in (3, 4) or argv[2] not in ("known", "nothing"):
         sys.exit(__doc__)
     names = [f.__name__ for f in dict.fromkeys(KNOWN if argv[2] == "known" else NOTHING)]
-    jobs, began = [(argv[0], name, k) for name in names for k in range(int(argv[1]))], time.time()
+    jobs, began = [(argv[0], name, k, frame) for name in names for k in range(int(argv[1]))], time.time()
     with ProcessPoolExecutor() as pool:
         rows = list(pool.map(one, jobs, chunksize=4))
     if len(argv) == 4:

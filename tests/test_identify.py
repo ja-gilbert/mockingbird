@@ -314,7 +314,7 @@ def test_the_command_line(tmp_path):
 EACH_KNOWN, EACH_NOTHING = 8, 30
 KNOWN = {"1-Wire": [8, 0, 0], "CAN": [8, 0, 0], "CEC": [8, 0, 0], "DALI": [8, 0, 0], "DHT": [8, 0, 0], "Manchester": [7, 1, 0],
          "NEC": [8, 0, 0], "PS/2 data": [0, 4, 0], "PWM": [8, 0, 0], "Qi": [6, 0, 0], "RC-5": [2, 0, 0], "RC-6": [2, 0, 0],
-         "SENT": [8, 0, 0], "SIRC": [4, 0, 0], "UART": [16, 0, 0], "USB PD": [2, 0, 0], "USB low speed": [8, 0, 0],
+         "SENT": [8, 0, 0], "SIRC": [4, 0, 0], "UART": [22, 2, 0], "USB PD": [2, 0, 0], "USB low speed": [8, 0, 0],
          "WS2812": [8, 0, 0], "clock": [12, 0, 0], "servo": [8, 0, 0]}
 NOTHING = {"bus_line, clock": [4, 4, 0], "bus_line, to refuse": [22, 0, 0], "noise, to refuse": [30, 0, 0],
            "other_codes, to refuse": [30, 0, 0], "pulse_code, to refuse": [30, 0, 0], "random_bits, to refuse": [30, 0, 0]}
@@ -332,12 +332,14 @@ def table(functions, each):
 
 
 def test_the_table_of_lines_from_the_programs():
-    """Eight lines from each of the 18 kinds of lines.KNOWN: UARTs of many
+    """Eight lines from each of the 19 kinds of lines.KNOWN: UARTs of many
     rates and formats, remote controls, Manchester, DALI, CEC, CAN, USB,
-    Qi and USB PD, WS2812, DHT, servo, PWM, 1-Wire, SENT, PS/2. Right is
-    the family and its rate to 2 %, and for a UART a format that is the
-    line's. None is wrong here; the data line of PS/2 is not named in
-    any of its four, and one Manchester line is not."""
+    Qi and USB PD, WS2812, DHT, servo, PWM, 1-Wire, SENT, PS/2, and UARTs
+    drawn by hand in formats that no program sends. Right is the family,
+    the printed rate to 2 %, and for a UART that the line's format is
+    among those in the answer. None is wrong here; the data line of PS/2
+    is not named in any of its four, one Manchester line is not, and two
+    of the eight hand-drawn UARTs are not."""
     counts, wrong = table(lines.KNOWN, EACH_KNOWN)
     assert not wrong, wrong
     assert counts == KNOWN, counts
