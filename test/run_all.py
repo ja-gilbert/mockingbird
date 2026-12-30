@@ -34,7 +34,7 @@ REPO = TEST.parent
 GROUPS = ("python", "units", "chip", "long", "outside")
 OUTSIDE = ("swd", "jtag", "onewire", "eeprom")
 # Minutes on 4 cores. These suites start first, and no other takes more than 1.5. One that takes five times as long is stopped.
-SLOW = {"long random": 9, "units arty": 7, "outside onewire": 5, "outside jtag": 3, "outside swd": 3, "chip test": 2.5, "python test_ps2_tx": 2.5, "long promises": 2}
+SLOW = {"long random": 9, "units arty": 7, "python test_two_writers": 6, "outside onewire": 5, "outside jtag": 3, "outside swd": 3, "chip test": 2.5, "python test_ps2_tx": 2.5, "long promises": 2}
 
 
 def suites():
