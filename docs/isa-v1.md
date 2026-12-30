@@ -16,8 +16,9 @@ page grows into the full version 1 spec later.
 
 The host frame format is unchanged. Two instructions are new: CRC and JMPF.
 
-Host commands 5 and 7 stay reserved and are ignored: there is no PEEK. 6 is
-CFG2, see "CRC of 32 bits". The frame still returns ID, status and rx_head.
+Host command 5 is PEEK, see "Reading the program memory back", and 6 is
+CFG2, see "CRC of 32 bits". 7 stays reserved and is ignored. Every frame but
+a PEEK frame still returns ID, status and rx_head.
 
 ## Config registers
 
@@ -357,7 +358,8 @@ each engine has one memory macro of the process,
   memory. The macro has no reset pin. Until its program is loaded, an
   engine is kept stopped.
 - **The macro's one port** reads or writes one word in a clock. The chip
-  writes in the clock of a PROG word and reads in every other clock.
+  writes in the clock of a PROG word and reads in every other clock: at
+  PTR in the clock of a PEEK, at fetch in the others.
 
 Two rules join "What src/engine.v expects of its ports":
 
@@ -369,9 +371,10 @@ Two rules join "What src/engine.v expects of its ports":
 - **instr** is the word the memory read at the last clock edge. The memory
   reads at fetch in every clock in which the host does not use it, so in
   every clock in which an instruction can execute, instr is the word at
-  pc. In the clock after a PROG word instr is undefined; the engine is
-  stopped in that clock, because a PROG word is written only with RUN = 0
-  and RUN is set by a later frame.
+  pc. In the clock after a PROG word instr is undefined, and in the clock
+  after a PEEK it is the word that was read back; the engine is stopped in
+  that clock, because a word is written or read back only with RUN = 0 and
+  RUN is set by a later frame.
 
 ## The last word
 
@@ -433,8 +436,10 @@ and a host that use 16 bits or less see no difference.
   0x04C11DB7, of Ethernet: POLY 0x8320, POLYH 0xEDB8.
 - **CFG2, host command 6.** The frame is that of CFG, with a second bank of
   eight registers for each engine. Register 0 of it is POLYH, 16 bits, 0
-  after reset, written at any time, unchanged by CLR. Registers 1 to 7 of
-  the bank are reserved and a write to them is ignored.
+  after reset, written at any time, unchanged by CLR. Register 7 of
+  engine 0's bank is FALLBACK, see "Engine 0 without its macro". Registers
+  1 to 6, and register 7 of the other engines, are reserved and a write to
+  them is ignored.
 - **A write to POLY clears POLYH.** So a host that knows only POLY always
   gets a CRC of 16 bits or less. For a wider one, write POLY first and
   POLYH after it. A write to POLYH leaves POLY alone.
@@ -463,8 +468,84 @@ in flip-flops, up to the tag chip-v1.
 
 - **A host tells the two chips apart by it,** and their FPGA builds too.
   With 0x4D it has 64 words, a 16-bit CRC and no host command 6. With 0x6D
-  it has what the sections of 2026-12-29 describe.
+  it has what the sections of 2026-12-29 and 2026-12-30 describe.
 - **Only bit 5 differs.** Bit 7 stays 0, so MISO is low in the first bit of
   a frame, and the byte has as many changes of level as before, which the
   test of MISO's timing counts on. A host that reads the byte one bit early
   sees 0xDA, where it saw 0x9A.
+
+## Reading the program memory back
+
+Added 2026-12-30 (docs/decisions.md). Host command 5 is PEEK: the host
+reads the words of a stopped engine's memory macro, so it can check what it
+loaded before it starts an engine.
+
+- **The read-back register** is 16 bits, one for the whole chip, 0 after
+  reset. Nothing but a PEEK and reset changes it.
+- **A PEEK to a stopped engine** reads the word at that engine's PTR from
+  its macro at the command edge, and PTR + 1 follows as for a PROG word,
+  wrapping at 256. The word is in the read-back register no later than
+  four clocks after the command edge. The reg and data fields of the frame
+  are ignored.
+- **A PEEK to a running engine** reads nothing: PTR and the read-back
+  register stay, and the engine goes on executing its program word for
+  word, at its speed.
+- **The reply of a PEEK frame** carries the read-back register in place of
+  status and rx_head: ID, then bits 15:8, then bits 7:0. It is the
+  register as it stands at the clock in which other frames take the status
+  (edge 3 of the 8th bit), so it holds the word of the PEEK before this
+  one. That goes for every frame with command 5, whichever engine it names
+  and whether that engine runs. A frame that is cut off after its 8th bit
+  still returns it, and reads nothing.
+- **N words take N + 1 frames:** write PTR, send N + 1 PEEK frames and
+  drop the first reply. The last frame reads word PTR + N as well, and
+  that word stays in the register. The fastest frames of "Host port
+  timing" leave 67 clocks between one command edge and the next reply
+  latch.
+- **A PEEK frame returns no status,** and the push and pop flags of its
+  latch are not used.
+- **A word never written** reads back undefined, as it would execute.
+- **The engine afterwards.** A PEEK changes nothing in the memory and
+  nothing in the engine. The rule of "Program memory of 256 words" holds
+  after it: an engine started by the next frame executes the word at PC.
+- **Reset** clears the register, also when it comes in the clocks between
+  a PEEK's command edge and the word's arrival.
+
+## Engine 0 without its macro
+
+Added 2026-12-30 (docs/decisions.md). Engine 0 keeps a second copy of its
+words 0 to 31, the first page, in flip-flops, and the host can tell it to
+execute from that copy. The memory macro is new to this process's shuttles;
+if the macros of a chip do not work, engine 0 still runs every program that
+stays in one page.
+
+- **Two copies.** A PROG word to engine 0 with PTR below 32 is written to
+  the macro and to the flip-flop copy, whatever FALLBACK is. With PTR at 32
+  or above it is written to the macro alone. Like the macro, the copy has
+  no reset, a word never written is undefined, and a PROG word at the
+  first reset edge is still written to both ("Reset").
+- **FALLBACK** is bit 0 of register 7 of engine 0's second bank (host
+  command 6, CFG2). It is 0 after reset and unchanged by CLR. A write
+  takes effect only while engine 0 is stopped (RUN = 0 at the command
+  edge); a write to a running engine 0 is ignored. Bits 15:1 are ignored.
+  Engines 1 to 3 have no copy and no such bit.
+- **With FALLBACK = 1** the word engine 0 executes at PC is the word of
+  the copy at PC bits 4:0. PC, START, LAST, PTR and the target of JMPF are
+  8 bits as always, so each of the seven pages above the first shows the
+  copy once more. A program whose PC stays in the first page runs clock for
+  clock as it runs from the macro. One that runs on past word 31 does not:
+  from the macro it goes on to word 32, from the copy it is at the copy's
+  first word again. LAST = 31 makes both go back to word 0.
+- **Nothing of the macro is used then.** With FALLBACK = 1, no pin, status
+  bit, FIFO byte or reply of engine 0 depends on what its macro puts out,
+  except the reply of a PEEK.
+- **A word loaded where PC stands** is the one executed, as with the
+  macro.
+- **PEEK reads the macro,** whatever FALLBACK is. That is the check: load
+  engine 0, read it back, and if the words are wrong, set FALLBACK: the
+  copy holds the program already. The host decides; the chip does not
+  test its macros.
+- **The other engines** have no second copy. An engine whose macro reads
+  back wrong is left stopped.
+- **The assembler** has no word for FALLBACK: it says something about one
+  chip, not about a program. `isa.FALLBACK_REG` is the register's number.

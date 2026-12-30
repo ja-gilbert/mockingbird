@@ -34,6 +34,11 @@ CRC_WIDTH = 32
 CFG = {"CLKDIV": 0, "CTRL": 1, "START": 2, "SHIFT": 3, "JMPPIN": 4, "PTR": 5, "LINK": 6, "POLY": 7}
 # The second bank, host CFG2 command reg field: docs/isa-v1.md, "CRC of 32 bits"
 CFG2 = {"POLYH": 0}
+# Register 7 of the second bank, engine 0 only: bit 0 is FALLBACK. It is the
+# host's word about a chip, not a program's, so the assembler has no name for
+# it: docs/isa-v1.md, "Engine 0 without its macro"
+FALLBACK_REG = 7
+FALLBACK_WORDS = 32     # engine 0's second copy of words 0 to 31, in flip-flops
 LAST_DEFAULT = 63       # START bits 15:8 are LAST, the last word of the program; 0 there means this
 CTRL_RUN = 1
 CTRL_CLR = 2

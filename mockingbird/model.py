@@ -46,6 +46,8 @@ class Engine:
     def __init__(self, pins):
         self.pins = pins
         self.mem = [0] * isa.DEPTH
+        self.ff = [0] * isa.FALLBACK_WORDS  # engine 0 only: words 0 to 31 a second time, in flip-flops
+        self.fallback = False             # engine 0 only: execute from ff, not from mem
         self.clkdiv = 0
         self.run = False
         self.start = 0
@@ -75,7 +77,19 @@ class Engine:
         if self.run:                      # loading needs RUN = 0; ignored otherwise
             return
         self.mem[self.ptr] = word & 0xFFFF
+        if self.index == 0 and self.ptr < isa.FALLBACK_WORDS:
+            self.ff[self.ptr] = word & 0xFFFF     # both copies, whatever FALLBACK is
         self.ptr = (self.ptr + 1) % isa.DEPTH
+
+    def host_peek(self):
+        """Host command 5 to this engine. -> the word for the chip's read-back
+        register, or None when the engine runs: then nothing is read and PTR stays.
+        It is always the memory macro that is read, in fallback too."""
+        if self.run:
+            return None
+        word = self.mem[self.ptr]
+        self.ptr = (self.ptr + 1) % isa.DEPTH
+        return word
 
     def host_cfg(self, reg, val):
         val &= 0xFFFF
@@ -106,6 +120,8 @@ class Engine:
         """Host command 6: the second bank of config registers."""
         if reg == isa.CFG2["POLYH"]:
             self.poly = ((val & 0xFFFF) << 16) | (self.poly & 0xFFFF)
+        elif reg == isa.FALLBACK_REG and self.index == 0 and not self.run:
+            self.fallback = bool(val & 1) # engine 0, and only while it is stopped
 
     def tx_linked(self):
         """This engine's TX FIFO is fed by a link, so it is closed to the host."""
@@ -136,6 +152,13 @@ class Engine:
                 | (self.rx_ovf and isa.ST_RX_OVF))
 
     # ---- engine side
+    def word_at_pc(self):
+        """The instruction at PC: from the macro, or in fallback from the
+        flip-flop copy, which PC's low six bits address."""
+        if self.fallback:
+            return self.ff[self.pc % isa.FALLBACK_WORDS]
+        return self.mem[self.pc]
+
     def clock(self, inp):
         """One core clock edge; inp is the synchronized input vector."""
         if not self.run:
@@ -148,7 +171,7 @@ class Engine:
         if self.delay:
             self.delay -= 1
             return
-        word = self.mem[self.pc]
+        word = self.word_at_pc()
         done = self._exec(word, inp)
         self.stalled = not done
         if done:
@@ -258,6 +281,24 @@ class Chip:
         for i, e in enumerate(self.engines):
             e.index, e.peers = i, self.engines
         self.trace = []  # (out, oe) after every clock
+        self.peeked = 0  # the read-back register: one for the chip, 0 after reset
+
+    def peek(self, eng=0):
+        """Host command 5 (PEEK) at its command edge. The word it reads is in
+        .peeked afterwards, which the reply of the next command 5 frame carries."""
+        word = self.engines[eng].host_peek()
+        if word is not None:
+            self.peeked = word
+
+    def read_back(self, eng, addr, n):
+        """n words from addr on, as a host reads them: PTR, then n + 1 PEEK
+        frames, each reply carrying the word of the frame before it."""
+        self.engines[eng].host_cfg(isa.CFG["PTR"], addr)
+        got = []
+        for _ in range(n + 1):
+            got.append(self.peeked)       # the reply is latched before this frame's own read
+            self.peek(eng)
+        return got[1:]
 
     def set_input(self, idx, val):
         self.pins.set_input(idx, val)
