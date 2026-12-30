@@ -9,6 +9,35 @@ names its sentences by the numbers below. For a sentence with a `?`, "Sentences
 made exact" at the end of docs/isa-v1.md says which reading holds. Lines of
 docs/info.md are those of c12d17c, before its list of blocks was changed.
 
+What the session had seen. Besides the three documents it was given, for the
+mechanics of a bench, test/tb.v, test/Makefile and the class in test/test.py
+that sends a host frame. The headers of the test files say only that the
+existing tests were not opened; they are frozen and cannot name these three.
+It had also seen short notes of the project on earlier checks of the chip,
+which said that those had found no fault, and nothing on how the RTL works.
+That it opened nothing else rests on the instruction it was given and on its
+own list of the files it opened, which is not in the repository.
+
+Frozen means that test/test_spec_only_chip.py, test/spec_bench.py,
+test/spec_chip.py and test/spec_dry_run.py are unchanged since before their
+first run on the RTL. They are the tests of the chip of the tag chip-v1, whose
+ID byte is 0x4D, and every test checks that byte: on a later chip with another
+ID all of them fail as they stand, and tests that follow its spec are no longer
+these. tests/test_spec_only_frozen.py fails when one of the four changes. Their
+sha256:
+
+    2a41baa01b48b90522bb338c5ec639e0053739e8887cd58ef7b718a24193aae8  test_spec_only_chip.py
+    68828551d26ca4420bd8e3ccb9d12c742cac58a9e15ce9300e0e590df2f8044d  spec_bench.py
+    8be9b534a69d08a36c67481c63ffdcdc3950f36a08a16688d198d05b0389ae9e  spec_chip.py
+    b29c9165107ab1fa2aaa1247a8a642f3d596fe4357656cd750ba718305c04f3c  spec_dry_run.py
+
+Two sentences of "Sentences made exact" had no test among the 81: what MISO
+shows on clocks beyond 24 (reading 11 below, "Not tested") and the 9th bit of a
+reply when SCK is high for 1 clock (reading 7; the test leaves that bit out).
+Both were written with the RTL open. test/test_spec_only_added.py holds them
+since 12-29, and was written with the RTL open too. In that 9th bit the second
+model has a 1 where the chip has a 0: when it was frozen, the page did not say.
+
 One row for each sentence that promises something a host or a wire can see:
 pins, timing, registers, FIFOs, links, the CRC register, the host port.
 `v0:35` is line 35 of docs/isa-v0.md, `v1` is docs/isa-v1.md, `info` is
@@ -245,7 +274,7 @@ the bit in question (v1:113), and edges are counted from there.
 | X8 | v1:268 | "is config register 7: 16 bits for each engine, 0 after reset, written at any time like LINK. CLR does not change it." | same |
 | X9 | v1:275 | "ONES puts a 1 into every bit from bit 0 up to the highest set bit of POLY and a 0 into the bits above it" ... "With POLY = 0, ONES loads 0." | every width |
 | X10 | v1:281 | "CRC[0] is the first bit of the CRC to send, CRC[1] the second, and so on" | the bits on the line |
-| X11 | v1:283 | "6, CRCL, is CRC[7:0] and 7, CRCH, is CRC[15:8]. Copy, invert and bit reverse work on them as on any source." | same |
+| X11 | v1:283 | "6, CRCL, is CRC[7:0] and 7, CRCH, is CRC[15:8]. Copy, invert and bit reverse work on them as on any source. Source 5 stays reserved, and 6 and 7 as a destination do nothing, like 4 and 5." | same; MOV to 6 or 7 changes nothing |
 | X12 | v1:287 | "`MOV OSR, CRCL` with OUT_RIGHT = 1, or `MOV OSR, ::CRCL` with OUT_RIGHT = 0, puts the next eight bits of the CRC into OSR in the order OUT sends them." | a CRC sent by the recipe |
 | X13 | v1:290 | "A loop that sends data with `CRC OSR` before each OUT can send the CRC as it is without change" | same |
 | X14 | v1:295 | "A CRC sent as it is leaves 0 in the register. One that is sent inverted leaves a fixed value: 0xB001 for USB's CRC16, 0x06 for its CRC5." | a receiver |

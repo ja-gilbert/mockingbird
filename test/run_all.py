@@ -52,8 +52,10 @@ def suites():
         # the random chip test with three seeds, the model compared on every clock
         "long random": "make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=12,4,3",
         "long promises": "make COCOTB_TEST_MODULES=test_promises_long",
-        # the chip against tests written from the spec alone, by a session that had not seen the RTL, the model or the other tests
+        # the chip against tests written from the spec alone, by a session that had not seen the RTL or the model; what
+        # it had seen is at the top of docs/promises.md. The second suite is two tests added after it had read the RTL
         "long spec": "make COCOTB_TEST_MODULES=test_spec_only_chip",
+        "long spec added": "make COCOTB_TEST_MODULES=test_spec_only_added",
         # against Verilog from outside the project: test/opendap/, test/hazard3/, test/sockit_owm/ and Microchip's 24LC256.
         # That one is not in the repository: without it the bench builds and its tests are skipped
         **{f"outside {unit}": f"make UNIT={unit}" for unit in units if unit in OUTSIDE},
