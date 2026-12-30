@@ -25,7 +25,8 @@ receiver, an SPI master and an I2C master with clock stretching.
   divided by a 16-bit CLKDIV. State: a 6-bit program counter, two 8-bit
   scratch registers X and Y, an output shift register OSR, an input shift
   register ISR and a 16-bit CRC register.
-- **Program memory.** 64 words of 16 bits, written by the host.
+- **Program memory.** 256 words of 16 bits for each engine, written by the
+  host.
 - **FIFOs.** Sixteen bytes each way between host and engine.
 - **Pin registers.** The engine reads all 16 inputs through two-flop
   synchronizers. It writes output levels on `uo[0..6]` and `uio[0..7]`, and

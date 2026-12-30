@@ -7,9 +7,9 @@ what does not, and why.
 
 *Note, 2026-12-17.* This page stays as measured on the version 0 chip. The
 chip has changed since in resources that the table "What the chip gives"
-lists, among them 64 words of program memory and 16-byte FIFOs (gaps C and
-A). `docs/isa-v1.md` has the changes. The figures on this page have not been
-measured again.
+lists, among them the size of the program memory and of the FIFOs (gaps C
+and A). `docs/isa-v1.md` has the changes. The figures on this page have not
+been measured again.
 
 *Note, 2026-12-18.* Rows 16 (I2C target) and 17 (MDIO) were added on the
 version 1 chip. Claude wrote their programs and tests at my request; see

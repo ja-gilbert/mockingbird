@@ -95,7 +95,7 @@ a side effect is a difference too. A field that should play no part, such as
 CLKDIV in an instruction, holds an object that stops the proof when the code
 touches it.
 
-**Taking the chip apart.** Four engines with 64 words each, eight FIFOs and
+**Taking the chip apart.** Four engines with 256 words each, eight FIFOs and
 every instruction in one question would be too much for any solver. So the
 chip is proven in parts. The part `clock`, for example, does not run
 instructions. It lets each engine do anything an engine can do to the pins
