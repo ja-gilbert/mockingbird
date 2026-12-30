@@ -2659,6 +2659,57 @@
   changes what the comparison sees, until the new result is read and
   committed.
 
+## 12-28-2026 (chip tests written from the spec alone)
+
+- **81 more chip tests by Claude, written from docs/isa-v0.md, docs/isa-v1.md
+  and docs/info.md.** Until they were done, the session that wrote them had not
+  opened the RTL, the model, the proofs or the other tests, except test/tb.v,
+  test/Makefile and the class in test/test.py that sends a host frame. The
+  proofs left one thing open: that the model and the RTL share a misreading of
+  the spec. These tests are a second reading of it.
+- **All 81 passed the first time they ran on src/.** The files were frozen and
+  their hashes written down before that run, and they are here as they were
+  then: test/test_spec_only_chip.py and its bench, test/spec_bench.py. They use
+  the pins only. They are the tests of the chip of the tag chip-v1: every test
+  checks the ID byte 0x4D, so a later chip with another ID needs changed tests,
+  which are then no longer these. tests/test_spec_only_frozen.py holds the four
+  files to their hashes, which are at the top of docs/promises.md.
+- **What they hold.** docs/promises.md splits the three documents into 178
+  promises about pins, clock edges, registers, FIFOs, links, the CRC register
+  and the host port. Each has a test, with values worked out from the text. One
+  test runs random programs on the chip beside a second model,
+  test/spec_chip.py, which is written from the same text.
+- **No sentence was wrong, and 15 were unclear.** For 13 of them the tests had
+  to take one of two readings, and the chip has the same one every time. A new
+  section at the end of docs/isa-v1.md, "Sentences made exact", gives each its
+  one meaning. docs/info.md spoke of one engine; now it says that there are four
+  and that they can be linked.
+- **Do they notice a fault?** Of 300 wrong edits to src/, drawn at random from
+  those that the other suites catch, these tests alone catch 296. The other 4
+  make no difference at the pins: 3 are proven harmless, and for 1 that is
+  Claude's reading of the RTL. They also catch one of the 10 edits that no test
+  caught, a divider counter with a 17th bit. The ids and the result of each run
+  are in verification/spec-only/, with those of the broken second models.
+- **Cost.** 6 to 8 minutes of one core in the test job, up to 14 on a slow
+  machine, as a suite of its own, "long spec". The gate-level job does not run
+  them.
+- **Two tests came after the RTL was read.** Two sentences of "Sentences made
+  exact" had no test among the 81: that MISO is 0 on clocks beyond 24, and the
+  9th bit of a reply when SCK is high for 1 clock. Claude's review of the pull
+  request found that on 12-29, with two wrong edits that all 81 passed. Both
+  sentences were written with the RTL open, and so is
+  test/test_spec_only_added.py, which holds them and fails on both edits. In
+  that 9th bit the second model has a 1 and the chip a 0.
+- **Still not checked.** The writer is the same AI that wrote the spec pages,
+  the project's model and most of the other tests, so a misreading that all of
+  them share is not found by this. One session wrote the tests and the second
+  model, so a misreading of its own would be in both. That it had not seen the
+  chip rests on the instruction it was given and on its own list of the files
+  it opened, which is not in the repository. It had seen short notes on earlier
+  checks of the chip, which said that they had found no fault, though nothing on
+  how the RTL works. Left out: gate level, and in the random test CLKDIV writes
+  to a running engine and IN past pin 15.
+
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
 - **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing

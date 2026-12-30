@@ -332,3 +332,51 @@ it.
 
 A mode 0 host that rests SCK low between frames and changes MOSI on the
 falling edge keeps all three without doing anything for them.
+
+## Sentences made exact
+
+Added 2026-12-28 (docs/decisions.md). A session of Claude that had not seen the
+RTL wrote chip tests from version 0, this page and docs/info.md alone, and noted
+every sentence that can be read in more than one way or leaves something open.
+This is the reading that holds. The chip does all of this already: nothing here
+changes it.
+
+In version 0:
+
+- **Inputs 5..7** (Pins). "The live pin" is not a way round the synchronizer. An
+  engine reads CS, SCK and MOSI like any other input, two clocks late.
+- **STALLED** (Timing model). The bit is the outcome of the last execution
+  attempt. Between two ticks it stays 1, also when what the engine waits for has
+  come.
+- **Reading an output back** (Timing model). With no pin delays, a level written
+  at edge t to a uio pad that the chip drives is read by an instruction that
+  executes at edge t + 3 or later. On a board the delay of the pads comes on
+  top. uo_out cannot be read back: inputs 0..7 are ui_in.
+- **RUN = 0** (Timing model). The stopped engine changes nothing itself. The
+  host can still push and pop, links still move bytes, and other engines can
+  still write the same pins.
+- **Indices beyond 15** (Shift semantics). An OUT bit there goes nowhere, and an
+  IN bit from there is 0. OSR and ISR shift by n all the same.
+- **Bits without a use** (Config registers, Host port). Data bits that a config
+  register does not have are ignored. So are the fields that a command does not
+  use: reg outside CFG, data in STATUS and POP, data[15:8] in PUSH.
+- **Clocks beyond 24** (Host port). They change nothing, and MISO is 0 on them.
+- **"The final SCK falling edge is optional"** (Host port). SCK need not fall
+  before CS rises. It has to be low again 2 core clocks before the next fall of
+  CS, see "Rules for the host's pins".
+
+On this page:
+
+- **CLR of a link's source.** The byte at the head of the RX FIFO crosses in
+  that clock only if the destination TX FIFO has room, as in every other clock.
+  Otherwise it is lost with the rest.
+- **An SCK that is too short** (Host port timing). In RTL simulation, with SCK
+  low for 2 clocks the whole reply is one bit late. With SCK high for 1 clock
+  the ID is right, the 9th bit reads 0, and status and rx_head come one bit
+  late.
+- **CTRL "sets RUN"** (Host port timing). RUN takes the value of bit 0. A write
+  of CLR or CLR_OVF without bit 0 stops the engine.
+- **MISO "reads 0 while CS is high"** (Host port timing). MISO is 0 from two
+  clocks after the edge that first samples CS high until the next frame.
+- **A PROG word at the reset edge** (Reset). It is written if the engine is
+  stopped, like every PROG word.

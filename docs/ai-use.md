@@ -1149,6 +1149,35 @@ docs/decisions.md.
 Totals: 18 new Python tests. 2,331 Python, 63 engine and FIFO and 120 chip
 tests pass.
 
+Later the same day, chip tests by a session that had not seen the chip. Claude
+had proposed tests written from the spec alone, because the model and the RTL
+could share a misreading of it, and I said yes. A cloud session got
+docs/isa-v0.md, docs/isa-v1.md and docs/info.md, and for the mechanics of a
+bench test/tb.v, test/Makefile and the class in test/test.py that sends a host
+frame. It was told to open nothing else until its tests were done, and it kept a
+list of every file it opened. It had also seen short notes of the project on
+earlier checks of the chip, which said that they had found no fault.
+
+From the text it wrote the list of promises in docs/promises.md, a second model
+of the chip (test/spec_chip.py), a bench (test/spec_bench.py,
+test/spec_dry_run.py) and the 81 tests. It tried the tests on the second model
+and on 942 broken versions of it. Then it froze the files, wrote down their
+hashes and ran the tests on src/. Only after that did it read the RTL, to see
+what the chip does with the 15 sentences that were unclear, and ran the tests on
+300 of the wrong edits in verification/wrong-edits. It wrote the section
+"Sentences made exact" in docs/isa-v1.md, the list of blocks in docs/info.md and
+the line in test/run_all.py.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request. On 12-29 a second session of Claude reviewed it. It found two sentences
+of the new section without a test, and that the texts did not say the same
+about what the writer had seen. Claude then added test/test_spec_only_added.py
+(two tests, written after the RTL had been read), tests/test_spec_only_frozen.py
+and the records of the runs in verification/spec-only/, and corrected the texts.
+
+Totals: 83 new chip tests, in the long run. 2,336 Python, 63 engine and FIFO,
+120 chip and 89 long tests pass, and so do the benches against outside models.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
