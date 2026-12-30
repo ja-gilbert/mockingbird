@@ -871,24 +871,24 @@ after the first.
 `programs/ps2_tx.s`, 32 words, added on 12-27 by Claude, is host to device. The
 host pushes a byte. The program holds CLK low for 115 us, pulls DAT low, which
 is the start bit, lets CLK go and then follows the device's clock: it puts each
-bit on DAT one to two ticks after a falling edge, and the device takes it at
-the rising edge. Both wires are open drain on two bidirectional pads, through
-the direction bits. The parity bit is made in the engine: after each rising
-edge JMP PIN reads DAT back through the pad, and X is inverted for every 1, so
-X is 0 after an even number of ones, where odd parity sends a 1. After the stop
-bit the program reads the device's acknowledge and pushes 0x00 or 0x01, so the
-host learns of a device that did not take the byte. tests/test_ps2_tx.py runs
-it against a device by Claude (mockingbird/ps2.py, checked on a host written
-out by hand) that clocks, takes the bits at its rising edges and reports a
-request shorter than 100 us or a DAT that moves while CLK is high: all 256
-bytes, the four corners of the clock with the device starting 100 us and 1 ms
-after the request, a device that does not acknowledge, and no device. Measured
-at CLKDIV 50 over all 50 alignments: DAT moves 52 to 151 clocks after a falling
-edge, which leaves the fastest device 26.98 us before it takes the bit. The
-program works from CLKDIV 44 to 361, with every alignment of all four corners
-run once at both ends: below, the request is shorter than 100 us; above, the
-first bit is late for a device that starts 100 us after the request. The
-shortfalls, each stated by a test. The program waits for the device's clock
+bit on DAT one to two ticks after a falling edge, the parity bit two to three,
+and the device takes it at the rising edge. Both wires are open drain on two
+bidirectional pads, through the direction bits. The parity bit is made in the
+engine: after each rising edge JMP PIN reads DAT back through the pad, and X is
+inverted for every 1, so X is 0 after an even number of ones, where odd parity
+sends a 1. After the stop bit the program reads the device's acknowledge and
+pushes 0x00 or 0x01, so the host learns of a device that did not take the byte.
+tests/test_ps2_tx.py runs it against a device by Claude (mockingbird/ps2.py,
+checked on a host written out by hand) that clocks, takes the bits at its rising
+edges and reports a request shorter than 100 us or a DAT that moves while CLK is
+high: all 256 bytes, the four corners of the clock with the device starting 100
+us and 1 ms after the request, a device that does not acknowledge, and no
+device. Measured at CLKDIV 50 over all 50 alignments: DAT moves 52 to 151 clocks
+after a falling edge, which leaves the fastest device 26.98 us before it takes
+the bit. The program works from CLKDIV 44 to 361, with every alignment of all
+four corners run once at both ends: below, the request is shorter than 100 us;
+above, the first bit is late for a device that starts 100 us after the request.
+The shortfalls, each stated by a test. The program waits for the device's clock
 with no time limit (gap D): with no device it stays in its WAIT with DAT held
 low until a CLR. And a receiver on the same wires hears the byte that is sent.
 Since 12-28 `programs/ps2_rx_parity.s` passes over the request, reads the byte
@@ -899,14 +899,13 @@ the start bit, in 10 of 25 places of the edge in the two programs' ticks, and
 then it has lost its place: it loses the first byte of the answer whenever it
 comes, and `programs/ps2_rx.s` pushes wrong bytes. So the host still has to CLR
 the receiver after each byte it sends; two tests show it with the CLR and
-without. (The header of `programs/ps2_tx.s` still gives the reason from before
-12-28, that the receiver counts the request as an edge.) On the RTL,
-test/test_coding_chip.py sends two bytes to the device, which acknowledges the
-first and not the second: the host pops 00 and 01, every pad is the model's on
-every clock, and sigrok's ps2 decoder reads the first byte from the wires with
-"Parity OK". To keep the gate-level run short the device there clocks at 10 us
-high and 10 us low, three times faster than the protocol allows. The device is
-Claude's own, and no keyboard or mouse has been on the wires.
+without. On the RTL, test/test_coding_chip.py sends two bytes to the device,
+which acknowledges the first and not the second: the host pops 00 and 01, every
+pad is the model's on every clock, and sigrok's ps2 decoder reads the first byte
+from the wires with "Parity OK". To keep the gate-level run short the device
+there clocks at 10 us high and 10 us low, three times faster than the protocol
+allows. The device is Claude's own, and no keyboard or mouse has been on the
+wires.
 
 *Note, 2026-12-22.* Until today row 9 rested on one test in
 `tests/test_probe.py`, in the model only: "The test sends three scan codes

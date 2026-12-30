@@ -10,9 +10,10 @@
 ; direction bit pulls the wire low. The program holds CLK low for 115 ticks
 ; (the request has to be at least 100 us), pulls DAT low, which is the start
 ; bit, and lets CLK go. The device then clocks. After each falling edge the
-; program puts the next bit on DAT, one to two ticks after the edge; the
-; device takes it at the rising edge. After the parity bit it lets DAT go
-; (the stop bit) and reads the acknowledge after the eleventh falling edge.
+; program puts the next bit on DAT, one to two ticks after the edge, the
+; parity bit two to three; the device takes it at the rising edge. After the
+; parity bit it lets DAT go (the stop bit) and reads the acknowledge after
+; the eleventh falling edge.
 ;
 ; Parity without an XOR: JMP PIN reads DAT back through the pad after each
 ; rising edge, and X is inverted for every 1, so X is 0 after an even number
@@ -22,9 +23,16 @@
 ; device, or one that stops clocking, it stays where it is, holding DAT if a
 ; 0 was on it, until a CLR. After a CLR it lets both wires go.
 ;
-; With a receiver on the same wires (ps2_rx_parity.s on another engine): it
-; counts the request as a clock edge and so loses its place in the frames.
-; CLR the receiver after each byte sent, before the device answers.
+; With a receiver on the same wires (ps2_rx.s or ps2_rx_parity.s on another
+; engine): it passes over the request, CLK low with DAT high, and reads the
+; byte sent as a frame. ps2_rx.s pushes it. ps2_rx_parity.s drops it at the
+; acknowledge, a 0 where the stop bit is, and then waits for an idle line:
+; an answer that begins within 1.2 ms after the acknowledge is lost. Either
+; can also lose its place. This program moves DAT one to two ticks after CLK
+; falls, where the receiver looks for the start bit, and a 1 for bit 0 is no
+; start bit to it. So CLR the receiver after each byte sent, before the
+; device answers.
+;
 ; A tick of 1 us at CLKDIV 50. Measured: CLKDIV 44 to 361 work. Below, the
 ; request is shorter than 100 us. Above, the first bit is late for a device
 ; that starts to clock 100 us after the request: the program lets CLK rise

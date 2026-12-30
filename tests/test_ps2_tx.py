@@ -275,9 +275,7 @@ def test_both_directions_on_one_pair_of_wires(clr, answer, want):
     1.2 ms, as its header says.
 
     With a CLR of the receiver after the host's byte, which the header of this
-    program asks for, it pops fa 1c. (The header still gives the reason from
-    before 12-28, that the receiver counts the request as a clock edge. The
-    CLR it asks for is still needed.) Shortfall: without the CLR it pops nothing
+    program asks for, it pops fa 1c. Shortfall: without the CLR it pops nothing
     when the answer's start bit comes 1.18 ms after the acknowledge, and fa 1c
     when it comes 1.38 ms after it. The receiver has not lost its place here:
     it counted the edges right and is waiting. The next test has a byte with
