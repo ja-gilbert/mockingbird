@@ -31,10 +31,12 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO))
 from mockingbird import asm  # noqa: E402
 
-CODE = re.compile(r"^(\s*(?:\w+:)?\s*)(JMP|WAIT|IN|OUT|PUSH|PULL|MOV|SETP|SET|NOP)\b([^;\[]*)(?:\[(\d+)\])?(.*)$")
+CODE = re.compile(r"^(\s*(?:\w+:)?\s*)(JMP|WAIT|IN|OUT|PUSH|PULL|MOV|SETP|SET|NOP|CRC)\b([^;\[]*)(?:\[(\d+)\])?(.*)$")
 SETTING = re.compile(r"^(\.(?:cfg|pin)\s+(\w+)\s+)(\d+)(.*)$")
 CONDITIONS = (("!PIN,", "PIN,"), ("PIN,", "!PIN,"), ("!X,", ""), ("!Y,", ""), ("X--,", ""), ("Y--,", ""), ("X!=Y,", ""))
-VALUES = {"CLKDIV": lambda v: (v + 1, v - 1), "JMPPIN": lambda v: (v + 1, v - 1), "SHIFT": lambda v: (v ^ 1, v ^ 2), "START": lambda v: (v + 1,)}
+VALUES = {"CLKDIV": lambda v: (v + 1, v - 1), "JMPPIN": lambda v: (v + 1, v - 1), "SHIFT": lambda v: (v ^ 1, v ^ 2), "START": lambda v: (v + 1,),
+          "POLY": lambda v: (v + 1, v - 1)}
+CRC = {"ZEROS": "ONES", "ONES": "ZEROS", "OSR": "ISR", "ISR": "OSR", "PIN": "SHIFT", "SHIFT": "PIN"}  # what a CRC takes, and what the wrong one takes
 SHARED = 4  # a changed test file or decoder that more programs use than this is named in the report, and none is run
 LATE = "the time limit"
 
@@ -105,6 +107,8 @@ def versions(text):
             number(lambda v: v % 8 + 1, lambda v: v - 1)
         elif op in ("PUSH", "PULL"):
             edit("waits" if "NOBLOCK" in args else "does not wait", args="" if "NOBLOCK" in args else " NOBLOCK")
+        elif op == "CRC":
+            edit(f"{args.strip()} becomes {CRC[args.strip()]}", args=f" {CRC[args.strip()]}")
         elif op == "MOV":
             dst, src = [s.strip() for s in args.split(",")]
             sign = next((s for s in ("~", "::") if src.startswith(s)), None)
