@@ -1,8 +1,8 @@
 # Recordings of real devices, and one of a generator
 
 Lines that a logic analyzer recorded, for tests whose input nobody on this
-project made: 32 recordings, 31 of real devices and one, stress.sr, of LIN
-frames that a generator made. Five of the 31 are one STM32 board at five
+project made: 34 recordings, 33 of real devices and one, stress.sr, of LIN
+frames that a generator made. Five of the 33 are one STM32 board at five
 settings of its UART. Claude picked the files and wrote this page; see
 docs/ai-use.md.
 
@@ -12,7 +12,7 @@ the example recordings of the sigrok project, at commit
 0ad13477abc959d37fc9a5acbd23901c371c9c76. Most of its folders have a README
 that says which logic analyzer was used and how it was connected.
 
-**License: public domain, all 32 files.** The
+**License: public domain, all 34 files.** The
 [README of sigrok-dumps](https://github.com/sigrokproject/sigrok-dumps/blob/0ad13477abc959d37fc9a5acbd23901c371c9c76/README)
 says under "Copyright and license":
 
@@ -23,13 +23,15 @@ For these files nothing is noted otherwise: no README in the folder of a file,
 or in a folder above it, has a word on license or copyright. The second table
 names the text for each file.
 
-They are kept here and not fetched when a test runs: they are 32 files with
-92 kB together, and a check that has to pass before a merge should not
+They are kept here and not fetched when a test runs: they are 34 files with
+206 kB together, and a check that has to pass before a merge should not
 depend on another server. mockingbird/recording.py reads them,
 tests/test_recording.py checks the reader against sigrok and the files against
 the first table, tests/test_recorded_devices.py plays them into the programs on
 the model, and test/test_recordings_chip.py plays a short part of four of them
-into the RTL.
+into the RTL. The two of a PS/2 keyboard have tests of their own:
+tests/test_ps2_inhibit.py plays them into both PS/2 receivers on the model and
+test/test_ps2_inhibit_chip.py the first key into the RTL.
 
 | file | bytes | sha256 |
 |---|---|---|
@@ -56,6 +58,8 @@ into the RTL.
 | midi_key1.sr | 2578 | 9fee395e1c7a40567fd893a4bbbcd8a348c27dc471f02a82c88f4fe41d76f75a |
 | mtk3339_8n1_9600.sr | 5442 | 561343ebf500406aabb2d2f3c801a22eaf0a975fe859771b06005619e5e6643a |
 | pca9571_sequence.sr | 971 | 4b5fba7d0913692c8eed8bd05a7def762c98296c5ebb740cd6db4cd86b5a4c10 |
+| ps2_keyboard_asdfgh.sr | 63263 | c9e4b997b30a410ce51129e44b448aff0af788e19c25f7ee85358e67a3314ac3 |
+| ps2_keyboard_asdfgh_no_inhibit.sr | 50237 | abd21bdf68f9199e5c07cbf0cca46147a8563bceab2ea6ef3a3ca6cfbcbea168 |
 | rako_rsrdali_query_ballast.sr | 848 | 64d1dabfd9717524eeb1d51f9e9c09d1130b7e6f84a1fb8ca8965ed17b22dce7 |
 | regia_0.sr | 2585 | 7e7d5f173869a62d8942992bff8b2871f623a9dde28b295fd0f4ce1e16a8dc85 |
 | samsung_syncmaster203b.sr | 1030 | 4bc8721fbc2ecfd0201ad8031985fc8d3592b20d100b8ec0fd9c10bdda6063d6 |
@@ -89,6 +93,8 @@ puts it into the public domain, and the program that it is played into:
 | wiegand-8a640910 | a 13.56 MHz card reader and the card 8a640910 | wiegand/36bit | Sean Burford, 2016 | public domain, README of sigrok-dumps | wiegand_rx |
 | unknown_ceiling_light | the infrared remote of a ceiling light, NEC | ir/nec/extended | Gerhard Sittig, 2020 | public domain, README of sigrok-dumps | ir_nec_rx |
 | vcr_philips_0082_button_standby_hold | a universal remote as a Philips video recorder's, standby held, RC-5; no description | ir/rc-5/hama_8in1 | Uwe Hermann, 2014 | public domain, README of sigrok-dumps; the folder has none | rc5_rx |
+| ps2_keyboard_asdfgh | a PS/2 keyboard on a PC mainboard, the keys A, S, D, F, G and H; after each byte the PC holds the clock low | ps2/keyboard | Uwe Hermann, 2016 | public domain, README of sigrok-dumps | ps2_rx, ps2_rx_parity |
+| ps2_keyboard_asdfgh_no_inhibit | the same keys on a host that only listens | ps2/keyboard | Maik Merten, 2019 | public domain, README of sigrok-dumps | ps2_rx, ps2_rx_parity |
 | maplin_l95ar_three_a | the radio remote of a mains socket, a PT2262 | rc/pt2262/maplin_l95ar | steversig, 2018 | public domain, README of sigrok-dumps | capture |
 | SENT2010_03p0us_6dn_pp_nsp_A6 | a motor's position sensor on SENT | sent | Nie Guangze, 2020 | public domain, README of sigrok-dumps | capture |
 | am2302_1mhz | a humidity sensor, AM2302 | am230x/am2302 | Johannes Römer, 2014 | public domain, README of sigrok-dumps | dht22 |
@@ -124,8 +130,6 @@ not here:
   long. programs/bmc_rx.s takes 500, as its header says.
 - **CAN on a boat, nmea2000.** Two samples a bit: an edge can be half a bit off.
 - **SPI flash chips.** Their clock is faster than programs/spi_target.s takes.
-- **PS/2 keyboards.** They belong to a change of the PS/2 receivers, which
-  they led to.
 - **The devices of programs that make the clock themselves,** as swd.s, jtag.s,
   mdio_controller.s, onewire.s or gamepad.s: a recorded device answers the clock
   of the recording and not the program's.

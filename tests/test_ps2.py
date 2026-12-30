@@ -12,11 +12,14 @@ the program. Where a number is only what the program does, the test says
 tests check them on waveforms written out by hand.
 
 The tests named test_shortfall_... state what the program does today where a
-PS/2 host should do better. They pass, and they are not praise.
+PS/2 host should do better. They pass, and they are not praise. The inhibit
+pulse of a PC and the recordings of a real keyboard are in
+tests/test_ps2_inhibit.py.
 
 Run alone:   python -m pytest tests/test_ps2.py -q
 """
 import random
+from bisect import bisect_left
 from pathlib import Path
 
 import pytest
@@ -127,13 +130,32 @@ def on_the_wires(clk, dat, want, what):
              f" parity and stop bit, and {len(errors)} errors; the first: {(errors + ['none'])[0]}")
 
 
-def counted(clk, dat):
-    """What a receiver pushes that does nothing but count falling edges of
-    CLK, eleven to a frame, and keeps DAT at the second to the ninth. On a
-    clean line that is the protocol. The shortfall tests use it on a line
-    that is not clean: it is how the program behaves, not how a host should."""
+def counted(clk, dat, checked=False, wait=0):
+    """What a receiver pushes that passes over a falling edge of CLK with DAT
+    high where a frame should begin, and from one with DAT low on does nothing
+    but count, eleven edges to a frame, and keeps DAT at the second to the
+    ninth. checked: only when parity and stop bit fit, as ps2_rx_parity.s,
+    which after a stop bit of 0 looks for no frame before DAT has been high for
+    wait clocks. On a clean line that is the protocol. The shortfall tests use
+    it on a line that is not clean: it is how the programs behave, not how a
+    host should."""
     falls = [t for t in range(1, len(clk)) if clk[t - 1] and not clk[t]]
-    return [sum(dat[t] << k for k, t in enumerate(falls[n + 1:n + 9])) for n in range(0, len(falls) - 10, 11)]
+    out, n = [], 0
+    while n + ps2.BITS <= len(falls):
+        if dat[falls[n]]:
+            n += 1
+            continue
+        bits = [dat[t] for t in falls[n:n + ps2.BITS]]
+        n += ps2.BITS
+        if not checked or sum(bits[1:10]) % 2 and bits[10]:
+            out.append(sum(bit << k for k, bit in enumerate(bits[1:9])))
+        elif not bits[10]:
+            t, high = falls[n - 1] + 1, 0
+            while high < wait and t < len(dat):
+                high = high + 1 if dat[t] else 0
+                t += 1
+            n = bisect_left(falls, t)
+    return out
 
 
 # ---- the device, the decoder and measure(), by hand
@@ -265,21 +287,26 @@ def test_measure_by_hand():
 # ---- the program
 
 def test_program_header():
-    """What the header and the first lines say: 13 words, bits shifted in from
-    the left so the first is bit 0, a tick of 1 us, CLK on input 1 and DAT on
-    input 2, and no instruction that writes a pin."""
+    """What the header and the first lines say: 14 words, bits shifted in from
+    the left so the first is bit 0, JMP PIN on DAT, a tick of 1 us, CLK on
+    input 1 and DAT on input 2, and no instruction that writes a pin."""
     prog = asm.assemble(SOURCE)
-    assert (len(prog.words), prog.cfg, prog.pins) == (13, dict(SHIFT=isa.SHIFT_IN_RIGHT, CLKDIV=DIV), dict(CLK=CLK, DAT=DAT))
+    assert (len(prog.words), prog.pins) == (14, dict(CLK=CLK, DAT=DAT))
+    assert prog.cfg == dict(SHIFT=isa.SHIFT_IN_RIGHT, JMPPIN=DAT, CLKDIV=DIV)
     assert not [word for word in prog.words if isa.decode(word)[0] in (isa.OUT, isa.SETP)]
 
 
 def test_an_in_takes_the_level_of_two_clocks_before():
     """Where an IN looks, which measure() relies on. With a new random level
     on DAT every clock, each popped bit is the level DAT had two clocks before
-    its IN, the synchroniser's delay, and no other distance fits."""
+    its IN, the synchroniser's delay, and no other distance fits. Only for the
+    first 4 us after the falling edge of a start bit DAT is low, or the program
+    would take the edge for an inhibit pulse."""
     clk, _ = stream([0] * 4, **FASTEST)
     rnd = random.Random(1)
     dat = [rnd.getrandbits(1) for _ in clk]
+    for fall in [t for t in range(1, len(clk)) if clk[t - 1] and not clk[t]][::ps2.BITS]:
+        dat[fall:fall + 4 * US] = [0] * 4 * US
     b = Bench().play(clk, dat)
 
     def read(looks):
@@ -465,43 +492,45 @@ def test_shortfall_a_wrong_parity_or_stop_bit_is_pushed_like_a_right_one(more, f
     Bench().play(clk, dat).check(data, f"a frame with {more} between two good ones")
 
 
-def test_shortfall_a_lost_clock_edge_puts_the_program_out_of_step_for_good():
-    """Shortfall. The program counts falling edges and has no timeout. One
-    frame with an edge left out, and from then on it takes the start bit of
-    each frame for the stop bit of the one before: every later byte is popped
+def test_shortfall_a_lost_clock_edge_puts_the_program_out_of_step():
+    """Shortfall. The program counts the edges inside a frame and has no
+    timeout. One frame with an edge left out, and from then on it looks for a
+    start bit inside the frames and takes the first 0 it meets there for one.
+    Eleven frames are tried, with 2 ms of idle line among them: every byte is
+    popped wrong, and no idle time brings the program back. The first ones are
     a frame late and one bit out of step, bits 1 to 7 with the parity bit on
-    top. Eleven frames are tried, with 2 ms of idle line among them: no idle
-    time brings it back. A CLR while the lines are idle does. So does a
-    second fault that makes the count right again: the next test."""
+    top; then it meets a 1, passes over it and is out of step by more. A CLR
+    while the lines are idle brings it back. So does a frame with nothing but
+    1s from the bit it looks at to the end, as every FF is."""
     good, again = [0x1C, 0xF0], [0xE0, 0x1C, 0xF0]
-    line = ps2.wave(*(ps2.frame(byte, **FASTEST) for byte in good), ps2.frame(0x5A, skip=4, **FASTEST),
+    lost = ps2.frame(0x5A, skip=4, **FASTEST)
+    line = ps2.wave(*(ps2.frame(byte, **FASTEST) for byte in good), lost,
                     *(ps2.frame(byte, idle=IDLE[0] + (2000 * US if k == 5 else 0), **FASTEST) for k, byte in enumerate(AFTER)),
                     tail=800)
-    out_of_step = [byte >> 1 | ps2.parity(byte) << 7 for byte in AFTER[:-1]]    # the last is pushed by a frame still to come
-    want = counted(*line)
-    assert want[:2] == good and want[3:] == out_of_step and not set(want[2:]) & set(AFTER), "the test's own arithmetic"
+    one_bit_out = [byte >> 1 | ps2.parity(byte) << 7 for byte in AFTER[:4]]
+    want = [*good, 0xAA, *one_bit_out, 0xCD, 0x79, 0x62, 0x4C, 0x65, 0x9A]
+    assert counted(*line) == want and not set(want[2:]) & set(AFTER), "the test's own arithmetic"
     b = Bench().play(*line).check(want, "two frames, one with the falling edge of bit 3 left out, eleven more")
     b.clr()
     b.host.rx.clear()
     b.play(*stream(again, **FASTEST)).check(again, "three frames after a CLR on an idle line")
+    line = ps2.wave(lost, *(ps2.frame(byte, **FASTEST) for byte in [*AFTER[:2], 0xFF, *again]), tail=800)
+    assert counted(*line) == [0xAA, *one_bit_out[:2], *again], "the test's own arithmetic: every edge of the ff is passed over"
+    Bench().play(*line).check([0xAA, *one_bit_out[:2], *again], "one with an edge left out, two frames, ff, three more")
 
 
-def test_shortfall_a_short_pulse_on_clk_counts_as_an_edge():
+def test_shortfall_a_short_pulse_on_clk_costs_a_frame():
     """Shortfall. A low pulse of 2 us on CLK, in the high time before bit 3, is
-    one more edge to the program: the 30 us of the table are not checked.
-    From then on it is a bit ahead: every later byte is popped shifted up by
-    one, bits 0 to 6 above the start bit. Five frames are tried. Then a frame
-    with an edge left out makes the count right again, and the two frames
-    after it are read right with no CLR: an equal fault the other way is the
-    only thing on the line that brings the program back.
+    one more edge to the program: the 30 us of the table are not checked. The
+    byte of that frame is popped wrong. The five after it are read right: the
+    stop bit of the frame comes as a twelfth edge, with DAT high, and the
+    program passes over it as over an inhibit pulse.
 
     2 us are two ticks, so a tick falls inside the pulse wherever it comes;
     this is run at one alignment. A shorter pulse is seen at some."""
-    good, after, again = [0x1C, 0xF0], AFTER[:5], [0xE0, 0x1C]
+    good, after = [0x1C, 0xF0], AFTER[:5]
     line = ps2.wave(*(ps2.frame(byte, **FASTEST) for byte in good), ps2.frame(0x5A, pulse=(4, 5 * US, 2 * US), **FASTEST),
-                    *(ps2.frame(byte, **FASTEST) for byte in after), ps2.frame(0x5A, skip=4, **FASTEST),
-                    *(ps2.frame(byte, **FASTEST) for byte in again), tail=800)
-    want = counted(*line)
-    ahead = [byte << 1 & 0xFF for byte in after]
-    assert want[:2] == good and want[3:8] == ahead and want[-2:] == again and len(want) == 11, "the test's own arithmetic"
-    Bench().play(*line).check(want, "two frames, one with a pulse of 2 us on CLK, five more, one with an edge left out, two more")
+                    *(ps2.frame(byte, **FASTEST) for byte in after), tail=800)
+    want = [*good, 0xB2, *after]                        # 5a with bit 2 taken twice: 0 1 0 0 1 1 0 1 from bit 0
+    assert counted(*line) == want, "the test's own arithmetic"
+    Bench().play(*line).check(want, "two frames, one with a pulse of 2 us on CLK, five more")

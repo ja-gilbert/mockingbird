@@ -31,6 +31,12 @@ So of the 2,133 edits that compile, 1,904 are caught, 219 are proven to
 do no harm, and 10 are left. Those 10 are listed below, each with what
 stops it.
 
+Added 12-29-2026. The chip tests written from the spec alone
+(test/test_spec_only_chip.py, the suite "long spec" of test/run_all.py) came
+after these runs. One of them, test_long_ticks_and_the_wrap_of_the_divider,
+fails on edit P0323, so P0323 no longer passes every suite. The counts and
+the lists in this file are those of the runs, which did not have that suite.
+
 The ids and line numbers in this file, in edits.json and in results.csv
 belong to the Verilog files of dbcd73d, on which the runs were made and which
 are those of main today.

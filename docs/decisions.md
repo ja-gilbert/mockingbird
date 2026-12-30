@@ -2659,6 +2659,252 @@
   changes what the comparison sees, until the new result is read and
   committed.
 
+## 12-28-2026 (chip tests written from the spec alone)
+
+- **81 more chip tests by Claude, written from docs/isa-v0.md, docs/isa-v1.md
+  and docs/info.md.** Until they were done, the session that wrote them had not
+  opened the RTL, the model, the proofs or the other tests, except test/tb.v,
+  test/Makefile and the class in test/test.py that sends a host frame. The
+  proofs left one thing open: that the model and the RTL share a misreading of
+  the spec. These tests are a second reading of it.
+- **All 81 passed the first time they ran on src/.** The files were frozen and
+  their hashes written down before that run, and they are here as they were
+  then: test/test_spec_only_chip.py and its bench, test/spec_bench.py. They use
+  the pins only. They are the tests of the chip of the tag chip-v1: every test
+  checks the ID byte 0x4D, so a later chip with another ID needs changed tests,
+  which are then no longer these. tests/test_spec_only_frozen.py holds the four
+  files to their hashes, which are at the top of docs/promises.md.
+- **What they hold.** docs/promises.md splits the three documents into 178
+  promises about pins, clock edges, registers, FIFOs, links, the CRC register
+  and the host port. Each has a test, with values worked out from the text. One
+  test runs random programs on the chip beside a second model,
+  test/spec_chip.py, which is written from the same text.
+- **No sentence was wrong, and 15 were unclear.** For 13 of them the tests had
+  to take one of two readings, and the chip has the same one every time. A new
+  section at the end of docs/isa-v1.md, "Sentences made exact", gives each its
+  one meaning. docs/info.md spoke of one engine; now it says that there are four
+  and that they can be linked.
+- **Do they notice a fault?** Of 300 wrong edits to src/, drawn at random from
+  those that the other suites catch, these tests alone catch 296. The other 4
+  make no difference at the pins: 3 are proven harmless, and for 1 that is
+  Claude's reading of the RTL. They also catch one of the 10 edits that no test
+  caught, a divider counter with a 17th bit. The ids and the result of each run
+  are in verification/spec-only/, with those of the broken second models.
+- **Cost.** 6 to 8 minutes of one core in the test job, up to 14 on a slow
+  machine, as a suite of its own, "long spec". The gate-level job does not run
+  them.
+- **Two tests came after the RTL was read.** Two sentences of "Sentences made
+  exact" had no test among the 81: that MISO is 0 on clocks beyond 24, and the
+  9th bit of a reply when SCK is high for 1 clock. Claude's review of the pull
+  request found that on 12-29, with two wrong edits that all 81 passed. Both
+  sentences were written with the RTL open, and so is
+  test/test_spec_only_added.py, which holds them and fails on both edits. In
+  that 9th bit the second model has a 1 and the chip a 0.
+- **Still not checked.** The writer is the same AI that wrote the spec pages,
+  the project's model and most of the other tests, so a misreading that all of
+  them share is not found by this. One session wrote the tests and the second
+  model, so a misreading of its own would be in both. That it had not seen the
+  chip rests on the instruction it was given and on its own list of the files
+  it opened, which is not in the repository. It had seen short notes on earlier
+  checks of the chip, which said that they had found no fault, though nothing on
+  how the RTL works. Left out: gate level, and in the random test CLKDIV writes
+  to a running engine and IN past pin 15.
+
+## 12-28-2026 (input edges between two clocks, and the SPI target's 60 ns)
+
+- **What was missing.** In most tests an input moves right after a clock. In a
+  few it moves at a place between two clocks that the test chooses:
+  tests/test_eth_rx.py, the quarter clocks of tests/test_uart_fast.py and
+  tests/test_usb.py, the host's pins in test/test_host_timing_chip.py. In all of
+  them the clock that follows an edge catches it. An edge that comes just at a
+  clock is caught by this one or by the next, so of two lines that move together
+  one may be seen a clock before the other.
+- **All 48 programs that look at a pin now run with such edges.**
+  tests/test_late_edges.py takes 84 tests from 43 of the programs' own files and
+  runs them with a coin for every edge on every pin: caught by the next clock,
+  or by the one after it. All pass. Claude tried 20 coins, and the test keeps
+  one. Its last test fails when a program that looks at a pin is not loaded by a
+  test in which an edge came late, so a new program has to be added to the
+  table.
+- **Not in it: the tests that hold the last value that works.** An edge right
+  after a clock waits longest to be caught. So a limit counted in whole clocks
+  has the late edge in it, and the coin would add the same clock twice. One test
+  of the I2C target is left out for another reason: in some runs its controller
+  sets SDA 40 ns before SCL rises, where the standard asks for 100, and with the
+  coin one run reads a wrong bit. With 100 ns that run passes.
+- **The Ethernet receiver is in it with a sender at the chip's own speed.** Its
+  tests have the line in nanoseconds, at any place between two clocks, where the
+  next clock catches an edge. In step with the chip no coin breaks a frame, at
+  12 places with 20 coins. With a sender 100 ppm off and a coin for every edge,
+  frames of 64 bytes are lost at 4 of 12 places and a frame of 1,518 bytes at
+  all 12: that is the same clock twice again. For such a sender
+  tests/test_eth_rx.py moves every edge by 8.2 ns.
+- **What it does not show.** The tests check the bytes that a program reads and
+  sends, not the clock at which the chip sees an edge; one test of the file
+  looks at that, in the model. Some tests see few late edges, two cases a single
+  one.
+- **No run on the RTL.** To the chip a late edge is an edge that came a clock
+  later, and the proof in verification/model covers every input.
+- **The SPI target's 60 ns stand.** A trial in a copy, which is not in the
+  repository, had said that a controller with a clock of its own gets MISO only
+  40 ns before the edge that reads it, not the 60 ns of note 6 in
+  docs/flexibility-probe.md. Counted again, it had added one clock twice.
+  test/test_spi_phase_chip.py moves SCK at 16 places between two clocks, at the
+  shortest half period: MISO stands 60 to 80 ns before the edge, and MOSI is
+  read less than 40 ns after it.
+- **Cost.** About a minute for the Python test, 0.46 ms of simulated time for
+  the chip test.
+
+## 12-28-2026 (a host tool names an unknown line, and where it is wrong)
+
+- **mockingbird/identify.py names what is on a line from the bytes of
+  programs/capture.s:** a UART with its rate and format, CAN, low-speed USB, a
+  remote control, 23 names in all, or "cannot tell". The competition page calls
+  such a chip "a useful tool for hardware debugging and reverse engineering";
+  this is the host's side of that. Claude wrote it. No program and no word of
+  the RTL changed.
+- **A wrong name is worse than none.** A reading counts the checks of its
+  protocol that came out right, in bits. A name takes 10, and 5 more than any
+  other reading of the line has, whether that one has 10 or not. The code that a
+  protocol is made of, Manchester under RC-5, is no other reading.
+  docs/naming-a-signal.md has the method, every table and every wrong answer.
+- **On recordings that nobody here made: 51 wrong names in the one blind run.**
+  The first version was frozen before 893 recordings of the sigrok project were
+  opened, and the right answers were written down from their notes before the
+  run. Of the 2,112 lines that move and that the notes describe, 1,494 were
+  right, 476 not named and 51 wrong; on 91 UART lines whose notes give no rate,
+  sigrok's own decoder agreed with 90. After repairs made with those recordings
+  in view it is 30 wrong. 18 of them are explained by the recording: in 15 it
+  holds what the tool says and not what its note says, in 3 the answer is true
+  of the part of the line that capture.s can follow. 12 are the tool's.
+- **On new lines made by the programs of this repository, and UARTs drawn by
+  hand in 15 formats:** of 3,800 lines 3,678 right, 120 not named, 2 wrong, both
+  PS/2 data lines of 14,706 bit/s that were printed as 14400. Of 5,000 lines to
+  refuse, noise, random bits, wires of buses with a clock and codes it does not
+  know, one was named wrongly: noise, called 1-Wire. It is left as found. On a
+  seed that no version had been run on, 13: one wrong of 3,800, a PS/2 line
+  again, and one of 5,000, a select wire that pulses evenly, called a clock.
+- **On the chip.** capture.s on the RTL, popped through the host port, gives the
+  bytes that the tests count with. From them the tool names a UART at 921600
+  baud, low-speed USB and CAN at 1 Mbit/s, and refuses an 8b10b-like code.
+- **Where it ends.** One wire. Lengths to 2 ticks; phases from 5 ticks, 100 ns
+  at CLKDIV 1, to 513; the line has to come again; a line with phases shorter
+  than a host frame, 196 clocks, comes in pieces. Where two UART formats give
+  the same line, 7E2 and 8O1, the answer has both. Samsung, Sanyo and JVC remote
+  controls have no check, and a made-up code was called JVC once in the 20,000
+  lines to refuse of four seeds. All numbers are for a host as fast as the port
+  allows. With 30 us for a byte, 42 of the 3,800 answers are wrong by the same
+  rules.
+- **Found on the way.** The header of capture.s asks 4.5 ticks of a phase. That
+  holds for four in a row, as its test has them; a long row needs 5. And a pulse
+  that is missed does not swap low and high, as the header says it does. Both
+  are tests now. Note 47 of the probe said the same and is corrected; the header
+  is left for a pull request of its own.
+- **The review, 12-30, and a fourth version.** A second Claude session that had
+  not written the tool reviewed the pull request. What it found, and what was
+  done: 7E2 was called 8O1 every time, and other pairs of formats are one line
+  too, so the answer names both now. "None wrong" in the first table counted
+  three PS/2 lines printed as "UART 14400 baud" as right, because the judge went
+  by the measured rate and the answer printed a usual rate within 2.5 %; the
+  judge goes by the printed rate now, and a usual rate is printed within 2 %.
+  The margin of 5 bits was taken only against readings with 10 bits. This entry
+  said 20 names for 23. 15 of 28 one-line faults in the tool passed every test;
+  tests/test_identify_names.py has a line made by hand for every name now, and
+  all 28 are noticed. The numbers of this entry are those of the fourth version.
+  On the 893 recordings every line has the verdict it had.
+- **Tests.** 104 new Python tests and 5 new chip tests. 2,795 Python and 126
+  chip tests pass, and so do the engine, FIFO, wrapper, long and outside
+  benches.
+- **Still not checked.** No board: the driver of the Arty wrapper does not run
+  capture.s yet. The scripts and the table of right answers for the 893
+  recordings are not in the repository; the first version of the tool is, as the
+  first commit of the file. Git does not show that it was fixed before the
+  recordings were opened: the commits were made afterwards, from saved files.
+
+## 12-28-2026 (PS/2 receivers keep their place when a PC holds the clock)
+
+- **The fault.** After a byte a PC can hold CLK low, so that the keyboard waits:
+  the inhibit. If CLK had risen by then, that is one more falling edge.
+  programs/ps2_rx.s and programs/ps2_rx_parity.s took it for a start bit and
+  lost their place: from a PC that does this after every byte they read only the
+  first. Claude found it by playing recordings of real devices, from the sigrok
+  project, to the receivers.
+- **One more instruction in each.** After the edge that should begin a frame,
+  JMP PIN looks at DAT. High is no start bit, and the program waits for the next
+  edge. The largest CLKDIVs stay 750 and 583.
+- **Two of the recordings are tests now,** in tests/recordings with source,
+  license and hash: a keyboard on a PC, and one with a host that only listens.
+  Both programs read all 18 bytes of each in the model. On the RTL the chip test
+  plays the first key, and Claude played both whole recordings once.
+- **After a lost clock edge** neither program came back without a CLR. With the
+  instruction they do, at a frame that happens to fit. With typed letters that
+  was 16 frames later on average for programs/ps2_rx_parity.s, and in one line
+  of six not before the line ended, 24 to 26 frames on. programs/ps2_rx.s checks
+  nothing and pushes a wrong byte for every frame until then.
+  programs/ps2_rx_parity.s was silent before, and would have pushed three wrong
+  bytes on the way.
+- **So programs/ps2_rx_parity.s waits after a stop bit of 0,** which is the
+  start bit of the next frame, read out of step. Claude added this when it had
+  measured the above; I had agreed to the one instruction. On 12-30 I was shown
+  the choice, to keep the wait or to take it out, and left it to Claude. It
+  stays. The program looks for a start bit again when DAT has been high for 1.2
+  ms. Within a byte that is 1 ms at most, ten bits at the slowest clock of IBM's
+  book. A lost edge now costs two frames with typed letters, and a wrong byte in
+  one line of a hundred. The lines are made up, 1,100 of each kind:
+  verification/ps2-lost-edge has the script, its rules and every number, and a
+  test holds them.
+- **The price.** Four more words: 32, a full page. And after a stop bit of 0
+  every frame is lost, good ones too, until DAT has been high for 1.2 ms. The
+  protocol allows the next frame 50 us after the last, and every start bit
+  begins the 1.2 ms again: a device that sends without such a pause is not read
+  until it makes one, or until a CLR. A test has seven good frames 50 us apart
+  and 300 us apart, all lost. In the two recordings DAT is high before every
+  frame for 1.78 ms or more with a PC and 2.28 ms or more without. That is two
+  recordings of keyboards with keys typed by hand, and no promise of the
+  protocol. Without the wait the program is 28 words. The wait is sound for a
+  CLKDIV of 42 to 181; frames in step are read up to 583 as before. The header
+  says what happens outside.
+- **Twelve existing tests of PS/2 change.** Six with the instruction: the words
+  of programs/ps2_rx.s (two), the looks at DAT (one), noise on DAT, which now
+  has to be low at a start bit (one), what a lost and an extra edge do to
+  programs/ps2_rx.s (two). None asks for less. Four with the wait: their good
+  frame came 20 or 50 us after a stop bit of 0 and now comes 1.2 ms after it,
+  which asks for less and is the price above. One asks for more, that an idle
+  line brings the program back. The twelfth is the test of programs/ps2_tx.s
+  with a receiver on the same wires. It said that the receiver counts the host's
+  request as an edge and loses its place; the request is passed over now. It
+  names the bytes that are popped where it asked for anything but fa 1c, and has
+  a later answer.
+- **What stays.** A wrong byte whose parity and stop bit fit; a host cannot tell
+  it from a right one. With a PC that holds the clock, its pulse is the eleventh
+  edge of a frame that lost one, and one such frame in five is pushed wrong. A
+  lost edge of the start bit can do the same for as long as a key repeats. A
+  frame that the PC cuts short can still cost the place. So can a byte that the
+  PC sends: programs/ps2_tx.s moves DAT one to two ticks after CLK falls, where
+  a receiver on the same wires looks for the start bit, and a 1 for bit 0 cost
+  the receiver its place at 10 of 25 places of the edge. The host still has to
+  CLR the receiver after each byte it sends. Both headers say so and tests show
+  it, with the CLR and without.
+- **Wrong versions.** 215 versions of the two programs with one change each, 194
+  caught, 21 listed with a reason in verification/wrong-programs. Row 9 of the
+  probe has these counts now, so the numbers check holds it to them and no
+  longer names it as out of date; its test counts 13 such rows for 14.
+- **Tests.** 64 new Python tests and two on the chip: 2859 Python and 128 chip
+  tests pass, and so do the engine, FIFO, long and outside benches.
+- **A review on 12-30 found the texts ahead of the tests.** A second Claude
+  session that had not written the change read it once. The first text said that
+  a good frame soon after a stop bit of 0 is lost, where it is every frame until
+  the line has been idle. The test with programs/ps2_tx.s still gave the reason
+  from before the change. And the numbers of what a lost edge costs came from
+  runs that were not in the repository. Claude corrected the texts, added a test
+  for each and the script with its inputs. No instruction of the two programs
+  changed.
+- **Still not done.** The header of programs/ps2_tx.s still gives the old reason
+  for the CLR, that a receiver on the same wires counts the request as an edge.
+  The request is passed over now and the CLR is still needed, for the reason
+  under "What stays". That header belongs to a third program and gets a pull
+  request of its own. No keyboard has been on the chip's pins.
+
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
 - **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing

@@ -34,7 +34,7 @@ REPO = TEST.parent
 GROUPS = ("python", "units", "chip", "long", "outside")
 OUTSIDE = ("swd", "jtag", "onewire", "eeprom")
 # Minutes on 4 cores. These suites start first, and no other takes more than 1.5. One that takes five times as long is stopped.
-SLOW = {"long random": 9, "units arty": 7, "python test_two_writers": 6, "outside onewire": 5, "outside jtag": 3, "outside swd": 3, "chip test": 2.5, "python test_ps2_tx": 2.5, "long promises": 2}
+SLOW = {"long spec": 8, "long random": 9, "units arty": 7, "python test_two_writers": 6, "outside onewire": 5, "outside jtag": 3, "outside swd": 3, "chip test": 2.5, "python test_ps2_tx": 2.5, "long promises": 2}
 
 
 def suites():
@@ -53,6 +53,10 @@ def suites():
         # the random chip test with three seeds, the model compared on every clock
         "long random": "make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=9,16,43",
         "long promises": "make COCOTB_TEST_MODULES=test_promises_long",
+        # the chip against tests written from the spec alone, by a session that had not seen the RTL or the model; what
+        # it had seen is at the top of docs/promises.md. The second suite is two tests added after it had read the RTL
+        "long spec": "make COCOTB_TEST_MODULES=test_spec_only_chip",
+        "long spec added": "make COCOTB_TEST_MODULES=test_spec_only_added",
         # against Verilog from outside the project: test/opendap/, test/hazard3/, test/sockit_owm/ and Microchip's 24LC256.
         # That one is not in the repository: without it the bench builds and its tests are skipped
         **{f"outside {unit}": f"make UNIT={unit}" for unit in units if unit in OUTSIDE},

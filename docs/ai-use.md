@@ -1149,6 +1149,134 @@ docs/decisions.md.
 Totals: 18 new Python tests. 2,331 Python, 63 engine and FIFO and 120 chip
 tests pass.
 
+Later the same day, chip tests by a session that had not seen the chip. Claude
+had proposed tests written from the spec alone, because the model and the RTL
+could share a misreading of it, and I said yes. A cloud session got
+docs/isa-v0.md, docs/isa-v1.md and docs/info.md, and for the mechanics of a
+bench test/tb.v, test/Makefile and the class in test/test.py that sends a host
+frame. It was told to open nothing else until its tests were done, and it kept a
+list of every file it opened. It had also seen short notes of the project on
+earlier checks of the chip, which said that they had found no fault.
+
+From the text it wrote the list of promises in docs/promises.md, a second model
+of the chip (test/spec_chip.py), a bench (test/spec_bench.py,
+test/spec_dry_run.py) and the 81 tests. It tried the tests on the second model
+and on 942 broken versions of it. Then it froze the files, wrote down their
+hashes and ran the tests on src/. Only after that did it read the RTL, to see
+what the chip does with the 15 sentences that were unclear, and ran the tests on
+300 of the wrong edits in verification/wrong-edits. It wrote the section
+"Sentences made exact" in docs/isa-v1.md, the list of blocks in docs/info.md and
+the line in test/run_all.py.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request. On 12-29 a second session of Claude reviewed it. It found two sentences
+of the new section without a test, and that the texts did not say the same
+about what the writer had seen. Claude then added test/test_spec_only_added.py
+(two tests, written after the RTL had been read), tests/test_spec_only_frozen.py
+and the records of the runs in verification/spec-only/, and corrected the texts.
+
+Totals: 83 new chip tests, in the long run. 2,336 Python, 63 engine and FIFO,
+120 chip and 89 long tests pass, and so do the benches against outside models.
+
+Later the same day, input edges that come between two clocks, the second half of
+the checks that began with the recordings. A search for gaps had tried it that
+morning, in a copy. It broke no program inside its stated limits, but it said
+that one line about the SPI target in docs/flexibility-probe.md was wrong.
+Claude was to write the tests and to correct the line.
+
+It wrote tests/test_late_edges.py, which runs tests of the 48 programs that
+look at a pin a second time, with late edges. To choose them it ran the tests of
+those programs that way and read each one that failed: all but one hold a moment
+or a last value to the clock, and that one gives the I2C target a setup time
+60 ns under the standard's. Then it measured the SPI target on the RTL with a
+controller whose clock does not move with the chip's, and the line was right:
+the trial had counted one clock twice. So the line stays, and
+test/test_spi_phase_chip.py now holds it in nanoseconds.
+
+The Ethernet receiver was merged while this waited for its turn. Its tests have
+the line in nanoseconds, and 26 of the 75 fail with the coin: each has a sender
+that is off the chip's speed or edges moved to the limit, where the coin counts
+a clock twice. Eight with a sender in step with the chip are in the table.
+
+A second Claude session, which had not written these tests, reviewed the pull
+request. It found no fault in a program. It found two tests in the table in
+which no input moves, a last test that did not notice a missing row, and
+sentences that said more than was true. Claude took the two tests out, made the
+last test follow what each test loads into the chip, and corrected the
+sentences.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 355 new Python tests and 1 new chip test. Every suite passes: 2,691
+Python tests, 63 of the engine, the FIFO and the Arty wrapper, 121 chip tests,
+89 in the long runs and 38 against outside models.
+
+Later the same day, a tool that names an unknown line. Claude had proposed a
+host script that takes what programs/capture.s measures on a line and says what
+is on it, and I said yes. In a cloud session it wrote mockingbird/identify.py,
+the tool; mockingbird/lines.py, which has capture.s and a host on a line and
+draws the lines of the tests; tests/test_identify.py,
+tests/test_identify_recordings.py and test/test_identify_chip.py; and
+docs/naming-a-signal.md, with a note in the probe.
+
+It wrote down how an answer is judged before it wrote the tool, froze the tool
+before 893 recordings of the sigrok project were opened, wrote the right answers
+for them from their notes, and ran it once: 51 wrong names. It looked at each,
+repaired the tool twice, and reports the results side by side. The three
+versions are the first three commits of the tool. The scripts for those
+recordings and the table of right answers are Claude's too, and are not in the
+repository. In scratch it measured the three clock numbers of the host port that
+lines.py counts with on the RTL, in 5,292 frames.
+
+On 12-30 a second Claude session that had not written the tool reviewed the pull
+request. It found UART formats that the tool named wrongly every time, three
+wrong answers that the page had counted as right, a rule that the code did not
+keep as the page stated it, and that 15 of 28 one-line faults in the tool passed
+every test. Claude made a fourth version of the tool, the fourth commit of the
+file, wrote tests/test_identify_names.py, ran every table again and corrected
+the page and both entries.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 104 new Python tests and 5 new chip tests. 2,795 Python, 26 engine and
+126 chip tests pass.
+
+Later the same day, the PS/2 receivers. A session of Claude that looked for what
+the chip could still gain had played recordings of real devices to twelve of the
+receivers, and found that the two for PS/2 lose their place when a PC holds the
+clock low. It tried a cure of one instruction in each and proposed it, with
+recordings as a test. I said yes.
+
+Another session made the change. Before it touched the programs it read the two
+chapters on the keyboard in IBM's book on the PS/2 and wrote down what a
+receiver should do. It wrote the new instruction and the new headers of
+programs/ps2_rx.s and programs/ps2_rx_parity.s. When it measured what a lost
+clock edge costs with them, it added the wait for an idle line to
+programs/ps2_rx_parity.s, which is more than I had said yes to. On 12-30 I was
+shown that choice and left it to Claude, and the wait stays. It wrote
+tests/test_ps2_inhibit.py, test/test_ps2_inhibit_chip.py, the tests of the wait
+in tests/test_ps2_parity.py, the changes in twelve existing tests and the one in
+the numbers check, note 9 of the probe with its row, and the reasons in the two
+lists of wrong versions. The two recordings are neither Claude's nor mine:
+tests/recordings/README.md says who added them to the sigrok project and under
+which license they are.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request. On 12-30 a second session of Claude, which had not written the change,
+reviewed it once. It found no fault in the two programs. It found that the texts
+understated the price of the wait, that the test of programs/ps2_tx.s with a
+receiver on the same wires gave a reason that was no longer true, and that the
+table of what a lost edge costs could not be made again from the repository.
+Claude corrected the texts and the two headers, added tests for each point, and
+put the script behind the table, with its inputs and results, into
+verification/ps2-lost-edge.
+
+Totals: 64 new Python tests and 2 new chip tests. 2,859 Python, 63 engine and
+FIFO, 128 chip and 89 long tests pass, and so do the benches against outside
+models.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still

@@ -21,17 +21,21 @@ receiver, an SPI master and an I2C master with clock stretching.
   `uo[7]`. It loads programs, writes configuration, pushes bytes for the
   engine to send, pops bytes the engine received, and returns a status byte
   in every frame.
-- **Engine.** Executes one 16-bit instruction per tick. A tick is the clock
-  divided by a 16-bit CLKDIV. State: a 6-bit program counter, two 8-bit
-  scratch registers X and Y, an output shift register OSR, an input shift
-  register ISR and a 16-bit CRC register.
+- **Engines.** Four, all alike, which run at the same time. Each executes one
+  16-bit instruction per tick. A tick is the clock divided by a 16-bit CLKDIV.
+  State: a 6-bit program counter, two 8-bit scratch registers X and Y, an
+  output shift register OSR, an input shift register ISR and a 16-bit CRC
+  register.
 - **Program memory.** 256 words of 16 bits for each engine, written by the
   host.
-- **FIFOs.** Sixteen bytes each way between host and engine.
-- **Pin registers.** The engine reads all 16 inputs through two-flop
-  synchronizers. It writes output levels on `uo[0..6]` and `uio[0..7]`, and
-  the direction of each `uio` pin. Open-drain signalling, as I2C needs, is
-  level 0 with the direction bit toggled.
+- **FIFOs.** Sixteen bytes each way between the host and each engine.
+- **Links.** An engine's transmit FIFO can be fed from the receive FIFO of any
+  engine, so programs on two engines work on one stream without the host.
+- **Pin registers.** The engines share the pins. Each reads all 16 inputs
+  through two-flop synchronizers and can write output levels on `uo[0..6]` and
+  `uio[0..7]`, and the direction of each `uio` pin. If two write the same pin
+  in the same clock, the higher-numbered engine wins. Open-drain signalling, as
+  I2C needs, is level 0 with the direction bit toggled.
 
 **Instructions.** Every instruction is `op[4] delay[4] arg[8]`. The delay
 field adds 0 to 15 idle ticks after the instruction, which is how a program

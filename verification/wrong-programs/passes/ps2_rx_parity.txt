@@ -1,0 +1,14 @@
+# Wrong versions of programs/ps2_rx_parity.s that no test catches: what is wrong | why it may pass
+word 0, WAIT PIN CLK, 1: one tick more | CLK is high for 50 us or more before a frame
+word 2, JMP PIN, start: one tick more | four ticks from the start bit's edge to the next wait, as in a data bit
+word 3, SET X, 7: one tick more | four ticks from the start bit's edge to the next wait, as in a data bit
+word 9, WAIT PIN CLK, 1: one tick more | the look at DAT comes no later than at a data bit, up to three ticks after the edge
+word 11, JMP PIN, stop: one tick more | three ticks from the parity bit's edge to the next wait, where a data bit takes four
+word 12, WAIT PIN CLK, 1: one tick more | in a frame that is dropped: the look at its stop bit comes no later than at a data bit, up to three ticks after the edge
+word 13, WAIT PIN CLK, 0: one tick more | in a frame that is dropped: the look at its stop bit comes no later than at a data bit, up to three ticks after the edge
+word 24, WAIT PIN CLK, 1: one tick more | the look at DAT comes no later than at a data bit, up to three ticks after the edge
+word 25, WAIT PIN CLK, 0: one tick more | the look at DAT comes no later than at a data bit, up to three ticks after the edge
+word 26, JMP PIN, drop: one tick more | three ticks from the parity bit's edge to the next wait, where a data bit takes four
+word 27, WAIT PIN CLK, 1: one tick more | the look at DAT comes no later than at a data bit, up to three ticks after the edge
+word 30, PUSH NOBLOCK: one tick more | back at the first word a tick later: the next start bit comes 80 us or more after the stop bit's edge and lasts 35 us
+word 31, JMP start: one tick more | back at the first word a tick later: the next start bit comes 80 us or more after the stop bit's edge and lasts 35 us

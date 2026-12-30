@@ -1,0 +1,262 @@
+"""The chip as docs/isa-v0.md and docs/isa-v1.md describe it, one core clock at a time.
+
+Written by Claude on 2026-12-28 from the two documents alone, before opening src/, mockingbird/model.py, the
+existing tests or the proofs. It is a second reading of the specification, not a copy of the project's model:
+test_spec_only_chip.py uses it to try the tests out before they meet the RTL, and to compare the RTL with it clock
+by clock under random programs. Where a line follows a sentence that can be read in two ways, the comment says
+which reading it takes (the numbers are those of promises.md).
+"""
+
+ENGINES, DEPTH, FIFO = 4, 64, 16
+CS, SCK, MOSI, MISO = 5, 6, 7, 7
+STATUS, PROG, CFG, PUSH, POP = range(5)
+CLKDIV, CTRL, START, SHIFT, JMPPIN, PTR, LINK, POLY = range(8)
+ID = 0x4D
+
+
+def reverse(v):
+    return int(f"{v:08b}"[::-1], 2)
+
+
+class Undefined(Exception):
+    """The program ran into a word that nobody has written."""
+
+
+class Engine:
+    def __init__(self):
+        self.mem = [None] * DEPTH          # "contents undefined until written"
+        self.reset()
+
+    def reset(self):
+        self.clkdiv = self.start = self.shift = self.jmppin = self.ptr = self.link = self.poly = 0
+        self.run = False
+        self.clearing = False              # a CTRL write with CLR does its CLR one clock later
+        self.count = 0
+        self.dropped = False
+        self.clear()
+        self.pc = 0                        # "pc after reset is 0, not start_pc"
+
+    def clear(self):
+        self.pc = self.start
+        self.x = self.y = self.isr = self.osr = self.crc = self.delay = self.count = 0
+        self.stalled = self.overflow = False
+        self.tx, self.rx = [], []
+
+    def tick(self):
+        return self.run and not self.clearing and self.count == max(self.clkdiv, 1) - 1
+
+    def source(self, code):
+        return [self.x, self.y, self.isr, self.osr, 0, None, self.crc & 255, self.crc >> 8][code]
+
+    def crc_bit(self, d):
+        mix = (self.crc ^ d) & 1
+        self.crc = (self.crc >> 1) ^ (self.poly if mix else 0)
+
+    def execute(self, pins):
+        """One execution attempt at a tick with the delay counter at 0. Returns the pin writes: (space, index,
+        level)."""
+        word = self.mem[self.pc]
+        if word is None:
+            raise Undefined(f"word {self.pc} was never written")
+        op, delay, arg = word >> 12, word >> 8 & 15, word & 255
+        out_right, in_right = self.shift & 1, self.shift >> 1 & 1
+        idx, n = arg >> 3 & 15, arg & 7 or 8
+        writes, target, stall = [], (self.pc + 1) % DEPTH, False
+        if op == 0:
+            cond = arg >> 5
+            pin = pins >> self.jmppin & 1
+            holds = [True, self.x == 0, self.x != 0, self.y == 0, self.y != 0, self.x != self.y, pin == 1,
+                     pin == 0][cond]
+            if holds:
+                target = self.pc & 32 | arg & 31
+                if cond == 2:
+                    self.x -= 1
+                if cond == 4:
+                    self.y -= 1
+        elif op == 1:
+            stall = pins >> (arg & 15) & 1 != arg >> 7
+        elif op == 2:
+            data = 0 if arg & 0x80 else pins >> idx & (1 << n) - 1      # reading 2(a): no pin, a 0 comes in
+            self.isr = (self.isr >> n | data << 8 - n) if in_right else (self.isr << n | data) & 255
+        elif op == 3:
+            if out_right:
+                data, self.osr = self.osr & (1 << n) - 1, self.osr >> n
+            else:
+                data, self.osr = self.osr >> 8 - n, self.osr << n & 255
+            writes = [(arg >> 7, idx + k, data >> k & 1) for k in range(n) if idx + k < 16]
+        elif op == 4:
+            if len(self.rx) < FIFO:
+                self.rx.append(self.isr)
+                self.isr = 0
+            elif arg & 0x80:
+                stall = True
+            else:
+                self.overflow = self.dropped = True
+                self.isr = 0
+        elif op == 5:
+            if self.tx:
+                self.osr = self.tx.pop(0)
+            elif arg & 0x80:
+                stall = True
+            else:
+                self.osr = self.x
+        elif op == 6:
+            dst, how, src = arg >> 5, arg >> 3 & 3, arg & 7
+            if dst < 4 and how < 3 and src != 5:
+                v = self.source(src)
+                v = [v, v ^ 255, reverse(v)][how]
+                if dst == 0:
+                    self.x = v
+                elif dst == 1:
+                    self.y = v
+                elif dst == 2:
+                    self.isr = v
+                else:
+                    self.osr = v
+        elif op == 7:
+            if arg & 0x80:
+                self.y = arg & 127
+            else:
+                self.x = arg & 127
+        elif op == 8:
+            writes = [(arg >> 7, arg & 15, arg >> 6 & 1)]
+        elif op == 9:
+            if arg & 0x80:
+                self.crc = (1 << self.poly.bit_length()) - 1 if arg & 1 else 0
+            else:
+                self.crc_bit([self.osr & 1 if out_right else self.osr >> 7,
+                              self.isr >> 7 if in_right else self.isr & 1,
+                              pins >> self.jmppin & 1,
+                              self.crc & 1][arg & 3])
+        self.stalled = stall
+        if not stall:
+            self.pc, self.delay = target, delay
+        return writes
+
+
+class Port:
+    """The SPI slave. A rise that edge 0 samples is counted at edge 2; what the count asks for is done at edge 3."""
+
+    def __init__(self):
+        self.sck = 0                       # SCK one clock ago, behind the synchronizer
+        self.start_of_frame()
+        self.accept_push = self.accept_pop = False
+
+    def start_of_frame(self):
+        self.bits = self.word = 0
+        self.latch = self.command = False
+        self.reply = ID << 16              # MISO is the top bit
+        self.miso = 0
+
+    def fields(self):
+        w = self.word
+        return w >> 21, w >> 19 & 3, w >> 16 & 7, w & 0xFFFF
+
+
+class Chip:
+    def __init__(self):
+        self.engines = [Engine() for _ in range(ENGINES)]
+        self.reset()
+
+    def reset(self):
+        for e in self.engines:
+            e.reset()
+        self.level = self.dir = 0
+        self.first = self.pins = 0         # the two flops of the synchronizer
+        self.port = Port()
+
+    def outputs(self):
+        """uo_out, uio_out, uio_oe"""
+        return self.level & 0x7F | self.port.miso << MISO, self.level >> 8, self.dir >> 8
+
+    def linked_from(self, src):
+        """The engines whose enabled link names src, lowest first."""
+        return [d for d, e in enumerate(self.engines) if e.link >> 2 and e.link & 3 == src]
+
+    def status(self, n):
+        e = self.engines[n]
+        valid = bool(e.rx) and not self.linked_from(n)
+        full = len(e.tx) == FIFO or bool(e.link >> 2)
+        s = (valid | full << 1 | e.run << 2 | e.stalled << 3 | (not e.tx) << 4 | (len(e.rx) == FIFO) << 5
+             | e.overflow << 6)
+        return s, e.rx[0] if valid else 0, not full, valid
+
+    def clock(self, rst_n, ui, uio):
+        """One rising edge of the core clock, with these levels at the pins before it."""
+        port, engines = self.port, self.engines
+        if not rst_n:
+            cmd, n, _, data = port.fields()
+            if port.command and cmd == PROG and not engines[n].run:
+                engines[n].mem[engines[n].ptr] = data       # "not held back by reset either"
+            self.reset()
+            return
+        pins = self.pins
+        # Everything below decides on the state at the start of the clock.
+        moves = []
+        for src, e in enumerate(engines):
+            served = self.linked_from(src)[-1:]
+            if served and e.rx and len(engines[served[0]].tx) < FIFO:
+                moves.append((src, served[0]))
+        loading = port.latch
+        if loading:
+            s, head, port.accept_push, port.accept_pop = self.status(port.word >> 3 & 3)
+            port.reply = port.reply & 0x800000 | s << 15 | head << 7
+        command, port.command, port.latch = port.command, False, False
+        fields = port.fields()
+
+        for e in engines:
+            e.dropped = False
+            tick, idle = e.tick(), not e.run or e.clearing
+            e.count = 0 if tick or idle else (e.count + 1) & 0xFFFF
+            if tick and e.delay:
+                e.delay -= 1
+            elif tick:
+                for space, idx, v in e.execute(pins):       # a higher engine comes later and wins
+                    if space:
+                        self.dir = self.dir & ~(1 << idx) | v << idx
+                    else:
+                        self.level = self.level & ~(1 << idx) | v << idx
+        self.dir &= 0xFF00                                  # no direction for 0..7
+        self.level &= ~(1 << MISO)                          # output 7 is masked
+        for src, dst in moves:
+            engines[dst].tx.append(engines[src].rx.pop(0))
+        for e in engines:
+            if e.clearing:
+                e.clear()
+                e.clearing = False
+        if command:
+            self.do(*fields)
+        self.host_pins(pins >> CS & 1, pins >> SCK & 1, pins >> MOSI & 1, loading)
+        self.pins, self.first = self.first, ui | uio << 8
+
+    def do(self, cmd, n, reg, data):
+        e, port = self.engines[n], self.port
+        if cmd == PROG and not e.run:
+            e.mem[e.ptr] = data
+            e.ptr = (e.ptr + 1) % DEPTH
+        elif cmd == PUSH and port.accept_push:
+            e.tx.append(data & 255)
+        elif cmd == POP and port.accept_pop:
+            e.rx.pop(0)
+        elif cmd == CFG and reg == CTRL:
+            e.run, e.clearing = bool(data & 1), bool(data & 2)
+            if data & 4 and not e.dropped:
+                e.overflow = False
+        elif cmd == CFG:                                    # reading 9(a): bits without a name are ignored
+            name, mask = {CLKDIV: ("clkdiv", 0xFFFF), START: ("start", 63), SHIFT: ("shift", 3), JMPPIN: ("jmppin", 15),
+                          PTR: ("ptr", 63), LINK: ("link", 7), POLY: ("poly", 0xFFFF)}[reg]
+            setattr(e, name, data & mask)
+
+    def host_pins(self, cs, sck, mosi, loading):
+        port = self.port
+        rise, fall, port.sck = sck and not port.sck, port.sck and not sck, sck
+        if cs:
+            port.start_of_frame()
+        elif rise and port.bits < 24:
+            port.bits += 1
+            port.word = (port.word << 1 | mosi) & 0xFFFFFF
+            port.latch, port.command = port.bits == 8, port.bits == 24
+        # "a falling edge counted in that same clock loses its shift"
+        elif fall and not loading:
+            port.reply = port.reply << 1 & 0xFFFFFF
+            port.miso = port.reply >> 23

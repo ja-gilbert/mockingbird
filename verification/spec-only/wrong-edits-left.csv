@@ -1,0 +1,16 @@
+id,file,line,edit,project's result,project's first test,frozen tests,first test
+P0034,project.v,31,assignment to in_s2 deleted,passes every suite,,NOT CAUGHT,
+P0062,project.v,47,in_s2 replaced by in_s1,passes every suite,,NOT CAUGHT,
+none,,,no edit,,,NOT CAUGHT,
+P0033,project.v,31,in_s2 replaced by in_s1,passes every suite,,NOT CAUGHT,
+P0323,project.v,108,number 15 becomes 16,passes every suite,,caught,test_long_ticks_and_the_wrap_of_the_divider  [IndexError: list index out of range]
+P0232,project.v,83,- becomes +,passes every suite,,NOT CAUGHT,
+P0233,project.v,83,number 1 becomes 0,passes every suite,,NOT CAUGHT,
+P0378,project.v,121,posedge becomes negedge,passes every suite,,NOT CAUGHT,
+H0088,host_port.v,42,constant 1'b0 becomes 1'b1,passes every suite,,caught,"test_one_reset_clock_from_power_up  [outputs from the reset edge on: got [(0, 0, 0), (128, 0, 0), (128, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)],]"
+P0489,project.v,146,number 16 becomes 17,passes every suite,,NOT CAUGHT,
+P0494,project.v,146,number 16 becomes 17,passes every suite,,NOT CAUGHT,
+H0136,host_port.v,59,constant 5'd24 becomes 5'd25,passes every suite,,NOT CAUGHT,
+H0189,host_port.v,75,number 22 becomes 21,passes every suite,,NOT CAUGHT,
+F0033,fifo8.v,17,number 4 becomes 5,passes every suite,,NOT CAUGHT,
+FT09,fifo8.v,50,operand of && dropped: push becomes 1'b1,passes every suite,,NOT CAUGHT,
