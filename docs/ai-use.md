@@ -1119,6 +1119,25 @@ in docs/decisions.md.
 Totals: 28 new Python tests. 2,313 Python, 63 engine and FIFO and 120 chip
 tests pass.
 
+Later the same day, another of the three checks I had asked Claude for. In a
+cloud session Claude chose six of its programs and, for each, wrote down what
+the protocol's documents say and a sheet with the pins and the host's bytes.
+Three of these texts came from the files of the earlier check of programs
+against their specs, three from documents it read for this: Bosch's CAN
+specification 2.0, a page on the PS/2 protocol and NXP's UM10204. It then
+started six subagents, three at a time, each in a folder with those texts, the
+ISA documents, the assembler and the model, and with the instruction to open
+nothing else. Each wrote the program again with tests and notes of its own.
+The session wrote verification/two-writers/compare.py, ran both programs of
+each pair through it, wrote the README and tests/test_two_writers.py, and ran
+every suite. On 12-29, before the pull request, it also put 120 wrong versions
+of the first programs into the comparison, to see that it notices them: 97.
+Nothing in programs/ changed. Claude drafted this paragraph and the entry in
+docs/decisions.md.
+
+Totals: 17 new Python tests. 2,330 Python, 63 engine and FIFO and 120 chip
+tests pass.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still

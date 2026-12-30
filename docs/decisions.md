@@ -2610,6 +2610,43 @@
   the numbers of the proofs, the hardening figures, and the two logs. The
   script prints this list at every run.
 
+## 12-28-2026 (six programs written a second time and compared with the first)
+
+- **Why.** Claude wrote most of the programs and their tests. A test by the
+  author of a program checks what the author understood, so a protocol that
+  was misread can pass every test. For six programs a second writer that had
+  seen neither program nor tests wrote the same program from the protocol's
+  definition, and the two were run side by side on the model.
+- **The six:** uart_rx_parity, rc5_rx, bmc_tx, can_rx, ps2_tx and i2c_target.
+  A second writer got the two ISA documents, the assembler, the model, what
+  the protocol's documents say with the sources named, and a sheet with the
+  pins and the host's bytes. All of it is in verification/two-writers, with
+  the second programs, which are not part of the entry.
+- **Inside the protocol every pair does the same.** All 256 UART bytes good
+  and bad, 207 RC-5 frames, 130 CAN frames with the same bytes for the host,
+  the PS/2 clock at every corner, 16 I2C transfers and 60 runs of random
+  traffic. The two BMC senders are equal clock for clock.
+- **25 differences, all outside the frames of the protocol.** In four places
+  the first program does less than the definition asks, and its header says
+  so: i2c_target after a START or STOP in the middle of a byte and after a
+  read with no NACK, uart_rx_parity after a stop bit of 0, ps2_tx with no
+  device, can_rx on a short pulse. In two the second does less. The others
+  are times for which the definition gives only a limit. The README has each.
+- **No program changes here.** The second i2c_target handles the broken
+  transfers in the same 64 words, at the price of holding SCL at every ACK.
+  Whether the first should do the same is a decision for later.
+- **The comparison can say "different".** 120 one-change wrong versions of
+  the six first programs were put in their place: it notices 97. Of the 23
+  it misses, 14 are a spare tick. It is weakest for i2c_target, 10 of 20,
+  and it does not replace a program's tests.
+- **What this does not show.** Both writers are Claude, so a misreading that
+  both bring is not found. The definitions are a reader's notes and have
+  gaps. The sheet comes from the first program's header. Six of 43 programs.
+- **Cost.** tests/test_two_writers.py repeats the comparison in the test job,
+  2.5 minutes here and more on GitHub, and fails when one of the six programs
+  changes what the comparison sees, until the new result is read and
+  committed.
+
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
 - **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing
