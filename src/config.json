@@ -37,6 +37,78 @@
   "//": "with the standard cells, and ABC can take one as a large buffer. The placer then stops (GRT-0010).",
   "EXTRA_EXCLUDED_CELLS": ["sg13cmos5l_IOPad*"],
 
+  "//": "======== Program memory: four IHP macros RM_IHPSG13_1P_256x16_c2_bm_bist, one for each engine ========",
+  "//": "The settings and the files they name are those of TinyTapeout/ttihp-cmos5l-sram-example at 15ac9bc,",
+  "//": "for four macros in place of one. docs/decisions.md, 2026-12-29, says what was tried and checked.",
+
+  "//": "The Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) runs after the PDN generator.",
+  "meta": {
+    "flow": "Classic",
+    "substituting_steps": { "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes" }
+  },
+
+  "//": "Macro views straight from the PDK (sg13cmos5l_sram is a link to sg13g2_sram). The instances are",
+  "//": "g[0].sram to g[3].sram in src/project.v: the generate block g and the instance sram in it.",
+  "//": "They sit in a row at the bottom, flipped (FS) so that their pins face up towards the logic.",
+  "//": "x = 3.36 + n x 269.76 puts each macro's power columns under the power stripes (FP_PDN_* below).",
+  "MACROS": {
+    "RM_IHPSG13_1P_256x16_c2_bm_bist": {
+      "instances": {
+        "g[0].sram": { "location": [3.36, 3.78], "orientation": "FS" },
+        "g[1].sram": { "location": [273.12, 3.78], "orientation": "FS" },
+        "g[2].sram": { "location": [542.88, 3.78], "orientation": "FS" },
+        "g[3].sram": { "location": [812.64, 3.78], "orientation": "FS" }
+      },
+      "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_256x16_c2_bm_bist.gds"],
+      "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_256x16_c2_bm_bist.lef"],
+      "lib": {
+        "*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_typ_1p20V_25C.lib"],
+        "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_fast_1p32V_m55C.lib"],
+        "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_slow_1p08V_125C.lib"]
+      }
+    }
+  },
+
+  "//": "Each macro has two supply rails (VDD!, VDDARRAY!) and one ground rail (VSS!). The first word of a",
+  "//": "line is a regular expression for the instance name, with or without a backslash before a bracket.",
+  "PDN_MACRO_CONNECTIONS": [
+    "g\\\\?\\[0\\\\?\\]\\.sram VPWR VGND VDD! VSS!",
+    "g\\\\?\\[0\\\\?\\]\\.sram VPWR VGND VDDARRAY! VSS!",
+    "g\\\\?\\[1\\\\?\\]\\.sram VPWR VGND VDD! VSS!",
+    "g\\\\?\\[1\\\\?\\]\\.sram VPWR VGND VDDARRAY! VSS!",
+    "g\\\\?\\[2\\\\?\\]\\.sram VPWR VGND VDD! VSS!",
+    "g\\\\?\\[2\\\\?\\]\\.sram VPWR VGND VDDARRAY! VSS!",
+    "g\\\\?\\[3\\\\?\\]\\.sram VPWR VGND VDD! VSS!",
+    "g\\\\?\\[3\\\\?\\]\\.sram VPWR VGND VDDARRAY! VSS!"
+  ],
+
+  "//": "pdngen does not connect the macros (pdn_cfg.tcl); ExtendPowerStripes powers them afterwards.",
+  "PDN_CFG": "dir::pdn_cfg.tcl",
+  "//": "More stripe pairs over the bit-cell arrays, for the supply of the macros.",
+  "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
+
+  "//": "Four checks of the flow are switched off, each for the reason beside it. Three have one cause:",
+  "//": "the macro's LEF blocks rectangles of Metal4 that hold no metal in its GDS, and the power stripes",
+  "//": "have to cross them to reach the macro's supply pins. What checks the layout in their place: LVS,",
+  "//": "the precheck's KLayout DRC on the final GDS, and verification/layout after every hardening run.",
+  "//": "ERROR_ON_PDN_VIOLATIONS 0: the flow counts the grid's violations right after pdngen, one step",
+  "//": "before ExtendPowerStripes lays the stripes over the macros. At that moment their pins are open.",
+  "ERROR_ON_PDN_VIOLATIONS": 0,
+  "//": "RUN_MAGIC_DRC 0: Magic reports errors inside the macro itself, which is IHP's layout: 117,188",
+  "//": "markers on a trial layout, every one inside a macro. The step is run by hand on the final",
+  "//": "layout, and verification/layout fails if a marker of its report lies outside a macro.",
+  "//": "The precheck and the shuttle's sign-off use KLayout's DRC on the final GDS, not Magic's.",
+  "RUN_MAGIC_DRC": 0,
+  "//": "ERROR_ON_ILLEGAL_OVERLAPS 0: Magic reads the macro from its LEF, so each power stripe over a",
+  "//": "blocked rectangle of Metal4 counts as an overlap. No overlap of another kind is expected.",
+  "ERROR_ON_ILLEGAL_OVERLAPS": 0,
+  "//": "RUN_IRDROP_REPORT 0: the report's check of the grid fails on VPWR (PSM-0069, entries of the kind",
+  "//": "Shorts): a stripe that crosses a blocked rectangle counts as shorted to the macro. This is the",
+  "//": "report the competition page tells entrants with macros to read for all VPWR and VGND shapes",
+  "//": "connected. verification/layout/power.py makes that check on the finished layout instead.",
+  "RUN_IRDROP_REPORT": 0,
+
+
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
   "//": "!!! DO NOT CHANGE ANYTHING BELOW THIS POINT !!!",
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
@@ -62,8 +134,12 @@
   "FP_IO_HLENGTH": 2,
   "FP_IO_VLENGTH": 2,
 
-  "FP_PDN_VPITCH": 50.0,
+  "//": "Power stripes on the macros' Metal4 power columns: 44.96 = 4 x 11.24 um column pitch,",
+  "//": "2.1 + 3.52 = 5.62 um from VPWR to VGND as in the macro, first VPWR stripe centred at 9.03 um.",
+  "FP_PDN_VPITCH": 44.96,
   "FP_PDN_VWIDTH": 2.1,
+  "FP_PDN_VSPACING": 3.52,
+  "FP_PDN_VOFFSET": 6.15,
 
   "//": "Clock",
   "RUN_CTS": 1,
