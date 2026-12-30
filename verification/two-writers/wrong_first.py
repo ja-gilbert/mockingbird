@@ -9,9 +9,18 @@ compare.py says where two programs differ. A comparison that never says so
 would call every pair the same. This script puts wrong versions of the first
 program in its place, the one-change versions that
 verification/wrong-programs/run.py makes, drawn with a fixed seed, and runs
-the short comparison against the second program each time. A version is
-noticed when its report is not the one in results.txt, in any line. The
-first program's own tests play no part.
+the short comparison against the second program each time. The first
+program's own tests play no part. What becomes of a version:
+
+    DIFFERENT    the comparison says so: a line that was "same" is DIFF, or
+                 there are more DIFF lines, or the comparison's own checks
+                 stop the run
+    limit        no such line, but a note on a limit of the definition turns
+                 from kept to NOT KEPT
+    changed      only numbers or bytes change, in notes or in lines that
+                 were DIFF before: someone who reads the report against
+                 results.txt sees it, the comparison does not call it
+    NOT NOTICED  the report is the one in results.txt
 
 wrong-first.txt is its output. It is run by hand: about 10 minutes on 4 cores.
 """
@@ -20,6 +29,7 @@ import random
 import re
 import signal
 import sys
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -67,32 +77,42 @@ def judge(job):
     try:
         text, _ = compare.section(name)
     except TimeoutError:
-        return f"noticed: no end after {LIMIT} s"
+        return f"DIFFERENT: no end after {LIMIT} s"
     except Exception as fault:                                  # the comparison's own checks on a run
-        return f"noticed: the comparison stops with {type(fault).__name__}"
+        return f"DIFFERENT: the comparison stops with {type(fault).__name__}"
     finally:
         signal.alarm(0)
     was, now = recorded(name).split("\n"), text.split("\n")
+    turned = sum(a.startswith("same") and b.startswith("DIFF") for a, b in zip(was, now)) if len(was) == len(now) else 0
+    more = sum(line.startswith("DIFF") for line in now) - sum(line.startswith("DIFF") for line in was)
     lines = sum(a != b for a, b in zip(was, now)) + abs(len(was) - len(now))
-    return f"noticed: {lines} lines of the report change" if lines else "NOT NOTICED"
+    if turned or more > 0:
+        return f"DIFFERENT: {max(turned, more)} more DIFF line(s)"
+    if text.count("NOT KEPT") > recorded(name).count("NOT KEPT"):
+        return "limit: a note says NOT KEPT"
+    return f"changed: {lines} line(s), none to DIFF" if lines else "NOT NOTICED"
+
+
+KINDS = ("DIFFERENT", "limit", "changed", "NOT NOTICED")
 
 
 def main():
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 20
     compare = load(HERE / "compare.py", "two_writers_compare")
     names = sys.argv[2:] or list(compare.CASES)
-    total = seen = 0
+    total = Counter()
+    print("# Output of verification/two-writers/wrong_first.py, a script written by Claude; see the README beside it.\n")
     with ProcessPoolExecutor() as pool:
         for name in names:
             made, versions = drawn(name, count)
             results = list(pool.map(judge, [(name, version) for _, version in versions]))
-            noticed = sum(r.startswith("noticed") for r in results)
-            print(f"== {name}: {len(versions)} of its {made} wrong versions, {noticed} noticed")
+            kinds = Counter(next(kind for kind in KINDS if result.startswith(kind)) for result in results)
+            print(f"== {name}: {len(versions)} of its {made} wrong versions: " + ", ".join(f"{kinds[kind]} {kind}" for kind in KINDS))
             for (what, _), result in zip(versions, results):
-                print(f"  {result:42} {what}")
+                print(f"  {result:44} {what}")
             print(flush=True)
-            total, seen = total + len(versions), seen + noticed
-    print(f"{seen} of {total} noticed")
+            total += kinds
+    print(f"{sum(total.values())} wrong versions: " + ", ".join(f"{total[kind]} {kind}" for kind in KINDS))
 
 
 if __name__ == "__main__":
