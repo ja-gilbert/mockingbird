@@ -964,8 +964,8 @@ def every_kind():
 
     status()
     # What the chip with memory macros leaves reserved: command 7, and register 5 of the second bank, which
-    # command 6 writes. Command 5 is not sent here: it is the one that reads the memory back (isa.CMD_PEEK), its
-    # reply is then a memory word, and no word is loaded at this point.
+    # command 6 writes. Command 5 reads the memory back (isa.CMD_PEEK): it comes further down, where words are
+    # loaded.
     for cmd, eng in ((7, 1), (6, 1), (7, 2), (7, 3), (6, 3), (7, 0)):
         add("reserved: command %d, register 5" % cmd, cmd, eng, 5, 0xA55A)
     add("PUSH", isa.CMD_PUSH, 0, 0, 0xA5)
@@ -993,7 +993,15 @@ def every_kind():
     add("STATUS", isa.CMD_STATUS, 3)
     add("PROG to a running engine", isa.CMD_PROG, 3, 0, 0xFFFF)
     add("STATUS", isa.CMD_STATUS, 3)
+    add("PEEK to a running engine", isa.CMD_PEEK, 3)        # reads nothing: the reply is the register, still 0
     add("CFG CTRL = 0", isa.CMD_CFG, 3, isa.CFG["CTRL"], 0)
+    add("STATUS", isa.CMD_STATUS, 3)
+    # The memory read back through the bridge: each PEEK's reply is the word the PEEK before it read, in the
+    # place of the status and the head. The last one reads one word more, which is loaded too.
+    assert len(prog.words) >= 4, "test_arty's own list: the read-back below wants four loaded words"
+    add("CFG PTR = 0", isa.CMD_CFG, 3, isa.CFG["PTR"], 0)
+    for i in range(4):
+        add("PEEK that reads word %d" % i, isa.CMD_PEEK, 3, 5, 0xA55A)
     add("STATUS", isa.CMD_STATUS, 3)
     add("CFG CTRL = CLR", isa.CMD_CFG, 3, isa.CFG["CTRL"], isa.CTRL_CLR)
     add("CFG CTRL = CLR", isa.CMD_CFG, 1, isa.CFG["CTRL"], isa.CTRL_CLR)
@@ -1033,8 +1041,9 @@ async def g2_one_frame_of_every_kind_gets_the_reply_the_model_gives(b):
     words = [w for w, _ in kinds]
     want = model_answers(tuple(words))
     ones = zeros = 0
-    for _, status, _ in want:                               # the list's own check: status bit 7 is always 0
-        ones, zeros = ones | status, zeros | ~status
+    for word, (_, status, _) in zip(words, want):           # the list's own check: status bit 7 is always 0
+        if word >> 21 != isa.CMD_PEEK:                      # (a PEEK's reply has a memory word in that place)
+            ones, zeros = ones | status, zeros | ~status
     assert ones & zeros & 0x7F == 0x7F, ("test_arty's own list of frames, not the wrapper: a status bit is never 1 "
                                          "or never 0 in the model's replies (ever 1: 0x%02X)" % ones)
     got = await b.frames(words)
