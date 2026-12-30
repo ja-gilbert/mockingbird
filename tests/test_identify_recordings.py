@@ -49,7 +49,8 @@ LINES = {
     ("sl-814_uart_run", "TX"): (uart(9600, "8E1"), "UART 9600 baud, 8E1"),
     ("midi_key1", "RX"): (uart(31250, "8N1"), "UART 31250 baud, 8N1, the rate of MIDI"),
     ("mtk3339_8n1_9600", "TX"): (uart(9600, "8N1"), "UART 9600 baud, 8N1"),
-    ("flowmeter_graph_tool", "RXTX"): (uart(9600, None), "UART 9600 baud, 8N2, Modbus RTU"),    # its folder gives no format
+    ("flowmeter_graph_tool", "RXTX"): (uart(9600, None),                                                # its folder gives no format
+                                       "UART 9600 baud, 8N2, or 8N1 with a pause after every byte, Modbus RTU"),
     ("stress", "LIN-Bus"): (uart(19200, "8N1"), "UART 19200 baud, 8N with one or more stop bits, LIN"),
     ("1mhz_all_85", "DMX"): (uart(250000, "8N2"), "cannot tell", "not named"),                          # ten slots, all 0x55
     ("1mhz_all_85", "DMX Inverse"): (uart(250000, "8N2"), "cannot tell", "not named"),

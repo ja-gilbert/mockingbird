@@ -15,8 +15,11 @@ on it passes half of the time is one bit of evidence, and a CRC of 15 bits is
 15. The same bytes a second time are no news and do not count again. A check
 that fails takes WRONG bits off, and what had to be chosen costs some too: a
 rare format, an odd rate, another unit of time. A name needs NEED bits, and
-MARGIN more than any other protocol has. Below that the answer is "cannot
-tell", with the nearest reading beside it.
+MARGIN more than any other reading of the capture has, whether that one has
+NEED bits or not; only the code that a protocol is made of, Manchester under
+RC-5, is no other reading. Below that the answer is "cannot tell", with the
+nearest reading beside it. Where two UART formats give the same line, the
+answer has both; formats() says which.
 
     python -m mockingbird.identify CLKDIV [file]
 
@@ -140,7 +143,8 @@ def in_units(c, piece, T, d, loose=0.25):
     return out
 
 
-def nearest(rate, table, part=0.025):
+def nearest(rate, table, part=0.02):
+    """The usual rate that a measured one is taken for and printed as: within 2 %"""
     best = min(table, key=lambda r: abs(log2(r / rate)))
     return best if abs(best / rate - 1) <= part else None
 
@@ -173,6 +177,8 @@ FORMATS = {                             # data bits, parity, stop bits, and what
 @dataclass
 class Uart(Reading):
     format: str = ""                    # data bits, parity and stop bits, as far as they were seen
+    names: tuple = ()                   # every format that gives this same line, as "8N1"; the first is format's
+    form: str = ""                      # the one of FORMATS that the frames were read as
     baud: float = None                  # the usual rate that this is, if it is one
     idle: int = 1                       # the level of the line at rest
     ps2: bool = False                   # it may be the data line of a PS/2 device too
@@ -208,7 +214,7 @@ def uart(c):
     if other:                           # nothing shows the level at rest: then the usual one, high, is given
         r = r if r.idle else other
         r.why.append("no pause is long enough to show the level at rest: inverted it could be read as well")
-    if r.format[0] == "8":
+    if r.form[0] == "8":
         bus(r)
     if r.ps2 and not r.baud:
         r.family, r.text = "PS/2 data", f"the data line of a PS/2 device, {si(r.rate, 'bit/s')} (8O1)"
@@ -238,13 +244,35 @@ def uart_reading(c, idle, T, d, name, price):
     baud, ps2 = nearest(rate, BAUDS + ROUND), name == "8O1" and idle and 9500 < rate < 17000
     price += rare + 3 * (1 - idle) - (3 if ps2 else -6 if not baud else 1 if baud in ROUND
                                       else 5 if abs(baud / rate - 1) < 0.005 else 3)
+    text, names = formats(name, seen, {f.byte for f in good})
     return Uart("UART", "", bits - WRONG * wrong - 2 * breaks - price,
                 [f"{len(good)} frames with the stop bit{' and the parity' if parity else ''} right, {kinds} different "
-                 f"bytes; {wrong} wrong"], rate, [f.byte for f in good],
-                "7N1, or 8N1 with a top bit that is always 1" if name == "7N1" and seen[0] != "1"
-                else f"{name[:2]}{seen}, or 8N{seen} with {'an even' if parity == 'E' else 'an odd'} number of ones in "
-                f"each of these bytes" if data == 7 and parity and kinds < NEED else name[:2] + seen,
-                baud, idle, ps2, each)
+                 f"bytes; {wrong} wrong"], rate, [f.byte for f in good], text, names, name, baud, idle, ps2, each)
+
+
+def formats(name, seen, kinds):
+    """What to call the format -> (the text, every format that gives this same line). Some formats cannot be told
+    apart on the line. A second stop bit is a pause of one bit after every byte. A parity bit that is 1 in every frame
+    may be a stop bit: then there are 7 data bits and the 8th is their parity, of the other kind. A top bit that is 1
+    in every byte may be a stop bit too, and a frame with a parity bit may have 8 data bits and no parity, if all its
+    bytes happen to have that parity. Both readings are given then. Of two readings with and without a parity bit, the
+    one with 7 data bits comes first when NEED different bytes show it, because 8 data bits would do that by chance
+    once in two to the power of their number."""
+    data, parity, _, _ = FORMATS[name]
+    own = [name[:2] + stops for stops in {"1": "1", "2": "21"}.get(seen, "12")]
+    text = name[:2] + seen + (f", or {name[:2]}1 with a pause after every byte" if seen == "2" else "")
+    ones = {bin(byte).count("1") % 2 for byte in kinds}
+    if data == 7 and parity and len(kinds) < NEED:
+        return (f"{text}, or 8N{seen} with {'an even' if parity == 'E' else 'an odd'} number of ones in each of these "
+                f"bytes", (*own, *("8N" + name[2] for name in own)))
+    if data == 8 and parity and ones == {int(parity == "E")}:
+        seven = "7" + "EO"[parity == "E"] + "2"
+        return (f"{seven}, or {text}", (seven, *own)) if len(kinds) >= NEED else (f"{text}, or {seven}", (*own, seven))
+    if not parity and data < 8 and seen[0] != "1":
+        text, own = f"{data}N1, or {data + 1}N1 with a top bit that is always 1", [*own, f"{data + 1}N1"]
+    if not parity and data > 5 and all(byte >> data - 1 for byte in kinds):
+        text, own = f"{text}, or {data - 1}N2", [*own, f"{data - 1}N2"]
+    return text, tuple(own)
 
 
 def in_step(c, piece, idle, T, d, form):
@@ -363,7 +391,7 @@ def bus(r):
         r.use, r.baud = "DMX512", 250000
         r.bits += 2 * breaks + 4 + 5 * (size == 513)
         r.why.append(f"DMX512: 250 kbaud and a break before every 0x00; {size} bytes from break to break")
-    elif r.baud == 31250 and r.format[:2] == "8N":
+    elif r.baud == 31250 and r.form[:2] == "8N":
         r.use = "the rate of MIDI"
 
 
@@ -379,7 +407,7 @@ def can_bus(c):
         return None
     T, d = unit(c, m, 5)
     rate = 1e6 / T
-    standard = nearest(rate, CAN_RATES, 0.02)
+    standard = nearest(rate, CAN_RATES)
     for idle in (1, 0):
         good, wrong = set(), 0
         for piece in c.pieces:
@@ -397,6 +425,7 @@ def can_bus(c):
             r = Reading("CAN", si(standard or rate, "bit/s") + ("" if idle else ", inverted (as CAN high is)"),
                         15 * len(good) - WRONG * wrong - 3 - 2 * (1 - idle) + (2 if standard else -2),
                         [f"{len(good)} different frames with the stuffing and the CRC right; {wrong} wrong"], rate)
+            r.baud = standard           # the rate that is printed, as for a UART
             r.data = sorted((number(p[31:13:-1]) | number(p[11:0:-1]) << 18, True) if p[13]
                             else (number(p[11:0:-1]), False) for p in good)     # (identifier, is it a 29-bit one)
             found.append(r)
@@ -1028,7 +1057,9 @@ def identify(pieces, clkdiv, hz=50e6, least=None):
         grid = bit_time(c)
         return cannot(f"; {100 * grid[1]:.0f} % of the lengths are multiples of {grid[0]:.4g} us, as on the wires of a "
                       "bus with a clock" if grid else "", found, grid)
-    best, rival = good[0], next((r for r in good if r.family != good[0].family), None)
+    best = good[0]
+    under = "Manchester" if best.family in ON_MANCHESTER else None              # the code under it, as above
+    rival = next((r for r in found if r.family not in (best.family, under)), None)
     if rival and rival.bits > best.bits - MARGIN:
         return cannot(f": {best.family} or {rival.family}", found)
     return Answer(best.family, f"{best.family} {best.text}".strip(), best.bits, best.why, best, found, clkdivs,
