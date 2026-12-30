@@ -1861,3 +1861,34 @@ added them to the two files.
 
 Before the RTL the tests of the model pass. The new chip tests fail until
 the RTL is in.
+
+Claude's chip tests from the spec alone (12-28) came into this branch with the
+merge of main, and they are tests of the chip before this one. Claude changed
+them for this chip from docs/isa-v1.md as it is here, without opening the RTL,
+the model or the other tests of this branch: 10 tests rewritten, 6 new, the
+bench test/spec_bench.py, the second model test/spec_chip.py, 30 more rows in
+docs/promises.md, the hashes in tests/test_spec_only_frozen.py. One of its
+tests failed because docs/info.md still showed replies with the old ID byte;
+Claude corrected that page in six places. It had read the RTL of the chip
+before this one by then, which the files and docs/promises.md say.
+
+For read-back (host command 5) and engine 0's fallback Claude wrote 12 more
+tests, test/test_spec_only_readback.py, from the two sections of the spec
+and before the RTL of that part was written, and added both to its second
+model. No chip had run them when they were frozen.
+
+A fourth script of Claude's merged main into this branch, after the RTL of
+part 2 was committed. Main held these tests by then, and three later pull
+requests of Claude's: tests with late input edges, a host tool that names
+an unknown line, and PS/2 receivers that keep their place when the clock
+is held. Both sides had changed three files, and the script settled them:
+docs/isa-v1.md has main's section "Sentences made exact" first and the
+sections of the memory change after it, docs/info.md has main's list of
+blocks with 256 words of program memory, and test/run_all.py has both
+sides' entries in its list of slow suites. Nothing of the three later pull
+requests collided with this branch.
+
+I read this part and the entry in docs/decisions.md before they went in.
+
+Claude drafted this part and the entry in docs/decisions.md, and its script
+added them to the two files.

@@ -3085,3 +3085,45 @@
 - **Still not checked.** My RTL of this part: it is not written as this entry
   goes in. The dead memories are tested on the RTL only, not at gate level.
   The proofs know neither the memory change nor these two additions yet.
+
+## 12-30-2026 (the tests from the spec alone, on the chip with 256 words)
+
+- **The 81 tests of 12-28 are the tests of the chip before this one.** Each
+  checks the ID byte, so here all 81 fail as they stand. With only the ID
+  changed, 73 pass: none of those that hold pins, clock edges, FIFOs, links or
+  the host port had to change, which is what "Nothing moves in time" promises.
+- **Of the 8 that fail, 7 hold a sentence that this change rewrote:** PTR wraps
+  at 256, bits 15:8 of START are LAST, opcode 10 is JMPF, a CRC load with bit 1
+  set is SWAP, and their second model had the old memory.
+- **The eighth was right.** docs/info.md still printed `4D 10 00` and
+  `4D 1C 00` as the replies of its example, and spoke of a 6-bit program
+  counter, a 16-bit CRC and a delay field in every instruction. The page is
+  corrected.
+- **Three more passed although their sentence had changed** (host commands 5 to
+  7, jumps and pages, START). Claude rewrote these 10 and wrote 6 new tests:
+  the last word, the far jump, a word loaded where PC stands, PROG frames to
+  a running engine, a CRC of 32 bits against its published values. They have
+  30 more rows in docs/promises.md.
+- **All 87 passed on the RTL of this branch's first push (9f5ae62), the
+  rewritten and new ones at their first run.** They were written from
+  docs/isa-v1.md and tried on the second model first. Claude did not open
+  src/, mockingbird/ or the other tests of this branch for them.
+- **Not what the tests of 12-28 were.** By now the session had read the RTL of
+  the chip before, so this is the reading of someone who knows the
+  predecessor's RTL. The files as frozen stay in the history of main as the
+  tests of chip-v1. tests/test_spec_only_frozen.py holds the new hashes.
+- **Read-back and the fallback got tests before their RTL existed.** From
+  the two sections of docs/isa-v1.md alone Claude wrote
+  test/test_spec_only_readback.py, 12 tests for 22 new rows (Q and Z), put
+  both into the second model, and froze the files with their sha256. No
+  chip had run them: they passed on the second model, and noticed each of
+  50 places in which that model was then broken, one at a time. Claude had
+  not opened the stand-in chip, the tests or the brief that came with that
+  change; it had seen short notes with the design in outline. The 87 tests
+  send no whole frame of host command 5 and never write FALLBACK.
+- **Two sentences of those sections are unclear,** and the tests take a
+  reading: what a write to FALLBACK leaves alone in a stopped engine, and
+  "a word loaded where PC stands" above the first page (docs/promises.md,
+  readings 16 and 17).
+- **Still not checked.** What the entry of 12-28 lists, and three sentences
+  of the two sections that no pin can show.
