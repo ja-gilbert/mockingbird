@@ -131,6 +131,26 @@ def test_a_device_that_does_not_acknowledge():
     check(r, dev, [0xF4, 0x35], "two bytes to a device that does not acknowledge", acked=False)
 
 
+def test_the_push_waits_for_room():
+    """The header: the PUSH waits for room, so pop one result for each byte
+    sent. A host that pops nothing while 18 bytes wait: the device takes 17,
+    the RX FIFO holds 16 results and the program stands in its PUSH with the
+    seventeenth, which is not dropped. The eighteenth byte stays where it is.
+    When the host pops, it gets 18 results and the device the last byte."""
+    data = random.Random(2).sample(range(256), 18)
+    dev = ps2.Device(**QUICK)
+    r = Run(SOURCE, pop=False, idle={CLK: 1, DAT: 1}).send(*data)
+    wires = ps2.on_pads(dev, CLK, DAT)
+    r.clock(18 * 19200, device=wires)
+    took, status = [byte for byte, *_ in dev.got], r.e.status()
+    if took != data[:17] or len(r.e.rx) != isa.FIFO_DEPTH or not status & isa.ST_STALLED or status & isa.ST_RX_OVF or dev.errors:
+        fail(f"a host that pops nothing: the device took {len(took)} bytes, the RX FIFO holds {len(r.e.rx)}, status {status:#04x},"
+             f" the device saw {len(dev.errors)} faults")
+    r.host.pop = True
+    r.clock(2 * 19200, device=wires)
+    check(r, dev, data, "18 bytes and a host that pops after the seventeenth")
+
+
 def test_no_device_and_a_clr():
     """With no device the program asks and waits for a clock that does not
     come: CLK let go, DAT held low, the engine stalled, nothing pushed. That

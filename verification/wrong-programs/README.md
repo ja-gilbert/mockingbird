@@ -46,6 +46,7 @@ good one, only a reader can tell.
 | pdm_rx.s | 54 | 52 | 2 |
 | ps2_rx.s | 66 | 58 | 8 |
 | ps2_rx_parity.s | 149 | 136 | 13 |
+| ps2_tx.s | 141 | 113 | 28 |
 | pulse_width.s | 76 | 66 | 10 |
 | quadrature.s | 98 | 93 | 5 |
 | rc5_rx.s | 98 | 93 | 5 |
