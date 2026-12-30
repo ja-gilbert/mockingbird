@@ -1,0 +1,9 @@
+# Wrong versions of programs/ps2_rx_timeout.s that no test catches: what is wrong | why it may pass
+word 5, JMP !X, lost: goes to quiet | CLK is still low then, six ticks after the stop bit's edge, and the first look at it goes to lost
+word 7, JMP X--, lost: goes to quiet | CLK is still low then, eight ticks after the stop bit's edge, and the first look at it goes to lost
+word 8, MOV ISR, OSR: one tick more | after the stop bit of a good frame, 80 us or more before the next frame's first edge
+word 9, PUSH NOBLOCK: one tick more | after the stop bit of a good frame, 80 us or more before the next frame's first edge
+word 11, WAIT PIN CLK, 1: one tick more | the wait for CLK low that follows takes a CLK that fell in that tick, and the start bit is read a tick later
+word 15, JMP X--, start: changes places with word 16 | the CRC register is cleared before the look at the start bit and not after it: nothing reads it in between
+word 16, CRC ZEROS: changes places with word 17 | two instructions in an order that makes no difference
+word 24, JMP start: one tick more | after CLK was low for too long: the host holds it, and the device waits 50 us after the host lets go
