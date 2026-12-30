@@ -1097,6 +1097,28 @@ request.
 Totals: 74 new Python tests and 1 new chip test. 2,186 Python, 26 engine and
 120 chip tests pass.
 
+Later the same day, I asked Claude for more checks on the code it writes, to
+be sure that it is good. It proposed three. This is the one on numbers. In a
+cloud session Claude wrote verification/numbers/check.py, its README and
+tests/test_numbers.py, and ran every suite. The script found three
+wrong numbers in docs/flexibility-probe.md, all in rows that Claude had
+written: the size of programs/i2c_target.s, the size of
+programs/uart_rx_parity.s, and the wrong versions of programs/rc5_rx.s that
+are caught. Claude corrected the three sentences. It also found fourteen rows
+whose count of wrong versions is not what the tool makes today, and left
+them, because the right numbers need a new run.
+
+On 12-29 a second Claude session that had not written the script reviewed
+the pull request. It put wrong numbers into sentences worded in other ways
+than the script expected, and the script stayed green: Claude's README had
+said that such a number is an error, and it was not. Claude widened what the
+script reads, made what it cannot read an error, and wrote a test for each
+wording the review named. Claude drafted these two paragraphs and the entry
+in docs/decisions.md.
+
+Totals: 28 new Python tests. 2,313 Python, 63 engine and FIFO and 120 chip
+tests pass.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still

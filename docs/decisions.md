@@ -2571,6 +2571,45 @@
   run is the first. The pattern goes by the names of the pads. If the process
   files rename them, the fault can come back, as loud as before.
 
+## 12-28-2026 (the numbers in the docs are checked against the repository)
+
+- **A script now works out the numbers that the docs state.** I asked Claude
+  for more checks on what it writes. One of the three it proposed is this:
+  verification/numbers/check.py, by Claude, finds the numbers in
+  docs/flexibility-probe.md, the README files and the program headers that
+  the repository can give again, and fails when a sentence and the files
+  differ. tests/test_numbers.py runs it in the test job.
+- **What it works out.** The words of a program from the assembler; wrong
+  versions made, caught and passing from run.py's rules and the lists in
+  verification/wrong-programs; the wrong edits from results.csv; the host
+  port's byte rates from the model; a tick's length from its CLKDIV. 207
+  numbers found, 149 worked out.
+- **Three sentences in the probe were wrong and are corrected.** Row 16:
+  programs/i2c_target.s is 64 words, not 63 of 64. The entry of 12-18 says 63
+  too and stays as written. Row 19 and its note: programs/uart_rx_parity.s is
+  16 words, not 17. Both were wrong on the day they were written. Row 52: 93
+  of the 98 wrong versions of programs/rc5_rx.s are caught and 5 pass, not 92
+  and 6; a test of 12-28 caught one more.
+- **Fourteen rows have a count of wrong versions that run.py no longer
+  makes.** Rows 2, 7, 8, 9, 15, 16 and 17 were counted before run.py's rules;
+  rows 11, 34, 35, 44, 47, 48 and 51 are off by one to three. Their programs
+  have no list yet. The script names the fourteen and does not fail on them;
+  any other count that run.py does not make is an error.
+- **A review on 12-29 found that the first version passed over what it could
+  not read.** A second reader put wrong numbers into other wordings, "18 and
+  17 words", "30 broken versions all caught", three program headers, and the
+  script stayed green. It now takes every number before "words" and every
+  sentence with "caught" or a number before "versions"; one that it cannot
+  read or explain is an error. No further number in the probe was wrong.
+- **The script is tested the same way as a program.** Each of the 149 numbers
+  and each count of wrong versions is made one more in a copy of its file,
+  and the script has to call it wrong; so with every wording of the review.
+- **Still not checked.** A rate beside its CLKDIV is held only to a whole
+  number of ticks, so half the rate passes. A size or a count in words the
+  script does not look for is not seen. Times and windows that tests measure,
+  the numbers of the proofs, the hardening figures, and the two logs. The
+  script prints this list at every run.
+
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
 - **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing
