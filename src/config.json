@@ -107,6 +107,10 @@
   "//": "report the competition page tells entrants with macros to read for all VPWR and VGND shapes",
   "//": "connected. verification/layout/power.py makes that check on the finished layout instead.",
   "RUN_IRDROP_REPORT": 0,
+  "//": "DESIGN_REPAIR_MAX_WIRE_LENGTH 200: the design repair after placement puts a buffer into every",
+  "//": "wire longer than 200 um. Without it, long wires at the macros' pins were over the macros' limits",
+  "//": "for slew (their inputs) and for load (their outputs). docs/decisions.md, 2026-12-30.",
+  "DESIGN_REPAIR_MAX_WIRE_LENGTH": 200,
 
 
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
