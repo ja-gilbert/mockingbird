@@ -13,6 +13,9 @@ wrong_first.py puts wrong versions of a first program into the comparison, to
 see that it can say "different" at all. Its result, wrong-first.txt, is made
 by hand; the last tests hold it to its own sums and make some of its lines
 again.
+
+The comparison gives both programs the same input. The last test holds it to
+that where a part of the input is drawn at random.
 """
 import importlib.util
 import re
@@ -76,14 +79,17 @@ WRONG = (HERE / "wrong-first.txt").read_text()
 
 
 def test_the_record_of_wrong_first_programs_adds_up():
-    heads = re.findall(r"^== (\w+): (\d+) of its (\d+) wrong versions, (\d+) noticed$", WRONG, re.M)
+    kinds = wrong_first.KINDS
+    count = ", ".join(rf"(\d+) {kind}" for kind in kinds)
+    heads = re.findall(rf"^== (\w+): (\d+) of its (\d+) wrong versions: {count}$", WRONG, re.M)
     assert [h[0] for h in heads] == list(compare.CASES)
-    for name, tried, made, noticed in heads:
+    for name, tried, made, *said in heads:
         lines = re.search(rf"^== {name}: .*?\n(?=\n|\Z)", WRONG, re.M | re.S)[0].split("\n")[1:-1]
         assert len(lines) == int(tried) <= int(made) == wrong_first.drawn(name, 0)[0]
-        assert sum(line.startswith("  noticed: ") for line in lines) == int(noticed)
-        assert sum(line.startswith("  NOT NOTICED ") for line in lines) == int(tried) - int(noticed)
-    assert WRONG.rstrip().endswith(f"\n{sum(int(h[3]) for h in heads)} of {sum(int(h[1]) for h in heads)} noticed")
+        assert [sum(line.startswith(f"  {kind}") for line in lines) for kind in kinds] == [int(n) for n in said]
+        assert sum(int(n) for n in said) == int(tried)
+    total = [sum(int(h[3 + k]) for h in heads) for k in range(len(kinds))]
+    assert WRONG.rstrip().endswith(f"\n{sum(total)} wrong versions: " + ", ".join(f"{n} {kind}" for n, kind in zip(total, kinds)))
 
 
 @pytest.mark.parametrize("name", list(compare.CASES)[2:4])           # the two cases whose comparison is shortest
@@ -92,6 +98,25 @@ def test_a_wrong_first_program_is_noticed_again_as_recorded(name):
     again: the same versions, with the same results."""
     recorded = re.search(rf"^== {name}: .*?\n(?=\n|\Z)", WRONG, re.M | re.S)[0].split("\n")[1:4]
     _, versions = wrong_first.drawn(name, 3)
-    again = [f"  {wrong_first.judge((name, version)):42} {what}" for what, version in versions]
+    again = [f"  {wrong_first.judge((name, version)):44} {what}" for what, version in versions]
     assert again == recorded
-    assert any(line.startswith("  noticed: ") for line in again)
+    assert any(line.startswith("  DIFFERENT: ") for line in again)
+
+
+def test_both_programs_of_a_pair_get_the_same_random_input(monkeypatch):
+    """The last case puts a second device on the bus and draws how long it
+    stretches the clock. The first version drew that anew for each program.
+    Here every such device is recorded as it is made: they come in pairs,
+    one for each program, and the two of a pair have to be the same."""
+    from mockingbird import i2c
+    made, target = [], i2c.Target
+
+    def recording(addr, stretch=0, read=(), delay=0):
+        made.append((addr, stretch, tuple(read), delay))
+        return target(addr, stretch=stretch, read=read, delay=delay)
+
+    monkeypatch.setattr(i2c, "Target", recording)
+    compare.section(list(compare.CASES)[-1])
+    others = [device for device in made if device[0] == 0x50]
+    assert len(others) >= 32 and others[0::2] == others[1::2]
+    assert len({stretch for _, stretch, _, _ in others}) == 3, "all three stretches are drawn in the short form"
