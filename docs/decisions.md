@@ -2914,10 +2914,11 @@
   recordings of I2C buses. None of the program's tests had such a pulse.
 - **The cure takes no word, and one address.** A STOP now leads to the loop that
   waits for a START, by way of the last word of page 0 and the address check. A
-  target set to address 0x01 would pull SDA there after every STOP. UM10204,
-  table 4, reserves 0x01, and no I2C device may answer it. With the one spare
-  word the lost address would be 0x00, the general call, which some devices do
-  answer. No way without a lost address: page 1 is full.
+  target set to address 0x01 would pull SDA there after a STOP that ends a write
+  to it; after a transfer to another device it is idle and pulls nothing.
+  UM10204, table 4, reserves 0x01, and no I2C device may answer it. With the one
+  spare word the lost address would be 0x00, the general call, which some
+  devices do answer. No way without a lost address: page 1 is full.
 - **Its header claimed too much.** It said that the target sees a START or STOP
   at any time while it is not addressed. In the middle of an address byte it
   does not: the bits before and after count as one byte, and the target misses
@@ -2925,16 +2926,40 @@
   address, it takes wrong bytes, or holds SCL low as in a read for which the
   host has no byte. The program is the same there as before; the header, the
   probe's note 16 and a new test say it now.
+- **A third limit, from the review: a STOP right after a START is not seen.**
+  With no clock pulse between the two, which UM10204, 3.1.10, note 5, calls a
+  void message and an illegal format, the target goes on waiting for SCL to
+  fall. A START after it is read as it should be, also with one clock pulse
+  before it. Two to eight pulses begin an address byte, and the next transfer is
+  missed. The program was the same here before this change. A cure needs a loop
+  that watches both lines where one word waits now, and one word is spare, so it
+  is stated in the header and held by a test.
 - **Qi: all 42 recorded packets are read, where at most 14 were.** The CLKDIV in
   the header of bmc_rx.s, 1500, had been worked out from USB Power Delivery's
-  and never met a real Qi receiver. Their 1 has its second edge up to 350 us
-  after the first, not 250, and the program looked at the line too early. It is
-  1650 now.
+  and never met a real Qi receiver. One of the two recorded receivers has the
+  second edge of a 1 up to 350 us after the first, not 250, and the program
+  looked at the line too early: with 1500 it loses 10 of that receiver's 18
+  packets. It is read whole with 1620 to 1730. The other's second edge comes up
+  to 304 us after the first; it is read whole with 1490 to 1680 and needed only
+  the reader. The CLKDIV is 1650 now, the middle of what reads both.
 - **The host's reader for Qi changed too.** Where a preamble's first edge is the
-  middle of a bit, the start bit of a packet's first byte goes missing: in 15
-  of 24 packets of one recording and in 9 of 18 of the other. qi_read() in
+  middle of a bit, the start bit of a packet's first byte goes missing: in 15 of
+  24 packets of one recording and in 9 of 18 of the other. qi_read() in
   mockingbird/bmc.py now does without it. So one wrong bit, that start bit read
-  as a 1, no longer makes it refuse a packet; every other one still does.
+  as a 1, no longer makes it refuse a packet. Every other wrong bit from the
+  header on still does.
+- **The reader looks for a header without a start bit only where the preamble
+  ends.** The review of this change found that it looked at every one of the
+  preamble. Ten ones are a byte 0xFF with its parity and stop bit, so a right
+  packet with a preamble of 14 ones or more, a header of 0xFC to 0xFF and a
+  checksum byte of 0xFF came back as a header 0xFF with 27 wrong bytes. A header
+  can begin with seven ones at most before a 0, so the reader now looks at the 0
+  that ends the ones and up to seven bits before it. The price: a packet with
+  the header 0xFF whose start bit is missing is not read. One case is left that
+  no reader can help: a 0 by a wrong bit in the preamble, with four ones before
+  it and ten behind, is a start bit and a header 0xFF, and with that checksum
+  the packet behind it is right in every bit the code checks. Two tests hold all
+  of this.
 - **Three more recordings are tests:** the AD5258 and both Qi receivers, 70 kB.
   They fail on the old programs.
 - **One-fault versions.** Of 282 of i2c_target.s 220 are caught, and the other
@@ -2954,6 +2979,12 @@
   This one holds for 0.72 us at most and at none. The second one is a program
   for a bus whose controller waits; this one keeps its two limits, stated and
   held by tests.
+- **What else the review corrected.** The header of bmc_rx.s, note 54 and the
+  message of the commit that changed the CLKDIV said that both recorded
+  receivers need the later look; it is one, and the commit message stays as it
+  is. The header of i2c_target.s, note 16 and a test's name said that address
+  0x01 would answer every STOP. And row 1 of the table in
+  verification/two-writers/README.md still quoted the old header.
 - **Checks that follow.** The new test with the clock pulses joins the I2C
   target's row in tests/test_late_edges.py and passes under 20 coins. The
   comparison of verification/two-writers passes unchanged. Row 16 of the probe

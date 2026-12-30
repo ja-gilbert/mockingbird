@@ -265,7 +265,7 @@ generator, and read in them what sigrok's decoders read:
 | 51 | DALI controller with answers: forward frame, then the control gear's backward frame (version 1 chip) | Fits in 64 words, both pages: row 34's forward frame, then a look for an answer's start bit for 13.4 ms, and the answer's eight bits read from their edges. The host pops the answer and a mark for each frame: an answer, none, or a broken one (note 51) | program and tests by Claude: model tests in `tests/test_dali_query.py` on a simulated bus with a control gear that reads the forward frames itself: seven forward frames on every clock against the definition; all 256 answer bytes; answers that begin at every clock of the standard's window and outside it, with the end of the window pinned; control gear from 75 to 125 % of the nominal speed, pinned from both sides, and answers whose half bits all differ, from 81 to 119 %; the times to the next frame against the standard, also after two control gears that answer up to 120 ticks apart; answers that stop after 0 to 7 bits; the bus held low inside an answer; two control gears at once; a bus that stays low; a host that does not pop; a late second byte; a CLR in an answer; how late the bus may follow TX, pinned from both sides; one query at the program's own rate; sigrok's dali decoder naming two queries and their replies; a chip-level test with an answered and an unanswered query beside row 52, every pad as in the model on every clock; 253 versions of the program with one change each, 246 caught and 7 that still meet the header: three waits for an edge that end 2 ticks sooner or later, two spare ticks, and twice two instructions in an order that makes no difference | proved |
 | 52 | RC-5 infrared remote control receiver, behind a receiver module (version 1 chip) | Fits in 20 words: the 14 bits of a frame read from the edge in the middle of each, two bytes for the host, the second with a mark that says the frame was whole (note 52) | program and tests by Claude: model tests in `tests/test_rc5_rx.py`: 256 frames with every command of the extended protocol; a frame at the program's own rate; remote controls with half bits of 81 to 137 % and bursts 333 us shorter to 333 us longer, pinned from both sides, and both at once; when a frame is over; a burst of noise; a burst too long inside a frame; frames cut short after 1 to 13 bits; a line that stays low; a start in the middle of a frame; a host that does not pop; a CLR in a frame; the frames of row 42's transmitter through a simulated receiver module; sigrok's ir_rc5 decoder reading the line that the program reads; a chip-level test with two frames beside row 51, every pad as in the model on every clock; 98 versions of the program with one change each, 93 caught and 5 that still meet the header: two spare ticks, twice two instructions in an order that makes no difference, and a count that never runs out either way | proved |
 | 53 | USB Power Delivery packets on the CC line, 300 kbit/s biphase mark code (version 1 chip) | Fits in part. A sender of 29 words and a receiver of 29: the line code both ways, the start and the end of a packet, and frames of any length. The host makes and finds preamble, symbols and CRC, and it has to answer every message in time (note 53) | programs and tests by Claude: model tests in `tests/test_bmc_tx.py`: three packets, and frames of 1 to 40 and of 2048 bits, on every clock against the definition; the times around a packet; packets one after the other; a late byte; a CLR in a packet; how late the pad may read back, pinned from both sides; sigrok's usb_power_delivery decoder naming three packets with their CRC, and warning when one symbol is wrong; and in `tests/test_bmc_rx.py`: frames of 1 to 40 bits from a line that idles low and high; senders of 240 to 340 kbit/s and edges moved by up to 500 ns, pinned from both sides; the gap between packets; every single wrong bit after the preamble; a host that does not pop; a start inside a packet; what the sender sends; a chip-level test with a hard reset from a sender to a receiver, every pad as in the model on every clock; 132 versions of the sender with one change each, 129 caught and 3 that still meet the header: two spare ticks before the first frame and two instructions in an order that makes no difference; 140 of the receiver, 134 caught and 6 that still meet the header: four times two instructions in an order that makes no difference, a jump to the next word, and a spare tick before a frame's first edge is waited for; one version only a recorded Qi receiver notices (row 54) | proved, for the line code |
-| 54 | Qi wireless power, a power receiver's packets to its transmitter, 2 kbit/s (version 1 chip) | Fits in part, with row 53's two programs at another CLKDIV. The host makes and checks start bits, parity and checksum; the way from the transmitter to the receiver is another code and is not here (note 54) | programs and tests by Claude: model tests in the two files of row 53: a packet sent at CLKDIV 1042; packets read at CLKDIV 1650 from senders 4 % slow and fast, from either level of the line; the recordings of two Qi receivers, 42 packets, read as sigrok's qi decoder reads them; three packets with every single wrong bit; sigrok's qi decoder naming two packets that the sender sent and their checksums; a chip-level test with a signal strength packet from a sender to a receiver, beside row 53's | proved, for the line code |
+| 54 | Qi wireless power, a power receiver's packets to its transmitter, 2 kbit/s (version 1 chip) | Fits in part, with row 53's two programs at another CLKDIV. The host makes and checks start bits, parity and checksum; the way from the transmitter to the receiver is another code and is not here (note 54) | programs and tests by Claude: model tests in the two files of row 53: a packet sent at CLKDIV 1042; packets read at CLKDIV 1650 from senders 4 % slow and fast, from either level of the line; the recordings of two Qi receivers, 42 packets, read as sigrok's qi decoder reads them; three packets with every single wrong bit, and the longest packets, whose preamble could be taken for a header, with every preamble; sigrok's qi decoder naming two packets that the sender sent and their checksums; a chip-level test with a signal strength packet from a sender to a receiver, beside row 53's | proved, for the line code |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
 stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 54 were added the same day. The frames of row 13 followed on 12-28-2026, one direction at a time.
@@ -1317,15 +1317,19 @@ empty. Two things made it fit. IN PIN SDA, 2 reads SDA and SCL in one clock,
 so a byte's first bit and a START or STOP are told apart by polling, which
 works around gap D; that needs SCL to be the pin after SDA. And the second
 page holds the address check, the read side and an idle loop that sees a START
-at any time, so a CLR in the middle of traffic is always safe. Two limits are
-measured, not fixed. In the middle of an address byte, or of a byte written to
-the target, a START or STOP is not seen. And a read ends only with the
+at any time, so a CLR in the middle of traffic is always safe. Three limits
+are measured, not fixed. In the middle of an address byte, or of a byte written
+to the target, a START or STOP is not seen. And a read ends only with the
 controller's NACK: after a read left with a START or STOP the target sends its
 TX bytes into the next transfer, to any address, and once the TX FIFO is empty
-it holds SCL low, which stops the whole bus. After either, the target can stay
-out of step until the host issues CLR. Its SDA edges come 360 ns or more after
-SCL falls, its data is valid 480 ns after, and when it lets SCL go, SDA has
-been set for at least 600 ns. The tests are tests/test_i2c_target_program.py,
+it holds SCL low, which stops the whole bus. And a STOP right after a START,
+with no clock pulse between the two, is not seen; UM10204, 3.1.10, note 5,
+calls that a void message and an illegal format. Two to eight clock pulses
+before the next START then begin an address byte, and the transfer that
+follows is missed. After any of these, the target can stay out of step until
+the host issues CLR. Its SDA edges come 360 ns or more after SCL falls, its
+data is valid 480 ns after, and when it lets SCL go, SDA has been set for at
+least 600 ns. The tests are tests/test_i2c_target_program.py,
 test/test_i2c_target_chip.py and test/test_i2c_target_outside.py.
 
 *After a STOP, changed 12-28-2026.* The program used to go on to the next byte
@@ -1335,11 +1339,12 @@ reset a device's bus logic. SCL pulses there in 6 of 100 recordings of real
 buses that were played into the program; no test had thought of it. A STOP now
 leads to the idle loop, and no word was added. The way there runs through the
 address check with SCL and SDA in ISR, both high. That is a 3, the byte that
-reads from address 0x01, so a target set to 0x01 would pull SDA after every
-STOP. UM10204, table 4, reserves that address for CBUS and lets no I2C device
-answer it. The other 127 do not do this, and a test holds both.
+reads from address 0x01, so a target set to 0x01 would pull SDA after a STOP
+that ends a write to it. UM10204, table 4, reserves that address for CBUS and
+lets no I2C device answer it. The other 127 do not do this, and a test holds
+both.
 
-*Spikes, measured 2026-12-22.* A third limit is the chip's and not the
+*Spikes, measured 2026-12-22.* A fourth limit is the chip's and not the
 program's. UM10204 asks a fast-mode device to suppress spikes of up to 50 ns
 on SDA and SCL (tSP, Table 10) and asks nothing of a standard-mode device.
 The chip has no input filter. In the Python model, on a 400 kHz bus with SCL
@@ -2436,12 +2441,18 @@ of 128 and a control error of -2 and finds both checksums right.
 Until 12-28-2026 the receiver's CLKDIV was 1500, worked out from row 53's, and
 the host's reader wanted the start bit of a packet's first byte. In two
 recordings of real receivers that found at most 14 of 42 packets; now all 42
-are read. Their 1 has its second edge up to 350 us after the first, not 250,
-and the program looked at the line after 330 to 390 us. With 1650 it looks
-after 363 to 429 us, and 1650 is the middle of 1620 to 1680, which read every
-packet of both. And where a preamble's first edge is the middle of a bit, the
-receiver is half a bit late until the start bit, which then goes missing. The
-reader now does without it: the header's parity and the checksum are there.
+are read. One of the two needed the other CLKDIV: its 1 has its second edge
+up to 350 us after the first, not 250, and the program looked at the line
+after 330 to 390 us. With 1650 it looks after 363 to 429 us, and that receiver
+is read whole with 1620 to 1730. The other's second edge comes up to 304 us
+after the first; it is read whole with 1490 to 1680 and needed only the
+reader. 1650 is the middle of 1620 to 1680, which read every packet of both.
+And where a preamble's first edge is the middle of a bit, the receiver is half
+a bit late until the start bit, which then goes missing. The reader now does
+without it: the header's parity and the checksum are there. It looks for such
+a header only where the preamble ends, because ten ones of a long preamble
+would otherwise read as a header 0xFF; a packet with that header and no start
+bit is not read.
 In the model packets are sent and read at Qi's own speed; the test with every
 wrong bit and the chip test run at row 53's.
 

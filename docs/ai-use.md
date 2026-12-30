@@ -1297,7 +1297,15 @@ docs/decisions.md.
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
 
-Totals: 36 new Python tests. 2,895 Python, 63 engine and FIFO and 128 chip tests
+On 12-30 a second Claude session, which had not written these programs and had
+first written down from UM10204 and from Qi's definition what the pins should
+do, reviewed the pull request once. It found no fault in the I2C cure. It found
+that the new reader for Qi could read a right packet wrong, that one more case
+is not seen by the I2C target, and three sentences that claimed too much. Claude
+repaired the reader, added tests for both, and corrected the sentences;
+docs/decisions.md has each.
+
+Totals: 55 new Python tests. 2,914 Python, 63 engine and FIFO and 128 chip tests
 pass, and so do the long runs and the benches against outside models.
 
 ## 12-27-2026
