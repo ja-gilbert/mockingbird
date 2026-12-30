@@ -114,6 +114,13 @@ COMPILE_ARGS       += -DHAVE_ARTY_TOP
 endif
 TOPLEVEL            = tb_arty
 COCOTB_TEST_MODULES = test_arty
+else ifeq ($(UNIT),deadmem)
+# The chip with memory macros that do not work: `make UNIT=deadmem` runs test_dead_macro on the RTL with
+# test/dead_macro/dead_macro.v in the place of IHP's model. Engine 0 has to run from its flip-flop copy.
+SIM_BUILD           = sim_build/deadmem
+VERILOG_SOURCES     = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(PWD)/dead_macro/dead_macro.v $(PWD)/tb.v
+TOPLEVEL            = tb
+COCOTB_TEST_MODULES = test_dead_macro
 else
 # Include the testbench sources:
 VERILOG_SOURCES += $(PWD)/tb.v
