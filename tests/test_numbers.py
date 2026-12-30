@@ -69,25 +69,44 @@ def changed(file, old, new):
     return numbers.check({file: TEXTS[file].replace(old, new)})
 
 
-@pytest.mark.parametrize("old, new", [("93 caught and 5 that still meet the header: two spare ticks, twice", "92 caught and 6 that still meet the header: two spare ticks, twice"),
-                                      ("93 caught and 5 that still meet the header: two spare ticks, twice", "94 caught and 4 that still meet the header: two spare ticks, twice"),
-                                      ("93 caught and 5 that still meet the header: two spare ticks, twice", "93 caught and 6 that still meet the header: two spare ticks, twice")])
-def test_wrong_versions_in_a_row_of_the_probe_are_held_to_the_list_of_those_that_pass(old, new):
-    """Row 52, programs/rc5_rx.s. The first case is what the row said until
-    this check was written: a test added on 12-28 caught one version more."""
-    assert state_of(FOUND, "row 52: 98 wrong versions") == "checked"
-    assert state_of(changed(PROBE, old, new), "row 52: 98 wrong versions") == "DRIFT"
+VERSIONS = re.compile(r"(\d+) versions([^;|]*?) with one change each, (\d+) caught and (\w+)")
+TABLE = "verification/wrong-programs/README.md"
+TABLE_ROW = re.compile(r"^\| (\w+)\.s \| (\d+) \| (\d+) \| (\d+) \|$", re.M)
 
 
-@pytest.mark.parametrize("old, new", [("| rc5_rx.s | 98 | 93 | 5 |", "| rc5_rx.s | 98 | 92 | 5 |"), ("| rc5_rx.s | 98 | 93 | 5 |", "| rc5_rx.s | 98 | 93 | 6 |"),
-                                      ("| rc5_rx.s | 98 | 93 | 5 |", "| rc5_rx.s | 99 | 94 | 5 |")])
-def test_the_table_of_wrong_versions_is_held_to_run_py_and_the_lists(old, new):
-    assert state_of(changed("verification/wrong-programs/README.md", old, new), "rc5_rx.s: ") == "DRIFT"
+def with_number(file, m, group, value):
+    """The file's text with one number of a match replaced."""
+    text = TEXTS[file]
+    return text[:m.start(group)] + str(value) + text[m.end(group):]
+
+
+@pytest.mark.parametrize("caught, passing", [(-1, +1), (+1, -1), (0, +1)])
+def test_wrong_versions_in_a_row_of_the_probe_are_held_to_the_list_of_those_that_pass(caught, passing):
+    """The first row of the probe whose program has a list in
+    verification/wrong-programs/passes: with one version moved from caught to
+    passing, or back, or one more passing, the row is no longer right. No
+    program is named here, so that this file does not count as a test of
+    one for verification/wrong-programs/run.py."""
+    row = next(f for f in FOUND if f.file == PROBE and "wrong versions" in f.what and f.state == "checked")
+    m = VERSIONS.match(TEXTS[PROBE], row.at)
+    text = with_number(PROBE, m, 4, numbers.number(m[4]) + passing)        # the later number first: the places before it stay
+    text = text[:m.start(3)] + str(int(m[3]) + caught) + text[m.end(3):]
+    again = [f for f in numbers.check({PROBE: text}) if (f.file, f.at) == (PROBE, row.at)]
+    assert [f.state for f in again] == ["DRIFT"]
+
+
+@pytest.mark.parametrize("column, by", [(3, -1), (4, +1), (2, +1)])
+def test_the_table_of_wrong_versions_is_held_to_run_py_and_the_lists(column, by):
+    m = TABLE_ROW.search(TEXTS[TABLE])
+    assert state_of(FOUND, f"{m[1]}.s: ") == "checked"
+    found = numbers.check({TABLE: with_number(TABLE, m, column, int(m[column]) + by)})
+    assert state_of(found, f"{m[1]}.s: ") == "DRIFT"
 
 
 def test_a_list_of_passing_versions_without_a_row_in_the_table_is_noticed():
-    found = changed("verification/wrong-programs/README.md", "| rc5_rx.s | 98 | 93 | 5 |\n", "")
-    assert state_of(found, "passes/rc5_rx.txt") == "DRIFT"
+    m = TABLE_ROW.search(TEXTS[TABLE])
+    found = numbers.check({TABLE: TEXTS[TABLE].replace(m[0] + "\n", "")})
+    assert state_of(found, f"passes/{m[1]}.txt") == "DRIFT"
 
 
 def test_a_size_that_no_rule_explains_is_not_passed_over():
@@ -105,6 +124,6 @@ def test_an_entry_for_words_that_are_gone_is_noticed():
 
 
 def test_what_the_script_reads_and_what_it_leaves():
-    assert PROBE in TEXTS and "verification/wrong-edits/README.md" in TEXTS and "programs/rc5_rx.s" in TEXTS
+    assert PROBE in TEXTS and "verification/wrong-edits/README.md" in TEXTS and any(file.startswith("programs/") for file in TEXTS)
     assert not any(file.startswith("docs/isa-") or file in ("docs/decisions.md", "docs/ai-use.md") for file in TEXTS)
     assert len(numbers.NOT_CHECKED) == 6          # the README beside the script lists the same six kinds
