@@ -106,7 +106,7 @@ else ifeq ($(UNIT),arty)
 # the list of chip test modules below, so it never runs at gate level.
 ARTY_DIR           ?= $(PWD)/../fpga
 SIM_BUILD           = sim_build/arty_absent
-VERILOG_SOURCES     = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(PWD)/tb_arty.v
+VERILOG_SOURCES     = $(CHIP_SOURCES) $(PWD)/tb_arty.v
 ifneq ($(shell grep -s -l -E '^[[:space:]]*module[[:space:]]' $(ARTY_DIR)/arty_top.v),)
 SIM_BUILD           = sim_build/arty
 VERILOG_SOURCES    += $(wildcard $(ARTY_DIR)/*.v)

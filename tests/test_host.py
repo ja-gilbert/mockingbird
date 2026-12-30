@@ -14,7 +14,8 @@ from mockingbird.host import Host, HostError, SerialLink
 
 PROGS = Path(__file__).resolve().parents[1] / "programs"
 STATUS = isa.host_frame(isa.CMD_STATUS, 0, 0, 0)
-IDLE = (isa.HOST_ID, isa.ST_TX_EMPTY, 0)        # 4D 10 00: what an engine answers after a reset
+IDLE = (isa.HOST_ID, isa.ST_TX_EMPTY, 0)        # ID 10 00: what an engine answers after a reset
+ID = "%02X" % isa.HOST_ID                       # the chip's ID as the driver prints it
 
 
 def prog(name):
@@ -89,7 +90,7 @@ def test_reset_recovers_from_a_half_command_stale_replies_and_a_running_engine()
     assert port.breaks == 1 and host.status() == isa.ST_TX_EMPTY
     host.start(1)
     port.write(bytes.fromhex("600001"))         # two commands whose replies nobody reads:
-    port.write(bytes.fromhex("000000"))         # 4D 10 00 and 4D 00 00 wait at the PC
+    port.write(bytes.fromhex("000000"))         # ID 10 00 and ID 00 00 wait at the PC
     port.sleep(0.001)
     host.reset()
     assert port.breaks == 2
@@ -98,9 +99,9 @@ def test_reset_recovers_from_a_half_command_stale_replies_and_a_running_engine()
 
 @pytest.mark.parametrize("reply, said", [
     ("", "answered 0 of 3 bytes"),                              # no bitstream, wrong port, sw[0] up
-    ("4D10", "answered 2 of 3 bytes"),
-    ("260800", "answered 26 08 00: the first byte must be the chip's ID, 4D"),
-    ("4D1400", "engine 0 answered 4D 14 00 where 4D 10 00 belongs"),
+    (ID + "10", "answered 2 of 3 bytes"),
+    ("260800", "answered 26 08 00: the first byte must be the chip's ID, " + ID),
+    (ID + "1400", f"engine 0 answered {ID} 14 00 where {ID} 10 00 belongs"),
 ])
 def test_a_link_that_answers_wrong_raises_with_what_to_check(reply, said):
     host = Host(SerialLink(Canned(bytes.fromhex(reply)), sleep=lambda seconds: None))
@@ -112,14 +113,14 @@ def test_a_link_that_answers_wrong_raises_with_what_to_check(reply, said):
 @pytest.mark.parametrize("eng", [1, 2, 3])
 def test_reset_checks_every_engine_not_only_the_first(eng):
     class OneWrong(Canned):
-        """Answers 4D 10 00 to every command, except 4D 14 00 to one engine's."""
+        """Answers ID 10 00 to every command, except ID 14 00 to one engine's."""
 
         def write(self, data):
             for i in range(0, len(data), 3):
-                self.buf += bytes.fromhex("4D1400" if data[i] >> 3 & 3 == eng else "4D1000")
+                self.buf += bytes.fromhex(ID + ("1400" if data[i] >> 3 & 3 == eng else "1000"))
 
     host = Host(SerialLink(OneWrong(b""), sleep=lambda seconds: None))
-    with pytest.raises(HostError, match=f"engine {eng} answered 4D 14 00 where 4D 10 00 belongs"):
+    with pytest.raises(HostError, match=f"engine {eng} answered {ID} 14 00 where {ID} 10 00 belongs"):
         host.reset()
 
 
@@ -170,7 +171,7 @@ def test_load_takes_a_plain_object_and_a_full_memory():
     host.load(SimpleNamespace(words=words, cfg={"START": 5}), 3)
     e = port.chip.engines[3]
     assert e.mem == words and e.start == 5
-    with pytest.raises(HostError, match="65 words"):
+    with pytest.raises(HostError, match=f"{isa.DEPTH + 1} words"):
         host.load(SimpleNamespace(words=words + [0], cfg={}), 3)
 
 
@@ -370,7 +371,7 @@ def flash_on():
 
 def test_identify_resets_and_finds_the_chip():
     port, host = arty()
-    assert board.identify(host) == (True, bytes(IDLE), "all four engines answered 4D 10 00 after a reset")
+    assert board.identify(host) == (True, bytes(IDLE), f"all four engines answered {ID} 10 00 after a reset")
     assert port.breaks == 1
 
 
