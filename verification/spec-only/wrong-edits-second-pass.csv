@@ -1,0 +1,18 @@
+id,file,line,edit,project's result,project's first test,frozen tests,first test
+E0696,engine.v,138,y replaced by osr,caught,engine bench: test_engine.jump_conditions,caught,"test_random_programs_against_the_second_model  [seed 1, edge 203150: uo, uio, oe are (131, 2, 0), the second model says (135, 2, 0). Last host commands: [""201749: cmd 2 engine 0 reg 0 data]"
+H0108,host_port.v,50,accept_pop replaced by accept_push,caught,long random run: test_random.random_traffic,NOT CAUGHT,
+H0109,host_port.v,50,assignment to accept_pop deleted,caught,long random run: test_random.random_traffic,NOT CAUGHT,
+F0224,fifo8.v,49,posedge becomes negedge,caught,FIFO bench: test_fifo.fills_to_its_depth_and_keeps_the_order,NOT CAUGHT,
+H0106,host_port.v,49,assignment to accept_push deleted,caught,long random run: test_random.random_traffic,NOT CAUGHT,
+P0034,project.v,31,assignment to in_s2 deleted,passes every suite,,NOT CAUGHT,
+P0033,project.v,31,in_s2 replaced by in_s1,passes every suite,,NOT CAUGHT,
+P0062,project.v,47,in_s2 replaced by in_s1,passes every suite,,NOT CAUGHT,
+P0232,project.v,83,- becomes +,passes every suite,,NOT CAUGHT,
+P0233,project.v,83,number 1 becomes 0,passes every suite,,NOT CAUGHT,
+P0489,project.v,146,number 16 becomes 17,passes every suite,,NOT CAUGHT,
+P0378,project.v,121,posedge becomes negedge,passes every suite,,NOT CAUGHT,
+P0494,project.v,146,number 16 becomes 17,passes every suite,,NOT CAUGHT,
+H0136,host_port.v,59,constant 5'd24 becomes 5'd25,passes every suite,,NOT CAUGHT,
+F0033,fifo8.v,17,number 4 becomes 5,passes every suite,,NOT CAUGHT,
+H0189,host_port.v,75,number 22 becomes 21,passes every suite,,NOT CAUGHT,
+FT09,fifo8.v,50,operand of && dropped: push becomes 1'b1,passes every suite,,NOT CAUGHT,
