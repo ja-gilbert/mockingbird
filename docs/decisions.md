@@ -2992,6 +2992,29 @@
   sentences in verification/numbers/check.py, and tests/test_numbers.py counts
   12 of them.
 
+## 12-30-2026 (three more kinds of test for the PS/2 receivers)
+
+- **Why.** A review from outside of the change of 12-28, which I had pasted in,
+  asked for tests with a clock edge lost at different places, with a wrong stop
+  bit and no lost edge, and with frames close together. Claude wrote them. No
+  program changes.
+- **A recording with one edge taken out.** Each of the 198 clock edges of the
+  keyboard in the two recordings is taken out in turn, and both receivers read
+  the rest. The test counts for each place how many frames are lost and how many
+  wrong bytes are pushed, and holds the programs to those counts. They are what
+  the programs do today, not what they should do. Without a PC
+  programs/ps2_rx_parity.s loses that frame and the next and pushes nothing
+  wrong at 196 places; at two it pushes one wrong byte. With a PC it pushes a
+  wrong byte at 34 places. programs/ps2_rx.s without a PC never gets back.
+- **On the chip.** A lost edge at each of the eleven places of a frame, and a
+  stop bit of 0 with no edge lost and frames at the least gap after it, on two
+  engines with both receivers, the model equal on every clock.
+- **Tests.** 4 new Python tests and two on the chip: 2,918 Python, 63 engine and
+  FIFO, 130 chip and 89 long tests pass, and so do the benches against outside
+  models. The lists of wrong versions of both receivers are as they were.
+- **Still not checked.** The lost edges are ones that Claude took out, not ones
+  that a device lost. No keyboard or mouse has been on the pins.
+
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
 - **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing
