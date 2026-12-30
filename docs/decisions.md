@@ -2712,34 +2712,48 @@
 
 ## 12-28-2026 (input edges between two clocks, and the SPI target's 60 ns)
 
-- **What was missing.** In every test an input moved right after a clock, and
-  the next clock caught it. A line from outside does not know the chip's clock.
-  An edge that comes just at a clock is caught by this one or by the next, so
-  of two lines that move together one may be seen a clock before the other.
+- **What was missing.** In most tests an input moves right after a clock. In a
+  few it moves at a place between two clocks that the test chooses:
+  tests/test_eth_rx.py, the quarter clocks of tests/test_uart_fast.py and
+  tests/test_usb.py, the host's pins in test/test_host_timing_chip.py. In all of
+  them the clock that follows an edge catches it. An edge that comes just at a
+  clock is caught by this one or by the next, so of two lines that move together
+  one may be seen a clock before the other.
 - **All 48 programs that look at a pin now run with such edges.**
-  tests/test_late_edges.py takes 86 tests from the programs' own files and
+  tests/test_late_edges.py takes 84 tests from 43 of the programs' own files and
   runs them with a coin for every edge on every pin: caught by the next clock,
   or by the one after it. All pass. Claude tried 20 coins, and the test keeps
-  one. A new program that looks at a pin has to be added to its table.
+  one. Its last test fails when a program that looks at a pin is not loaded by a
+  test in which an edge came late, so a new program has to be added to the
+  table.
 - **Not in it: the tests that hold the last value that works.** An edge right
   after a clock waits longest to be caught. So a limit counted in whole clocks
-  has the late edge in it, and the coin would add the same clock twice.
-- **The Ethernet receiver is in it with a sender at the chip's own speed.**
-  Its tests have the line in nanoseconds, at any place between two clocks,
-  where the next clock catches an edge. In step with the chip no coin breaks a
-  frame, at 12 places with 20 coins. With a sender 100 ppm off and a coin for
-  every edge, 4 of 12 places lose frames: that is the same clock twice again.
-  For such a sender tests/test_eth_rx.py moves every edge by 8.2 ns.
+  has the late edge in it, and the coin would add the same clock twice. One test
+  of the I2C target is left out for another reason: in some runs its controller
+  sets SDA 40 ns before SCL rises, where the standard asks for 100, and with the
+  coin one run reads a wrong bit. With 100 ns that run passes.
+- **The Ethernet receiver is in it with a sender at the chip's own speed.** Its
+  tests have the line in nanoseconds, at any place between two clocks, where the
+  next clock catches an edge. In step with the chip no coin breaks a frame, at
+  12 places with 20 coins. With a sender 100 ppm off and a coin for every edge,
+  frames of 64 bytes are lost at 4 of 12 places and a frame of 1,518 bytes at
+  all 12: that is the same clock twice again. For such a sender
+  tests/test_eth_rx.py moves every edge by 8.2 ns.
+- **What it does not show.** The tests check the bytes that a program reads and
+  sends, not the clock at which the chip sees an edge; one test of the file
+  looks at that, in the model. Some tests see few late edges, two cases a single
+  one.
 - **No run on the RTL.** To the chip a late edge is an edge that came a clock
   later, and the proof in verification/model covers every input.
-- **The SPI target's 60 ns stand.** A trial had said that a controller with a
-  clock of its own gets MISO only 40 ns before the edge that reads it, not the
-  60 ns of note 6 in docs/flexibility-probe.md. It had counted that clock
-  twice. test/test_spi_phase_chip.py moves SCK at 16 places between two
-  clocks, at the shortest half period: MISO stands 60 to 80 ns before the
-  edge, and MOSI is read less than 40 ns after it.
-- **Cost.** 41 s for the Python test, 0.46 ms of simulated time for the chip
-  test.
+- **The SPI target's 60 ns stand.** A trial in a copy, which is not in the
+  repository, had said that a controller with a clock of its own gets MISO only
+  40 ns before the edge that reads it, not the 60 ns of note 6 in
+  docs/flexibility-probe.md. Counted again, it had added one clock twice.
+  test/test_spi_phase_chip.py moves SCK at 16 places between two clocks, at the
+  shortest half period: MISO stands 60 to 80 ns before the edge, and MOSI is
+  read less than 40 ns after it.
+- **Cost.** About a minute for the Python test, 0.46 ms of simulated time for
+  the chip test.
 
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 

@@ -1198,11 +1198,19 @@ the line in nanoseconds, and 26 of the 75 fail with the coin: each has a sender
 that is off the chip's speed or edges moved to the limit, where the coin counts
 a clock twice. Eight with a sender in step with the chip are in the table.
 
+A second Claude session, which had not written these tests, reviewed the pull
+request. It found no fault in a program. It found two tests in the table in
+which no input moves, a last test that did not notice a missing row, and
+sentences that said more than was true. Claude took the two tests out, made the
+last test follow what each test loads into the chip, and corrected the
+sentences.
+
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
 
-Totals: 356 new Python tests and 1 new chip test. 2,692 Python, 26 engine and
-121 chip tests pass.
+Totals: 355 new Python tests and 1 new chip test. Every suite passes: 2,691
+Python tests, 63 of the engine, the FIFO and the Arty wrapper, 121 chip tests,
+89 in the long runs and 38 against outside models.
 
 ## 12-27-2026
 
