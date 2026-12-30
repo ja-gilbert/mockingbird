@@ -1,0 +1,18 @@
+One lost clock edge in each of 44 lines of 30 frames, a host that only listens
+typed letters  until 12-28        frames lost: mean  26.0, median 26.0, most 27; wrong bytes: mean  0.0, most  0, at least one in   0 % of the lines; not back at the end of the line in 100 %
+typed letters  the inhibit alone  frames lost: mean  14.9, median 14.0, most 27; wrong bytes: mean  2.2, most  7, at least one in  86 % of the lines; not back at the end of the line in  11 %
+typed letters  with the wait      frames lost: mean   2.0, median  2.0, most  2; wrong bytes: mean  0.0, most  0, at least one in   0 % of the lines; not back at the end of the line in   0 %
+one key held   until 12-28        frames lost: mean  26.2, median 26.0, most 27; wrong bytes: mean  0.0, most  0, at least one in   0 % of the lines; not back at the end of the line in 100 %
+one key held   the inhibit alone  frames lost: mean  26.2, median 26.0, most 27; wrong bytes: mean 14.2, most 25, at least one in  59 % of the lines; not back at the end of the line in 100 %
+one key held   with the wait      frames lost: mean   3.1, median  2.0, most 26; wrong bytes: mean  1.1, most 25, at least one in   5 % of the lines; not back at the end of the line in   5 %
+a mouse        until 12-28        frames lost: mean  26.1, median 26.0, most 27; wrong bytes: mean  0.0, most  0, at least one in   0 % of the lines; not back at the end of the line in 100 %
+a mouse        the inhibit alone  frames lost: mean  10.2, median 10.0, most 21; wrong bytes: mean  1.9, most  6, at least one in  86 % of the lines; not back at the end of the line in   0 %
+a mouse        with the wait      frames lost: mean   3.0, median  3.0, most  4; wrong bytes: mean  0.1, most  3, at least one in   5 % of the lines; not back at the end of the line in   0 %
+With a PC that holds CLK low after every byte, typed letters, 44 lines, the lost edge not the start bit's: what becomes of that frame
+until 12-28        dropped   0 %, right   0 %, a wrong byte   0 %, more than that frame wrong   0 %, nothing right from the first pulse on 100 %
+the inhibit alone  dropped  43 %, right  27 %, a wrong byte  30 %, more than that frame wrong   0 %, nothing right from the first pulse on   0 %
+with the wait      dropped  43 %, right  27 %, a wrong byte  30 %, more than that frame wrong   0 %, nothing right from the first pulse on   0 %
+With a PC that holds CLK low after every byte, typed letters, 44 lines, the lost edge any of the eleven: what becomes of that frame
+until 12-28        dropped   0 %, right   0 %, a wrong byte   0 %, more than that frame wrong   0 %, nothing right from the first pulse on 100 %
+the inhibit alone  dropped  43 %, right  34 %, a wrong byte  18 %, more than that frame wrong   5 %, nothing right from the first pulse on   0 %
+with the wait      dropped  43 %, right  34 %, a wrong byte  18 %, more than that frame wrong   5 %, nothing right from the first pulse on   0 %

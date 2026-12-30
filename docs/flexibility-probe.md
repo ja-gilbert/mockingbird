@@ -828,23 +828,36 @@ high for ten bits at most, FF with its parity bit and stop bit, and that is 1
 ms at the slowest clock of figures 6 and 7 in IBM's book. The wait is sound for
 a CLKDIV of 42 to 181, and the tests hold both ends: below, it is shorter than
 those ten bits; above, a start bit of 40 us fits between its last two looks.
-The price is four words and the good frames that come less than 1.2 ms after a
-stop bit of 0: they are lost. Without the wait the change for the inhibit would
-have cost more. Until then the program pushed nothing at all after a lost edge
-until a CLR; with that change alone it comes back into step by itself, and
-pushes wrong bytes on the way. One lost edge in each of 1,188 lines with a host
-that only listens, in scratch runs of the model:
+The price is four words and every frame, good ones too, that comes after a stop
+bit of 0 before DAT has been high for 1.2 ms. The protocol allows the next frame
+50 us after the last, and every start bit begins the 1.2 ms again: a device that
+sends frame after frame without such a pause is not read at all until it makes
+one, or until a CLR. A test has seven good frames, 50 us apart and 300 us apart,
+all lost. In the two recordings of keyboards in tests/recordings DAT is high
+before every frame for 1.78 ms or more with a PC and for 2.28 ms or more
+without, which a test holds. That is two recordings with keys typed by hand,
+and no promise of the protocol. Without the wait the change for the
+inhibit would have cost more. Until then the program pushed nothing at all after
+a lost edge until a CLR; with that change alone it comes back into step by
+itself, and pushes wrong bytes on the way. One lost edge in each of 1,100 lines
+of 30 frames, with a host that only listens. The lines are not recorded:
+`verification/ps2-lost-edge/lost_edge.py` makes them up and says by which rules,
+results.txt beside it has every number, and tests/test_lost_edge.py holds a
+short run of it. A line ends 24 to 26 frames after the lost edge:
 
 | Line | Until 12-28 | The inhibit alone | With the wait |
 |---|---|---|---|
-| Typed letters | silent until a CLR | 17.5 frames lost, 3.0 wrong bytes | 2.0 frames lost, a wrong byte in 1 % of the lines |
-| One key held | silent until a CLR | not back while it repeats, wrong bytes in 56 % | back after 2 frames; in 5 % not while it repeats, with a wrong byte each time |
-| A mouse, three bytes at a time | silent until a CLR | 11.1 frames lost, 2.2 wrong bytes | 3.0 frames lost, a wrong byte in 2 % |
+| Typed letters | silent to the end of the line | 16.4 frames lost and 2.8 wrong bytes on average; in 16 % of the lines not back when the line ends | 2.0 frames lost, a wrong byte in 1 % of the lines |
+| One key held | silent to the end of the line | not back while it repeats, wrong bytes in 56 % of the lines | back after 2 frames; in 5 % of the lines not while it repeats, with wrong bytes |
+| A mouse, three bytes at a time | silent to the end of the line | 11.1 frames lost and 2.2 wrong bytes on average; in 1 % of the lines not back when the line ends | 3.0 frames lost, a wrong byte in 2 % of the lines |
 
 With a PC that holds CLK low after every byte the wait changes nothing. The
-pulse is then the eleventh edge of a frame that lost one, with DAT high as for
-a stop bit, and the program stays in step. Of 1,000 such frames of typed
-letters it dropped 47 %, pushed 32 % right and 21 % as a wrong byte.
+pulse is then the eleventh edge of a frame that lost one, with DAT high as for a
+stop bit, and the program stays in step. Of 1,100 such frames of typed letters,
+the lost edge one of the ten after the start bit's, it dropped 47 %, pushed 32 %
+right and 21 % as a wrong byte. With the start bit's edge among the lost ones it
+dropped 49 %, pushed 27 % right and 20 % as a wrong byte, and in 4 % more than
+that one frame went wrong.
 
 What is left: a wrong byte that fits its parity and stop bit, which the host
 cannot tell from a right one. That is the 21 % above. It is also an edge that
