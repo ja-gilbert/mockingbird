@@ -2794,3 +2794,48 @@
 - **Still not checked.** Everything about my own RTL: it is not written as this
   entry goes in. The proofs are for the flip-flop memory and fail on this
   branch until they are redone. No simulation here shows a macro that fails.
+
+## 12-30-2026 (reading the memory back, engine 0 without its macro)
+
+- **Two additions against a macro that does not work,** on the branch of the
+  memory change, before it is merged. No chip has carried this macro yet, and
+  without them a chip whose macros fail runs nothing and cannot say so. I said
+  yes to both on 12-28 and chose the size of the copy on 12-29.
+- **Read-back.** Host command 5, PEEK, reads a stopped engine's macro at PTR
+  into one 16-bit register for the chip, and PTR steps as for a PROG. Every
+  frame with command 5 returns that register in place of status and rx_head,
+  so N words take N + 1 frames. A PEEK to a running engine reads nothing. A
+  host can now compare what it loaded with what the macro holds.
+- **Fallback.** Engine 0 keeps its words 0 to 31, the first page, a second
+  time in flip-flops, written by the same PROG frames. With FALLBACK set, bit
+  0 of register 7 of engine 0's second config bank, it executes that copy at
+  PC bits 4:0 and uses nothing of its macro. The bit is taken only while
+  engine 0 is stopped. PEEK reads the macro in fallback too. The assembler
+  has no word for it: it is the host's decision after a read-back.
+- **Why 32 words and not 64.** Claude's layout trial laid out both. A copy of
+  64 words left no room to route the 8 KB frame memory that may come later;
+  with 32 words it routed. 55 of the 61 programs fit in 32 words. The six
+  that do not are can_tx, usb_tx, i2c_target, swd, dali_query and eth_tx.
+- **What it buys, and what not.** One engine with one page if its macro gives
+  wrong words. Not the other three engines, not a program above 32 words,
+  and not a macro that fails electrically: no simulation here shows that.
+- **What it costs, on Claude's trial design and not on mine.** Fill is 39.4 %
+  where the memory change alone had 34.7. Slack at the slow corner is 3.56 ns
+  at 20 ns where it was 5.80, and 0.23 ns at 16.67 ns where it was 2.47: the
+  choice of one word in 32 is now the longest path. My own layout of the
+  memory change alone, on 12-29, has 34.4 %, 5.60 ns and 2.27 ns.
+- **The ID byte stays 0x6D.** One chip change, one new byte.
+- **Tests before the RTL.** 75 tests of the model, 14 chip tests that use the
+  pins alone, and a build of the chip with dead memories in the macros'
+  place: random words in one test, x in another. On the RTL of the memory
+  change alone 11 of the 14 fail, 2 of the 3 tests with dead memories, and
+  the random chip test and the Arty bench each at a PEEK frame.
+- **Checks that changed.** The promise test for reserved host commands no
+  longer sends command 5 and sends the still ignored registers of the second
+  bank instead. The random chip test has PEEK and FALLBACK in its traffic,
+  a new fixed seed, 9 in place of 23, because the new frames shift every
+  draw, and new minimum counts. The Arty bench sends five PEEK frames and its
+  simulated bridge answers them.
+- **Still not checked.** My RTL of this part: it is not written as this entry
+  goes in. The dead memories are tested on the RTL only, not at gate level.
+  The proofs know neither the memory change nor these two additions yet.

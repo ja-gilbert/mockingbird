@@ -1698,3 +1698,38 @@ added them to the two files.
 
 Before the RTL the tests of the model and the assembler pass. The engine
 tests and the new chip tests fail until the RTL is in.
+
+## 12-30-2026
+
+Part 2 of the memory change: what Claude wrote before the RTL. The cloud
+session that wrote the spec and the tests of the memory change wrote the same
+for reading the memory back and for engine 0's fallback: two more sections of
+docs/isa-v1.md, the model, three new calls of the host driver, 75 tests of
+the model, 14 chip tests, a build of the chip with dead memories and its 3
+tests, the changes to the random chip test and to the Arty bench, a brief
+that says what the RTL has to do and not how, and a review prompt. It tested
+them against a scratch version of its own on top of my RTL of the memory
+change. The layout figures in docs/decisions.md under this date come from the
+layout trial's session and its design, and from my own hardening run.
+
+I have seen no scratch version and no RTL of Claude's for this part.
+
+The RTL of this part is not written as this entry goes in. The next entry
+says how it was written and what help I had with it.
+
+Taking main into this branch, 12-29 and 12-30. Three scripts of Claude's
+merged main into this branch, after the Arty wrapper, after the number check
+and after the two writers, and settled the places where both sides had
+changed a file. They added four commits of Claude's, each with Claude in its
+message: one fits the Arty bench and the host driver's tests to the chip
+with memory macros, and three correct five sentences of the docs, four that
+still gave the memory 64 words and one that the number check misread. I ran
+every suite on the merged branch before the first push. For the second merge
+Claude had run them on the same files. The third is the first step of this
+part's start script, so the full run before the second push covers it.
+
+Claude drafted this entry and the one in docs/decisions.md, and its script
+added them to the two files.
+
+Before the RTL the tests of the model pass. The new chip tests fail until
+the RTL is in.
