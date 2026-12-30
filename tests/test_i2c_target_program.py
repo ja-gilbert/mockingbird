@@ -360,11 +360,13 @@ def test_clr_in_the_middle_of_traffic(seed):
     assert b.decoded()[-1] == [(W, True), (0x5A, True), (0xC3, True)]
 
 
-def writes(text, *transfers, pulses=0, half=65):
+def writes(text, *transfers, pulses=0, half=65, void=False):
     """The program hears these transfers, each a START, bytes and a STOP, from
     a controller that lets SDA go in the ninth clock. Before the second START
-    SCL pulses that often. half: clocks SCL is low and high. The other six
-    pads are driven high, as another engine may have them. -> the Run"""
+    SCL pulses that often, and with void a START and a STOP with SCL high all
+    the time come before those pulses. half: clocks SCL is low and high. The
+    other six pads are driven high, as another engine may have them. -> the
+    Run"""
     sda, scl = [], []
 
     def put(data, clock):
@@ -372,7 +374,11 @@ def writes(text, *transfers, pulses=0, half=65):
         scl.extend([clock] * half)
 
     for k, transfer in enumerate(transfers):
-        for _ in range(pulses if k else 0):
+        if void and k == 1:
+            put(1, 1)
+            put(0, 1)
+            put(1, 1)
+        for _ in range(pulses if k == 1 else 0):
             put(1, 0)
             put(1, 1)
         put(1, 1)
@@ -392,8 +398,9 @@ def writes(text, *transfers, pulses=0, half=65):
 @pytest.mark.parametrize("half", [65, 250])
 @pytest.mark.parametrize("pulses", [0, 1, 2, 9])
 def test_clock_pulses_between_a_stop_and_a_start(pulses, half):
-    """After a STOP the target waits for the next START, whatever SCL does
-    until then. A recorded controller gives one pulse there
+    """After a STOP that ends a transfer to it, the target waits for the
+    next START, whatever SCL does until then. A recorded controller gives one
+    pulse there
     (tests/recordings/ad5258_read_once_bug_stop.sr), and with nine UM10204,
     3.1.16, has a controller free a bus that a device holds."""
     r = writes(SOURCE, [W, 0x11], [W, 0x22], pulses=pulses, half=half)
@@ -417,16 +424,39 @@ def test_the_times_in_the_header():
     assert min(moved) >= 360 and max(moved) <= 480 and min(ahead) >= 600
 
 
-def test_known_limit_address_1_answers_every_stop():
+def test_known_limit_address_1_answers_the_stop_of_a_write_to_it():
     """The way from a STOP to the wait for the next START leads through the
     address check, with SCL and SDA in ISR, both high: 3, which is what a
-    controller sends to read from address 0x01. A target set to that address
-    pulls SDA low after every STOP and gives its host a byte too many. UM10204,
-    table 4, reserves it, and no I2C device may answer it. None of the other
-    127 addresses does this."""
+    controller sends to read from address 0x01. The target takes that way from
+    a STOP that it sees in its byte loop, which is one that ends a write to
+    it. So a target set to 0x01 pulls SDA low after such a write and gives its
+    host a byte too many. UM10204, table 4, reserves the address, and no I2C
+    device may answer it. None of the other 127 addresses does this. And after
+    a transfer to another device the target at 0x01 is idle like any other:
+    it sees no STOP and pulls nothing."""
     runs = {addr: writes(at_address(SOURCE, addr), [addr << 1]) for addr in range(128)}
     assert [addr for addr, r in runs.items() if r.chip.pins.oe & 3] == [0x01]
     assert [addr for addr, r in runs.items() if r.rx != [addr << 1]] == [0x01] and runs[0x01].rx == [0x02, 0x03]
+    for other in ([0xA0, 0x10], [0xA1], [0x84, 0x11], [0x00]):
+        r = writes(at_address(SOURCE, 0x01), other, other)
+        assert r.rx == [] and not r.chip.pins.oe & 3, other
+
+
+@pytest.mark.parametrize("pulses", range(12))
+def test_known_limit_a_stop_right_after_a_start_is_not_seen(pulses):
+    """The third limit the header states, measured. After a write to the
+    target a controller sends a START and a STOP with SCL high all the time,
+    which UM10204, 3.1.10, note 5, calls a void message and an illegal
+    format. The target is waiting for SCL to fall and does not see the STOP.
+    With no clock pulse or one before the next START, the next write is
+    taken. Two to eight pulses begin an address byte: the bits of the next
+    address fill it up, it is not the target's, and that write is missed
+    without an ACK. Nine or more are a whole byte of ones, and the write is
+    taken again. The write after it is taken in every case, and the target
+    pulls nothing at the end. The program was the same here before 12-28."""
+    r = writes(SOURCE, [W, 0x11], [W, 0x22], [W, 0x33], pulses=pulses, void=True)
+    missed = 2 <= pulses <= 8
+    assert r.rx == [W, 0x11, *([] if missed else [W, 0x22]), W, 0x33] and not r.chip.pins.oe & 3
 
 
 def test_starts_on_pads_another_program_left_driven():
