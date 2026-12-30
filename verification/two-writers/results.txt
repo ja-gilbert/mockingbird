@@ -1,13 +1,19 @@
-== uart_rx_parity: first 16 words, second 21 words, 1 differences
+# Output of verification/two-writers/compare.py, a script written by Claude; see the README beside it.
+
+== uart_rx_parity: first 16 words, second 21 words, 5 differences
 same  all 256 bytes back to back: both pop the 256 good bytes and nothing else
 same  all 256 bytes, each also with a wrong parity bit: both pop the 256 good bytes and nothing else
 same  all 256 bytes, each also with a stop bit of 0 and one idle bit after it: both pop the 256 good bytes and nothing else
 same  random bytes, good and bad frames mixed, back to back: both pop the 76 good bytes and nothing else
-same  the same with random gaps: both pop the 76 good bytes and nothing else
+same  the same with a random gap of up to two bit times after each frame: both pop the 76 good bytes and nothing else
 same  nine frames back to back from a sender +1.9 % off, at three alignments, all read: True
 same  nine frames back to back from a sender -2.0 % off, at three alignments, all read: True
 DIFF  frames lost or wrong after a stop bit of 0 that the next start bit follows at once (sheet silent), of 52: first 52, second 1
-same  low pulses of 40 to 400 clocks on an idle line after which the next frame is lost or a byte is invented: none
+DIFF  a low pulse of 40, 100 or 160 clocks on an idle line, 1 bit times of idle, then two good frames, 24 runs: first 16 not read as sent, 0 of them with a byte that was never sent, second all read
+DIFF  a low pulse of 40, 100 or 160 clocks on an idle line, 2 bit times of idle, then two good frames, 24 runs: first 16 not read as sent, 4 of them with a byte that was never sent, second all read
+DIFF  a low pulse of 40, 100 or 160 clocks on an idle line, 5 bit times of idle, then two good frames, 24 runs: first 16 not read as sent, 2 of them with a byte that was never sent, second all read
+DIFF  a low pulse of 40, 100 or 160 clocks on an idle line, 10 bit times of idle, then two good frames, 24 runs: first 16 not read as sent, 2 of them with a byte that was never sent, second all read
+same  a low pulse of 40, 100 or 160 clocks on an idle line, 14 bit times of idle, then two good frames, 24 runs: all read
 same  popped after a break of 30 bit times and a good frame 0x42: 42
 
 == rc5_rx: first 20 words, second 31 words, 4 differences
@@ -23,7 +29,8 @@ DIFF  a frame that breaks off after 11 bits, then a whole frame: bytes popped be
 DIFF  whole frames that the host's reader finds in stretches of random bursts and pauses (sheet silent): first 0, second 5
 
 == bmc_tx: first 29 words, second 24 words, 4 differences
-same  39 frames, three of them packets of USB Power Delivery: from the first driven clock to the end of the last bit both lines are, clock for clock, the code of the pushed bits, low in the first half bit, 1.68 us a half bit
+same  40 frames of 1 to 330 bits, three of them packets of USB Power Delivery: from the first driven clock to the end of the last bit both lines are, clock for clock, the code of the pushed bits, low in the first half bit, 1.68 us a half bit
+DIFF  4 frames of 9 to 33 bits, whose first byte carries one bit, from a host at the port's fastest (the sheet gives 1 to 2048 bits and names no exception): first not the code for 4 of them: a level is held for up to 4.34 us, where the code never holds one for more than 3.36 us, second the code of the pushed bits
 DIFF  after a last half bit that is high: first low for 2.24 us, then let go, second low for 5.76 us, then let go
       first: last low 2.24 us (at least 1 us), let go 2.24 us after the last bit (at most 23 us): kept
       second: last low 5.76 us (at least 1 us), let go 5.76 us after the last bit (at most 23 us): kept
@@ -31,14 +38,13 @@ DIFF  after a last half bit that is low: first high for 3.36 us, then low for 2.
       first: last low 2.24 us (at least 1 us), let go 5.60 us after the last bit (at most 23 us): kept
       second: last low 2.40 us (at least 1 us), let go 5.76 us after the last bit (at most 23 us): kept
 DIFF  from the end of the last bit to the next frame, when that is waiting (25 us or more): first 34.72 us, second 30.72 us
-DIFF  a frame of 9 bits, whose first byte is one bit, from a host at the port's fastest (sheet silent on a late byte): first 1 driven stretch(es), runs up to 4.34 us long in the frame, second whole
 
-== can_rx: first 26 words, second 31 words, 2 differences
+== can_rx: first 26 words, second 31 words, 3 differences
 same  50 frames three bits apart, acknowledged: both pop the same 512 bytes, and the host reads every frame from them with a right CRC
 same  50 frames three bits apart, not acknowledged: both pop the same 498 bytes, and the host reads every frame from them with a right CRC
 same  ten frames with the longest runs from a sender 1 % fast at 500 kbit/s, at three alignments, all read: True
 same  ten frames with the longest runs from a sender 1 % slow at 500 kbit/s, at three alignments, all read: True
-same  started 30 bits into a frame: the host gets nothing of it and then the two whole frames after it: True
+DIFF  started 20 to 40 bits into a frame, at 143 places, with nothing of that frame for the host: first the next whole frame is lost in 47 runs, second both whole frames after it read in every run
 DIFF  recessive bit times after a start before a frame is taken (sheet silent; a CAN node waits for 11): first 11.2, second 8.0
 DIFF  popped for a dominant pulse on an idle bus, before the bytes of the frame that follows 30 bit times later (sheet silent): first 100 ns: ff; 300 ns: ff; 500 ns: ff; 800 ns: 7f ff, second 100 ns: nothing; 300 ns: nothing; 500 ns: nothing; 800 ns: 7f ff
 
@@ -73,4 +79,4 @@ DIFF  a read ended by a STOP after an ACK, with no NACK, then a write of 0x5a: f
 DIFF  a read ended by a repeated START after an ACK, with no NACK, then a write of 0x5a: first no end: no end after 600000 clocks: pc 45, ACKs [True, False], read [255], host got [133], 0 bytes not pushed, second bus [85+ ff+; 84+ 5a+] host popped [85 84 5a], 1 byte(s) left in the TX FIFO
 DIFF  a read broken off by a STOP after 3 bits of a byte, then a write of 0x5a: first bus [ACKs to the bytes written +--, read ff] host popped [85], second bus [ACKs to the bytes written +++, read ff] host popped [85 84 5a], 1 byte(s) left in the TX FIFO
 
-25 differences in all
+30 differences in all

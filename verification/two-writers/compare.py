@@ -7,9 +7,9 @@ Written by Claude; see docs/ai-use.md and the README beside this file.
     python verification/two-writers/compare.py --full       with the long sweeps
 
 For each case the first program is programs/<name>.s and the second is
-<name>/second.s in this folder. Both get the same inputs: lines built by the
-decoders in mockingbird/, which the first program's tests use too, and random
-ones from a fixed seed. Two programs that were written apart do not agree
+<name>/second.s in this folder. Both get the same inputs, clock for clock:
+lines built by the decoders in mockingbird/, which the first program's tests
+use too, and random ones from a fixed seed, drawn once for the pair. Two programs that were written apart do not agree
 clock for clock, so what is compared is what the protocol and the host see:
 the bytes the host pops, the order of the levels on every pin, and each time
 on a pin against the definition's limit. A line of the report that begins
@@ -133,9 +133,11 @@ def uart_rx_parity(report, full):
     good, parity, stop = {}, dict(parity_ok=False), dict(stop_level=0)
 
     def line(spec, bit=nominal, gap=0, lead=700, after_stop0=1.0):
+        """gap: idle clocks after every frame, or a list with one number for each frame."""
         out = [1] * lead
-        for byte, how in spec:
-            out += uartx.waveform(byte, bit, "E", **how) + [1] * (gap + (round(after_stop0 * bit) if how is stop else 0))
+        for k, (byte, how) in enumerate(spec):
+            idle = gap[k] if isinstance(gap, list) else gap
+            out += uartx.waveform(byte, bit, "E", **how) + [1] * (idle + (round(after_stop0 * bit) if how is stop else 0))
         return out + [1] * (4 * bit + 800)
 
     def popped(writer, levels):
@@ -162,7 +164,7 @@ def uart_rx_parity(report, full):
     rng = random.Random(1)
     mixed = [(rng.randrange(256), rng.choice((good, good, good, parity, stop))) for _ in range(600 if full else 150)]
     compare("random bytes, good and bad frames mixed, back to back", mixed)
-    compare("the same with random gaps", mixed, gap=rng.randrange(1, 900))
+    compare("the same with a random gap of up to two bit times after each frame", mixed, gap=[rng.randrange(1, 900) for _ in mixed])
 
     # the window of senders, with the frames back to back and at several alignments against the tick
     spec = [(b, good) for b in (0x00, 0xFF, 0x55, 0xAA, 0x01, 0x80, 0x7F, 0xFE, 0xC3)]
@@ -187,13 +189,22 @@ def uart_rx_parity(report, full):
     report.both("frames lost or wrong after a stop bit of 0 that the next start bit follows at once (sheet silent), of "
                 f"{len(range(0, 256, 1 if full else 5))}", lost["first"], lost["second"])
 
-    # a short low pulse on an idle line: a false start
-    pulses = {}
-    for writer in WRITERS:
-        pulses[writer] = [width for width in range(40, 440, 40)
-                          if popped(writer, [1] * 700 + [0] * width + [1] * 6000 + line([(0x42, good)], lead=0)) != [0x42]]
-    report.both("low pulses of 40 to 400 clocks on an idle line after which the next frame is lost or a byte is invented",
-                pulses["first"] or "none", pulses["second"] or "none")
+    # A short low pulse on an idle line, a false start, and then two good frames. The 16550 looks at the line
+    # again in the middle of the start bit and drops a start that is high there. How long the line has to be idle
+    # after the pulse before a frame is read shows whether a program does the same.
+    for idle in (1, 2, 5, 10, 14):
+        bad = {w: [0, 0] for w in WRITERS}                  # runs not read as sent; of them, runs with a byte that was never sent
+        runs = [(width, b) for width in (40, 100, 160) for b in range(0, 256, 5 if full else 32)]
+        for width, b in runs:
+            want = [b, b ^ 0x5A]
+            levels = [1] * 700 + [0] * width + [1] * (idle * nominal) + line([(b, good), (b ^ 0x5A, good)], lead=0)
+            for writer in WRITERS:
+                got = popped(writer, levels)
+                bad[writer][0] += got != want
+                bad[writer][1] += any(byte not in want for byte in got)
+        said = {w: "all read" if not bad[w][0] else f"{bad[w][0]} not read as sent, {bad[w][1]} of them with a byte that was never sent" for w in WRITERS}
+        report.both(f"a low pulse of 40, 100 or 160 clocks on an idle line, {idle} bit times of idle, then two good frames, {len(runs)} runs",
+                    said["first"], said["second"])
 
     # a line that stays low for longer than a frame (a break), then a good frame after one idle bit
     breaks = {w: popped(w, [1] * 700 + [0] * (30 * nominal) + [1] * nominal + line([(0x42, good)], lead=0)) for w in WRITERS}
@@ -333,23 +344,35 @@ def bmc_tx(report, full):
     rng = random.Random(4)
     accept = bmc.pd_message(bmc.pd_header(3))
     caps = bmc.pd_message(bmc.pd_header(1, 2, 3), [0x0801912C, 0x0002D12C])
-    lengths = [n for n in range(2, 41) if n % 8 != 1] + ([2048] if full else [330])
+    lengths = list(range(1, 41)) + ([2048] if full else [330])         # the sheet: 1 to 2048 bits
     frames = {"a USB Power Delivery Accept message": accept, "a hard reset": bmc.pd_hard_reset(), "a Source_Capabilities message with two objects": caps,
               **{f"{n} random bits": [rng.randrange(2) for _ in range(n)] for n in lengths}}
-    wrong, tails = {w: [] for w in WRITERS}, {w: {} for w in WRITERS}
+    wrong, tails = {w: {} for w in WRITERS}, {w: {} for w in WRITERS}
     for what, bits in frames.items():
         for writer in WRITERS:
             times = driven(writer, [bits])
             levels = times[0][1] if len(times) == 1 else []
             if levels[:len(bits) * 2 * half] != body(bits):
-                wrong[writer].append(what)
-            tails[writer].setdefault(bmc.halves(bits)[-1], set()).add(tuple(model.runs(levels[len(bits) * 2 * half:])))
-    for writer in WRITERS:
-        if wrong[writer]:
-            report.diff(f"{writer}: the driven line is not the biphase mark code of the pushed bits, 84 clocks a half bit, for {', '.join(wrong[writer])}")
-    if not any(wrong.values()):
-        report.same(f"{len(frames)} frames, three of them packets of USB Power Delivery: from the first driven clock to the end of the last bit both lines are, "
-                    "clock for clock, the code of the pushed bits, low in the first half bit, 1.68 us a half bit")
+                inside = [level for _, stretch in times for level in stretch][:len(bits) * 2 * half]
+                wrong[writer][what] = (len(times), max(n for _, n in model.runs(inside)))
+            else:
+                tails[writer].setdefault(bmc.halves(bits)[-1], set()).add(tuple(model.runs(levels[len(bits) * 2 * half:])))
+    # Two lines, so that each says one thing: the frames whose first byte carries one bit, for which the next byte
+    # cannot be in the FIFO in time when the host is at the port's fastest, and all the others.
+    one_bit = [what for what, bits in frames.items() if len(bits) % 8 == 1 and len(bits) > 1]
+    for group, text in (([what for what in frames if what not in one_bit], "three of them packets of USB Power Delivery"),
+                        (one_bit, "whose first byte carries one bit, from a host at the port's fastest (the sheet gives 1 to 2048 bits and names no exception)")):
+        sizes = sorted(len(frames[what]) for what in group)
+        what = f"{len(group)} frames of {sizes[0]} to {sizes[-1]} bits, {text}"
+        bad = {w: [wrong[w][f] for f in group if f in wrong[w]] for w in WRITERS}
+        if not any(bad.values()):
+            report.same(f"{what}: from the first driven clock to the end of the last bit both lines are, clock for clock, the code of the pushed bits, "
+                        "low in the first half bit, 1.68 us a half bit")
+        else:
+            said = {w: "the code of the pushed bits" if not bad[w] else
+                    f"not the code for {len(bad[w])} of them: a level is held for up to {us(max(run for _, run in bad[w]))}, where the code never holds one "
+                    f"for more than {us(2 * half)}" + ("" if max(n for n, _ in bad[w]) == 1 else ", and the line is let go inside a frame") for w in WRITERS}
+            report.both(what, said["first"], said["second"])
     for last in (1, 0):
         ends = {w: sorted(tails[w][last]) for w in WRITERS}
         assert all(len(e) == 1 for e in ends.values()), ends
@@ -365,15 +388,6 @@ def bmc_tx(report, full):
         (a, levels), (b, _) = driven(writer, [accept, accept])
         gaps[writer] = us(b - (a + len(accept) * 2 * half))
     report.both("from the end of the last bit to the next frame, when that is waiting (25 us or more)", gaps["first"], gaps["second"])
-    # where the sheet is silent: a byte that comes late
-    late = {}
-    for writer in WRITERS:
-        bits = [0, 1] * 4 + [0]                             # a first byte of one bit: the second byte cannot be there in time
-        times = driven(writer, [bits])
-        levels = times[0][1]
-        late[writer] = "whole" if levels[:len(bits) * 2 * half] == body(bits) else \
-            f"{len(times)} driven stretch(es), runs up to {us(max(n for _, n in model.runs(levels[:-1])))} long in the frame"
-    report.both("a frame of 9 bits, whose first byte is one bit, from a host at the port's fastest (sheet silent on a late byte)", late["first"], late["second"])
 
 
 # ---- CAN listener
@@ -434,10 +448,19 @@ def can_rx(report, full):
             shown.append(f"{writer} {short} to {long} clocks ({percent(short, nominal)} to {percent(long, nominal)})")
         report.note(f"senders read at {text}, where a bit is {nominal} clocks: {', '.join(shown)}")
 
+    # Started in the middle of a frame: nothing of that frame may reach the host, and the two whole frames after
+    # it have to. The program has to find the 11 recessive bits that end a frame at whatever place it begins.
     some = frames_of(5, 3)
     levels = line(some, lead=0)
-    got = {w: read(popped(w, [1] * 20 + levels[50 * 30:])) == heard(some[1:]) for w in WRITERS}
-    report.both("started 30 bits into a frame: the host gets nothing of it and then the two whole frames after it", got["first"], got["second"])
+    assert len(can.on_bus(*some[0])) > 44
+    cuts = range(1000, 2000, 7)                             # 20 to 40 bits into the first frame
+    said = {}
+    for writer in WRITERS:
+        got = [read(popped(writer, [1] * 20 + levels[cut:])) for cut in cuts]
+        lost, other = sum(g == heard(some[2:]) for g in got), sum(g not in (heard(some[1:]), heard(some[2:])) for g in got)
+        said[writer] = "both whole frames after it read in every run" if not lost + other else \
+            f"the next whole frame is lost in {lost} runs" + (f", and {other} runs are wrong in another way" if other else "")
+    report.both(f"started 20 to 40 bits into a frame, at {len(cuts)} places, with nothing of that frame for the host", said["first"], said["second"])
     free = {}
     for writer in WRITERS:                                  # the bus dominant, then recessive for a time, then a frame
         tail = line([(0x2A5, [0xDE, 0xAD])], lead=0)
@@ -590,9 +613,9 @@ def i2c_target(report, full):
     for seed in seeds:
         rng = random.Random(seed)
         ops, on_bus, rx, tx, theirs = bench.scenario(rng)
-        rate = rng.choice([100_000, 400_000])
+        rate, stretch = rng.choice([100_000, 400_000]), rng.choice([0, 7, 90])
         for writer in WRITERS:
-            other = bench.i2c.Target(0x50, stretch=rng.choice([0, 7, 90]), read=theirs)
+            other = bench.i2c.Target(0x50, stretch=stretch, read=list(theirs))
             text, b = run(writer, ops, tx, other=other, rate=rate)
             if not (b and b.decoded() == on_bus and b.host.rx == rx and not b.e.rx_ovf):
                 wrong[writer].append(f"seed {seed}: {text}")
@@ -675,6 +698,7 @@ def main():
     if set(args.cases) - set(CASES):
         parser.error(f"the cases are {', '.join(CASES)}")
     total = 0
+    print(f"# Output of verification/two-writers/compare.py{' --full' if args.full else ''}, a script written by Claude; see the README beside it.\n")
     for name in args.cases or CASES:
         text, diffs = section(name, args.full)
         print(text, flush=True)
