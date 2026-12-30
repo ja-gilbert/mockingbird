@@ -2659,6 +2659,40 @@
   changes what the comparison sees, until the new result is read and
   committed.
 
+## 12-28-2026 (chip tests written from the spec alone)
+
+- **81 more chip tests by Claude, written from docs/isa-v0.md, docs/isa-v1.md
+  and docs/info.md.** Until they were done, the session that wrote them had not
+  opened the RTL, the model, the proofs or the other tests, except the class in
+  test/test.py that sends a host frame. The proofs left one thing open: that the
+  model and the RTL share a misreading of the spec. These tests are a second
+  reading of it.
+- **All 81 passed the first time they ran on src/.** The files were frozen and
+  their hashes written down before that run, and they are here as they were
+  then: test/test_spec_only_chip.py and its bench, test/spec_bench.py. They use
+  the pins only.
+- **What they hold.** docs/promises.md splits the three documents into 178
+  promises about pins, clock edges, registers, FIFOs, links, the CRC register
+  and the host port. Each has a test, with values worked out from the text. One
+  test runs random programs on the chip beside a second model,
+  test/spec_chip.py, which is written from the same text.
+- **No sentence was wrong, and 15 were unclear.** For 13 of them the tests had
+  to take one of two readings, and the chip has the same one every time. A new
+  section at the end of docs/isa-v1.md, "Sentences made exact", gives each its
+  one meaning. docs/info.md spoke of one engine; now it says that there are four
+  and that they can be linked.
+- **Do they notice a fault?** Of 300 wrong edits to src/, drawn at random from
+  those that the other suites catch, these tests alone catch 296. The other 4
+  make no difference at the pins: 3 are proven harmless, and for 1 that is
+  Claude's reading of the RTL. They also catch one of the 10 edits that no test
+  caught, a divider counter with a 17th bit.
+- **Cost.** 6 to 8 minutes of one core in the test job, up to 14 on a slow
+  machine, as a suite of its own, "long spec". The gate-level job does not run
+  them.
+- **Still not checked.** One session wrote the tests and the second model, so a
+  misreading of its own would be in both. It had seen short notes on earlier
+  checks of the chip, though nothing on how the RTL works.
+
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
 - **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing
