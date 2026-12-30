@@ -1273,8 +1273,8 @@ Claude corrected the texts and the two headers, added tests for each point, and
 put the script behind the table, with its inputs and results, into
 verification/ps2-lost-edge.
 
-Totals: 64 new Python tests and 2 new chip tests. 2,755 Python, 63 engine and
-FIFO, 123 chip and 89 long tests pass, and so do the benches against outside
+Totals: 64 new Python tests and 2 new chip tests. 2,859 Python, 63 engine and
+FIFO, 128 chip and 89 long tests pass, and so do the benches against outside
 models.
 
 ## 12-27-2026

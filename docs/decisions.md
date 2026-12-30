@@ -2889,7 +2889,7 @@
   caught, 21 listed with a reason in verification/wrong-programs. Row 9 of the
   probe has these counts now, so the numbers check holds it to them and no
   longer names it as out of date; its test counts 13 such rows for 14.
-- **Tests.** 64 new Python tests and two on the chip: 2755 Python and 123 chip
+- **Tests.** 64 new Python tests and two on the chip: 2859 Python and 128 chip
   tests pass, and so do the engine, FIFO, long and outside benches.
 - **A review on 12-30 found the texts ahead of the tests.** A second Claude
   session that had not written the change read it once. The first text said that
