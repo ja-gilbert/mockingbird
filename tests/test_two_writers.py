@@ -8,6 +8,11 @@ tests run its short form and hold the report to results.txt line for line,
 so a change to one of the six programs, to a second program or to the model
 that moves a byte or a time in the report fails here until someone has read
 the new lines and committed them.
+
+wrong_first.py puts wrong versions of a first program into the comparison, to
+see that it can say "different" at all. Its result, wrong-first.txt, is made
+by hand; the last tests hold it to its own sums and make some of its lines
+again.
 """
 import importlib.util
 import re
@@ -22,6 +27,9 @@ HERE = ROOT / "verification" / "two-writers"
 spec = importlib.util.spec_from_file_location("two_writers_compare", HERE / "compare.py")
 compare = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(compare)
+spec = importlib.util.spec_from_file_location("two_writers_wrong_first", HERE / "wrong_first.py")
+wrong_first = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(wrong_first)
 
 RESULTS = (HERE / "results.txt").read_text()
 AGAIN = "python verification/two-writers/compare.py > verification/two-writers/results.txt"
@@ -62,3 +70,28 @@ def test_a_second_program_fits_the_chip_and_is_not_in_the_entry(name):
     for kept in ("sheet.md", "definition.md", "NOTES.md"):
         assert (HERE / name / kept).is_file(), f"{name}/{kept} is what the second writer was given or wrote"
     assert not list((ROOT / "programs").glob("*second*")), "the second programs are for the comparison only"
+
+
+WRONG = (HERE / "wrong-first.txt").read_text()
+
+
+def test_the_record_of_wrong_first_programs_adds_up():
+    heads = re.findall(r"^== (\w+): (\d+) of its (\d+) wrong versions, (\d+) noticed$", WRONG, re.M)
+    assert [h[0] for h in heads] == list(compare.CASES)
+    for name, tried, made, noticed in heads:
+        lines = re.search(rf"^== {name}: .*?\n(?=\n|\Z)", WRONG, re.M | re.S)[0].split("\n")[1:-1]
+        assert len(lines) == int(tried) <= int(made) == wrong_first.drawn(name, 0)[0]
+        assert sum(line.startswith("  noticed: ") for line in lines) == int(noticed)
+        assert sum(line.startswith("  NOT NOTICED ") for line in lines) == int(tried) - int(noticed)
+    assert WRONG.rstrip().endswith(f"\n{sum(int(h[3]) for h in heads)} of {sum(int(h[1]) for h in heads)} noticed")
+
+
+@pytest.mark.parametrize("name", list(compare.CASES)[2:4])           # the two cases whose comparison is shortest
+def test_a_wrong_first_program_is_noticed_again_as_recorded(name):
+    """The first three recorded versions of two cases, made and judged
+    again: the same versions, with the same results."""
+    recorded = re.search(rf"^== {name}: .*?\n(?=\n|\Z)", WRONG, re.M | re.S)[0].split("\n")[1:4]
+    _, versions = wrong_first.drawn(name, 3)
+    again = [f"  {wrong_first.judge((name, version)):42} {what}" for what, version in versions]
+    assert again == recorded
+    assert any(line.startswith("  noticed: ") for line in again)
