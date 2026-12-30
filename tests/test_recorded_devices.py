@@ -4,10 +4,12 @@ Claude, like 13 of the 16 programs; see docs/ai-use.md.
 In the tests of a program its lines come from a sender that was written for
 this project, often by the hand that wrote the program: a wrong idea of the
 protocol could be in both. The lines of this file were made elsewhere, by a
-mouse, a GPS receiver, a MacBook's power supply; one of the 32 recordings,
-the LIN frames, comes from a generator and not from a device.
-tests/recordings/README.md says what each recording is, where it comes from
-and which ones were left out. Each is played at its full length
+mouse, a GPS receiver, a MacBook's power supply; one of the 32 recordings
+that are played here, the LIN frames, comes from a generator and not from a
+device. Two more, of a PS/2 keyboard, are in the same folder and have their
+tests in tests/test_ps2_inhibit.py. tests/recordings/README.md says what each
+recording is, where it comes from and which ones were left out. Each is
+played at its full length
 into the unchanged program (mockingbird/player.py), and what the host pops is
 compared with what sigrok's own decoder reads in the same file. Where the
 protocol has a checksum, it has to be right too.

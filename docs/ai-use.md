@@ -1243,6 +1243,40 @@ request.
 Totals: 104 new Python tests and 5 new chip tests. 2,795 Python, 26 engine and
 126 chip tests pass.
 
+Later the same day, the PS/2 receivers. A session of Claude that looked for what
+the chip could still gain had played recordings of real devices to twelve of the
+receivers, and found that the two for PS/2 lose their place when a PC holds the
+clock low. It tried a cure of one instruction in each and proposed it, with
+recordings as a test. I said yes.
+
+Another session made the change. Before it touched the programs it read the two
+chapters on the keyboard in IBM's book on the PS/2 and wrote down what a
+receiver should do. It wrote the new instruction and the new headers of
+programs/ps2_rx.s and programs/ps2_rx_parity.s. When it measured what a lost
+clock edge costs with them, it added the wait for an idle line to
+programs/ps2_rx_parity.s, which is more than I had said yes to. On 12-30 I was
+shown that choice and left it to Claude, and the wait stays. It wrote
+tests/test_ps2_inhibit.py, test/test_ps2_inhibit_chip.py, the tests of the wait
+in tests/test_ps2_parity.py, the changes in twelve existing tests and the one in
+the numbers check, note 9 of the probe with its row, and the reasons in the two
+lists of wrong versions. The two recordings are neither Claude's nor mine:
+tests/recordings/README.md says who added them to the sigrok project and under
+which license they are.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request. On 12-30 a second session of Claude, which had not written the change,
+reviewed it once. It found no fault in the two programs. It found that the texts
+understated the price of the wait, that the test of programs/ps2_tx.s with a
+receiver on the same wires gave a reason that was no longer true, and that the
+table of what a lost edge costs could not be made again from the repository.
+Claude corrected the texts and the two headers, added tests for each point, and
+put the script behind the table, with its inputs and results, into
+verification/ps2-lost-edge.
+
+Totals: 64 new Python tests and 2 new chip tests. 2,859 Python, 63 engine and
+FIFO, 128 chip and 89 long tests pass, and so do the benches against outside
+models.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still

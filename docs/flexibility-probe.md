@@ -165,6 +165,13 @@ docs/naming-a-signal.md has how it decides, where it ends, what it was tried
 on and what it got wrong. Claude wrote the tool and its tests at my request;
 see docs/ai-use.md.
 
+*Note, 2026-12-28, inhibit.* Both receivers of row 9 lost their place when a PC
+held CLK low between two bytes, as a PC can after each one. Claude found that
+with a recording of a real keyboard on a PC, from the sigrok project. Each
+program now has one instruction more, and two such recordings are among the
+tests. The one that checks the parity bit also waits for an idle line when it
+finds itself out of step; see docs/ai-use.md.
+
 Rows come from the competition page: the three required protocols at the
 settings it suggests (common UART baud rates, SPI modes 0 to 3, I2C at 100
 and 400 kHz), its stretch goals (low-speed USB, 10 Mbit Ethernet) and the
@@ -213,7 +220,7 @@ generator, and read in them what sigrok's decoders read:
 | 6 | SPI target | Fits, with CS used only to find the first frame | program written by hand; paced tests in `tests/test_spi_target.py`; chip-level test | proved |
 | 7 | JTAG | Fits, as a host-driven bit pump | program and tests by Claude: model tests in `tests/test_jtag.py` against Claude's own TAP, which checks set-up, hold and both TCK times, with the header's claims measured at CLKDIV 1, 2 and 4 and the latest TDO that is still read pinned from both sides at CLKDIV 1 to 8; a chip-level test clock for clock with the model, read back by sigrok's jtag decoder; Hazard3's debug transport module in Verilog on the RTL, with its TDO at once and late; 25 broken versions, 24 caught and one that only starts a tick later | proved |
 | 8 | SWD host (version 1 chip) | Fits in the 64 words, both pages, with the engine running the packet | program written by hand from `docs/swd-brief.md`; paced tests in `tests/test_swd.py` against Claude's simulated debug port, the brief's eight times held with the port answering 0 to 400 ns late; two chip-level tests clock for clock with the model, one beside UART on a second engine; sigrok's swd decoder on the RTL's run; OpenDAP's debug port in Verilog on the RTL, answering at once and 400 ns late; 34 versions with one change each, 25 caught and 9 that still meet the brief | proved |
-| 9 | PS/2, device to host | Fits: `programs/ps2_rx.s` without the parity check, `programs/ps2_rx_parity.s` with the parity bit and the stop bit checked in the engine (note 9) | programs and tests by Claude: model tests in `tests/test_ps2.py` with Claude's own device at every corner of the protocol's clock and data times, the largest CLKDIV and the fastest clock pinned from both sides, and each shortfall stated by a test; a chip-level test of four frames that pops the model's bytes; sigrok's ps2 decoder on the wires of three of them; 28 broken versions, 22 caught and 6 that only add a spare tick outside the bit loop. The checking receiver: model tests in `tests/test_ps2_parity.py` with all 256 bytes sent good, with the wrong parity bit and with a stop bit of 0, every corner of the table with good and wrong frames mixed, its largest CLKDIV pinned from both sides; a chip-level test beside row 18's transmitter in which sigrok's ps2 decoder prints "Parity error" for the frame the chip drops; 123 versions with one change each, 105 caught and 18 that still meet the header: a spare tick outside the bit loop, or two instructions in an order that makes no difference | proved |
+| 9 | PS/2, device to host | Fits: `programs/ps2_rx.s` without the parity check, `programs/ps2_rx_parity.s` with the parity bit and the stop bit checked in the engine. Both pass over the pulse with which a PC inhibits the device between two bytes, and the second finds its place again at an idle line after a lost clock edge (note 9) | programs and tests by Claude: model tests in `tests/test_ps2.py` with Claude's own device at every corner of the protocol's clock and data times, the largest CLKDIV and the fastest clock pinned from both sides, and each shortfall stated by a test; a chip-level test of four frames that pops the model's bytes; sigrok's ps2 decoder on the wires of three of them; 66 versions with one change each, 58 caught and 8 not: 7 with a spare tick where there is time for it, and one without the last JMP, which the chip-level test of the recording catches. The checking receiver: model tests in `tests/test_ps2_parity.py` with all 256 bytes sent good, with the wrong parity bit and with a stop bit of 0, every corner of the table with good and wrong frames mixed, its largest CLKDIV pinned from both sides, and the wait after a stop bit of 0 at its length and at both ends of its range of CLKDIVs; a chip-level test beside row 18's transmitter in which sigrok's ps2 decoder prints "Parity error" for the frame the chip drops; 149 versions with one change each, 136 caught and 13 with a spare tick where there is time for it. Both, in `tests/test_ps2_inhibit.py`: two recordings of real keyboards from the sigrok project, one with a PC that inhibits it after every byte, all 18 bytes of each read; inhibit pulses of every length and place, at every alignment and at the largest CLKDIV; and on the RTL the first key of the recording with a PC, read by sigrok's ps2 decoder too, and a lost clock edge with an idle line after it | proved |
 | 10 | PS/2, host to device (version 1 chip) | Fits in 32 words, one page: the parity bit is made in the engine and the device's acknowledge goes back to the host as a byte (note 10) | program and tests by Claude: model tests in `tests/test_ps2_tx.py` against Claude's own device, which reports a request shorter than 100 us and a DAT that moves while CLK is high: all 256 bytes, every corner of the clock, a device that does not acknowledge, no device, the CLKDIV range 44 to 361 pinned from both sides, and row 9's checking receiver on the same wires; a chip-level test of two bytes, every pad as in the model on every clock, the first byte read by sigrok's ps2 decoder; 141 versions with one change each, 112 caught and 29 that still meet the header: a spare tick where the device sets the pace, two instructions in an order that makes no difference, a count of the zeros in place of the ones, which has the same parity in eight bits, and a PUSH that does not block | proved |
 | 11 | CAN (version 1 chip) | Fits in part. A transmitter in 64 words, both pages, that waits for a free bus, sends the start bit, stuffs, loses an arbitration within the bit and reads the ACK slot, and a listener in 26 words. The CRC is the host's, and nothing on the chip acknowledges a frame or sends an error frame, so it is not a full node (note 11) | programs and tests by Claude: model tests in `tests/test_can.py` on a bus with Claude's own nodes, which check stuffing, form and CRC and acknowledge only a right frame: the transmitter's pad equal to the stuffed frame on every clock, at four bit rates; arbitration against a node at 18 starts and between two engines; the listener with frames three bits apart and its window of senders pinned from both sides; each shortfall stated by a test; a chip-level test with two transmitters, the listener and a node on one bus, every pad as in the model on every clock, with sigrok's can decoder reading the three frames; 387 versions of the two programs with one change each, 343 caught and 44 that still meet the header: a spare tick where no bit is on the bus, two instructions in an order that makes no difference, a guard that changes nothing, a PUSH or PULL that blocks or does not, and a sample point one tick off that reads the same window | proved, for the transmitter and the listener |
 | 12 | Low-speed USB (version 1 chip) | Fits in part. A transmitter of packets in 64 words, both pages, that does the NRZI coding, the bit stuffing and the end of packet and moves both lines in one clock, and a listener in 32 words that syncs on every edge of D+ and marks the end of each packet. CRC5 and CRC16 are the host's, and no program can answer a packet in time, so it is neither a device nor a host (note 12) | programs and tests by Claude: model tests in `tests/test_usb.py`: the transmitter's two pads equal to the line states of the packet on every clock; the CRC functions held to known packets; the listener with packets two bit times apart from a sender at 1.5 Mbit/s and its window of senders pinned from both sides, with every edge on time and with edges 75 and 152 ns early or late; each shortfall stated by a test; sigrok's usb_signalling and usb_packet decoders, which compute both CRCs themselves, reading a SETUP stage from the model's lines; a chip-level test with a status stage on two pads and an answer from another sender, every pad as in the model on every clock, with the same decoders; 393 versions of the two programs with one change each, 363 caught and 30 that still meet the header: a spare tick where no bit is on the lines, two instructions in an order that makes no difference, a guard that changes nothing, a first count that the SYNC sets again, and a first sample one tick off | proved, for the transmitter and the listener |
@@ -724,7 +731,7 @@ direction inside a packet, parity has to be computed by the host, and the
 to 20 words. Not tried." The verdict was "fits awkwardly, as a host-driven bit
 pump".
 
-**9 and 10, PS/2.** `programs/ps2_rx.s`, 13 words, waits for each falling
+**9 and 10, PS/2.** `programs/ps2_rx.s`, 14 words, waits for each falling
 clock edge from the device and reads a bit. tests/test_ps2.py drives it from
 a simulated device at the corners of the protocol, with the times of Adam
 Chapweske's description: the clock at 16.7 kHz, at 10 kHz and lopsided at
@@ -741,12 +748,42 @@ bytes, drops the 17th with RX_OVF set, and the program keeps its place.
 The shortfalls, each stated by a test. A frame with a wrong parity bit, or
 with a stop bit of 0, is pushed like a right one: this program looks at DAT
 in neither bit. The second program, below, checks both. The program
-only counts edges and has no timeout (gap D): after one lost clock edge
-every later byte is popped a frame late and one bit out of step, for the 11
-frames and 2 ms of idle line the test goes on, and a pulse of 2 us on CLK
-counts as an edge and puts it a bit ahead. A CLR on an idle line brings it
-back, or an equal fault the other way; nothing else does. The program drives
-no pad, so it cannot hold the device off or send to it.
+counts the edges inside a frame and has no timeout (gap D). After one lost
+clock edge it looks for start bits inside the frames. It does not notice that,
+and pushes a wrong byte for each frame, which the host cannot tell from a right
+one: for all 11 that the test goes on for, with 2 ms of idle line among them.
+It is back in step after a frame that has only 1s from the bit it looks at to
+the end. That takes ten frames on average with bytes at random and 17 with the
+codes of typed letters, both in scratch runs, and while one byte repeats it
+never happens, unless the byte is FF. A CLR on an idle line brings it back at
+once. A pulse of 2 us on CLK inside a frame counts as an edge and costs that
+frame. The program drives no pad, so it cannot hold the device off or send to
+it.
+
+*The inhibit, 12-28.* After a byte a PC can hold CLK low for a while, so that
+the device waits with the next one. If CLK had risen by then, that is one more
+falling edge, with DAT high. Until 12-28 both receivers counted it as the start
+bit of the next frame. The PC in the recording below does it after every byte,
+and of that they read the first byte and lost their place. Claude found this
+when it played recordings of real devices to the receivers. Now they look at
+DAT after the edge that should begin a frame, and pass over it when DAT is
+high: one more JMP PIN in each. sigrok's ps2 decoder has the same rule.
+
+The recordings are two files of the sigrok project, a keyboard on a PC and one
+with a host that only listens, 18 bytes each (tests/recordings). Both programs
+read all of them: the bytes that sigrok's own tests have for these files. IBM's
+book on the PS/2 (1991) has the PC begin the pulse more than 0 and up to 50 us
+after clock 11; in the recording it comes 0.7 us after CLK rose and lasts 240
+or 505 us. tests/test_ps2_inhibit.py goes through these times, through more
+than one pulse, every alignment to the tick and the largest CLKDIV. It also
+compares what each program reads of lines with faults to a rule: an edge with
+DAT high begins no frame, eleven edges from one with DAT low are a frame, and
+the program that checks the stop bit waits after a 0 there. Two shortfalls
+follow from the rule, each stated by a test. A frame that the PC cuts short is
+read wrong together with its repetition, or twice when it is cut after the
+tenth edge, and it can cost the place. And a byte that the PC sends to the
+device is read as a frame; that costs the place if the PC moves DAT less than 2
+us after CLK falls and bit 0 is a 1.
 
 On the RTL, test/test_ps2_chip.py reads four frames, three at 16.7 kHz and
 one at 10 kHz, DAT at its latest in one and at its earliest in another, and
@@ -755,29 +792,81 @@ sigrok's ps2 decoder reads the wires of three of them. One has the wrong
 parity bit: sigrok prints "Parity error" and the chip pushes the byte. With
 PS/2 the chip only listens, so sigrok reads the test's device and not the
 chip; what the check shows is that an outside decoder finds the same byte
-and the same parity on the wires that the chip then pops. The device and the
-decoder of the model tests are Claude's own, the times are Chapweske's and
-not IBM's, and no keyboard or mouse has been on the wires. Host to device
-is the third program, at the end of this note.
+and the same parity on the wires that the chip then pops.
+test/test_ps2_inhibit_chip.py plays the first key of the recording with a PC to
+both programs at once, and each pops 1c f0 1c; its second test has the lost
+clock edge of the next paragraphs. Both whole recordings were played to the RTL
+once, on 12-28, and all 18 bytes of each came out right. The device
+and the decoder of the model tests are Claude's own and the times are
+Chapweske's; IBM's book has the same ones for a frame. No keyboard or mouse has
+been on the chip's pins. Host to device is the third program, at the end of
+this note.
 
-`programs/ps2_rx_parity.s`, 27 words, added on 12-27 by Claude, is the same
-receiver with the parity bit and the stop bit checked in the engine. JMP PIN
-looks at DAT one tick after the IN that stored the bit, and the bit loop is
-there twice: the engine is in the first copy while the ones so far are even
-in number and in the second while they are odd, so after eight bits the copy
-it is in says which parity bit is right. A frame with the wrong parity bit or
-a stop bit of 0 pushes nothing and the next frame is read as usual; the host
-is not told. tests/test_ps2_parity.py sends all 256 bytes good, with the
-wrong parity bit and with a stop bit of 0, and mixes good and wrong frames at
-every corner of the table: exactly the good ones are popped. The second look
-costs range: the JMP takes DAT up to three ticks after the falling edge and
-the device may move it 35 us after that edge, so the largest CLKDIV is 583
-(584 reads frames wrong at 46 of 585 alignments) where ps2_rx.s reaches 750.
-The lost clock edge is the same shortfall as before, with one difference:
-what is read out of step is pushed only when its parity and stop bit happen
-to fit. On the RTL, test/test_parity_chip.py sends a good frame, one with the
-wrong parity bit and a good one: the host pops two bytes, as the model does,
-and sigrok's ps2 decoder prints "Parity error" for the one in between.
+`programs/ps2_rx_parity.s`, 32 words, one full page, added on 12-27 by Claude,
+is the same receiver with the parity bit and the stop bit checked in the
+engine. JMP PIN looks at DAT one tick after the IN that stored the bit, and the
+bit loop is there twice: the engine is in the first copy while the ones so far
+are even in number and in the second while they are odd, so after eight bits
+the copy it is in says which parity bit is right. A frame with the wrong parity
+bit or a stop bit of 0 pushes nothing, and the host is not told. After a wrong
+parity bit the next frame is read as usual. tests/test_ps2_parity.py sends all
+256 bytes good, with the wrong parity bit and with a stop bit of 0, and mixes
+good and wrong frames at every corner of the table: exactly the good ones are
+popped. The second look costs range: the JMP takes DAT up to three ticks after
+the falling edge and the device may move it 35 us after that edge, so the
+largest CLKDIV is 583 (584 reads frames wrong at 46 of 585 alignments) where
+ps2_rx.s reaches 750. On the RTL, test/test_parity_chip.py sends a good frame,
+one with the wrong parity bit and a good one: the host pops two bytes, as the
+model does, and sigrok's ps2 decoder prints "Parity error" for the one in
+between.
+
+*The wait, 12-28.* This program can notice a lost clock edge: the eleventh edge
+that it counts is then the start bit of the next frame, a 0 where the stop bit
+should be. After a stop bit of 0 it waits for an idle line, DAT high for 1201
+ticks or 1.2 ms, before it looks for a start bit again. Within a byte DAT is
+high for ten bits at most, FF with its parity bit and stop bit, and that is 1
+ms at the slowest clock of figures 6 and 7 in IBM's book. The wait is sound for
+a CLKDIV of 42 to 181, and the tests hold both ends: below, it is shorter than
+those ten bits; above, a start bit of 40 us fits between its last two looks.
+The price is four words and every frame, good ones too, that comes after a stop
+bit of 0 before DAT has been high for 1.2 ms. The protocol allows the next frame
+50 us after the last, and every start bit begins the 1.2 ms again: a device that
+sends frame after frame without such a pause is not read at all until it makes
+one, or until a CLR. A test has seven good frames, 50 us apart and 300 us apart,
+all lost. In the two recordings of keyboards in tests/recordings DAT is high
+before every frame for 1.78 ms or more with a PC and for 2.28 ms or more
+without, which a test holds. That is two recordings with keys typed by hand,
+and no promise of the protocol. Without the wait the change for the
+inhibit would have cost more. Until then the program pushed nothing at all after
+a lost edge until a CLR; with that change alone it comes back into step by
+itself, and pushes wrong bytes on the way. One lost edge in each of 1,100 lines
+of 30 frames, with a host that only listens. The lines are not recorded:
+`verification/ps2-lost-edge/lost_edge.py` makes them up and says by which rules,
+results.txt beside it has every number, and tests/test_lost_edge.py holds a
+short run of it. A line ends 24 to 26 frames after the lost edge:
+
+| Line | Until 12-28 | The inhibit alone | With the wait |
+|---|---|---|---|
+| Typed letters | silent to the end of the line | 16.4 frames lost and 2.8 wrong bytes on average; in 16 % of the lines not back when the line ends | 2.0 frames lost, a wrong byte in 1 % of the lines |
+| One key held | silent to the end of the line | not back while it repeats, wrong bytes in 56 % of the lines | back after 2 frames; in 5 % of the lines not while it repeats, with wrong bytes |
+| A mouse, three bytes at a time | silent to the end of the line | 11.1 frames lost and 2.2 wrong bytes on average; in 1 % of the lines not back when the line ends | 3.0 frames lost, a wrong byte in 2 % of the lines |
+
+With a PC that holds CLK low after every byte the wait changes nothing. The
+pulse is then the eleventh edge of a frame that lost one, with DAT high as for a
+stop bit, and the program stays in step. Of 1,100 such frames of typed letters,
+the lost edge one of the ten after the start bit's, it dropped 47 %, pushed 32 %
+right and 21 % as a wrong byte. With the start bit's edge among the lost ones it
+dropped 49 %, pushed 27 % right and 20 % as a wrong byte, and in 4 % more than
+that one frame went wrong.
+
+What is left: a wrong byte that fits its parity and stop bit, which the host
+cannot tell from a right one. That is the 21 % above. It is also an edge that
+is lost at the start bit itself, where the first 0 after it is taken for the
+start bit: for 127 of the 256 bytes it goes on for as long as the same byte
+repeats. On the RTL, test/test_ps2_inhibit_chip.py leaves out one edge of the
+second of five frames: with an idle line after the third, this program reads
+the first, the fourth and the fifth, and ps2_rx.s pushes three wrong bytes
+after the first.
 
 `programs/ps2_tx.s`, 32 words, added on 12-27 by Claude, is host to device. The
 host pushes a byte. The program holds CLK low for 115 us, pulls DAT low, which
@@ -801,9 +890,17 @@ run once at both ends: below, the request is shorter than 100 us; above, the
 first bit is late for a device that starts 100 us after the request. The
 shortfalls, each stated by a test. The program waits for the device's clock
 with no time limit (gap D): with no device it stays in its WAIT with DAT held
-low until a CLR. And a receiver on the same wires counts the request as a clock
-edge and loses its place, so the host has to CLR the receiver after each byte
-it sends; the test shows it with the CLR and without. On the RTL,
+low until a CLR. And a receiver on the same wires hears the byte that is sent.
+Since 12-28 `programs/ps2_rx_parity.s` passes over the request, reads the byte
+as a frame, drops it at the acknowledge, a 0 where the stop bit is, and waits
+for an idle line: an answer that begins within 1.2 ms after the acknowledge is
+lost. When bit 0 of the byte is a 1, the receiver can see it where it looks for
+the start bit, in 10 of 25 places of the edge in the two programs' ticks, and
+then it has lost its place: it loses the first byte of the answer whenever it
+comes, and `programs/ps2_rx.s` pushes wrong bytes. So the host still has to CLR
+the receiver after each byte it sends; two tests show it with the CLR and
+without. (The header of `programs/ps2_tx.s` still gives the reason from before
+12-28, that the receiver counts the request as an edge.) On the RTL,
 test/test_coding_chip.py sends two bytes to the device, which acknowledges the
 first and not the second: the host pops 00 and 01, every pad is the model's on
 every clock, and sigrok's ps2 decoder reads the first byte from the wires with
@@ -2402,5 +2499,5 @@ also runs against the I2C controller program on another engine of the chip.
 ## Rerun
 
 ```
-.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py tests/test_gamepad.py tests/test_ir_pattern_tx.py tests/test_cec_tx.py tests/test_centronics.py tests/test_spi_parts.py tests/test_i2s_rx.py tests/test_capture.py tests/test_hd44780.py tests/test_lin_slave.py tests/test_lin_listen.py tests/test_dali_query.py tests/test_rc5_rx.py tests/test_bmc_tx.py tests/test_bmc_rx.py tests/test_eth_tx.py tests/test_eth_rx.py tests/test_eth_port.py -q
+.venv/bin/python -m pytest tests/test_probe.py tests/test_ws2812*.py tests/test_i2c_read.py tests/test_i2c_late_target.py tests/test_spi_*.py tests/test_i2c_target_program.py tests/test_mdio_controller.py tests/test_swd.py tests/test_jtag.py tests/test_ps2.py tests/test_onewire.py tests/test_ps2_parity.py tests/test_ps2_inhibit.py tests/test_uart_parity.py tests/test_uart_rx_parity.py tests/test_ps2_tx.py tests/test_manchester.py tests/test_link_pulse.py tests/test_can.py tests/test_usb.py tests/test_uart_tx_frames.py tests/test_midi.py tests/test_i2s.py tests/test_ir_nec.py tests/test_dht22.py tests/test_pulse_width.py tests/test_pwm.py tests/test_servo.py tests/test_stepper.py tests/test_wiegand_*.py tests/test_dali.py tests/test_ir_nec_rx.py tests/test_quadrature.py tests/test_dmx512_rx.py tests/test_microwire.py tests/test_pdm_rx.py tests/test_hx711.py tests/test_gamepad.py tests/test_ir_pattern_tx.py tests/test_cec_tx.py tests/test_centronics.py tests/test_spi_parts.py tests/test_i2s_rx.py tests/test_capture.py tests/test_hd44780.py tests/test_lin_slave.py tests/test_lin_listen.py tests/test_dali_query.py tests/test_rc5_rx.py tests/test_bmc_tx.py tests/test_bmc_rx.py tests/test_eth_tx.py tests/test_eth_rx.py tests/test_eth_port.py -q
 ```

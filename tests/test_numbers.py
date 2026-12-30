@@ -68,7 +68,7 @@ def test_every_count_of_wrong_versions_is_held_to_run_py_or_named_as_out_of_date
     """Also for a program with no list of passing versions: one version more
     in the sentence is an error, and so is a sentence that is known to be out
     of date and changes."""
-    assert len(VERSIONS) >= 47 and len(numbers.STALE) == 14
+    assert len(VERSIONS) >= 47 and len(numbers.STALE) == 13
     for f in VERSIONS:
         found = numbers.check({PROBE: one_more(TEXTS[PROBE], f.at)})
         assert any(g.state == "DRIFT" and (g.at == f.at or g.what.startswith("STALE")) for g in found), str(f)
