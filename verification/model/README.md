@@ -166,7 +166,7 @@ all ones after a method has done its work. A part has to fail each time.
 902 of these changes are noticed. 67 are not and need not be, such as the
 bytes of a FIFO that is empty; the program lists them with the reason. It
 draws one bit for each register and case, takes one engine for each register,
-and four of the 64 program words. The registers of the host port outside
+and four of the 256 program words. The registers of the host port outside
 reset belong to host.sby and are left out.
 
 These checks and a review by a second Claude session found holes in earlier
