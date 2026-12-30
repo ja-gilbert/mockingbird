@@ -23,10 +23,12 @@
 ; late at 300. Two frames need 7.5 us between them; the standard has 25.
 ;
 ; For Qi, 2 kbit/s give or take 4 %, CLKDIV is 1650. A bit is 15.2 ticks then
-; and the level is read 363 to 429 us after the bit's first edge. The two Qi
-; receivers in tests/recordings need it that late: their 1 has its second
-; edge up to 350 us after the first, where the middle of a bit is at 250.
-; Every packet of both is read with 1620 to 1680.
+; and the level is read 363 to 429 us after the bit's first edge. One of the
+; two Qi receivers in tests/recordings needs it that late: its 1 has its
+; second edge up to 350 us after the first, where the middle of a bit is at
+; 250, and every packet of it is read with 1620 to 1730. The other's comes
+; up to 304 us after, and it is read with 1490 to 1680. So every packet of
+; both is read with 1620 to 1680.
 ;
 ; Ticks, counted from the tick at which a bit's first edge was seen, up to
 ; 2 ticks late: the level is read at tick 11 and looked at again at tick

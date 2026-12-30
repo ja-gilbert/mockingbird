@@ -464,3 +464,22 @@ def test_a_qi_power_receiver(name, count, div):
             last = []
     said = sigrok(name, "qi:qi=0", "qi=packets")
     assert len(got) == count and [line for text in got for line in (text, "Checksum OK")] == said
+
+
+@pytest.mark.parametrize("name, count, whole, short", [("gpmq8005a-nexus5", 24, (1490, 1500), (1460, 1690)),
+                                                       ("noname-samsung5", 18, (1700, 1730), (1500, 1600))])
+def test_which_qi_receiver_needs_which_clkdiv(name, count, whole, short):
+    """The header of the program says which of the two sets which end of
+    1620 to 1680. The Nexus 5 has the second edge of a 1 up to 304 us after
+    the first and is read whole from 1490 on, also with 1500, which the
+    header had until 12-28, but no longer with 1690. The other receiver's
+    comes up to 348 us after, and it needs 1620: with 1500 and 1600 packets
+    are lost, and it is still read whole with 1730."""
+    def packets(div):
+        got, last = 0, []
+        for byte in played(name, "bmc_rx", {1: "0"}, CLKDIV=div).bytes:
+            last = [*last, byte][-30:]
+            if byte and bmc.qi_read(bmc.pop(last)):
+                got, last = got + 1, []
+        return got
+    assert [packets(div) for div in whole] == [count, count] and all(packets(div) < count for div in short)
