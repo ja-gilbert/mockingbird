@@ -109,6 +109,26 @@ def test_what_the_recordings_have_on_the_wires():
         assert len(said) == outside and all(re.match(r"CLK is low in bit 10 for 50\.[0-3]\d? us, the table", text) for text in said), said
 
 
+def test_how_long_dat_is_high_before_a_frame_in_the_recordings():
+    """After a stop bit of 0 programs/ps2_rx_parity.s reads no frame until DAT
+    has been high for 1.2 ms, and the protocol lets a device begin 50 us after
+    a frame. Measured on the two recordings, with no pause cut: before each of
+    the 17 frames that follow another one, DAT is high for 1.78 ms or more with
+    a PC, which holds CLK low for 0.24 or 0.5 ms of that, and for 2.28 ms or
+    more without. So the keyboards of these two recordings leave the wait
+    room, with keys typed by hand. That is two recordings and no promise of
+    the protocol. Neither has a key that is held down, and there is none of
+    a PS/2 mouse."""
+    for name, shortest in ((PC, 1779.2), (ALONE, 2283.6)):
+        taken = recording.read(HERE / "recordings" / f"{name}.sr", "Data")
+        first, changes = taken.lines["Data"]
+        assert first == 1
+        high = [(fall - rise) * 1e6 / taken.rate for rise, fall in zip(changes[1::2], changes[2::2])]
+        between = [us for us in high if us > 1000]      # inside a frame DAT is high for ten bits at the most, 1 ms
+        assert len(between) == 17 and round(min(between), 1) == shortest, (name, len(between), min(between))
+        assert max(us for us in high if us <= 1000) < 300 and shortest > WAIT[1] * DIV / US
+
+
 @both
 @pytest.mark.parametrize("line", [PC, ALONE])
 def test_the_recordings_of_a_keyboard(name, line):

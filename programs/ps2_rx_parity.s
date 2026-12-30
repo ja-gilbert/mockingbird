@@ -38,8 +38,16 @@
 ; byte and can end inside one. With more, a frame that begins as the wait ends
 ; can be lost or read wrong: a start bit, which can be as short as 40 us, fits
 ; between the last two looks, and over 250 its edge can come before the program
-; waits for it. The price: a good frame that comes sooner after a stop bit of 0
-; is lost.
+; waits for it.
+;
+; The price of the wait: after a stop bit of 0 every frame is lost until DAT
+; has been high for 1.2 ms, good ones too, and the protocol allows the next
+; frame 50 us after the last. Every start bit begins the 1.2 ms again, so a
+; device that sends frame after frame without such a pause is not read at
+; all until it makes one, or until a CLR. In the two recordings of keyboards
+; (tests/recordings) DAT is high for 1.78 ms or more before every frame. That
+; is two recordings, with keys typed by hand: nothing in the protocol says
+; that a device has to.
 ;
 ; What it does not do. The edges inside a frame are counted, with no look at
 ; the time. After one that is lost, the eleventh is the next falling edge.

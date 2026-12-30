@@ -295,6 +295,21 @@ def test_the_wait_in_the_numbers_of_the_header():
             want, f"a stop bit of 0, DAT high for {us} us{', CLK held low' if held else ''}, 35, 5a")
 
 
+@pytest.mark.parametrize("gap", [50, 300])
+def test_shortfall_every_frame_is_lost_until_the_line_has_been_idle(gap):
+    """Shortfall, the price of the wait. After a stop bit of 0 the program
+    reads nothing until DAT has been high for 1.2 ms, and every start bit
+    begins that time again. A device may begin its next frame when CLK has
+    been high for 50 us (the idle row of the table). So good frames that
+    follow one another closely are lost one and all, with no end to it: here
+    seven of them, 50 us apart and 300 us apart, at the fastest clock. The
+    first frame after 1.2 ms of DAT high is read."""
+    lost = [0x35, 0xCA, 0x00, 0xFF, 0x1C, 0xF0, 0x23]
+    parts = [ps2.frame(0x1C, stop=0, **FASTEST), *(ps2.frame(byte, **{**FASTEST, "idle": gap * US}) for byte in lost),
+             ps2.frame(0x5A, **{**FASTEST, "idle": WAIT[1] * DIV + EARLY})]
+    Bench().play(*ps2.wave(*parts, tail=800)).check([0x5A], f"a stop bit of 0, seven good frames {gap} us apart, 1.2 ms of idle line, 5a")
+
+
 @pytest.mark.parametrize("div", [SOUND[0] - 1, SOUND[0]])
 def test_the_wait_is_longer_than_a_row_of_ones(div):
     """The wait must not end inside a byte. DAT is high there for ten bits at
