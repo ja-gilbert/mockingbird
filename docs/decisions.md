@@ -2905,6 +2905,93 @@
   under "What stays". That header belongs to a third program and gets a pull
   request of its own. No keyboard has been on the chip's pins.
 
+## 12-28-2026 (two faults that the recordings of real devices showed)
+
+- **i2c_target.s lost its place when SCL pulsed between a STOP and the next
+  START.** After a STOP it went on to the next byte and took the pulse for a
+  bit, so the next address came out a bit late. UM10204, 3.1.10, note 4, has
+  every START reset a device's bus logic. SCL pulses there in 6 of 100 small
+  recordings of I2C buses. None of the program's tests had such a pulse.
+- **The cure takes no word, and one address.** A STOP now leads to the loop that
+  waits for a START, by way of the last word of page 0 and the address check. A
+  target set to address 0x01 would pull SDA there after a STOP that ends a write
+  to it; after a transfer to another device it is idle and pulls nothing.
+  UM10204, table 4, reserves 0x01, and no I2C device may answer it. With the one
+  spare word the lost address would be 0x00, the general call, which some
+  devices do answer. No way without a lost address: page 1 is full.
+- **Its header claimed too much.** It said that the target sees a START or STOP
+  at any time while it is not addressed. In the middle of an address byte it
+  does not: the bits before and after count as one byte, and the target misses
+  the transfer in which that byte ends. Where the byte comes out as its own
+  address, it takes wrong bytes, or holds SCL low as in a read for which the
+  host has no byte. The program is the same there as before; the header, the
+  probe's note 16 and a new test say it now.
+- **A third limit, from the review: a STOP right after a START is not seen.**
+  With no clock pulse between the two, which UM10204, 3.1.10, note 5, calls a
+  void message and an illegal format, the target goes on waiting for SCL to
+  fall. A START after it is read as it should be, also with one clock pulse
+  before it. Two to eight pulses begin an address byte, and the next transfer is
+  missed. The program was the same here before this change. A cure needs a loop
+  that watches both lines where one word waits now, and one word is spare, so it
+  is stated in the header and held by a test.
+- **Qi: all 42 recorded packets are read, where at most 14 were.** The CLKDIV in
+  the header of bmc_rx.s, 1500, had been worked out from USB Power Delivery's
+  and never met a real Qi receiver. One of the two recorded receivers has the
+  second edge of a 1 up to 350 us after the first, not 250, and the program
+  looked at the line too early: with 1500 it loses 10 of that receiver's 18
+  packets. It is read whole with 1620 to 1730. The other's second edge comes up
+  to 304 us after the first; it is read whole with 1490 to 1680 and needed only
+  the reader. The CLKDIV is 1650 now, the middle of what reads both.
+- **The host's reader for Qi changed too.** Where a preamble's first edge is the
+  middle of a bit, the start bit of a packet's first byte goes missing: in 15 of
+  24 packets of one recording and in 9 of 18 of the other. qi_read() in
+  mockingbird/bmc.py now does without it. So one wrong bit, that start bit read
+  as a 1, no longer makes it refuse a packet. Every other wrong bit from the
+  header on still does.
+- **The reader looks for a header without a start bit only where the preamble
+  ends.** The review of this change found that it looked at every one of the
+  preamble. Ten ones are a byte 0xFF with its parity and stop bit, so a right
+  packet with a preamble of 14 ones or more, a header of 0xFC to 0xFF and a
+  checksum byte of 0xFF came back as a header 0xFF with 27 wrong bytes. A header
+  can begin with seven ones at most before a 0, so the reader now looks at the 0
+  that ends the ones and up to seven bits before it. The price: a packet with
+  the header 0xFF whose start bit is missing is not read. One case is left that
+  no reader can help: a 0 by a wrong bit in the preamble, with four ones before
+  it and ten behind, is a start bit and a header 0xFF, and with that checksum
+  the packet behind it is right in every bit the code checks. Two tests hold all
+  of this.
+- **Three more recordings are tests:** the AD5258 and both Qi receivers, 70 kB.
+  They fail on the old programs.
+- **One-fault versions.** Of 282 of i2c_target.s 220 are caught, and the other
+  62 are listed with a reason in verification/wrong-programs/passes. New tests
+  hold what an older run of them had left open: a count of three pads for two,
+  and the header's times for SDA. Of 140 of bmc_rx.s 134 are caught, one of
+  them only by a recorded Qi receiver, and 6 listed.
+- **The I2C target that a second session wrote blind sees a START or STOP in
+  every bit, and nothing of it goes into this program.** It is
+  verification/two-writers/i2c_target/second.s. Its way is its whole structure:
+  SDA is watched while SCL is high, the CRC register counts the bits, and SCL is
+  held low at every ACK. Played into five of the six recorded buses, both
+  programs give every byte right; the sixth has a device at an odd address,
+  which the second program cannot be set to as it is written. But at 400 kHz,
+  where SCL is low for 1.24 to 1.26 us, the second one still holds SCL at 71 of
+  the recorded rises, so those controllers would have had to wait at every byte.
+  This one holds for 0.72 us at most and at none. The second one is a program
+  for a bus whose controller waits; this one keeps its two limits, stated and
+  held by tests.
+- **What else the review corrected.** The header of bmc_rx.s, note 54 and the
+  message of the commit that changed the CLKDIV said that both recorded
+  receivers need the later look; it is one, and the commit message stays as it
+  is. The header of i2c_target.s, note 16 and a test's name said that address
+  0x01 would answer every STOP. And row 1 of the table in
+  verification/two-writers/README.md still quoted the old header.
+- **Checks that follow.** The new test with the clock pulses joins the I2C
+  target's row in tests/test_late_edges.py and passes under 20 coins. The
+  comparison of verification/two-writers passes unchanged. Row 16 of the probe
+  has the count of versions that run.py makes, so it leaves the list of stale
+  sentences in verification/numbers/check.py, and tests/test_numbers.py counts
+  12 of them.
+
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
 - **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing

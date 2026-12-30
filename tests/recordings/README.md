@@ -1,8 +1,8 @@
 # Recordings of real devices, and one of a generator
 
 Lines that a logic analyzer recorded, for tests whose input nobody on this
-project made: 34 recordings, 33 of real devices and one, stress.sr, of LIN
-frames that a generator made. Five of the 33 are one STM32 board at five
+project made: 37 recordings, 36 of real devices and one, stress.sr, of LIN
+frames that a generator made. Five of the 36 are one STM32 board at five
 settings of its UART. Claude picked the files and wrote this page; see
 docs/ai-use.md.
 
@@ -12,7 +12,7 @@ the example recordings of the sigrok project, at commit
 0ad13477abc959d37fc9a5acbd23901c371c9c76. Most of its folders have a README
 that says which logic analyzer was used and how it was connected.
 
-**License: public domain, all 34 files.** The
+**License: public domain, all 37 files.** The
 [README of sigrok-dumps](https://github.com/sigrokproject/sigrok-dumps/blob/0ad13477abc959d37fc9a5acbd23901c371c9c76/README)
 says under "Copyright and license":
 
@@ -23,8 +23,8 @@ For these files nothing is noted otherwise: no README in the folder of a file,
 or in a folder above it, has a word on license or copyright. The second table
 names the text for each file.
 
-They are kept here and not fetched when a test runs: they are 34 files with
-206 kB together, and a check that has to pass before a merge should not
+They are kept here and not fetched when a test runs: they are 37 files with
+276 kB together, and a check that has to pass before a merge should not
 depend on another server. mockingbird/recording.py reads them,
 tests/test_recording.py checks the reader against sigrok and the files against
 the first table, tests/test_recorded_devices.py plays them into the programs on
@@ -39,6 +39,7 @@ test/test_ps2_inhibit_chip.py the first key into the RTL.
 | 24aa025uid_seqrndread17_pagewrite17_seqrndread17.sr | 2736 | 4219fdd0f9e5d1612d33b4828af16e351c42c4c499370d5b64b931f969699b46 |
 | SENT2010_03p0us_6dn_pp_nsp_A6.sr | 2966 | 4784de3fbaedf4f3ab427f9348494e6604361150d98e0300168753db4fa38259 |
 | ad5258_read_32_write_255_read_255.sr | 646 | 0916086face9a1cda3e51ea95c88cb12a0031642799ddad7cb78954699dfe01b |
+| ad5258_read_once_bug_stop.sr | 537 | 97bf91663bd019533db33735e50b72ec13a69375b3d808e81183fd8fc7291e20 |
 | am2301_500khz.sr | 2626 | b4f0cb84aaa1e96a8d47402a88b803c7dd7be20cda00b8b4a70abac4daa9ec29 |
 | am2302_1mhz.sr | 613 | f24950cd025fd9930473e528766e1df58cd2620de8f3429756b949454777175e |
 | am2322_1mhz.sr | 611 | 29891f7779a11ce17c0147479c5d4dfe7e8e90d707d2523634af231bb58af392 |
@@ -46,6 +47,7 @@ test/test_ps2_inhibit_chip.py the first key into the RTL.
 | dht11_100khz.sr | 1060 | 5d9c714d4922d95079339ab2cbad6eccccb2f1f5948a9e83b90ca4b216e06f16 |
 | ds3231_ex1.sr | 943 | 2d0ed0927c1e3b6c072e7dfb1650cd0976cd265ce275c65d272fe85a758234dd |
 | flowmeter_graph_tool.sr | 3736 | c1a16633e2744e71fe81a844dd87dcb595c6e7d4535645ff556adef973e0a806 |
+| gpmq8005a-nexus5.sr | 20911 | 066d92c27a36b7521229ef5c688e9b668e47508e7e3fcc55e421f288e38ba75f |
 | hello_world_8e1_115200.sr | 616 | a23cc4286c6f4c58b0ee2ad62b60e0e29a8ab5eaa5dae1a9abc5ffb3be146c35 |
 | hello_world_8n1_115200.sr | 567 | e72b96efdb30ef33e1a7a2a4e1bd814cd47d5474b67a1d5adb68d4c5ad47ab24 |
 | hello_world_8n1_460800.sr | 608 | 3bfc3a8a2939b9d3a51985f987fc46a3a36ecdfac89330fb4e7530332ca4b135 |
@@ -57,6 +59,7 @@ test/test_ps2_inhibit_chip.py the first key into the RTL.
 | mcp2515dm-bm-125kbits_bus_load_25percent.sr | 12638 | 0e7e80c7d9e65cdead5f19edb39075a9e3bd252d6db588b01a12c7944d593386 |
 | midi_key1.sr | 2578 | 9fee395e1c7a40567fd893a4bbbcd8a348c27dc471f02a82c88f4fe41d76f75a |
 | mtk3339_8n1_9600.sr | 5442 | 561343ebf500406aabb2d2f3c801a22eaf0a975fe859771b06005619e5e6643a |
+| noname-samsung5.sr | 48484 | 934f788f1b34e3339f23e75fc575ef4f1cb359e2ea3236d6e6e8c3ac4573590e |
 | pca9571_sequence.sr | 971 | 4b5fba7d0913692c8eed8bd05a7def762c98296c5ebb740cd6db4cd86b5a4c10 |
 | ps2_keyboard_asdfgh.sr | 63263 | c9e4b997b30a410ce51129e44b448aff0af788e19c25f7ee85358e67a3314ac3 |
 | ps2_keyboard_asdfgh_no_inhibit.sr | 50237 | abd21bdf68f9199e5c07cbf0cca46147a8563bceab2ea6ef3a3ca6cfbcbea168 |
@@ -109,22 +112,19 @@ puts it into the public domain, and the program that it is played into:
 | pca9571_sequence | a port expander, PCA9571 | i2c/nxp_pca9571 | Mickael Bosch, 2019 | public domain, README of sigrok-dumps | i2c_target |
 | ds3231_ex1 | a clock, DS3231, read and set | i2c/rtc_dallas_ds3231 | Gerhard Sittig, 2020 | public domain, README of sigrok-dumps | i2c_target |
 | samsung_syncmaster203b | a monitor that tells a PC what it is, EDID | i2c/edid | Bert Vermeulen, 2012 | public domain, README of sigrok-dumps | i2c_target |
+| ad5258_read_once_bug_stop | the AD5258, with a clock pulse after a STOP | i2c/potentiometer/analog_devices_ad5258 | Uwe Hermann, 2017 | public domain, README of sigrok-dumps | i2c_target |
+| gpmq8005a-nexus5 | a Nexus 5 on a Qi charging pad | qi/gpmq8005a-nexus5 | Andrew Soknacki, 2015 | public domain, README of sigrok-dumps | bmc_rx |
+| noname-samsung5 | a Qi receiver without a name for a Samsung phone | qi/noname-samsung5 | Josef Gajdusek, 2015 | public domain, README of sigrok-dumps | bmc_rx |
 
 ## Left out, and why
 
 Many more recordings of sigrok-dumps were played into the programs. These are
 not here:
 
-- **I2C, 12 of 100 small recordings.** In seven the device was busy and did not
+- **I2C, 10 of 100 small recordings.** In six the device was busy and did not
   acknowledge its address, which programs/i2c_target.s always does. In four the
   controller ends a read with an acknowledge and a STOP; the program's header
-  gives that as a limit. In one, ad5258_read_once_bug_stop.sr, the controller
-  gives a clock pulse between a STOP and the next START, and the program loses
-  its place. That is a fault of the program, found here and not yet cured. The
-  other 88 agree with sigrok in every byte.
-- **Qi, two phones on chargers.** With the CLKDIV that programs/bmc_rx.s gives
-  for Qi and the reader in mockingbird/bmc.py, at most 14 of the 42 packets are
-  read. Found here and not yet cured either.
+  gives that as a limit. The other 90 agree with sigrok in every byte.
 - **USB Power Delivery, recorded with a usb-c-grok.** Falling edges come 300 to
   460 ns later than rising ones, so that a high half bit is up to 667 ns too
   long. programs/bmc_rx.s takes 500, as its header says.

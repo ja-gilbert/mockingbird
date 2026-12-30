@@ -72,7 +72,7 @@ HERE = {
     "test_hx711": "the_conversions the_gain",
     "test_i2c_late_target": "write_program_takes_the_acks_of_a_target_that_answers_at_any_time_before_scl_is_high",
     "test_i2c_read": "clock_stretching read_with_a_repeated_start",
-    "test_i2c_target_program": "transfers random_traffic",
+    "test_i2c_target_program": "transfers random_traffic clock_pulses_between_a_stop_and_a_start",
     "test_i2s_rx": "random_samples",
     "test_ir_nec": "a_frame_in_ticks",
     "test_ir_nec_rx": "a_frame a_key_held_down",

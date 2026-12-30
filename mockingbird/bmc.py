@@ -137,19 +137,37 @@ def qi_packet(header, message, preamble=11):
 def qi_read(bits):
     """Bits from the line -> (header, [message]), or None where there is no
     whole packet: four ones and a start bit begin it; every parity and stop
-    bit and the checksum have to be right."""
-    for at in range(len(bits) - 4):
-        if bits[at:at + 5] == [1, 1, 1, 1, 0]:
-            at += 4
-            data = []
-            while not data or len(data) < qi_size(data[0]) + 2:
-                part = bits[at:at + 11]
-                if len(part) < 11 or part[0] or not part[10] or sum(part[1:10]) % 2 == 0:
-                    return None
-                data.append(sum(b << k for k, b in enumerate(part[1:9])))
-                at += 11
-            total = 0
-            for byte in data:
-                total ^= byte
-            return None if total else (data[0], data[1:-1])
+    bit and the checksum have to be right. Before it there may be other bits,
+    from a line that was not quiet.
+
+    The header's start bit may be missing. In a row of ones an edge can be the
+    start of a bit or its middle, and where a preamble's first edge was a
+    middle, bmc_rx.s takes all of them for starts. The first 0, which is the
+    start bit, puts it right and is not read: the header follows the ones.
+    Its low bits may be ones themselves, at most seven of them before a 0, so
+    a header is looked for at the 0 that ends a row of ones and up to seven
+    bits before it, and nowhere else in the row. Ten ones in a row would also
+    read as a header 0xFF with its parity and stop bit, and a long preamble
+    has ten ones: a packet with the header 0xFF whose start bit is missing is
+    therefore not read."""
+    for at in range(4, len(bits)):
+        if bits[at - 4:at] == [1, 1, 1, 1]:
+            ones = 0
+            while ones < 8 and at + ones < len(bits) and bits[at + ones]:
+                ones += 1
+            packet = ones < 8 and (qi_message(bits[at + ones:]) or qi_message([0] + bits[at:]))
+            if packet:
+                return packet
     return None
+
+
+def qi_message(bits):
+    """Bits from the header's start bit on -> (header, [message]) or None"""
+    data, total = [], 0
+    while not data or len(data) < qi_size(data[0]) + 2:
+        part, bits = bits[:11], bits[11:]
+        if len(part) < 11 or part[0] or not part[10] or sum(part[1:10]) % 2 == 0:
+            return None
+        data.append(sum(b << k for k, b in enumerate(part[1:9])))
+        total ^= data[-1]
+    return None if total else (data[0], data[1:-1])

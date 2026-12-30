@@ -287,7 +287,7 @@ def check_probe(text, out):
 # gives a program its list. Any other count that run.py does not make is an error, and so is an entry here whose
 # sentence is gone or has become right.
 STALE = {
-    ("row 2", 20), ("row 7", 25), ("row 8", 34), ("row 15", 29), ("row 16", 30), ("row 17", 20),     # far from today's: counted before run.py's rules
+    ("row 2", 20), ("row 7", 25), ("row 8", 34), ("row 15", 29), ("row 17", 20),     # far from today's: counted before run.py's rules
     ("row 11", 387), ("row 34", 111), ("row 35", 150), ("row 44", 50), ("row 47", 72), ("row 48", 54), ("row 51", 253),  # off by one to three
 }
 
