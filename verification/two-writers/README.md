@@ -87,8 +87,9 @@ by either side. Grouped by what they say:
   a frame begins, says too much.
 - **`ps2_tx`, one line.** With no device on the wires the first program
   holds DAT low and waits with no end. The definition gives the device 15
-  ms to begin clocking. The second program gives up after 15.1 ms, lets the
-  wires go and tells the host.
+  ms to begin clocking. The second program gives up, lets the wires go and
+  tells the host: after 15.1 ms by its writer's own measurement; the
+  comparison looks once, after 40 ms.
 - **`can_rx`, one line.** A dominant pulse of 100 to 500 ns on an idle bus
   makes the first program push 0xFF, an empty frame, which the host's reader
   throws away. The second pushes nothing.
@@ -124,6 +125,37 @@ for the parity in `uart_rx_parity` and for a flag in `can_rx`. The first
 programs were written before the instruction was there and keep the same
 state in two copies of a loop.
 
+## Does the comparison notice a wrong program?
+
+A comparison that never says "different" would call every pair the same. So
+`wrong_first.py` puts wrong versions of the first program in its place and
+runs the short comparison against the second program: 20 of the one-change
+versions that `verification/wrong-programs/run.py` makes of each of the six,
+drawn with a fixed seed. The first program's own tests play no part.
+`wrong-first.txt` is the result.
+
+| Program | wrong versions tried | noticed |
+|---|---|---|
+| `uart_rx_parity` | 20 of 83 | 17 |
+| `rc5_rx` | 20 of 98 | 15 |
+| `bmc_tx` | 20 of 132 | 20 |
+| `can_rx` | 20 of 120 | 19 |
+| `ps2_tx` | 20 of 141 | 16 |
+| `i2c_target` | 20 of 282 | 10 |
+
+97 of 120 are noticed. Of the 23 that are not, 14 are one tick more at some
+word, which often changes nothing that the protocol sees. The other nine
+change something that the short comparison does not look at.
+
+For `rc5_rx`, which has a list of the wrong versions its own tests let
+pass, the two can be set side by side. The comparison misses five of the 20.
+The program's tests catch four of those five, and the fifth is on the list
+as a change that makes no difference. Those tests catch 93 of all 98.
+
+So the comparison is a second look at how the protocol was read, and not a
+replacement for a program's tests. It is weakest for `i2c_target`, where it
+notices half.
+
 ## What this does not show
 
 - Both writers are Claude. A misreading that the model brings to a protocol
@@ -139,7 +171,7 @@ state in two copies of a loop.
   instruction and the list of opened files in its NOTES.md. One of the six
   reported that it had been given background text about the project at its
   start, with nothing in it about another program.
-- Six of the 42 programs that Claude wrote were done.
+- Six of the 43 programs that Claude wrote were done.
 - The comparison runs on the model, which `verification/model` proves equal
   to the RTL. No second program was run on the chip.
 
@@ -148,6 +180,7 @@ state in two copies of a loop.
     python verification/two-writers/compare.py              about 1.5 minutes
     python verification/two-writers/compare.py can_rx       one case
     python verification/two-writers/compare.py --full       the long sweeps: 20 minutes with the six cases as six processes
+    python verification/two-writers/wrong_first.py          the 120 wrong first programs: 10 minutes on 4 cores
 
 A second writer's own tests run from its folder, which held a copy of
 `mockingbird/` then:

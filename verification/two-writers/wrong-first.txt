@@ -1,0 +1,133 @@
+== uart_rx_parity: 20 of its 83 wrong versions, 17 noticed
+  noticed: 10 lines of the report change     word 11, IN PIN RX, 1: 1 becomes 2
+  noticed: 10 lines of the report change     word 2, WAIT PIN RX, 0: changes places with word 3
+  NOT NOTICED                                word 9, WAIT PIN RX, 1: one tick more
+  NOT NOTICED                                word 3, SET X, 7: one tick more
+  noticed: 6 lines of the report change      word 9, WAIT PIN RX, 1: becomes a NOP
+  noticed: 6 lines of the report change      word 9, WAIT PIN RX, 1: 1 becomes 0
+  noticed: 8 lines of the report change      word 15, JMP stop: becomes a NOP
+  noticed: 11 lines of the report change     word 0, JMP start: becomes a NOP
+  noticed: 4 lines of the report change      word 14, JMP !PIN, bad: changes places with word 15
+  noticed: 10 lines of the report change     word 1, PUSH NOBLOCK: becomes a NOP
+  noticed: 10 lines of the report change     word 6, JMP X--, even: changes places with word 7
+  noticed: 10 lines of the report change     word 3, SET X, 7: 7 becomes 8
+  noticed: 8 lines of the report change      word 4, IN PIN RX, 1: one tick more
+  noticed: 8 lines of the report change      word 12, JMP PIN, toeven: changes places with word 13
+  noticed: 10 lines of the report change     .cfg JMPPIN 1 becomes 2
+  noticed: 5 lines of the report change      word 7, JMP PIN, bad: becomes a NOP
+  noticed: 10 lines of the report change     word 7, JMP PIN, bad: changes places with word 8
+  NOT NOTICED                                word 14, JMP !PIN, bad: one tick more
+  noticed: 10 lines of the report change     word 8, JMP PIN, good: goes to start
+  noticed: 7 lines of the report change      word 10, JMP start: becomes a NOP
+
+== rc5_rx: 20 of its 98 wrong versions, 15 noticed
+  NOT NOTICED                                word 9, JMP PIN, high: changes places with word 10
+  noticed: 1 lines of the report change      word 14, SET X, 5: 5 becomes 6
+  noticed: 1 lines of the report change      word 12, JMP X--, rise: one tick more
+  NOT NOTICED                                word 18, JMP start: one tick more
+  noticed: 11 lines of the report change     word 2, WAIT PIN RX, 0: 0 becomes 1
+  noticed: 10 lines of the report change     word 12, JMP X--, rise: becomes a NOP
+  noticed: 10 lines of the report change     .cfg JMPPIN 1 becomes 0
+  noticed: 1 lines of the report change      word 8, SET Y, 127: one tick more
+  NOT NOTICED                                word 8, SET Y, 127: 127 becomes 126
+  noticed: 4 lines of the report change      word 6, SET X, 3: changes places with word 7
+  noticed: 10 lines of the report change     .pin RX 1 becomes 2
+  noticed: 1 lines of the report change      word 5, PUSH NOBLOCK: one tick more
+  NOT NOTICED                                .cfg SHIFT 0 becomes 1
+  noticed: 10 lines of the report change     word 2, WAIT PIN RX, 0: changes places with word 3
+  noticed: 10 lines of the report change     word 16, JMP X--, fall: becomes a NOP
+  NOT NOTICED                                word 10, SET X, 5: 5 becomes 4
+  noticed: 10 lines of the report change     .cfg JMPPIN 1 becomes 2
+  noticed: 10 lines of the report change     word 6, SET X, 3: 3 becomes 4
+  noticed: 10 lines of the report change     word 4, JMP Y--, same: goes to start
+  noticed: 10 lines of the report change     word 19, JMP next: becomes a NOP
+
+== bmc_tx: 20 of its 132 wrong versions, 20 noticed
+  noticed: the comparison stops with AssertionError word 5, MOV X, OSR: inverted
+  noticed: the comparison stops with AssertionError word 4, PULL: changes places with word 5
+  noticed: 1 lines of the report change      word 25, PULL: does not wait
+  noticed: the comparison stops with AssertionError word 10, SETP PIN TX, 1: changes places with word 11
+  noticed: 3 lines of the report change      word 12, SETP PIN TX, 0: 0 becomes 1
+  noticed: the comparison stops with IndexError word 7, SETP DIR TX, 1: becomes a NOP
+  noticed: the comparison stops with AssertionError word 25, PULL: one tick more
+  noticed: the comparison stops with IndexError word 7, SETP DIR TX, 1: 1 becomes 0
+  noticed: 2 lines of the report change      word 18, SETP PIN TX, 1: changes places with word 19
+  noticed: the comparison stops with AssertionError word 28, JMP bit: goes to down
+  noticed: the comparison stops with AssertionError word 13, OUT PIN TX, 1: becomes a NOP
+  noticed: the comparison stops with AssertionError word 15, JMP Y--, byte: goes to pad
+  noticed: 3 lines of the report change      word 12, SETP PIN TX, 0: becomes a NOP
+  noticed: the comparison stops with IndexError word 5, MOV X, OSR: becomes a NOP
+  noticed: 1 lines of the report change      word 23, JMP X--, idle: one tick less
+  noticed: 3 lines of the report change      word 18, SETP PIN TX, 1: becomes a NOP
+  noticed: 7 lines of the report change      word 7, SETP DIR TX, 1: one tick less
+  noticed: 5 lines of the report change      word 20, SETP PIN TX, 0: 0 becomes 1
+  noticed: the comparison stops with AssertionError word 27, JMP bit: one tick more
+  noticed: 2 lines of the report change      word 19, NOP: one tick more
+
+== can_rx: 20 of its 120 wrong versions, 19 noticed
+  noticed: the comparison stops with StopIteration word 1, JMP PIN, high: goes to rec
+  noticed: the comparison stops with StopIteration word 3, JMP X--, look: becomes a NOP
+  noticed: the comparison stops with StopIteration word 6, JMP !X, eof: condition !X becomes always
+  noticed: the comparison stops with StopIteration word 6, JMP !X, eof: changes places with word 7
+  noticed: 2 lines of the report change      word 0, SET X, 91: 91 becomes 92
+  noticed: 5 lines of the report change      word 13, MOV ISR, OSR: becomes a NOP
+  noticed: the comparison stops with StopIteration word 20, JMP samp: goes to more
+  noticed: 3 lines of the report change      word 2, JMP begin: goes to look
+  noticed: the comparison stops with StopIteration word 25, JMP pack: becomes a NOP
+  noticed: the comparison stops with StopIteration word 9, JMP X--, poll: one tick more
+  noticed: the comparison stops with StopIteration word 10, JMP Y--, more: goes to eof
+  noticed: the comparison stops with StopIteration .cfg SHIFT 0 becomes 2
+  noticed: 4 lines of the report change      word 20, JMP samp: one tick more
+  noticed: the comparison stops with StopIteration word 22, SET Y, 8: 8 becomes 9
+  noticed: 1 lines of the report change      word 3, JMP X--, look: one tick less
+  NOT NOTICED                                word 13, MOV ISR, OSR: one tick more
+  noticed: the comparison stops with StopIteration word 7, SET X, 6: 6 becomes 5
+  noticed: 6 lines of the report change      word 15, IN PIN RX, 1: one tick more
+  noticed: 2 lines of the report change      word 7, SET X, 6: one tick less
+  noticed: the comparison stops with StopIteration word 15, IN PIN RX, 1: 1 becomes 2
+
+== ps2_tx: 20 of its 141 wrong versions, 16 noticed
+  noticed: 1 lines of the report change      .cfg CLKDIV 50 becomes 49
+  noticed: 1 lines of the report change      word 18, WAIT PIN CLK, 0: one tick more
+  noticed: 1 lines of the report change      word 6, SETP DIR CLK, 1: changes places with word 7
+  noticed: 12 lines of the report change     word 23, WAIT PIN CLK, 1: becomes a NOP
+  NOT NOTICED                                word 17, JMP Y--, bit: one tick more
+  noticed: 12 lines of the report change     word 21, JMP stop: becomes a NOP
+  noticed: 2 lines of the report change      word 28, IN PIN DAT, 1: changes places with word 29
+  noticed: 12 lines of the report change     word 24, WAIT PIN CLK, 0: changes places with word 25
+  noticed: 12 lines of the report change     word 12, WAIT PIN CLK, 0: changes places with word 13
+  NOT NOTICED                                word 29, PUSH: one tick more
+  noticed: 12 lines of the report change     word 15, JMP !PIN, zero: becomes a NOP
+  noticed: 12 lines of the report change     word 22, SETP DIR DAT, 0: changes places with word 23
+  noticed: 1 lines of the report change      word 12, WAIT PIN CLK, 0: one tick more
+  NOT NOTICED                                word 0, SETP DIR CLK, 0: changes places with word 1
+  noticed: 12 lines of the report change     word 16, MOV X, ~X: changes places with word 17
+  noticed: the comparison stops with IndexError word 6, SETP DIR CLK, 1: 1 becomes 0
+  noticed: 12 lines of the report change     word 31, JMP next: goes to hold
+  noticed: 12 lines of the report change     word 26, WAIT PIN CLK, 1: 1 becomes 0
+  NOT NOTICED                                word 2, SETP PIN CLK, 0: becomes a NOP
+  noticed: 1 lines of the report change      word 8, JMP X--, hold: one tick less
+
+== i2c_target: 20 of its 282 wrong versions, 10 noticed
+  noticed: 29 lines of the report change     word 47, SET X, 8: becomes a NOP
+  NOT NOTICED                                word 12, JMP X!=Y, pre: changes places with word 13
+  noticed: 37 lines of the report change     word 35, JMP X!=Y, nw: condition X!=Y becomes always
+  noticed: 2 lines of the report change      word 1, SETP DIR SCL, 1: changes places with word 2
+  NOT NOTICED                                word 32, JMP !X, tail: one tick more
+  NOT NOTICED                                word 3, PUSH: one tick more
+  noticed: 39 lines of the report change     word 23, JMP poll: changes places with word 24
+  NOT NOTICED                                word 17, IN PIN SDA, 2: 2 becomes 3
+  noticed: 39 lines of the report change     word 18, MOV X, ISR: changes places with word 19
+  NOT NOTICED                                word 40, PUSH NOBLOCK: one tick more
+  noticed: 33 lines of the report change     word 52, SETP DIR SCL, 0: becomes a NOP
+  NOT NOTICED                                word 58, OUT PIN SDA, 2: 2 becomes 1
+  noticed: 4 lines of the report change      word 43, SETP DIR SCL, 1: 1 becomes 0
+  noticed: 39 lines of the report change     word 0, JMP PIN, st2: goes to pre
+  NOT NOTICED                                word 5, SETP DIR SCL, 0: one tick more
+  NOT NOTICED                                word 61, WAIT PIN SDA, 0: one tick more
+  noticed: 2 lines of the report change      word 44, SETP DIR SDA, 0: changes places with word 45
+  NOT NOTICED                                word 23, JMP poll: one tick more
+  noticed: 27 lines of the report change     word 38, JMP X!=Y, idle: becomes a NOP
+  NOT NOTICED                                word 1, SETP DIR SCL, 1: one tick more
+
+97 of 120 noticed
