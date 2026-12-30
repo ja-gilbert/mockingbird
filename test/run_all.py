@@ -51,7 +51,7 @@ def suites():
         # the chip through the SPI host port: the modules that a plain `make` runs
         **{f"chip {module}": f"make COCOTB_TEST_MODULES={module}" for module in modules},
         # the random chip test with three seeds, the model compared on every clock
-        "long random": "make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=23,1,16",
+        "long random": "make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=9,16,43",
         "long promises": "make COCOTB_TEST_MODULES=test_promises_long",
         # against Verilog from outside the project: test/opendap/, test/hazard3/, test/sockit_owm/ and Microchip's 24LC256.
         # That one is not in the repository: without it the bench builds and its tests are skipped
