@@ -160,7 +160,7 @@ the programs and their tests at my request; see docs/ai-use.md.
 *Note, 2026-12-28, naming a line.* No row is new. Row 47 measures a line, and
 mockingbird/identify.py now takes those bytes from a line that nobody has
 named and says what is on it: a UART with its rate and format, CAN, an
-infrared remote control, 20 names in all, or that it cannot tell.
+infrared remote control, 23 names in all, or that it cannot tell.
 docs/naming-a-signal.md has how it decides, where it ends, what it was tried
 on and what it got wrong. Claude wrote the tool and its tests at my request;
 see docs/ai-use.md.
@@ -2072,10 +2072,12 @@ right. The shortfalls: sigrok has no decoder for SENT, so the messages are held
 only to the protocol as Claude built it from a Microchip page and Wikipedia;
 the status nibble's slow messages are not put together; a tick outside 2.4 to
 3.8 us wants another CLKDIV; a host that loses a byte no longer knows low from
-high and clears the engine; a phase shorter than 4.5 ticks may be missed, and
-then low and high are swapped; a sensor on 5 V wants a divider or a level
-shifter; and no sensor has been on the pin. What is on a line that nobody has
-named, mockingbird/identify.py says from the same bytes; see
+high and clears the engine; a phase shorter than 5 ticks may be missed in a
+long row of them, and is then counted with the phase around it (this note said
+until 2026-12-30 that low and high are then swapped, which the program does
+not do; tests/test_identify.py has both); a sensor on 5 V wants a divider or a
+level shifter; and no sensor has been on the pin. What is on a line that nobody
+has named, mockingbird/identify.py says from the same bytes; see
 docs/naming-a-signal.md.
 
 **48, HD44780 character display.** The controller of the common 16 x 2 and 20 x

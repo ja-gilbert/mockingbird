@@ -31,19 +31,25 @@ What it has a name for, and what counts as evidence for each:
 
 | Name | Evidence |
 |---|---|
-| UART as 8N1, 8N2, 8E1, 8O1, 7N1, 7E1, 7O1, 9N1, 6N1 or 5N1, at either level at rest | the stop bit and the parity bit of every different byte. On top of that LIN (break, 0x55, the identifier's parity, the checksum), Modbus RTU (the CRC) and DMX512 (a break before every 0x00 at 250 kbaud). MIDI is named by its rate alone |
+| UART with 5 to 9 data bits, no, even or odd parity, 1 or 2 stop bits, at either level at rest | the stop bit and the parity bit of every different byte. Where two formats give the same line, the answer has both; see "Where it ends". On top of that LIN (break, 0x55, the identifier's parity, the checksum), Modbus RTU (the CRC) and DMX512 (a break before every 0x00 at 250 kbaud). MIDI is named by its rate alone |
 | the data line of a PS/2 device | frames of 8 bits with odd parity at 9.5 to 17 kbit/s |
 | CAN | whole frames with the stuffing and the CRC right |
 | low-speed USB, D+ or D- | whole packets with SYNC, PID and CRC right |
 | Manchester or biphase mark code | every length is one half bit or two, and the single ones between two double ones are even in number. The line does not say which of the two codes it is |
 | DALI, Qi, USB Power Delivery | read from those half bits: the sizes of the frames; the parity bits and the checksum; the preamble and the CRC |
 | NEC, Sony SIRC, RC-5 and RC-6 remote controls | the leader, the number of bits, the inverted byte of NEC; with the carrier on the line or behind a receiver module |
+| Samsung, Sanyo and JVC remote controls | the leader and the number of bits, and nothing else: these three have no check here |
 | DHT humidity sensors | the answer pulse and 40 bits with the checksum right |
 | 1-Wire | a reset, a presence pulse, a ROM command, the CRC of a ROM code |
 | HDMI CEC | the start bit, the bit times, the end-of-message bit |
 | WS2812 LEDs | the bit time and the two high times |
 | SENT | the pulse of 56 ticks and the checksum nibble |
 | clock, PWM, servo pulses | only when no protocol fits: periods that repeat |
+
+That is 23 names: UART, PS/2, CAN, low-speed USB, Manchester, DALI, Qi, USB
+PD, NEC, Samsung, Sanyo, JVC, SIRC, RC-5, RC-6, DHT, 1-Wire, CEC, WS2812,
+SENT, clock, PWM and servo. tests/test_identify_names.py has a line made by
+hand for each of them and for each UART format.
 
 ## How it decides
 
@@ -55,11 +61,14 @@ news and do not count again. A check that fails takes 4 bits off, and what had
 to be chosen to make the reading fit costs some too: a rare format, an odd
 rate.
 
-A name takes 10 bits, and 5 more than any other protocol has. Below that the
-answer is "cannot tell", with the nearest reading and its bits. A clock, a PWM
-or servo pulses are named only when no protocol has its 10 bits. The 10 are a
-rule of thumb and no proven probability: the tables below are what say how
-often a name is wrong.
+A name takes 10 bits, and 5 more than any other reading of the line has,
+whether that one has 10 bits itself or not. Below that the answer is "cannot
+tell", with the nearest reading and its bits, or with the two names that are
+too close. One reading is not held against another: Manchester against RC-5,
+RC-6, DALI, Qi or USB PD, which are made of that code, so that the line always
+reads as Manchester too. A clock, a PWM or servo pulses are named only when no
+protocol has its 10 bits. The 10 are a rule of thumb and no proven
+probability: the tables below are what say how often a name is wrong.
 
 ## What the host does
 
@@ -107,41 +116,99 @@ what such a host has to do.
   6 ticks, 120 ns at CLKDIV 1. A clock is named at CLKDIV 1 only when no
   length is under 10 ticks, so up to about 2 MHz: a clock of 10 MHz, looked
   at every 40 ns, gives the lengths of a slower clock.
-- **The longest pulse.** A phase of up to 513 ticks is counted. One of 515 or
-  more gives 255, "too long to count": 10.3 us at CLKDIV 1, 0.67 s at the
-  largest CLKDIV, 65535. The bytes stay in step with the phases. So one
-  capture measures lengths over a range of 1 to 100, and what is longer is
-  only known to be long.
-- **The line has to come again.** search() begins at CLKDIV 1 and tries up to
-  seven CLKDIVs. A line that speaks once gets a name only if the CLKDIV was
-  right the first time; otherwise the answer names the CLKDIV to use.
-- **A fast line comes in pieces.** A burst of 16 phases is always whole, and a
-  longer one as far as the host pops meanwhile. A frame that is longer than a
-  piece has no CRC to check. A host that is slower than the port allows gets
-  shorter pieces and more wrong answers; "A slower host" below has the
-  numbers.
-- **What a capture holds.** In every test here the host takes the first 10 s
-  of a line, 4,000 lengths and 32 pieces at most for a CLKDIV. A line that
-  changes what it carries after that is named by its beginning.
-- **The level before the first fall** is not measured: capture.s begins at a
-  falling edge.
+- **UART formats that are the same line.** The line does not always say
+  which format it carries, and then the answer has both readings:
+  - a second stop bit is a pause of one bit after every byte: "8N2, or 8N1
+    with a pause after every byte". When no byte follows another at once and
+    fewer than three follow after one bit, it is "8N with one or more stop
+    bits";
+  - 7 data bits, even parity and 2 stop bits are bit for bit 8 data bits with
+    odd parity and 1 stop bit, for bytes that all have an even number of
+    ones: "7E2, or 8O1". The same for 7O2 and 8E1, and for 7E1 or 7O1 with a
+    pause after every byte. The reading with 7 data bits comes first when ten
+    different bytes show it, and second with fewer;
+  - a top bit that is 1 in every byte may be a stop bit: "8N1, or 7N2", and
+    the same for 7 and 6 data bits;
+  - 7 data bits with a parity bit are 8 data bits without, if all bytes have
+    that parity: with fewer than ten different bytes the answer is "7E1, or
+    8N1 with an even number of ones in each of these bytes", with ten or more
+    it is 7E1 alone.
+
+  Until the fourth version the tool gave one of the two and no hint of the
+  other: a line of 7E2 was called 8O1 in 30 of 30 tries of the reviewer of
+  this pull request, and 8N1 with a pause of a bit after every byte 8N2. What
+  the answer still does not say: 5N1 with a pause after every byte is
+  answered "6N1, or 5N2", and the same holds for any format that is one bit
+  shorter than another with a pause; 9 data bits whose last one is the
+  parity of the others are 8E1 or 8O1 to the tool.
+- **A usual rate** is printed only when the measured one is within 2 % of it:
+  115200 for 117000, and 117850 as it is. The rate measured on a short capture
+  can be off by a tenth of a percent and more, so a line that is 2.1 % from a
+  usual rate is now and then printed with it, and the rule below counts that
+  as wrong: PS/2 lines of 14,706 bit/s, printed as "UART 14400 baud", in the
+  tables below. A limit of 1.5 % was tried to rule that out. On the 893
+  recordings it lost six right names and made two wrong ones, all of a scale
+  whose UART runs 1.7 % fast, at 1,221 and 9,761 baud, the faster one then
+  called the data line of a PS/2 device; so the limit is 2 %. The same limit
+  holds for the rates of CAN. - **Remote controls without a check.** Samsung,
+  Sanyo and JVC are named by their leader and their number of bits. JVC has 16
+  bits and nothing that could fail, so any code with a leader of about 8.4 and
+  4.2 ms, to 12 and 15 %, and 16 bits of pause lengths gets its name; seed 77
+  of the second table below has such a case. No program of this repository
+  sends these three, so the first table has no line of them. - **The repeat
+  code of NEC alone**, from a key that was held before the capture began, is
+  named only when the pause to the next repeat can be counted in the same
+  capture as the burst of 0.56 ms. The 96 ms of a real remote control cannot,
+  at any CLKDIV, so such a line is not named. - **The longest pulse.** A phase
+  of up to 513 ticks is counted. One of 515 or more gives 255, "too long to
+  count": 10.3 us at CLKDIV 1, 0.67 s at the largest CLKDIV, 65535. The bytes
+  stay in step with the phases. So one capture measures lengths over a range
+  of 1 to 100, and what is longer is only known to be long. - **The line has
+  to come again.** search() begins at CLKDIV 1 and tries up to seven CLKDIVs.
+  A line that speaks once gets a name only if the CLKDIV was right the first
+  time; otherwise the answer names the CLKDIV to use. - **A fast line comes in
+  pieces.** A burst of 16 phases is always whole, and a longer one as far as
+  the host pops meanwhile. A frame that is longer than a piece has no CRC to
+  check. A host that is slower than the port allows gets shorter pieces and
+  more wrong answers; "A slower host" below has the numbers. - **What a
+  capture holds.** In every test here the host takes the first 10 s of a line,
+  4,000 lengths and 32 pieces at most for a CLKDIV. A line that changes what
+  it carries after that is named by its beginning. - **The level before the
+  first fall** is not measured: capture.s begins at a falling edge.
 
 ## What it was tried on
 
 Four kinds of input, and one way of judging them, written down before the
 tool was written:
 
-- **right**: the right protocol, its rate within 2 %, and every detail that
-  the answer states, such as data bits and parity;
+- **right**: the right protocol, the rate that the answer prints within 2 %,
+  and every detail that the answer states. For a UART: the format that was
+  sent, or the one that is the same line with the other number of stop bits,
+  is among those in the answer; another number of data bits or another
+  parity is not taken for it;
 - **not named**: "cannot tell" for a line the tool has a name for. A miss, no
   error. A line that only repeats, a UART that sends one byte over and over,
   may be called a clock with its rate and counts as not named too;
 - **wrong**: another protocol, a wrong rate or detail, or any protocol name
   for a line that has to be refused.
 
-Every line goes through search(), with capture.s and the host as above and a
-host that takes a frame every 196 clocks. The tool is never told what a line
-is.
+Three things the judge of the drawn lines lets pass, each counted below its
+table: a clock, a PWM signal and servo pulses are taken for each other when
+the rate is right, because a PWM signal of 50 % is a clock; "UART 8O1, or the
+data line of a PS/2 device" is right for a PS/2 data line, if the rate is; and
+a line with fewer than three edges is counted as refused without a run,
+because there is nothing to capture.
+
+Every other line goes through search(), with capture.s and the host as above
+and a host that takes a frame every 196 clocks. The tool is never told what a
+line is.
+
+The judge was "the measured rate within 2 %" until the fourth version, while
+the answer printed the nearest usual rate within 2.5 %. So three PS/2 lines
+of 14.1 and 14.7 kbit/s in the third version's table were printed as "UART
+14400 baud" and counted right: by the printed rate that table was 3,501
+right, 96 not named and 3 wrong, and not "none wrong" as this page said. The
+fourth version prints a usual rate only within 2 % of the measured one.
 
 ### Lines made by the programs of this repository
 
@@ -149,8 +216,10 @@ mockingbird/lines.py draws a line at random: a transmitter program of this
 repository runs on the model with random data and a random rate, with a
 device beside it where the protocol needs one. SENT and the PS/2 device have
 no transmitter here; their lines are built by the modules that the tests of
-capture.s and of the PS/2 receivers use. 200 draws of each function, with a
-seed that had not been used before this version of the tool was frozen:
+capture.s and of the PS/2 receivers use. One more function draws UARTs by
+hand in 15 formats, 5 to 9 data bits, each parity, 1 and 2 stop bits, with
+pauses of no, one or several bits, because the programs send 8N1, 8E1 and 8N2
+only. 200 draws of each of the 19 functions, seed 12:
 
                       lines  right  not named  wrong
     1-Wire              200    200          0      0
@@ -160,20 +229,20 @@ seed that had not been used before this version of the tool was frozen:
     DHT                 200    200          0      0
     Manchester          200    180         20      0
     NEC                 200    200          0      0
-    PS/2 data            94     58         36      0
+    PS/2 data            94     56         36      2
     PWM                 200    199          1      0
     Qi                   92     92          0      0
     RC-5                 71     71          0      0
     RC-6                 70     70          0      0
     SENT                200    200          0      0
     SIRC                 59     59          0      0
-    UART                400    390         10      0
+    UART                600    566         34      0
     USB PD              108    108          0      0
     USB low speed       200    200          0      0
     WS2812              200    196          4      0
     clock               306    306          0      0
     servo               200    200          0      0
-    all               3,600  3,504         96      0
+    all               3,800  3,678        120      2
 
     python -m mockingbird.lines 12 200 known
 
@@ -181,12 +250,34 @@ prints it, in about two minutes on four cores. The misses are short captures
 and fast lines: one or two bytes from a PS/2 device, a UART that sent few
 different bytes, CEC messages of a single block, LEDs that are all off, and
 Manchester from 625 kbit/s and CAN at 1 Mbit/s, which reach the host in
-pieces. With seed 11, which the version before had been run on, it is 3,500
-right, 99 not named and 1 wrong:
-a UART line whose few bytes all have an even number of ones, answered "7E
-with one or more stop bits, or 8N with one or more stop bits with an even
-number of ones in each of these bytes". The line is 8N1, so the second half
-is true, and the rule counts it as wrong.
+pieces.
+
+The two wrong are PS/2 data lines of 14,706 bit/s, answered "UART 14400 baud,
+8O1, or the data line of a PS/2 device". The rate measured was just inside 2
+% of 14400, and the line's own is 2.1 % from it.
+
+Of the 600 UART lines, 200 are the ones drawn by hand: 176 right, 24 not
+named, none wrong. The 24 are frames of 5, 6 and 7 data bits without parity
+in 18 cases, which carry little that could fail. 349 of the 566 right UART
+answers give more than one format.
+
+What the judge let pass here: of the 199 PWM lines that are right, 15 were
+called a clock and 3 servo pulses; 1 of the 56 PS/2 lines that are right was
+answered "UART 10400 baud, 8O1, or the data line of a PS/2 device".
+
+Seed 12 was new to the third version, and the fourth was made with this
+table in view. On the 3,600 lines of the 18 older functions the third
+version had 3,504 right, 96 not named and none wrong by the measured rate,
+which is 3,501, 96 and 3 by the printed one; the fourth has 3,502, 96 and 2.
+Three more seeds, 3,800 lines each:
+
+                                              right  not named  wrong
+    13, which no version had been run on      3,667        132      1
+    11, run before on the second and third    3,673        125      2
+    77, the reviewer's, run on the third      3,657        142      1
+
+The four wrong ones of these seeds are again PS/2 lines of 14,706 bit/s
+printed as 14400.
 
 These are new lines of kinds that the tool was built with, since the
 functions that draw them were written beside it. The recordings below are the
@@ -194,7 +285,7 @@ input that nobody here made.
 
 ### Lines it has to refuse
 
-1,000 draws of each of five functions, same seed:
+1,000 draws of each of five functions, seed 12:
 
                                             lines  right  not named  wrong
     data and select wires of a bus            644    644          0      0
@@ -210,26 +301,38 @@ input that nobody here made.
 The bus wires are those of the programs for I2C, SPI in four modes, JTAG, SWD,
 MDIO, Microwire, I2S, PDM, the HX711, the HD44780, Centronics, the gamepad and
 Wiegand. Right for a data wire is "cannot tell"; five that only repeat were
-called a clock or a PWM with their rate, which is what they are. Right for a
-clock wire is a clock with its rate, and "cannot tell" is a miss: half of
-them run only while a transfer lasts, in bursts that the tool does not call a
-clock. Noise is random lengths of three kinds. Random bits
-are streams without a clock or a frame, bursts of 8 to 32 bits, a start bit
-before random bits, and a preamble of 0101 before them. The codes it does not
-know are 8b10b-like, MFM, Miller, RZ, Morse, DCC, J1850 VPW, PT2262, and CAN
-frames with a wrong CRC.
+called a clock or a PWM with their rate, which is what they are, and ten have
+fewer than three edges and were not run. Right for a clock wire is a clock
+with its rate, and "cannot tell" is a miss: half of them run only while a
+transfer lasts, in bursts that the tool does not call a clock. Noise is random
+lengths of three kinds. Random bits are streams without a clock or a frame,
+bursts of 8 to 32 bits, a start bit before random bits, and a preamble of 0101
+before them. The codes it does not know are 8b10b-like, MFM, Miller, RZ,
+Morse, DCC, J1850 VPW, PT2262, and CAN frames with a wrong CRC.
 
 The wrong one: random noise of 2,126 lengths, called 1-Wire with 11 bits. A
 low phase too long to count was taken for the reset pulse, the two lengths
 after it fitted the pause and the presence pulse, and the low phases after
 those happened to read 0x55, one of six ROM commands. The reader gives 11
 bits for one such exchange, which is too many where the reset is not
-measured. It is left as it was found. With seed 11 it is also one wrong in
-5,000: a select wire that pulses evenly, called a clock.
+measured. It is left as it was found.
 
-Of the 4,644 lines that are no clock wires, 4,528 had no protocol reading
-with any evidence at all in the capture that search() settled on, 105 had one
-with 1 to 4 bits, 10 with 5 to 9, and the one above with more.
+Of the 4,644 lines that are no clock wires, 4,536 had no protocol reading
+with one bit of evidence in the capture that search() settled on, 98 had one
+with 1 to 4 bits, 9 with 5 to 9, and the one above with more.
+
+The other seeds, 5,000 lines each:
+
+                                              right  not named  wrong
+    13, which no version had been run on      4,853        146      1
+    11                                        4,819        180      1
+    77, the reviewer's                        4,857        141      2
+
+Seeds 13 and 11: a select wire of Microwire that pulses evenly, called a
+clock. Seed 77: another such wire, and a made-up code of pulses with a leader
+of 7.5 and 4.7 ms and 16 bits, called "JVC infrared remote control" with 53
+bits of evidence; JVC has 8.4 and 4.2 ms. JVC has no check, as "Where it
+ends" says, and the tool is left as it was found.
 
 ### Recordings of real devices
 
@@ -304,8 +407,12 @@ inverted only where a pause shows the level at rest. The one run also had a
 simpler host, which kept every byte up to the loss; the right half is with
 the host as described above, and with the simpler one it is 29 wrong.
 
-Of the 30, 18 are wrong by the rule and right by the recording, which was
-then measured:
+Of the 30, 18 are explained by the recording, which was then measured. In 15
+the answer is what the recording holds, where its note or the rate in the
+table of answers says something else: the PN532, the meter, the square wave,
+the dimmer, the Qi receiver, USB PD and MIDI below. In 3 the answer is true
+of the part of the line that capture.s can follow, and not of the whole: the
+SD card clocks and the address wire.
 
 - the six PN532 lines: the note says 106000 baud, the tool 115200, and
   sigrok's decoder reads them at 115200 with at most 3 errors in up to 190
@@ -320,8 +427,9 @@ then measured:
   part of them that capture.s can follow;
 - the address wire of the LED matrix: phases of 276 us, with glitches of
   under 0.2 us between them that capture.s does not see at that CLKDIV;
-- two MIDI files made by hand with bits of 30 and 40 us: the name says 31250
-  baud, the rate measured is 2.2 % above it.
+- two MIDI files made by hand with bits of 30 and 40 us: the rate measured is
+  2.2 % above 31250 baud. The third version printed 31250, the fourth prints
+  the 31972 and 31938 that it measured, and the rule counts both as wrong.
 
 The other 12 are the tool's:
 
@@ -334,6 +442,19 @@ The other 12 are the tool's:
 - a UART whose recording begins with 2,470 phases of 2 and 3 us before the
   first byte: called a PWM of 200 kHz, which is its beginning;
 - a JTAG clock that runs at 1 and at 2 MHz, called Manchester.
+
+**The fourth version: the same 30.** It was made after the review of this
+pull request and run on the same 893 files, with the judge now going by the
+printed rate. Every line has the verdict it had: 1,541 right, 89 to check,
+452 not named, 30 wrong. No name changed. The text of 32 answers changed:
+25 name a second UART format beside the first; four print the rate they
+measured where the third version had printed the usual one 2.2 to 2.4 %
+away, the two MIDI files and two lines of a CNC controller at 117,900 baud;
+and three "cannot tell" answers give another nearest reading. sigrok's
+decoder was not run again: it had read 88 of the 89 lines at the rate and
+format of the third version's answers, and the fourth gives the same rate
+for 87 of those, all but the CNC controller's, and the same first format for
+all.
 
 ### The stored recordings
 
@@ -362,21 +483,25 @@ numbers.
 
 All numbers above are for a host that pops as fast as the port allows. A
 slower one gets shorter pieces of a fast line, and the tool was not built for
-that. The 3,600 lines of the first table again:
+that. The 3,800 lines of the first table again:
 
                                         right  not named  wrong
-    a frame every 196 clocks, 3.9 us    3,504         96      0
-    a frame every 1,500 clocks, 30 us   3,035        526     39
-    a frame every 15,000 clocks, 0.3 ms 2,019      1,562     19
+    a frame every 196 clocks, 3.9 us    3,678        120      2
+    a frame every 1,500 clocks, 30 us   3,202        556     42
+    a frame every 15,000 clocks, 0.3 ms 2,119      1,660     21
 
-Of the 39, 28 are USB PD lines called "Manchester or biphase mark code, 297.6
-kbit/s": the code under USB PD at the right rate, and wrong by the rule. 8
+    python -m mockingbird.lines 12 200 known frame=1500
+
+Of the 42, 28 are USB PD lines called "Manchester or biphase mark code" at
+their own rate, 297.6 kbit/s: the code under USB PD, and wrong by the rule. 8
 are WS2812 lines called a clock in bursts that is high for 32 % of the time,
-as their zeros are. Of the 19, 14 are UART formats, such as 8O1 for the 8N2
-of DMX512, and 4 are RC-6 lines called a clock of 35.3 kHz, their carrier.
-Of the 5,000 lines to refuse, two get a name at 30 us where one did. A host
-on a serial line of 1 Mbaud, with three bytes for a frame, is the middle row
-at best.
+as their zeros are. 3 are hand-drawn UART formats, 2 the PS/2 lines of the
+first row, and 1 is Manchester called a clock. Of the 21, 14 are UART formats,
+such as 8O1 for the 8N2 of DMX512, 4 are RC-6 lines called a clock of 35.3
+kHz, their carrier, 2 the PS/2 lines and 1 Manchester called a clock. Of the
+5,000 lines to refuse, two get a name at 30 us where one did. A host on a
+serial line of 1 Mbaud, with three bytes for a frame, is the middle row at
+best.
 
 ## What is not shown
 
@@ -390,8 +515,13 @@ at best.
   and the judge, are not in this repository. The numbers in that table are
   their output, and the first version of the tool, the one of the blind run,
   is in the history of mockingbird/identify.py.
+- Four more figures cannot be made again from this repository: what sigrok's
+  UART decoder read on the 91 and the 89 lines to check, the measurements of
+  the 18 recordings above, the scratch run on the RTL with 196 bursts, and
+  the reviewer's 30 tries of each UART format, which
+  tests/test_identify_names.py now has as one try each.
 - The judge of the drawn lines does not check the level at rest of a UART. In
-  the first table, 4 of the 394 UART answers say "or inverted: no pause shows
+  the first table, 4 of the 566 UART answers say "or inverted: no pause shows
   the level at rest", and none says inverted.
 - 10 bits and the prices of the readers were set by hand. Nothing proves that
   a wrong name is as rare as the tables found it.
@@ -402,23 +532,40 @@ at best.
 
 ## The record
 
-Three versions of the tool were frozen, each before the run it is named for.
-They are the first three commits of mockingbird/identify.py, with these
-SHA-256 sums:
+The tool has four versions. The first three were frozen, each before the run
+it is named for. The fourth was made on 12-30, after the review of this pull
+request, with every table above in view: both formats of a UART where the
+line is the same, a usual rate only within 2 %, and the margin of 5 bits
+against every other reading and not only against those with 10. They are the
+first four commits of mockingbird/identify.py, with these SHA-256 sums:
 
     before the 893 recordings were opened; the one run, and seed 11
     c4eeffa9f6465e8be824c6fe5d87023d0933ca9cb8d07050418b1fd9df95f8e1
     after the repairs; seed 11
     4f319c835fd14ac94a826a1385a7183bef4b722c7f60df4d8afa33bafd55409c
-    the level at rest; seed 12, and the version here
+    the level at rest; seed 12
     55be83df2bc6140102247a54d3c84d3ee617354eec1c9d37ea384e56732985b2
+    after the review; seed 13, and the version here
+    059d26856e5ddcba967ceb549759b519813634d021a39130ce91d70a88863994
 
     git log --reverse --format=%h mockingbird/identify.py
     git show <commit>:mockingbird/identify.py | sha256sum
 
-Seeds 1 to 9 were used while the tool was written. To see the tables again:
+The history does not prove the order in time. The commits were made by a
+script from the saved files, the first three within the same second, so git
+shows what each version was and not when it was fixed. That the first one
+was fixed before the recordings were opened rests on the notes Claude kept
+while it worked, which are not in the repository.
+
+Seeds 1 to 9 were used while the tool was written, 11 before the second and
+third version, 12 after the third. The reviewer of this pull request ran
+seed 77 on the third version. The fourth was made with all of those in
+view, so its fresh seed is 13, which no version had been run on. To see the
+tables again:
 
     python -m mockingbird.lines 12 200 known
     python -m mockingbird.lines 12 1000 nothing
-    python -m pytest tests/test_identify.py tests/test_identify_recordings.py
+    python -m mockingbird.lines 12 200 known frame=1500
+    python -m pytest tests/test_identify.py tests/test_identify_names.py
+    python -m pytest tests/test_identify_recordings.py
     cd test && make COCOTB_TEST_MODULES=test_identify_chip
