@@ -2845,12 +2845,14 @@
   bytes on the way.
 - **So programs/ps2_rx_parity.s waits after a stop bit of 0,** which is the
   start bit of the next frame, read out of step. Claude added this when it had
-  measured the above; I had agreed to the one instruction. The program looks for
-  a start bit again when DAT has been high for 1.2 ms. Within a byte that is 1
-  ms at most, ten bits at the slowest clock of IBM's book. A lost edge now costs
-  two frames with typed letters, and a wrong byte in one line of a hundred. The
-  lines are made up, 1,100 of each kind: verification/ps2-lost-edge has the
-  script, its rules and every number, and a test holds them.
+  measured the above; I had agreed to the one instruction. On 12-30 I was shown
+  the choice, to keep the wait or to take it out, and left it to Claude. It
+  stays. The program looks for a start bit again when DAT has been high for 1.2
+  ms. Within a byte that is 1 ms at most, ten bits at the slowest clock of IBM's
+  book. A lost edge now costs two frames with typed letters, and a wrong byte in
+  one line of a hundred. The lines are made up, 1,100 of each kind:
+  verification/ps2-lost-edge has the script, its rules and every number, and a
+  test holds them.
 - **The price.** Four more words: 32, a full page. And after a stop bit of 0
   every frame is lost, good ones too, until DAT has been high for 1.2 ms. The
   protocol allows the next frame 50 us after the last, and every start bit
@@ -2859,8 +2861,7 @@
   and 300 us apart, all lost. In the two recordings DAT is high before every
   frame for 1.78 ms or more with a PC and 2.28 ms or more without. That is two
   recordings of keyboards with keys typed by hand, and no promise of the
-  protocol. This is the choice to say no to, if the price is too high: the
-  program with the one instruction alone is 28 words. The wait is sound for a
+  protocol. Without the wait the program is 28 words. The wait is sound for a
   CLKDIV of 42 to 181; frames in step are read up to 583 as before. The header
   says what happens outside.
 - **Twelve existing tests of PS/2 change.** Six with the instruction: the words
@@ -2888,7 +2889,7 @@
   caught, 21 listed with a reason in verification/wrong-programs. Row 9 of the
   probe has these counts now, so the numbers check holds it to them and no
   longer names it as out of date; its test counts 13 such rows for 14.
-- **Tests.** 63 new Python tests and two on the chip: 2399 Python and 122 chip
+- **Tests.** 64 new Python tests and two on the chip: 2755 Python and 123 chip
   tests pass, and so do the engine, FIFO, long and outside benches.
 - **A review on 12-30 found the texts ahead of the tests.** A second Claude
   session that had not written the change read it once. The first text said that

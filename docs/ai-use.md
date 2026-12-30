@@ -1254,7 +1254,8 @@ chapters on the keyboard in IBM's book on the PS/2 and wrote down what a
 receiver should do. It wrote the new instruction and the new headers of
 programs/ps2_rx.s and programs/ps2_rx_parity.s. When it measured what a lost
 clock edge costs with them, it added the wait for an idle line to
-programs/ps2_rx_parity.s, which is more than I had said yes to. It wrote
+programs/ps2_rx_parity.s, which is more than I had said yes to. On 12-30 I was
+shown that choice and left it to Claude, and the wait stays. It wrote
 tests/test_ps2_inhibit.py, test/test_ps2_inhibit_chip.py, the tests of the wait
 in tests/test_ps2_parity.py, the changes in twelve existing tests and the one in
 the numbers check, note 9 of the probe with its row, and the reasons in the two
@@ -1272,8 +1273,8 @@ Claude corrected the texts and the two headers, added tests for each point, and
 put the script behind the table, with its inputs and results, into
 verification/ps2-lost-edge.
 
-Totals: 63 new Python tests and 2 new chip tests. 2,399 Python, 63 engine and
-FIFO, 122 chip and 89 long tests pass, and so do the benches against outside
+Totals: 64 new Python tests and 2 new chip tests. 2,755 Python, 63 engine and
+FIFO, 123 chip and 89 long tests pass, and so do the benches against outside
 models.
 
 ## 12-27-2026
