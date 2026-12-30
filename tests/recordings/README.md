@@ -2,7 +2,7 @@
 
 Lines that a logic analyzer recorded, for tests whose input nobody on this
 project made: 34 recordings, 33 of real devices and one, stress.sr, of LIN
-frames that a generator made. Five of the 31 are one STM32 board at five
+frames that a generator made. Five of the 33 are one STM32 board at five
 settings of its UART. Claude picked the files and wrote this page; see
 docs/ai-use.md.
 
