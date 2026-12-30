@@ -6,8 +6,9 @@
 `default_nettype none
 
 // Top level: input synchronizer, SPI host port, per-engine config, divider,
-// program memory and FIFOs, the links between engines' FIFOs, the engine(s)
-// and the shared pin register file.
+// program memory, read-back register, engine 0's 32-word fallback memory,
+// FIFOs, the links between engines' FIFOs, the engine(s), and the shared
+// pin register file.
 // Spec: docs/isa-v0.md, with the version 1 changes in docs/isa-v1.md.
 // The engine itself is src/engine.v.
 module tt_um_ja_gilbert_mockingbird #(
@@ -41,18 +42,22 @@ module tt_um_ja_gilbert_mockingbird #(
     wire [1:0]  eng;
     wire [15:0] data;
     reg  [7:0]  status_sel, rx_head_sel;
+    reg  [15:0] readback;
+    reg fallback;
 
     host_port host (
         .clk(clk), .rst_n(rst_n),
         .cs_n(in_s2[5]), .sck(in_s2[6]), .mosi(in_s2[7]), .miso(miso),
         .eng(eng), .status(status_sel), .rx_head(rx_head_sel),
         .cmd_valid(cmd_valid), .cmd(cmd), .reg_addr(reg_addr), .data(data),
-        .accept_push(accept_push), .accept_pop(accept_pop)
+        .accept_push(accept_push), .accept_pop(accept_pop), .readback(readback)
     );
 
     wire host_eng_ok = ({30'd0, eng} < NENGINES);
     localparam EB = (NENGINES > 2) ? 2 : 1;       // index width for the arrays below
     wire [EB-1:0] eidx = eng[EB-1:0];              // only used when host_eng_ok
+    reg           peek_pending;
+    reg  [EB-1:0] peek_engine;
 
     // ---- per-engine registers (written only by the host block below)
     reg [15:0] clkdiv [0:NENGINES-1];
@@ -64,7 +69,7 @@ module tt_um_ja_gilbert_mockingbird #(
     reg [15:0] poly   [0:NENGINES-1];   // lower half of CRC polynomial
     reg [15:0] polyh  [0:NENGINES-1];   // upper half of CRC polynomial
     reg [2:0]  link   [0:NENGINES-1];
-    reg [7:0]  ptr    [0:NENGINES-1];   // program write address
+    reg [7:0]  ptr    [0:NENGINES-1];   // program read/write address
     reg        rx_ovf [0:NENGINES-1];
 
     wire [NENGINES-1:0]    tick, tx_empty, tx_full, rx_empty, rx_full;
@@ -72,7 +77,7 @@ module tt_um_ja_gilbert_mockingbird #(
     reg  [NENGINES-1:0]    link_move, link_pop, rx_linked;   // indexed by destination, source, source
     wire [8*NENGINES-1:0]  tx_rdata, rx_rdata, rx_wdata, status;
     wire [8*NENGINES-1:0]  pc;
-    wire [16*NENGINES-1:0] instr, out_we, out_wdata, oe_we, oe_wdata;
+    wire [16*NENGINES-1:0] instr, sram_dout, out_we, out_wdata, oe_we, oe_wdata;
 
     // ---- engine-to-engine LINK routing
     integer d;
@@ -119,11 +124,12 @@ module tt_um_ja_gilbert_mockingbird #(
                     divcnt <= tick[e] ? 16'd0 : divcnt + 16'd1;
             end
 
-            // Program memory: a PROG word to this stopped engine is written at
-            // ptr; in every other clock the macro reads at the engine's fetch.
+            // Program memory; PROG writes and PEEK reads at ptr while stopped;
+            // in every other clock the macro reads at the engine's fetch.
             wire [7:0] fetch_addr;
             wire load = sel && cmd == 3'd1 && !run[e];
-            wire [7:0] sram_addr = load ? ptr[e] : fetch_addr;
+            wire peek = sel && cmd == 3'd5 && !run[e];
+            wire [7:0] sram_addr = (load || peek) ? ptr[e] : fetch_addr;
             RM_IHPSG13_1P_256x16_c2_bm_bist sram (
                 .A_CLK(clk),
                 .A_MEN(1'b1),
@@ -131,7 +137,7 @@ module tt_um_ja_gilbert_mockingbird #(
                 .A_REN(!load),
                 .A_ADDR(sram_addr),
                 .A_DIN(data),
-                .A_DOUT(instr[16*e +: 16]),
+                .A_DOUT(sram_dout[16*e +: 16]),
                 .A_BM(16'hFFFF),
                 .A_DLY(1'b1),
 
@@ -174,6 +180,25 @@ module tt_um_ja_gilbert_mockingbird #(
                                        stalled[e], run[e],
                                        (tx_full[e] || link[e][2]),
                                        (!rx_empty[e] && !rx_linked[e])};
+            
+            if (e == 0) begin : fallback_mem
+
+                // Fallback memory declaration
+                reg [15:0] ff_mem [0:31];
+
+                // Fallback memory write logic
+                always @(posedge clk) begin
+                    if (load && (ptr[e] < 8'd32)) begin
+                        ff_mem[ptr[e][4:0]] <= data;
+                    end
+                end
+                // Fallback selection
+                assign instr[16*e +: 16] = 
+                    fallback ? ff_mem[pc[4:0]] : sram_dout[16*e +: 16];
+
+            end else begin : normal_mem
+                assign instr[16*e +: 16] = sram_dout[16*e +: 16];
+            end
         end
     endgenerate
 
@@ -181,6 +206,10 @@ module tt_um_ja_gilbert_mockingbird #(
     integer i;
     always @(posedge clk) begin
         if (!rst_n) begin
+            readback <= 16'd0;
+            peek_pending <= 1'b0;
+            peek_engine <= {EB{1'b0}};
+            fallback <= 1'b0;
             for (i = 0; i < NENGINES; i = i + 1) begin
                 clkdiv[i] <= 16'd0;
                 run[i]    <= 1'b0;
@@ -195,6 +224,11 @@ module tt_um_ja_gilbert_mockingbird #(
                 rx_ovf[i] <= 1'b0;
             end
         end else begin
+            peek_pending <= 1'b0;
+
+            if (peek_pending)
+                readback <= sram_dout[16*peek_engine +: 16];
+                
             for (i = 0; i < NENGINES; i = i + 1) begin
                 clr[i] <= 1'b0;
                 if (rx_drop[i]) rx_ovf[i] <= 1'b1;
@@ -223,9 +257,16 @@ module tt_um_ja_gilbert_mockingbird #(
                         end
                         default: ;
                     endcase
+                    3'd5: if (!run[eidx]) begin
+                        ptr[eidx]    <= ptr[eidx] + 8'd1;
+                        peek_pending <= 1'b1;
+                        peek_engine  <= eidx;
+                    end
                     3'd6: if (reg_addr == 3'd0) //CFG2
                               polyh[eidx] <= data;
-                    default: ;                                   // STATUS, PUSH, POP: FIFOs above; 5 and 7 change nothing.
+                          else if (reg_addr == 3'd7 && eng == 2'd0 && !run[0])
+                              fallback <= data[0];
+                    default: ;                                   // STATUS, PUSH, POP: FIFOs above; 7 changes nothing.
                 endcase
             end
         end

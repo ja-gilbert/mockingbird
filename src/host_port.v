@@ -2,9 +2,10 @@
 // Fixed SPI-slave host port: mode 0, 24-bit frames, docs/isa-v0.md "Host port".
 // cs_n, sck and mosi arrive already synchronized; edges are detected here.
 // Frame in : [23:21] cmd | [20:19] eng | [18:16] reg | [15:0] data
-// Frame out: [23:16] ID  | [15:8] status | [7:0] rx_head, the low 16 bits
-//            latched one clock after the 8th bit, together with the
-//            accept flags, so they describe the state before this command.
+// Frame out: [23:16] ID | [15:0] response.
+// Response: {status, rx_head}, or readback for PEEK (command 5).
+// Latched one clock after the 8th bit, together with the accept flags,
+// so they describe the state before this command.
 module host_port (
     input  wire        clk,
     input  wire        rst_n,
@@ -15,6 +16,7 @@ module host_port (
     output reg  [1:0]  eng,          // addressed engine, valid from the 8th bit on
     input  wire [7:0]  status,       // of engine `eng`
     input  wire [7:0]  rx_head,
+    input  wire [15:0] readback,
     output reg         cmd_valid,    // one-clock pulse, the clock after the 24th bit
     output wire [2:0]  cmd,
     output wire [2:0]  reg_addr,
@@ -70,9 +72,9 @@ module host_port (
                     sh_out <= {sh_out[22:0], 1'b0};
                 if (latch) begin
                     // Seven falling edges have already shifted sh_out left, so the
-                    // 16-bit response lands at [22:7]; the 8th fall brings status[7]
+                    // 16-bit response lands at [22:7]; the 8th fall brings the response MSB
                     // to miso for the host's 9th rising edge.
-                    sh_out[22:7] <= {status, rx_head};
+                    sh_out[22:7] <= (sh_in[7:5] == 3'd5) ? readback : {status, rx_head};
                     accept_push  <= !status[1];
                     accept_pop   <= status[0];
                 end

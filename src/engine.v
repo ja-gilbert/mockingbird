@@ -10,7 +10,7 @@ module engine (
     input  wire [3:0]  jmppin,      // JMPPIN
     output reg  [7:0]  pc,          // address of the current instruction
     output wire [7:0]  fetch,       // address to read at upcoming clock edge
-    input  wire [15:0] instr,       // instruction read by memory at the previous edge
+    input  wire [15:0] instr,       // word at pc: SRAM output or engine 0's fallback copy
     input  wire [15:0] in_pins,     // synchronized input space
     output wire [15:0] out_we,      // per-pin write strobes, only during an executing tick
     output wire [15:0] out_wdata,
@@ -66,7 +66,7 @@ module engine (
     wire stall = (op == WAIT && in_pins[pidx] != pol)
               || (op == PULL && blk && tx_empty)
               || (op == PUSH && blk && rx_full);
-    wire exec  = tick && (delay == 4'd0);   // this tick decodes mem[pc]
+    wire exec  = tick && (delay == 4'd0);   // this tick decodes instr
     wire fire  = exec && !stall && !clr;    // ...and applies it at this edge
 
     
