@@ -98,6 +98,22 @@ VERILOG_SOURCES     = $(CHIP_SOURCES) $(PWD)/tb_onewire.v
 VERILOG_SOURCES    += $(PWD)/sockit_owm/onewire_slave_model.v
 TOPLEVEL            = tb_onewire
 COCOTB_TEST_MODULES = test_onewire_sockit
+else ifeq ($(UNIT),arty)
+# The Arty A7 wrapper with the chip inside it: `make UNIT=arty` runs test_arty on the RTL with tb_arty.v as the top
+# and every Verilog file of fpga/ beside the chip. The wrapper is written from docs/arty-brief.md. While
+# fpga/arty_top.v is missing or holds no module, the bench is built without the wrapper and every test is skipped.
+# Each case has its own build directory: make does not rebuild when the file comes or goes. This bench never joins
+# the list of chip test modules below, so it never runs at gate level.
+ARTY_DIR           ?= $(PWD)/../fpga
+SIM_BUILD           = sim_build/arty_absent
+VERILOG_SOURCES     = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(PWD)/tb_arty.v
+ifneq ($(shell grep -s -l -E '^[[:space:]]*module[[:space:]]' $(ARTY_DIR)/arty_top.v),)
+SIM_BUILD           = sim_build/arty
+VERILOG_SOURCES    += $(wildcard $(ARTY_DIR)/*.v)
+COMPILE_ARGS       += -DHAVE_ARTY_TOP
+endif
+TOPLEVEL            = tb_arty
+COCOTB_TEST_MODULES = test_arty
 else
 # Include the testbench sources:
 VERILOG_SOURCES += $(PWD)/tb.v
