@@ -1131,11 +1131,22 @@ nothing else. Each wrote the program again with tests and notes of its own.
 The session wrote verification/two-writers/compare.py, ran both programs of
 each pair through it, wrote the README and tests/test_two_writers.py, and ran
 every suite. On 12-29, before the pull request, it also put 120 wrong versions
-of the first programs into the comparison, to see that it notices them: 97.
-Nothing in programs/ changed. Claude drafted this paragraph and the entry in
+of the first programs into the comparison, to see that it notices them.
+
+On 12-29 a second Claude session that had not written the comparison reviewed
+the pull request. It found two inputs for which the comparison said "same"
+and the first program fails: a short pulse on a UART line with a frame soon
+after it, and a CAN receiver started in the middle of a frame. Claude's README
+had said that every difference was outside the protocol, and that each
+shortfall was stated in the program's header. Both were wrong. Claude widened
+the comparison, gave both programs of a pair the same random input in the two
+places where they had not had it, and rewrote the result: seven shortfalls of
+the first programs, each with whether its header states it. It also counted
+the 120 wrong versions again, by what the comparison itself says: 77. Nothing
+in programs/ changed. Claude drafted these two paragraphs and the entry in
 docs/decisions.md.
 
-Totals: 17 new Python tests. 2,330 Python, 63 engine and FIFO and 120 chip
+Totals: 18 new Python tests. 2,331 Python, 63 engine and FIFO and 120 chip
 tests pass.
 
 ## 12-27-2026

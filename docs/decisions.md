@@ -2622,26 +2622,38 @@
   the protocol's documents say with the sources named, and a sheet with the
   pins and the host's bytes. All of it is in verification/two-writers, with
   the second programs, which are not part of the entry.
-- **Inside the protocol every pair does the same.** All 256 UART bytes good
-  and bad, 207 RC-5 frames, 130 CAN frames with the same bytes for the host,
-  the PS/2 clock at every corner, 16 I2C transfers and 60 runs of random
-  traffic. The two BMC senders are equal clock for clock.
-- **25 differences, all outside the frames of the protocol.** In four places
-  the first program does less than the definition asks, and its header says
-  so: i2c_target after a START or STOP in the middle of a byte and after a
-  read with no NACK, uart_rx_parity after a stop bit of 0, ps2_tx with no
-  device, can_rx on a short pulse. In two the second does less. The others
-  are times for which the definition gives only a limit. The README has each.
-- **No program changes here.** The second i2c_target handles the broken
-  transfers in the same 64 words, at the price of holding SCL at every ACK.
-  Whether the first should do the same is a decision for later.
-- **The comparison can say "different".** 120 one-change wrong versions of
-  the six first programs were put in their place: it notices 97. Of the 23
-  it misses, 14 are a spare tick. It is weakest for i2c_target, 10 of 20,
-  and it does not replace a program's tests.
+- **On whole frames that begin on an idle line every pair does the same.**
+  All 256 UART bytes good and bad, 207 RC-5 frames, 130 CAN frames with the
+  same bytes for the host, the PS/2 clock at every corner, 16 I2C transfers
+  and 60 runs of random traffic. The two BMC senders are equal clock for
+  clock. No frame format was read wrongly.
+- **30 differences, and seven of them are shortfalls of the first programs:**
+  the second program does what the definition asks and the first does not.
+  Three are not in the first program's header. uart_rx_parity takes a short
+  low pulse for a start bit and then loses good frames that follow within 10
+  bit times. can_rx, started in the middle of a frame, loses the next whole
+  frame at 47 of 143 places, where its header says it cannot. can_rx pushes
+  a stray byte on a short pulse. Two are in the header in part: i2c_target
+  after a START or STOP inside a byte, uart_rx_parity after a stop bit of 0.
+  Two are stated: ps2_tx with no device, bmc_tx when the first byte carries
+  one bit. In two places the second program does less. The other eight are
+  times that the definition leaves open. The README has each.
+- **No program changes here.** The seven are a list for later pull requests.
+  The second i2c_target handles the broken transfers in the same 64 words,
+  at the price of holding SCL at every ACK.
+- **A review found two of the seven.** The first version of the comparison
+  said "same" for the false start and for the start in mid-frame, because it
+  tried one distance each. A second Claude session that reviewed the pull
+  request tried others. So a "same" line says that the inputs that were
+  tried show no difference, and not more.
+- **Can the comparison say "different"?** 120 one-change wrong versions of
+  the six first programs were put in their place. For 77 it says so itself,
+  for 2 a limit is broken, for 18 only a number in the report changes, and
+  23 it does not notice. It is weakest for i2c_target, 8 of 20, and it does
+  not replace a program's tests.
 - **What this does not show.** Both writers are Claude, so a misreading that
   both bring is not found. The definitions are a reader's notes and have
-  gaps. The sheet comes from the first program's header. Six of 43 programs.
+  gaps. The sheet comes from the first program's header. Six of 45 programs.
 - **Cost.** tests/test_two_writers.py repeats the comparison in the test job,
   2.5 minutes here and more on GitHub, and fails when one of the six programs
   changes what the comparison sees, until the new result is read and
