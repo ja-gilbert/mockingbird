@@ -22,7 +22,7 @@ module host_port (
     output reg         accept_push,  // !TX_FULL at the latch
     output reg         accept_pop    // RX_VALID at the latch
 );
-    localparam [7:0] ID = 8'h4D;
+    localparam [7:0] ID = 8'h6D;
 
     reg        sck_d;
     reg [23:0] sh_in, sh_out;

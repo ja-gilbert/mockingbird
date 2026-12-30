@@ -58,19 +58,20 @@ module tt_um_ja_gilbert_mockingbird #(
     reg [15:0] clkdiv [0:NENGINES-1];
     reg        run    [0:NENGINES-1];
     reg        clr    [0:NENGINES-1];   // one-clock pulse
-    reg [5:0]  start  [0:NENGINES-1];
+    reg [15:0] start  [0:NENGINES-1];   // LAST[15:8], START[7:0]
     reg [1:0]  shift  [0:NENGINES-1];
     reg [3:0]  jmppin [0:NENGINES-1];
-    reg [15:0] poly   [0:NENGINES-1]; // CRC polynomial
+    reg [15:0] poly   [0:NENGINES-1];   // lower half of CRC polynomial
+    reg [15:0] polyh  [0:NENGINES-1];   // upper half of CRC polynomial
     reg [2:0]  link   [0:NENGINES-1];
-    reg [5:0]  ptr    [0:NENGINES-1];
+    reg [7:0]  ptr    [0:NENGINES-1];   // program write address
     reg        rx_ovf [0:NENGINES-1];
 
     wire [NENGINES-1:0]    tick, tx_empty, tx_full, rx_empty, rx_full;
     wire [NENGINES-1:0]    tx_pop, rx_push, rx_drop, stalled;
     reg  [NENGINES-1:0]    link_move, link_pop, rx_linked;   // indexed by destination, source, source
     wire [8*NENGINES-1:0]  tx_rdata, rx_rdata, rx_wdata, status;
-    wire [6*NENGINES-1:0]  pc;
+    wire [8*NENGINES-1:0]  pc;
     wire [16*NENGINES-1:0] instr, out_we, out_wdata, oe_we, oe_wdata;
 
     // ---- engine-to-engine LINK routing
@@ -104,6 +105,9 @@ module tt_um_ja_gilbert_mockingbird #(
             wire sel = cmd_valid && host_eng_ok && ({30'd0, eng} == e);
             wire [EB-1:0] link_src = link[e][EB-1:0];
 
+            // LAST = 0 defaults to the original 64-word program space.
+            wire [7:0] program_last = (start[e][15:8] == 8'd0) ? 8'd63 : start[e][15:8];
+
             // divider: a tick every CLKDIV clocks while running; 0 and 1 mean every clock
             reg  [15:0] divcnt;
             wire [15:0] last = (clkdiv[e] <= 16'd1) ? 16'd0 : clkdiv[e] - 16'd1;
@@ -115,13 +119,31 @@ module tt_um_ja_gilbert_mockingbird #(
                     divcnt <= tick[e] ? 16'd0 : divcnt + 16'd1;
             end
 
-            // private program memory, written by host PROG at this engine's PTR
-            // while the engine is stopped
-            reg [15:0] mem [0:63];
-            always @(posedge clk)
-                if (sel && cmd == 3'd1 && !run[e])
-                    mem[ptr[e]] <= data;
-            assign instr[16*e +: 16] = mem[pc[6*e +: 6]];
+            // Program memory: a PROG word to this stopped engine is written at
+            // ptr; in every other clock the macro reads at the engine's fetch.
+            wire [7:0] fetch_addr;
+            wire load = sel && cmd == 3'd1 && !run[e];
+            wire [7:0] sram_addr = load ? ptr[e] : fetch_addr;
+            RM_IHPSG13_1P_256x16_c2_bm_bist sram (
+                .A_CLK(clk),
+                .A_MEN(1'b1),
+                .A_WEN(load),
+                .A_REN(!load),
+                .A_ADDR(sram_addr),
+                .A_DIN(data),
+                .A_DOUT(instr[16*e +: 16]),
+                .A_BM(16'hFFFF),
+                .A_DLY(1'b1),
+
+                .A_BIST_CLK(1'b0),
+                .A_BIST_EN(1'b0),
+                .A_BIST_MEN(1'b0),
+                .A_BIST_WEN(1'b0),
+                .A_BIST_REN(1'b0),
+                .A_BIST_ADDR(8'd0),
+                .A_BIST_DIN(16'd0),
+                .A_BIST_BM(16'd0)
+            );
 
             fifo8 txf (
                 .clk(clk), .rst_n(rst_n), .flush(clr[e]),
@@ -139,14 +161,14 @@ module tt_um_ja_gilbert_mockingbird #(
             );
             engine core (
                 .clk(clk), .rst_n(rst_n), .tick(tick[e]), .clr(clr[e]),
-                .start_pc(start[e]), .out_right(shift[e][0]), .in_right(shift[e][1]),
-                .jmppin(jmppin[e]), .pc(pc[6*e +: 6]), .instr(instr[16*e +: 16]),
+                .start_pc(start[e][7:0]), .last(program_last), .out_right(shift[e][0]), .in_right(shift[e][1]),
+                .jmppin(jmppin[e]), .pc(pc[8*e +: 8]), .instr(instr[16*e +: 16]),
                 .in_pins(in_s2),
                 .out_we(out_we[16*e +: 16]), .out_wdata(out_wdata[16*e +: 16]),
                 .oe_we(oe_we[16*e +: 16]), .oe_wdata(oe_wdata[16*e +: 16]),
                 .tx_empty(tx_empty[e]), .tx_rdata(tx_rdata[8*e +: 8]), .tx_pop(tx_pop[e]),
                 .rx_full(rx_full[e]), .rx_push(rx_push[e]), .rx_wdata(rx_wdata[8*e +: 8]),
-                .rx_drop(rx_drop[e]), .poly(poly[e]), .stalled(stalled[e])
+                .rx_drop(rx_drop[e]), .poly({polyh[e], poly[e]}), .stalled(stalled[e]), .fetch(fetch_addr)
             );
             assign status[8*e +: 8] = {1'b0, rx_ovf[e], rx_full[e], tx_empty[e],
                                        stalled[e], run[e],
@@ -163,12 +185,13 @@ module tt_um_ja_gilbert_mockingbird #(
                 clkdiv[i] <= 16'd0;
                 run[i]    <= 1'b0;
                 clr[i]    <= 1'b0;
-                start[i]  <= 6'd0;
+                start[i]  <= 16'd0;
                 shift[i]  <= 2'd0;
                 jmppin[i] <= 4'd0;
                 poly[i]   <= 16'd0;
+                polyh[i]  <= 16'd0;
                 link[i]   <= 3'd0;
-                ptr[i]    <= 6'd0;
+                ptr[i]    <= 8'd0;
                 rx_ovf[i] <= 1'b0;
             end
         end else begin
@@ -180,7 +203,7 @@ module tt_um_ja_gilbert_mockingbird #(
             if (cmd_valid && host_eng_ok) begin
                 case (cmd)
                     3'd1: if (!run[eidx])                        // PROG: word written in g[eidx]
-                              ptr[eidx] <= ptr[eidx] + 6'd1;
+                              ptr[eidx] <= ptr[eidx] + 8'd1;
                     3'd2: case (reg_addr)                        // CFG
                         3'd0: clkdiv[eidx] <= data;
                         3'd1: begin
@@ -189,15 +212,20 @@ module tt_um_ja_gilbert_mockingbird #(
                             if (data[2] && !rx_drop[eidx])
                                 rx_ovf[eidx] <= 1'b0;
                         end
-                        3'd2: start[eidx]  <= data[5:0];
+                        3'd2: start[eidx]  <= data;
                         3'd3: shift[eidx]  <= data[1:0];
                         3'd4: jmppin[eidx] <= data[3:0];
-                        3'd5: ptr[eidx]    <= data[5:0];
+                        3'd5: ptr[eidx]    <= data[7:0];
                         3'd6: link[eidx]   <= data[2:0];
-                        3'd7: poly[eidx]   <= data;
+                        3'd7: begin
+                            poly[eidx]   <= data;
+                            polyh[eidx]  <= 16'd0;
+                        end
                         default: ;
                     endcase
-                    default: ;                                   // STATUS, PUSH, POP: FIFOs above
+                    3'd6: if (reg_addr == 3'd0) //CFG2
+                              polyh[eidx] <= data;
+                    default: ;                                   // STATUS, PUSH, POP: FIFOs above; 5 and 7 change nothing.
                 endcase
             end
         end
@@ -236,6 +264,6 @@ module tt_um_ja_gilbert_mockingbird #(
     assign uio_out = out_r[15:8];
     assign uio_oe  = oe_r;
 
-    wire _unused = &{ena, out_r[7], 1'b0};
+    wire _unused = &{ena, out_r[7], pc, 1'b0};
 
 endmodule
