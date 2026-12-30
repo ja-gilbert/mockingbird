@@ -164,6 +164,11 @@ notices half.
   has gaps: the end of a BMC frame, which half of an RC-5 bit has the burst,
   and CAN's bit segments were filled in by the second writers from what they
   knew, and each says so in its NOTES.md.
+- Two definitions do not come from the standard itself. For USB Power
+  Delivery the standard's chapter on the line code was not reached, and the
+  definition is from four data sheets of chips that restate it. For PS/2
+  there is no standard, and the definition is from the page that is
+  commonly used. Each definition.md begins with what was read.
 - The sheet was written from the first program's header. It gives the pins
   and the host's bytes, so those are not tested here: a first program with
   the wrong pin would get a second program with the same wrong pin.
