@@ -223,17 +223,14 @@ def test_the_smallest_clkdiv():
     assert dev.errors and "at least 100 us" in dev.errors[0][1], dev.errors[:1]
 
 
-@pytest.mark.parametrize("clr", [True, False], ids=["with a CLR", "shortfall: without"])
-def test_both_directions_on_one_pair_of_wires(clr):
-    """This program on engine 0 and programs/ps2_rx_parity.s on engine 1,
-    its two inputs on the same wires. The host sends 0xF4 and the device
-    acknowledges; 1.2 ms later the device sends 0xFA and 0x1C. The receiver
-    hears the host's frame too, as twelve falling edges of CLK: the request
-    and the eleven clocks. It takes eleven as a frame, which it drops, and
-    the twelfth as the start of the next, so it has lost its place. With a
-    CLR of the receiver after the host's byte, as the header says, it pops
-    fa 1c. Shortfall: without the CLR it does not."""
-    tx, rx = asm.assemble(SOURCE), asm.assemble(source("ps2_rx_parity"))
+def on_one_pair(receiver, byte, clr, answer, later=0, wait=0):
+    """This program on engine 0 and a receiver on engine 1, its two inputs on
+    the same wires. The host sends a byte, the device acknowledges, and `answer`
+    us after the start the device sends 0xFA and 0x1C. clr: the host gives the
+    receiver a CLR when this program's result is there. later: the receiver is
+    started so many clocks after this program; wait: the device begins so many
+    clocks later. -> what the host pops from the receiver"""
+    tx, rx = asm.assemble(SOURCE), asm.assemble(source(receiver))
     chip = model.Chip(2)
     for pin in (CLK, DAT, rx.pins["CLK"], rx.pins["DAT"]):
         chip.set_input(pin, 1)
@@ -241,17 +238,18 @@ def test_both_directions_on_one_pair_of_wires(clr):
     chip.load(tx, eng=0)
     chip.load(rx, eng=1)
     chip.start(0)
+    chip.clock(later)
     chip.start(1)
     to, back = model.Host(chip, eng=0, pop=True), model.Host(chip, eng=1, pop=True)
-    dev = ps2.Device()
+    dev = ps2.Device(wait=100 * US + wait)
     wires = ps2.on_pads(dev, CLK, DAT, also=(rx.pins["CLK"], rx.pins["DAT"]))
-    to.send(0xF4)
+    to.send(byte)
     cleared = False
-    for t in range(4400 * US):
+    for t in range((answer + 2400) * US):
         if to.rx and clr and not cleared:
             chip.engines[1].host_cfg(isa.CFG["CTRL"], isa.CTRL_RUN | isa.CTRL_CLR)
             cleared = True
-        if t == 2000 * US:
+        if t == answer * US:
             dev.send(0xFA)
             dev.send(0x1C)
         for pin, level in wires(t, chip.pins.out, chip.pins.oe).items():
@@ -259,9 +257,74 @@ def test_both_directions_on_one_pair_of_wires(clr):
         to.clock()
         back.clock()
         chip.clock()
-    assert (dev.got, dev.errors, to.rx) == ([(0xF4, True, True)], [], [0]), (dev.got, dev.errors, to.rx)
+    assert (dev.got, dev.errors, to.rx) == ([(byte, True, True)], [], [0]), (dev.got, dev.errors, to.rx)
     assert not dev.queue, "the device has not sent both of its frames"
-    if clr:
-        assert back.rx == [0xFA, 0x1C], f"with a CLR after the host's byte the receiver popped {hexes(back.rx)}, expected fa 1c"
-    else:
-        assert back.rx != [0xFA, 0x1C], "measured before: without a CLR the receiver has lost its place. Now it pops fa 1c: correct the header"
+    return back.rx
+
+
+@pytest.mark.parametrize("clr,answer,want", [(True, 2000, "fa 1c"), (False, 2000, ""), (False, 2200, "fa 1c")],
+                         ids=["with a CLR", "shortfall: without", "without, the answer 0.2 ms later"])
+def test_both_directions_on_one_pair_of_wires(clr, answer, want):
+    """This program on engine 0 and programs/ps2_rx_parity.s on engine 1,
+    its two inputs on the same wires. The host sends 0xF4. The device
+    acknowledges and lets DAT go 0.85 ms after the start, and at 2 ms or at
+    2.2 ms it sends 0xFA and 0x1C. The receiver hears the host's frame too. It
+    passes over the request, CLK low with DAT high, as over an inhibit pulse,
+    and reads the eleven clocks as a frame, which it drops: the acknowledge is
+    a 0 where the stop bit is. Then it waits until DAT has been high for
+    1.2 ms, as its header says.
+
+    With a CLR of the receiver after the host's byte, which the header of this
+    program asks for, it pops fa 1c. (The header still gives the reason from
+    before 12-28, that the receiver counts the request as a clock edge. The
+    CLR it asks for is still needed.) Shortfall: without the CLR it pops nothing
+    when the answer's start bit comes 1.18 ms after the acknowledge, and fa 1c
+    when it comes 1.38 ms after it. The receiver has not lost its place here:
+    it counted the edges right and is waiting. The next test has a byte with
+    which it does lose its place."""
+    got = on_one_pair("ps2_rx_parity", 0xF4, clr, answer)
+    assert got == list(bytes.fromhex(want)), (
+        f"{'with' if clr else 'measured before: without'} a CLR after the host's byte and the answer at {answer} us the receiver"
+        f" pops {want or 'nothing'}. Now it popped {hexes(got) or 'nothing'}{'' if clr else ': correct this text and the headers'}")
+
+
+@pytest.mark.parametrize("receiver,byte,clr,later,want", [
+    ("ps2_rx_parity", 0xED, False, False, "fa 1c"), ("ps2_rx_parity", 0xED, False, True, ""), ("ps2_rx_parity", 0xED, True, True, "fa 1c"),
+    ("ps2_rx", 0xED, False, False, "ed fa 1c"), ("ps2_rx", 0xED, False, True, "fb fd"), ("ps2_rx", 0xED, True, True, "fa 1c"),
+    ("ps2_rx", 0xF4, False, True, "fa fa 1c")])
+def test_shortfall_a_receiver_that_looks_while_dat_moves(receiver, byte, clr, later, want):
+    """Shortfall: with a receiver on the same wires, a byte from this program
+    can cost the receiver its place, so the CLR after each byte sent is still
+    needed. This program puts bit 0 on DAT one to two ticks after the first
+    falling edge of the device's clock, 52 clocks after it at the earliest
+    (test_what_the_host_does_on_the_wires), and both receivers look for the
+    start bit one to two ticks after that edge. A look that comes after bit 0
+    is there sees a 1 when bit 0 is a 1, as in 0xED, and a 1 is no start bit.
+    The receiver then takes bit 1, a 0, for the start bit and is one edge
+    behind from there on.
+
+    Which comes first is a matter of where the edge falls in the two programs'
+    ticks. With both started in the same clock the look comes first: 0xED is
+    read as a frame, and the answer, fa 1c at 2.4 ms, is read too.
+    programs/ps2_rx.s pushes ed fa 1c, and programs/ps2_rx_parity.s drops the
+    host's byte at the acknowledge and pushes fa 1c. With the receiver started
+    10 clocks later and the device 30 clocks later, the edge falls between a
+    tick of the receiver and the next tick of this program, and bit 0 comes
+    first. programs/ps2_rx_parity.s is one edge short of a frame when the
+    host's byte ends, takes the first edge of fa for the eleventh, with a 0
+    for the stop bit, and waits for an idle line through 1c, which follows
+    50 us later: it pops nothing, however late the answer comes, because it
+    counts edges and not time. programs/ps2_rx.s checks nothing and pushes two
+    wrong bytes, fb fd. With a CLR after the host's byte both pop fa 1c.
+
+    With a 0 for bit 0, as in 0xF4, the receiver stays in step, and reads
+    every bit a clock early when bit 0 comes first: programs/ps2_rx.s pushes
+    fa for the host's f4, and then the answer as it is.
+
+    Measured in a scratch run and not held here: of 25 places of the edge, the
+    receiver started 0, 10, 20, 30 or 40 clocks after this program and the
+    device 0, 10, 20, 30 or 40 clocks later, 10 cost the receiver its place."""
+    got = on_one_pair(receiver, byte, clr, 2400, later=10 * later, wait=30 * later)
+    assert got == list(bytes.fromhex(want)), (
+        f"measured before: {byte:02x} sent, {'with' if clr else 'without'} a CLR and {'bit 0' if later else 'the look'} first, the receiver pops"
+        f" {want or 'nothing'}. Now it popped {hexes(got) or 'nothing'}: correct this text and the headers")

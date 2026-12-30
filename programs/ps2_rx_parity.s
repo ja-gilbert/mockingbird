@@ -51,11 +51,17 @@
 ; bit, and again a wrong byte can fit. The host cannot tell such a byte from a
 ; right one, and while one key repeats this can go on until the key is let go.
 ; An edge too many, or a frame that the PC cuts short by holding CLK low, can
-; have a wrong byte pushed too. A byte that the PC sends is dropped when the
-; device acknowledges it, a 0 for the stop bit, and an answer within 1.2 ms is
-; lost; as in ps2_rx.s, it costs the place when the PC moves DAT less than two
-; ticks after CLK falls. A CLR on an idle line brings the program back into
-; step at once.
+; have a wrong byte pushed too. A CLR on an idle line brings the program back
+; into step at once.
+;
+; A byte that the PC sends to the device is read as a frame too, and dropped
+; when the device acknowledges it, a 0 for the stop bit; an answer that begins
+; within 1.2 ms after the acknowledge is lost. As in ps2_rx.s, it costs the
+; place when the PC moves DAT less than two ticks after CLK falls and bit 0 of
+; its byte is a 1. programs/ps2_tx.s on another engine moves DAT one to two
+; ticks after CLK falls. So CLR this program after each byte that ps2_tx.s has
+; sent, before the device answers (tests/test_ps2_tx.py, with a CLR and
+; without).
 ;
 ; It drives no pad. A full RX FIFO drops the byte and sets RX_OVF.
 .pin CLK 1                 ; input space

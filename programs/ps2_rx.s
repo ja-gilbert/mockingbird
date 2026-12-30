@@ -25,9 +25,17 @@
 ; where it looks for one. That can take many frames, and while one byte
 ; repeats it never happens, but for FF. A CLR on an idle line brings it back
 ; at once. ps2_rx_parity.s notices most of the time and is back after the next
-; idle line. A byte that the PC sends to the device is pushed too, and can put
-; the program out of step when the PC moves DAT less than two ticks after CLK
-; falls.
+; idle line.
+;
+; A byte that the PC sends to the device is read too: the PC's request, CLK
+; low with DAT high, is passed over like an inhibit pulse, and the eleven
+; clocks are a frame. It is pushed as it is when the PC moves DAT two ticks
+; after CLK falls or later. When DAT moves sooner, the program can see the
+; next bit where it looks: the byte pushed can be wrong, and a 1 for bit 0,
+; seen where the start bit should be, puts the program out of step.
+; programs/ps2_tx.s on another engine moves DAT one to two ticks after CLK
+; falls. So CLR this program after each byte that ps2_tx.s has sent, before
+; the device answers (tests/test_ps2_tx.py, with a CLR and without).
 .pin CLK 1                 ; input space
 .pin DAT 2
 .cfg SHIFT 2               ; IN_RIGHT: LSB first

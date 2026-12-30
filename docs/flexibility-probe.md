@@ -877,9 +877,17 @@ run once at both ends: below, the request is shorter than 100 us; above, the
 first bit is late for a device that starts 100 us after the request. The
 shortfalls, each stated by a test. The program waits for the device's clock
 with no time limit (gap D): with no device it stays in its WAIT with DAT held
-low until a CLR. And a receiver on the same wires counts the request as a clock
-edge and loses its place, so the host has to CLR the receiver after each byte
-it sends; the test shows it with the CLR and without. On the RTL,
+low until a CLR. And a receiver on the same wires hears the byte that is sent.
+Since 12-28 `programs/ps2_rx_parity.s` passes over the request, reads the byte
+as a frame, drops it at the acknowledge, a 0 where the stop bit is, and waits
+for an idle line: an answer that begins within 1.2 ms after the acknowledge is
+lost. When bit 0 of the byte is a 1, the receiver can see it where it looks for
+the start bit, in 10 of 25 places of the edge in the two programs' ticks, and
+then it has lost its place: it loses the first byte of the answer whenever it
+comes, and `programs/ps2_rx.s` pushes wrong bytes. So the host still has to CLR
+the receiver after each byte it sends; two tests show it with the CLR and
+without. (The header of `programs/ps2_tx.s` still gives the reason from before
+12-28, that the receiver counts the request as an edge.) On the RTL,
 test/test_coding_chip.py sends two bytes to the device, which acknowledges the
 first and not the second: the host pops 00 and 01, every pad is the model's on
 every clock, and sigrok's ps2 decoder reads the first byte from the wires with
