@@ -3127,3 +3127,35 @@
   readings 16 and 17).
 - **Still not checked.** What the entry of 12-28 lists, and three sentences
   of the two sections that no pin can show.
+
+## 12-30-2026 (layout: buffers in long wires, for the pins of the memory macros)
+
+- **One setting added to src/config.json:** DESIGN_REPAIR_MAX_WIRE_LENGTH
+  200. The flow's design repair after placement then puts a buffer into
+  every wire longer than 200 um. The default is 0, which adds none.
+- **Why.** My hardening run of the memory change on 12-29 passed, with
+  warnings at the slow corner: 18 pins over their slew limit, 8 of them
+  inputs of the memory macros (0.72 to 0.80 ns against 0.595), and 6
+  outputs of the macros with more load than their timing table goes to (up
+  to 0.107 pF against 0.064). Beyond the table the macro's delay is a
+  guess of the tool, so the timing report is worth less there.
+- **Where the number comes from.** Claude laid out a scratch chip of its
+  own with read-back and the fallback, one layout for each setting it
+  tried. With this one no slew and no load warning was left at any of the
+  three corners, where the same chip without it had 8 and 12. Fill went
+  from 38.98 % to 40.29 %. Slack at the slow corner was 5.22 ns at 20 ns
+  and 1.89 ns at 16.67 ns, where it was 5.18 and 1.85 without. Hold was
+  met with 0.61 ns, LVS was clean, and Tiny Tapeout's precheck passed 10
+  of 10. A design repair after routing and wider repair margins changed
+  nothing and are not in.
+- **The same line on the memory change as I pushed it** (9f5ae62: the RTL
+  and the settings of 12-29, plus the line), again a layout by Claude: no
+  slew and no load warning at any corner, where my run on GitHub had 18
+  and 6. Fill 35.48 %, where it was 34.4. Slack at the slow corner 6.13 ns
+  at 20 ns and 2.80 ns at 16.67 ns, where my run had 5.60 and 2.27; two
+  layouts of one chip differ by about 0.25 ns, so that is no gain to count
+  on. Hold met with 0.62 ns, routing and LVS clean, no antenna violation.
+- **Not checked.** A layout of the RTL of this branch as it is now, with
+  read-back and the fallback, and the setting: the hardening run of the
+  push is the first. The three counts and the
+  macros' pins are read in its final timing report.

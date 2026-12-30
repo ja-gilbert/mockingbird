@@ -1892,3 +1892,11 @@ I read this part and the entry in docs/decisions.md before they went in.
 
 Claude drafted this part and the entry in docs/decisions.md, and its script
 added them to the two files.
+
+The layout setting DESIGN_REPAIR_MAX_WIRE_LENGTH. Claude found it with trial
+layouts of a scratch chip of its own, wrote the line and its comment in
+src/config.json and the entry in docs/decisions.md under this date, and its
+script added them and this part. The figures in that entry are Claude's, from
+its layouts; I did not run those.
+
+I read the new lines in src/config.json and both entries before they went in.
