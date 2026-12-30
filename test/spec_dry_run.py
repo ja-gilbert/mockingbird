@@ -1,0 +1,55 @@
+"""Run the tests of test_spec_only_chip.py on the second model (spec_chip.py) in plain Python, without a simulator.
+
+    python spec_dry_run.py [part of a test's name ...]
+"""
+
+import asyncio
+import random
+import sys
+import time
+
+import spec_bench
+import spec_chip
+import test_spec_only_chip  # noqa: F401  registers the tests
+
+
+def power_up(seed=1, chip=None):
+    """A chip as it comes up: whatever is in its registers and its memory, as far as this model can say it."""
+    chip, rng = chip or spec_chip.Chip(), random.Random(seed)
+    for e in chip.engines:
+        e.mem = [rng.getrandbits(16) for _ in e.mem]
+        e.pc, e.x, e.y, e.isr, e.osr, e.delay = (rng.getrandbits(k) for k in (6, 8, 8, 8, 8, 4))
+        e.crc, e.clkdiv, e.shift, e.poly, e.start, e.ptr = (rng.getrandbits(k) for k in (16, 4, 2, 16, 6, 6))
+        e.jmppin, e.link, e.stalled, e.overflow = rng.getrandbits(4), rng.getrandbits(3), True, True
+    chip.level, chip.dir = 0xFF7F, 0xFF00
+    return chip
+
+
+def run_one(fn, chip=None):
+    b = spec_bench.Bench(spec_bench.Model(chip or power_up()))
+
+    async def go():
+        if not fn.power_up:
+            await b.reset()
+        await fn(b)
+    asyncio.run(go())
+    return b.n
+
+
+if __name__ == "__main__":
+    wanted, total, failed = sys.argv[1:], 0, 0
+    for fn in spec_bench.CASES:
+        if wanted and not any(w in fn.__name__ for w in wanted):
+            continue
+        t = time.time()
+        try:
+            n, verdict = run_one(fn), "ok"
+        except Exception as e:  # noqa: BLE001
+            import traceback
+            n, verdict, failed = 0, f"FAILED {type(e).__name__}: {e}", failed + 1
+            tb = traceback.extract_tb(e.__traceback__)
+            verdict += "  at " + " < ".join(f"{f.name}:{f.lineno}" for f in reversed(tb) if "spec" in f.filename)
+        total += n
+        print(f"{fn.__name__:58s} {n:8d} clocks {time.time() - t:6.1f} s  {verdict}")
+    print(f"{total} clocks, {failed} failed")
+    sys.exit(bool(failed))
