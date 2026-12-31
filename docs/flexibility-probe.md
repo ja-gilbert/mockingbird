@@ -2209,34 +2209,35 @@ the line does not. mockingbird/capture.py is the host's side: bytes to ticks,
 to periods, and to SENT messages, found by their pulse of 56 and checked by
 their checksum nibble. tests/test_capture.py feeds the program lines built from
 lengths. Phases of 5 to 513 ticks, with the first edge at 13 places of a look,
-each read to 2 ticks, and so does a low and a high together. Measured and
-pinned from both sides: phases of 86 clocks, 4.5 ticks, are all seen and of
-phases of 76 some are missed; a phase of 513 ticks has a count and one of 515
-has not. With CLKDIV 19 a look is 0.76 us. Six SENT messages of six data
-nibbles, with the nibbles 0 and 15 next to each other, are read with their
-checksums right at a sensor tick of 3 us and at 2.4 and 3.6, the 20 % the
-standard allows, at 13 places of a look; so are messages of three nibbles with
-a pause pulse; a nibble made one tick longer is called a wrong checksum. The
-pulse of 56 has to stay under 255 looks: a tick of 3.82 us is read and 3.84 is
-not, and a sensor with 6 us reads the same with CLKDIV 38. With CLKDIV 200 a
-look is 8 us and the pulses of a radio control receiver read to 8 us. A host
-that pops as fast as the port goes follows a line with a phase every 200
-clocks, and not one with a phase every 180. sigrok's pwm decoder measures 20
-periods and duty cycles of a random line, and they agree with the program's
-bytes to the 2 ticks. On the RTL the program runs at CLKDIV 4 with its input
-moved to input 1, beside row 46, on a SENT message of three data nibbles; every
-pad is the model's on every clock, and the message is read with its checksum
-right. The shortfalls: sigrok has no decoder for SENT, so the messages are held
-only to the protocol as Claude built it from a Microchip page and Wikipedia;
-the status nibble's slow messages are not put together; a tick outside 2.4 to
-3.8 us wants another CLKDIV; a host that loses a byte no longer knows low from
-high and clears the engine; a phase shorter than 5 ticks may be missed in a
-long row of them, and is then counted with the phase around it (this note said
-until 2026-12-30 that low and high are then swapped, which the program does
-not do; tests/test_identify.py has both); a sensor on 5 V wants a divider or a
-level shifter; and no sensor has been on the pin. What is on a line that nobody
-has named, mockingbird/identify.py says from the same bytes; see
-docs/naming-a-signal.md.
+each read to 2 ticks, and so does a low and a high together. Measured and pinned
+from both sides: a row of 300 phases of 95 clocks, 5 ticks, is all seen; six
+phases of 86 clocks, 4.5 ticks, in a row are all seen and of seven some are
+missed; a pulse of 2 ticks between long phases is seen, and one a clock shorter
+not always; a phase of 513 ticks has a count and one of 515 has not. With CLKDIV
+19 a look is 0.76 us. Six SENT messages of six data nibbles, with the nibbles 0
+and 15 next to each other, are read with their checksums right at a sensor tick
+of 3 us and at 2.4 and 3.6, the 20 % the standard allows, at 13 places of a
+look; so are messages of three nibbles with a pause pulse; a nibble made one
+tick longer is called a wrong checksum. The pulse of 56 has to stay under 255
+looks: a tick of 3.82 us is read and 3.84 is not, and a sensor with 6 us reads
+the same with CLKDIV 38. With CLKDIV 200 a look is 8 us and the pulses of a
+radio control receiver read to 8 us. A host that pops as fast as the port goes
+follows a line with a phase every 200 clocks, and not one with a phase every
+180. sigrok's pwm decoder measures 20 periods and duty cycles of a random line,
+and they agree with the program's bytes to the 2 ticks. On the RTL the program
+runs at CLKDIV 4 with its input moved to input 1, beside row 46, on a SENT
+message of three data nibbles; every pad is the model's on every clock, and the
+message is read with its checksum right. The shortfalls: sigrok has no decoder
+for SENT, so the messages are held only to the protocol as Claude built it from
+a Microchip page and Wikipedia; the status nibble's slow messages are not put
+together; a tick outside 2.4 to 3.8 us wants another CLKDIV; a host that loses a
+byte no longer knows low from high and clears the engine; a phase shorter than 5
+ticks may be missed in a long row of them, and is then counted with the phase
+around it (until 2026-12-30 this note said that low and high are then swapped,
+and until 2026-12-31 the header of the program said so; the program does not do
+that); a sensor on 5 V wants a divider or a level shifter; and no sensor has
+been on the pin. What is on a line that nobody has named,
+mockingbird/identify.py says from the same bytes; see docs/naming-a-signal.md.
 
 **48, HD44780 character display.** The controller of the common 16 x 2 and 20 x
 4 text displays. On its 4-bit interface it has six lines: RS, which tells an
