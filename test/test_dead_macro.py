@@ -148,3 +148,17 @@ async def without_fallback_the_macros_of_this_build_are_dead(dut):
     popped, _, _ = await spi_loopback(dut, host)
     if popped == [*DATA, None]:
         fail("without FALLBACK engine 0 sent the host's bytes back: this build's macros are not dead")
+
+
+@cocotb.test(timeout_time=1, timeout_unit="ms")
+async def the_macros_delay_pin_is_high(dut):
+    """IHP's model of the macro says that A_DLY has to be tied to 1. If it is
+    not, the model writes an error into the log and works on, so no test that
+    reads words notices. The pin sets the macro's own timing, which no
+    simulation here has, so the test reads the pin."""
+    await reset(dut)
+    for _ in range(4):
+        await FallingEdge(dut.clk)
+        for i, m in enumerate(macros(dut)):
+            if str(m.A_DLY.value) != "1":
+                fail(f"A_DLY of engine {i}'s macro is {m.A_DLY.value}, and test/sram_model says it must be 1")
