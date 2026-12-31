@@ -234,6 +234,31 @@ def test_one_more_than_the_largest_clkdiv_fails():
              f" largest CLKDIV has moved, measure it again")
 
 
+def test_the_first_bit_over_clkdiv_312():
+    """Measured, with a device that starts to clock 100 us after the request
+    and the fastest clock, at eight alignments. At CLKDIV 312 the first bit is
+    on DAT one to two ticks after the first falling edge, as every data bit
+    is. Over that the edge has come before the program looks for it, 17 ticks
+    after it let CLK go: at 330 the bit comes more than two ticks after the
+    edge and up to 2.9, at 361 more than four and up to 4.2, and the device
+    still takes it right."""
+    after = {}
+    for div in (312, 330, LIMIT):
+        clocks = []
+        for shift in range(0, div, div // 8 + 1):
+            dev = ps2.Device(wait=100 * US + shift, **CORNERS[0])
+            r, levels = sent([0x01], 140 * div + 1300 * US, dev, CLKDIV=div)
+            check(r, dev, [0x01], f"CLKDIV {div}, the device {shift} clocks later")
+            clk, _ = zip(*levels)
+            falls = [t for t in range(1, len(clk)) if clk[t - 1] and not clk[t]]            # the request, then the device's edges
+            chip = [0 if (oe >> 1) & 1 else 1 for _, oe in r.chip.trace[-len(clk):]]       # DAT as the chip alone drives it
+            clocks.append(next(t for t in range(falls[1], falls[2]) if chip[t] != chip[t - 1]) - falls[1])
+        after[div] = min(clocks), max(clocks)
+    assert 312 < after[312][0] and after[312][1] <= 2 * 312 + 2, f"CLKDIV 312: one to two ticks, and the two clocks of the input. Now {after[312]} clocks"
+    assert 2 * 330 + 2 < after[330][1] <= 2.9 * 330, f"CLKDIV 330: more than two ticks at some alignment, 2.9 at most. Now {after[330]} clocks"
+    assert 4 * LIMIT < after[LIMIT][1] <= 4.2 * LIMIT, f"CLKDIV {LIMIT}: more than four ticks at some alignment, 4.2 at most. Now {after[LIMIT]} clocks"
+
+
 def test_the_smallest_clkdiv():
     """Measured: the request is 115 ticks of CLK low, so CLKDIV 44 holds it
     for 101.2 us and CLKDIV 43 for 98.9 us, which the device names."""

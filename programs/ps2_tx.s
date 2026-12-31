@@ -11,7 +11,8 @@
 ; (the request has to be at least 100 us), pulls DAT low, which is the start
 ; bit, and lets CLK go. The device then clocks. After each falling edge the
 ; program puts the next bit on DAT, one to two ticks after the edge, the
-; parity bit two to three; the device takes it at the rising edge. After the
+; parity bit two to three; the device takes it at the rising edge. (Over
+; CLKDIV 312 the first bit can come later: the last paragraph.) After the
 ; parity bit it lets DAT go (the stop bit) and reads the acknowledge after
 ; the eleventh falling edge.
 ;
@@ -30,14 +31,18 @@
 ; an answer that begins within 1.2 ms after the acknowledge is lost. Either
 ; can also lose its place. This program moves DAT one to two ticks after CLK
 ; falls, where the receiver looks for the start bit, and a 1 for bit 0 is no
-; start bit to it. So CLR the receiver after each byte sent, before the
-; device answers.
+; start bit to it. Where the receiver looks, ps2_rx.s can also keep its place
+; and push a wrong byte: fa for f4. So CLR the receiver after each byte sent,
+; before the device answers, and take no byte of it from before the CLR.
 ;
 ; A tick of 1 us at CLKDIV 50. Measured: CLKDIV 44 to 361 work. Below, the
 ; request is shorter than 100 us. Above, the first bit is late for a device
 ; that starts to clock 100 us after the request: the program lets CLK rise
 ; for 16 ticks before it looks at it, and puts the bit on DAT 18 ticks after
-; it let CLK go.
+; it let CLK go. For that device the first bit comes one to two ticks after
+; its edge up to CLKDIV 312 only. Over that the edge is there before the
+; program looks for it, and the bit comes up to 2.9 ticks after it at 330
+; and up to 4.2 at 361, which is still before the rising edge.
 .pin CLK 8                 ; uio pads: the same index reads the wire
 .pin DAT 9
 .cfg SHIFT 1               ; OUT_RIGHT: LSB first
