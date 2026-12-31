@@ -1,8 +1,9 @@
-// Formal properties for src/engine.v, E1 to E12 of README.md.  Written by
+// Formal properties for src/engine.v, E1 to E13 of README.md.  Written by
 // Claude (docs/ai-use.md).  Every f_ name is written from docs/isa-v0.md
 // and docs/isa-v1.md (the CRC instruction from "CRC register" and "CRC of
 // 32 bits", the next PC from "The last word" and "Far jump", fetch from
-// "Program memory of 256 words"), decoding `instr` again from its bits;
+// "Program memory of 256 words", the limit of a WAIT from "WAIT with a
+// limit"), decoding `instr` again from its bits;
 // none of the engine's own decode wires (op, stall, fire, exec, taken,
 // pc_next, ...) is used.  The engine's inputs are left completely free: any
 // instruction word, any pins, any FIFO flags, any poly, any last word, tick
@@ -18,8 +19,11 @@
     wire [3:0] f_n   = (f_a[2:0] == 3'd0) ? 4'd8 : {1'b0, f_a[2:0]};   // count, 0 means 8
     wire [3:0] f_grp = f_a[6:3];                                       // IN, OUT: first pin
 
-    // ---- "only three things stall" -----------------------------------------
-    wire f_blk_wait = (f_op == 4'd1) && (in_pins[f_a[3:0]] != f_a[7]);
+    // ---- "only three things stall", and of them a WAIT with LIMIT (bit 6)
+    //      "stalls only while X is not 0" ("WAIT with a limit") --------------
+    wire f_limit    = (f_op == 4'd1) && f_a[6];        // bits 5:4 stay ignored
+    wire f_blk_wait = (f_op == 4'd1) && (in_pins[f_a[3:0]] != f_a[7])
+                      && !(f_a[6] && x == 8'd0);       // the limit has run out
     wire f_blk_pull = (f_op == 4'd5) && f_a[7] && tx_empty;
     wire f_blk_push = (f_op == 4'd4) && f_a[7] && rx_full;
     wire f_blocked  = f_blk_wait || f_blk_pull || f_blk_push;
@@ -133,12 +137,14 @@
                 if (f_dst == 3'd3) f_osr = f_mval;
             end
             4'd7: if (f_a[7]) f_y = {1'b0, f_a[6:0]}; else f_x = {1'b0, f_a[6:0]};
-            default: ;                                  // WAIT, SETP, CRC, 11..15
+            default: ;                                  // WAIT, SETP, CRC, 11..15: a WAIT that
+                                                        // completes leaves X alone, with LIMIT too
         endcase
     end
 
     // ---- E1..E6: what the next clock edge does, case by case ---------------
     wire [71:0] f_regs = {pc, x, y, isr, osr, crc};
+    wire [63:0] f_but_x = {pc, y, isr, osr, crc};      // "Everything but X holds here too"
     always @(posedge clk) if (f_pv) begin
         if ($past(!rst_n)) begin
             E1_reset:  assert (f_regs == 72'd0 && delay == 4'd0 && !stalled);
@@ -152,7 +158,13 @@
             E4_delay:  assert (delay == $past(delay) - 4'd1 && f_regs == $past(f_regs)
                                && stalled == $past(stalled));
         end else if ($past(f_blocked)) begin
-            E5_stall:  assert (stalled && delay == 4'd0 && f_regs == $past(f_regs));
+            E5_stall:  assert (stalled && delay == 4'd0 && f_but_x == $past(f_but_x));
+            // "If it stalls, PC and all state hold" for every stall but that of a
+            // WAIT with LIMIT, in which X goes down by one and was not 0
+            if ($past(f_limit))
+                E5_stall_counts: assert (x == $past(x) - 8'd1 && $past(x) != 8'd0);
+            else
+                E5_stall_x:      assert (x == $past(x));
         end else begin
             E6_done_ctl:  assert (!stalled && delay == $past(f_dly) && pc == $past(f_pc_next));
             E6_done_regs: assert (x == $past(f_x) && y == $past(f_y)
@@ -178,6 +190,25 @@
     always @(*) if (f_pv) begin
         E7_live:     assert (f_since <= 5'd15);
         E7_live_inv: assert ({1'b0, f_since} + {2'd0, delay} <= 6'd15);   // makes E7 inductive
+    end
+
+    // ---- E13: "X is the most ticks it stalls".  Two counts kept by the proof:
+    //      f_x0 is X as the last instruction that completed left it (0 after a
+    //      reset or a clr), by the table and not by the engine's x; f_lstalls
+    //      is the number of ticks since then on which a WAIT with LIMIT stalled.
+    //      X is then f_x0 less those ticks, so there are never more than f_x0 of
+    //      them, and a WAIT with LIMIT that is tried after f_x0 of them
+    //      completes "whatever the input shows" -------------------------------
+    reg [7:0] f_x0, f_lstalls;
+    always @(posedge clk)
+        if (!rst_n || clr) begin f_x0 <= 8'd0; f_lstalls <= 8'd0; end
+        else if (f_done)   begin f_x0 <= f_x;  f_lstalls <= 8'd0; end
+        else if (f_try && f_limit) f_lstalls <= f_lstalls + 8'd1;
+    always @(*) if (f_pv) begin
+        E13_limit_left:  assert ({1'b0, x} + {1'b0, f_lstalls} == {1'b0, f_x0});
+        E13_limit_most:  assert (f_lstalls <= f_x0);
+        if (f_try && f_limit && f_lstalls == f_x0)
+            E13_limit_ends: assert (f_done);
     end
 
     // ---- E8..E10: the strobes, in the clock they are given -----------------
@@ -242,4 +273,12 @@
         // a JMP not taken at word LAST is followed by word 0
         C13_last_jmp:     cover ($past(rst_n && f_done && f_jmp && !f_cond) && $past(pc) == 8'd40
                                  && $past(last) == 8'd40 && pc == 8'd0);
+        // a WAIT with LIMIT whose limit runs out: X was 3, the fourth look completes
+        // with the input still at the wrong level, and the delay of 2 follows
+        C14_limit_out:    cover ($past(rst_n && f_done && f_limit && in_pins[f_a[3:0]] != f_a[7])
+                                 && $past(f_x0) == 8'd3 && $past(f_lstalls) == 8'd3
+                                 && x == 8'd0 && delay == 4'd2 && !stalled);
+        // one whose input comes at the third look: of X = 7, 5 ticks are left
+        C15_limit_came:   cover ($past(rst_n && f_done && f_limit && in_pins[f_a[3:0]] == f_a[7])
+                                 && $past(f_x0) == 8'd7 && $past(f_lstalls) == 8'd2 && x == 8'd5);
     end
