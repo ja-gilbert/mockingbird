@@ -1,0 +1,92 @@
+name: wrong-edits
+
+# Every small wrong edit of src/ against every test suite, see verification/wrong-edits/README.md.
+# By hand: Actions, wrong-edits, Run workflow, after a change to src/ and the new edits.json for it. It takes
+# 10 machines for a few hours. It is no check of a pull request: one that changes this folder runs only the first
+# job, which says whether edits.json fits src/ and whether two edits that a test has to catch are caught.
+# The results are in the log of the last job as well as in its artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      edits:
+        description: 'What to run: ids, "--result passes", or "--all"'
+        default: '--all'
+  pull_request:
+    paths:
+      - 'verification/wrong-edits/**'
+      - '.github/workflows/wrong-edits.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update && sudo apt-get install -y iverilog sigrok-cli
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install -r test/requirements.txt
+      - name: The edits are those that the rules give for src/
+        run: python verification/wrong-edits/make_edits.py --check
+      - name: Two edits that the first run of 2026-12-22 passed are caught
+        run: |
+          python verification/wrong-edits/run_edits.py XD10 XE13 --jobs 2 | tee two.txt
+          test "$(grep -c ' caught ' two.txt)" = 2
+
+  run:
+    needs: list
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      max-parallel: 10          # the account has 20 machines at once, and other work goes on
+      matrix:
+        part: [control, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update && sudo apt-get install -y iverilog sigrok-cli yosys
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install -r test/requirements.txt
+      - name: Run the edits, or the chip without an edit
+        env:
+          EDITS: ${{ inputs.edits || '--all' }}
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = control ]; then set -- NONE; else set -- $EDITS --shard "$PART/18"; fi
+          python verification/wrong-edits/run_edits.py --sort --jobs 4 --out "part-$PART.jsonl" "$@"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: part-${{ matrix.part }}
+          path: part-*.jsonl
+
+  collect:
+    needs: run
+    if: always() && needs.run.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v8
+        with:
+          path: parts
+      - name: Every result, one JSON line for each edit
+        run: cat parts/*/*.jsonl
+      - name: results.csv
+        if: github.event_name != 'workflow_dispatch' || inputs.edits == '--all'
+        run: python verification/wrong-edits/collect.py parts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: results
+          path: verification/wrong-edits/results.csv

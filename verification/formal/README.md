@@ -536,4 +536,4 @@ None of these is a fault, and none needed a change to src/.
 - install-tools.sh, Makefile: setup and the runs named above.
 
 What the proofs do not cover rests on the tests. ../wrong-edits/ measures
-those: 2,347 small wrong edits to src/, and how many of them a test catches.
+those: 2,724 small wrong edits to src/, and how many of them a test catches.

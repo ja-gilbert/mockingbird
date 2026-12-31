@@ -3418,6 +3418,36 @@
   and a receiver together run in the model only. No keyboard or mouse has been
   on the pins.
 
+## 12-31-2026 (the wrong edits on the chip with memory macros)
+
+- **The wrong edits ran again on the RTL that is on main** (4165e21), because
+  the memory change moved or changed a good part of it. 2,724 small edits,
+  377 more than on 12-28. Of the 2,649 made by rule, 201 do not compile and
+  a test catches 2,179. 153 are proven to be the same circuit and 104 to make
+  no difference that a host can see. 12 are left. The 75 aimed edits are all
+  caught.
+- **No fault in the RTL, one gap in the tests.** The memory macro's pin A_DLY
+  has to be 1. With 0, IHP's model writes an error into the log and the
+  simulation goes on, so every suite passed. The proof that the model and the
+  RTL are the same machine rejects it. The bench with dead macros has a test
+  for the pin now.
+- **One more test, for the gate level.** Three edits to the rule that LAST 0
+  means 63 were caught only by suites that do not run there. A new test in
+  test_sram_chip.py catches all three.
+- **The 12 that are left** are in verification/wrong-edits/README.md with a
+  reason and with what stops each: a proof fails on 8 and synthesis refuses 4.
+  Five came with the memory change. In two of them a stopped engine's macro
+  reads at PTR when it need not, and nothing looks at that word.
+- **The review found a weakness in both proofs:** a read past the end of an
+  array is undefined in Verilog, but Yosys reads another word. Both refuse a
+  chip now that can do that. No result changed, and src/ itself cannot.
+- **They run on GitHub now,** started by hand (wrong-edits.yaml), because one
+  run takes 56 hours of simulation. It is no check of a pull request. These
+  runs came from a scratch branch that is not merged: GitHub starts a workflow
+  by hand only when it is on main.
+- **Still not covered.** The timed WAIT is not on main yet, so no edit touches
+  it. The list and the run have to be made again when it is.
+
 ## 12-30-2026 (the memory change after its second push: layout, what is owed)
 
 - **The hardening run of the second push passed** (977b68f: read-back, the
