@@ -42,14 +42,18 @@ scratch branch, claude/wrong-edits-run, that is not merged: GitHub starts a
 workflow by hand only when its file is on main already. All edits:
 https://github.com/ja-gilbert/mockingbird/actions/runs/52908048054. Then the
 117 that had passed or were proven harmless, and three that only a long suite
-had caught, once more with the two new tests and the final harmless.py:
-https://github.com/ja-gilbert/mockingbird/actions/runs/52925467980. In both,
-the chip without an edit passed every suite.
+had caught, once more with the two new tests and a harmless.py that proves
+three more: https://github.com/ja-gilbert/mockingbird/actions/runs/52925467980.
+In both, the chip without an edit passed every suite. The check for addresses
+outside an array (below, "Sorting what is not caught") came after these runs.
+Both proofs were made again with it, here and not on GitHub: all 153 and all
+104 stand.
 
 **What the run found.** No fault in the RTL, and one gap in the tests. An
 edit that ties A_DLY of the memory macros to 0 passed every suite (P0471).
-IHP's model only writes an error into the log then, and works on. The model
-proof rejects the edit, the tests did not. The test
+IHP's model writes an error into the log then and calls $stop, and the
+simulator goes on, because nobody is there to type. The model proof rejects
+the edit, the tests did not. The test
 test_dead_macro.the_macros_delay_pin_is_high does now. Three edits to the
 rule that LAST 0 means 63 were caught by a long suite alone, which does not
 run at gate level (P0352, P0354, P0355).
@@ -146,8 +150,13 @@ kinds of evidence, strongest first.
    changes a clock edge or makes a combinational loop is never counted as
    proven. A bit that only the edit leaves undefined, such as a wire that
    nothing drives, counts as a difference. Until 12-28 this proof took it for
-   0; its 122 results of 12-27 all stand. As a check, harmless.py, which works another way, proves these
-   edits too.
+   0; its 122 results of 12-27 all stand. An address past the end of an array
+   needs a check of its own (outside() in run_edits.py, for both proofs): a
+   read there gives x in Verilog, but Yosys drops the address bits that the
+   array has no use for and reads another word. P0652 is such an edit. A test
+   catches it, and without that check both proofs would call it harmless.
+   As a check, harmless.py, which works another way, proves these 153 edits
+   too.
 2. No difference that a host can see (harmless.py). Most of these edits change
    what a register holds after a reset, so the circuit is not the same. The
    proof takes any contents of both chips before the reset, and a host that
@@ -221,6 +230,7 @@ Python that has cocotb first on PATH:
 python verification/wrong-edits/make_edits.py --check          # the edit list matches src/
 python verification/wrong-edits/run_edits.py XD10 XE13         # two of the old gaps: both caught, about a minute
 python verification/wrong-edits/run_edits.py --equal --result "proven equal" --jobs 4   # the 153 proofs, needs yosys
+python verification/wrong-edits/run_edits.py --equal NONE P0652               # src/ is proven, P0652 leaves its array
 python verification/wrong-edits/harmless.py --result "proven harmless" --jobs 4         # the 104 others, needs yosys
 ```
 

@@ -3427,9 +3427,10 @@
   no difference that a host can see. 12 are left. The 75 aimed edits are all
   caught.
 - **No fault in the RTL, one gap in the tests.** The memory macro's pin A_DLY
-  has to be 1. With 0, IHP's model writes an error into the log and works on,
-  so every suite passed. The proof that the model and the RTL are the same
-  machine rejects it. The bench with dead macros has a test for the pin now.
+  has to be 1. With 0, IHP's model writes an error into the log and the
+  simulation goes on, so every suite passed. The proof that the model and the
+  RTL are the same machine rejects it. The bench with dead macros has a test
+  for the pin now.
 - **One more test, for the gate level.** Three edits to the rule that LAST 0
   means 63 were caught only by suites that do not run there. A new test in
   test_sram_chip.py catches all three.
@@ -3437,6 +3438,9 @@
   reason and with what stops each: a proof fails on 8 and synthesis refuses 4.
   Five came with the memory change. In two of them a stopped engine's macro
   reads at PTR when it need not, and nothing looks at that word.
+- **The review found a weakness in both proofs:** a read past the end of an
+  array is undefined in Verilog, but Yosys reads another word. Both refuse a
+  chip now that can do that. No result changed, and src/ itself cannot.
 - **They run on GitHub now,** started by hand (wrong-edits.yaml), because one
   run takes 56 hours of simulation. It is no check of a pull request. These
   runs came from a scratch branch that is not merged: GitHub starts a workflow

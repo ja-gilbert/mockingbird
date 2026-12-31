@@ -1963,7 +1963,9 @@ runs, read the results, wrote the reasons for the 12 edits that nothing
 catches, and tried on each of them the proof or the synthesis that stops it.
 It wrote the two new tests, one in test/test_dead_macro.py and one in
 test/test_sram_chip.py, and brought the README up to date. It changed nothing
-in src/. The reasons and the choice of the aimed edits are Claude's.
+in src/. The reasons and the choice of the aimed edits are Claude's. A second
+session, which did not write any of this, reviewed it. It found that both
+proofs missed a read past the end of an array, and Claude added a check.
 
 Claude drafted this entry and the one in docs/decisions.md.
 
