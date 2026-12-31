@@ -3489,7 +3489,8 @@
 - **Checks that changed.** mockingbird/host.py, which the tests of the driver
   and the Arty bench use, and one line of comment in mockingbird/board.py. No
   test that was there changed.
-- **Totals.** All 146 suites pass: 3,638 tests passed, none failed, 14 skipped.
+- **Totals.** All 146 suites pass: 3,642 tests passed, none failed, 14 skipped,
+  on main with pull requests 53 and 58 in it.
 - **Still not there.** Calls of the driver that read the memory back and set
   FALLBACK: the benches in test/ have them, the driver has not.
 
