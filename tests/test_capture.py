@@ -137,7 +137,7 @@ def test_a_row_of_short_phases():
         r = run(phases([300 + offset, *lengths, 300]), pop=False)
         return sum(name == "PUSH" for _, name, _ in r.seen) - 2
 
-    for offset in range(0, 38, 3):
+    for offset in range(38):
         assert pushes([95] * 300, offset) == 300, offset
     for length, n in ((86, 6), (76, 3)):
         assert all(pushes([length] * n, offset) == n for offset in range(38)), (length, n)
@@ -147,11 +147,17 @@ def test_a_row_of_short_phases():
 
 def test_a_pulse_of_two_ticks():
     """A single pulse of 38 clocks, 2 ticks, between two long phases is
-    seen wherever it falls, with a count of 0. One of 37 clocks is missed
-    at one place of a look, and then the three phases are one byte."""
+    seen wherever it falls, with a count of 0, and so is one between two
+    phases of 95 clocks, 5 ticks. Between two phases of 76 clocks, 4
+    ticks, it is not: of those seven phases five are counted, at every
+    place. A pulse of 37 clocks between long phases is missed at one
+    place of a look, and then the three phases are one byte."""
     for offset in range(38):
         r = run(phases([300 + offset, 600, 38, 600, 600]))
         assert len(r.rx) == 5 and r.rx[2] == 0, (offset, r.rx)
+        r = run(phases([300 + offset, 600, 95, 38, 95, 600, 600]))
+        assert len(r.rx) == 7 and r.rx[3] == 0, (offset, r.rx)
+        assert len(run(phases([300 + offset, 600, 76, 38, 76, 600, 600])).rx) == 5, offset
     shorter = [run(phases([300 + offset, 600, 37, 600, 600])).rx for offset in range(38)]
     assert sorted(len(rx) for rx in shorter) == [3] + [5] * 37
     one = next(rx for rx in shorter if len(rx) == 3)
@@ -178,8 +184,7 @@ def test_a_missed_phase_does_not_swap_low_and_high():
         r.clock(len(levels), levels={SIG: levels})
         ends = [i for i, (_, name, _) in enumerate(r.seen) if name == "PUSH"]
         for j, i in enumerate(ends):
-            look, name, _ = r.seen[i - 2]                           # the JMP or the WAIT before MOV ISR, ~X
-            assert name in ("JMP", "WAIT"), (k, j, name)
+            look, name, _ = next(seen for seen in reversed(r.seen[:i]) if seen[1] in ("JMP", "WAIT"))   # the last look
             long += name == "WAIT"
             assert levels[look - first - 2] == 1 - j % 2, (k, div, j)
         n, short = n + len(ends), short + sum(length < 5 * div for length in lengths)
@@ -192,8 +197,9 @@ def test_the_same_at_other_clkdivs(div):
     program's own CLKDIV, 19. At CLKDIV 1, 2, 3 and 8, with the first edge
     at every clock of a look: 300 phases of 5 ticks in a row are all
     counted; three phases of 4 ticks in a row are all seen and of four
-    some are not; a pulse of 2 ticks between long phases is seen, with a
-    count of 0."""
+    some are not; a pulse of 2 ticks is seen, with a count of 0, between
+    long phases and between phases of 5 ticks, and not between phases of
+    4 ticks."""
     def line(lengths, offset, pop):
         return run(phases([30 * div + offset, *lengths, 30 * div], lead=40 * div), div=div, pop=pop)
 
@@ -207,6 +213,9 @@ def test_the_same_at_other_clkdivs(div):
     for offset in places:
         rx = line([30 * div, 2 * div, 30 * div], offset, True).rx
         assert len(rx) == 5 and rx[2] == 0, (offset, rx)
+        rx = line([30 * div, 5 * div, 2 * div, 5 * div, 30 * div], offset, True).rx
+        assert len(rx) == 7 and rx[3] == 0, (offset, rx)
+        assert len(line([30 * div, 4 * div, 2 * div, 4 * div, 30 * div], offset, True).rx) == 5, offset
 
 
 # ---- SENT
