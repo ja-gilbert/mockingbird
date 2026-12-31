@@ -13,6 +13,13 @@ Run from anywhere, with the Python that has cocotb first on PATH:
     python verification/wrong-edits/run_edits.py --result passes   # the edits results.csv says pass every suite
     python verification/wrong-edits/run_edits.py --result caught --jobs 4
     python verification/wrong-edits/run_edits.py --equal --result "proven equal"   # the proofs again (needs yosys)
+    python verification/wrong-edits/run_edits.py --sort --all --shard 3/16         # what the job on GitHub does
+
+--sort puts the proofs between the suites that catch most edits within seconds
+and all others: an edit that the engine bench or FIFO bench, five modules of
+`make` and its random test pass goes to the two proofs (this file's and
+harmless.py's), and only what neither proves runs the rest. NONE in the place of an id is the chip without an edit. It has to pass
+every suite, or a result here says nothing about an edit.
 
 Needs what the tests need: iverilog, sigrok-cli and test/requirements.txt.
 Results go to stdout and, one JSON line per edit, to the file given with
@@ -25,49 +32,43 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-SRC = ("project.v", "host_port.v", "fifo8.v", "engine.v")
+sys.path.insert(0, str(REPO / "test"))
+import run_all                                                                          # noqa: E402  the list of suites
+
+SRC = ("project.v", "host_port.v", "fifo8.v", "engine.v", "sram_bb.v")     # the last declares the memory macro, for Yosys
 TOP = {"engine.v": "engine", "fifo8.v": "fifo8", "host_port.v": "host_port",
        "project.v": "tt_um_ja_gilbert_mockingbird"}
 EDITS = {e["id"]: e for e in json.loads((HERE / "edits.json").read_text())}
+EDITS["NONE"] = dict(id="NONE", file="project.v", line=0, op="NONE", desc="no edit", start=0, end=0, old="", new="")
+MACRO = "RM_IHPSG13_1P_256x16_c2_bm_bist"
 FAIL = re.compile(r"\b(test\w*\.[\w./=\-]+) (failed|errored)\b")
 SUMMARY = re.compile(r"\*\* TESTS=(\d+) PASS=(\d+) FAIL=(\d+) SKIP=(\d+)")
 STEP = re.compile(r"\brunning test\w*\.|\btest\w*\.[\w./=\-]+ passed\b")
 QUIET = 600   # seconds without a test starting or ending before a run counts as hung. The longest single test of
               # these benches takes about 90 s; the long random run is one test of 7 minutes and gets its full limit.
-# Modules of the default list that run first, to save time: the directed tests written for the gaps this
-# method found, then the random test. The order changes which test is named, not whether an edit is caught.
-FIRST = ("test_reach_chip", "test_promises_chip", "test_host_timing_chip", "test_random")
-
-
-MAKEFILE_ORDER = False   # --makefile-order: leave the modules of `make` in the order test/Makefile gives them
-
-
-def default_modules():
-    """The module list of a plain `make`, read from test/Makefile, with FIRST moved to the front."""
-    lines = [l for l in (REPO / "test" / "Makefile").read_text().splitlines()
-             if l.startswith("COCOTB_TEST_MODULES = test,")]
-    mods = lines[0].split("=", 1)[1].strip().split(",")
-    if MAKEFILE_ORDER:
-        return ",".join(mods)
-    return ",".join([m for m in FIRST if m in mods] + [m for m in mods if m not in FIRST])
+# The modules of `make` that run first, to save time: the directed tests written for the gaps this method found, and
+# those of the program memory. Then test_random in a simulator of its own, as in the test job, because its check for
+# unknown values only fires there (README.md, "The order of the tests"). The order changes which test is named.
+FIRST = ("test_reach_chip", "test_promises_chip", "test_host_timing_chip", "test_sram_chip", "test_readback_chip")
+UNIT = {"engine.v": "units engine", "fifo8.v": "units fifo"}    # each builds one file of src/: only an edit to that file changes it
+ABSENT = "outside eeprom"                                       # Microchip's model is not in the repository, so its tests are skipped
 
 
 def stages(edit):
-    """(name, make arguments, build folder, time limit in seconds), in the order of test/run_all.py.
+    """[(name, make arguments, build folder, time limit in seconds)]: the suites that run first, then the others.
 
-    The unit benches build one file of src/ each, so only an edit to that file can change them. Left out:
-    `pytest tests` (assembler, model and decoders: it never reads src/) and the EEPROM bench (Microchip's
-    model is not in the repository, so CI skips its tests)."""
-    unit = {"engine.v": [("engine bench", ["UNIT=engine"], "engine", 300)],
-            "fifo8.v": [("FIFO bench", ["UNIT=fifo"], "fifo", 200)]}.get(edit["file"], [])
-    return unit + [
-        ("make", [f"COCOTB_TEST_MODULES={default_modules()}"], "rtl", 2400),
-        ("long random run", ["COCOTB_TEST_MODULES=test_random", "RANDOM_SEEDS=9,16,43"], "rtl", 2400),
-        ("test_promises_long", ["COCOTB_TEST_MODULES=test_promises_long"], "rtl", 1200),
-        ("SWD bench", ["UNIT=swd"], "swd", 900),
-        ("JTAG bench", ["UNIT=jtag"], "jtag", 900),
-        ("1-Wire bench", ["UNIT=onewire"], "onewire", 900),
-    ]
+    All that test/run_all.py lists, so a new suite joins by itself, but for `python`: pytest tests/ is about the
+    assembler, the model and the decoders and never reads src/. The modules of `make` share three simulators."""
+    suites = run_all.suites()
+    chip = [n.split()[1] for n in suites if n.startswith("chip ")]
+    rest = [m for m in chip if m not in FIRST + ("test_random",)]
+    first = [("make", [f"COCOTB_TEST_MODULES={','.join(mods)}"], "rtl", 6000) for mods in (FIRST, ("test_random",), rest)]
+    others = [first.pop()]
+    if edit["file"] in UNIT:
+        first.insert(0, (UNIT[edit["file"]], suites[UNIT[edit["file"]]].split()[1:], "unit", 900))
+    others += [(n, c.split()[1:], "unit" if "UNIT=" in c else "rtl", int(300 * run_all.SLOW.get(n, 1.5))) for n, c in suites.items()
+               if n.split()[0] in ("units", "long", "outside") and n not in (ABSENT, *UNIT.values())]
+    return first, others
 
 
 def _limit():
@@ -78,8 +79,10 @@ def _limit():
 def run_stage(copy, args, build, limit, quiet):
     """-> ('pass' | 'fail' | 'timeout' | 'crash', failing test, seconds). Stops at the first failed test."""
     t0 = time.time()
-    shutil.rmtree(copy / "test" / "sim_build" / build, ignore_errors=True)
-    p = subprocess.Popen(["make"] + args + ["COCOTB_RESULTS_FILE=results_edit.xml"], cwd=copy / "test",
+    folder = copy / "test" / "sim_build" / build
+    shutil.rmtree(folder, ignore_errors=True)
+    p = subprocess.Popen(["make"] + args + ["FST=-none", f"SIM_BUILD={folder}", "COCOTB_RESULTS_FILE=results_edit.xml"], cwd=copy / "test",
+                         env={**os.environ, "PWD": str(copy / "test")},                     # the Makefile goes by PWD
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                          start_new_session=True, preexec_fn=_limit)
 
@@ -123,8 +126,9 @@ def prove_equal(edit, copy):
     Every flip-flop is cut open (its output becomes a free input, its input an output), the two designs are
     put side by side on the same inputs, and a SAT solver shows that no input and no state makes any output
     or any flip-flop's next value differ. First the edited file alone, then the whole chip. A bit that only
-    the edit leaves undefined is a difference: synthesis may make a 0 or a 1 of it."""
-    if edit["op"] == "EDGE":    # the proof compares flip-flop inputs and does not look at the clock edge
+    the edit leaves undefined is a difference: synthesis may make a 0 or a 1 of it. The memory macros leave
+    both designs: what they put out is a free input, and each of their input pins an output."""
+    if edit["op"] == "EDGE":  # the proof compares flip-flop inputs and does not look at the clock edge
         return "not proven", "a clock edge changed: this proof cannot judge it"
     note = ""
     for level in ("module", "chip"):
@@ -136,7 +140,7 @@ def prove_equal(edit, copy):
             top, prep, limit = TOP[edit["file"]], "memory_map; opt_clean; simplemap; opt_clean; ", 120
             gold, gate = [REPO / "src" / edit["file"]], [copy / "src" / edit["file"]]
         else:
-            top, prep, limit = TOP["project.v"], "flatten; memory_map; opt_clean; ", 600
+            top, prep, limit = TOP["project.v"], f"flatten; expose -evert t:{MACRO}; memory_map; opt_clean; ", 600
             gold, gate = [REPO / "src" / f for f in SRC], [copy / "src" / f for f in SRC]
         prep = f"hierarchy -top {top}; proc; {prep}check; expose -evert-dff -dff; "
         script = (f"read_verilog {' '.join(map(str, gold))}; {prep} rename {top} gold; design -stash gold;\n"
@@ -164,7 +168,7 @@ def prove_equal(edit, copy):
 
 
 def run_edit(job):
-    eid, work, equal = job
+    eid, work, how = job
     edit = EDITS[eid]
     copy = Path(work) / f"copy{os.getpid()}"
     if not copy.exists():
@@ -179,22 +183,32 @@ def run_edit(job):
     (copy / "src" / edit["file"]).write_text(source[:edit["start"]] + edit["new"] + source[edit["end"]:])
     t0 = time.time()
     p = subprocess.run(["iverilog", "-g2012", "-s", "tb", "-I", str(copy / "src"), "-o", os.devnull] +
-                       [str(copy / "src" / f) for f in SRC] + [str(copy / "test" / "tb.v")],
+                       ["-DFUNCTIONAL", "-DSIM"] + [str(copy / "src" / f) for f in SRC] +
+                       [str(f) for f in sorted((copy / "test" / "sram_model").glob("*.v"))] + [str(copy / "test" / "tb.v")],
                        capture_output=True, text=True, preexec_fn=_limit)
     if p.returncode != 0:
         return dict(id=eid, result="does not compile", stage="", test="", secs=round(time.time() - t0, 1))
-    if equal:
+    if how == "equal":
         result, note = prove_equal(edit, copy)
         return dict(id=eid, result=result, stage="", test="", secs=round(time.time() - t0, 1), note=note)
-    total = 0.0
-    for name, args, build, limit in stages(edit):
-        res, test, secs = run_stage(copy, args, build, limit, limit if "RANDOM_SEEDS" in " ".join(args) else QUIET)
-        total += secs
-        if res != "pass":
-            note = {"fail": "", "timeout": "the simulation hangs",
-                    "crash": "the bench does not build or the simulation dies"}[res]
-            return dict(id=eid, result="caught", stage=name, test=test, secs=round(total, 1), note=note)
-    return dict(id=eid, result="passes every suite", stage="", test="", secs=round(total, 1))
+    first, others = stages(edit)
+    note = ""
+    for part in (first, others):
+        for name, args, build, limit in part:
+            res, test, _ = run_stage(copy, args, build, limit, limit if name == "long random" else QUIET)
+            if res != "pass":
+                note = {"fail": "", "timeout": "the simulation hangs",
+                        "crash": "the bench does not build or the simulation dies"}[res]
+                return dict(id=eid, result="caught", stage=name, test=test, secs=round(time.time() - t0, 1), note=note)
+        if part is first and how == "sort" and eid != "NONE":
+            result, note = prove_equal(edit, copy)
+            if result == "not proven":
+                import harmless     # here, because it imports this file
+                differ = harmless.check(eid)[1]
+                result, note = ("not proven", differ[0]) if differ else ("proven harmless", "")
+            if result != "not proven":
+                return dict(id=eid, result=result, stage="", test="", secs=round(time.time() - t0, 1), note=note)
+    return dict(id=eid, result="passes every suite", stage="", test="", secs=round(time.time() - t0, 1), note=note)
 
 
 def main():
@@ -203,31 +217,34 @@ def main():
     ap.add_argument("--result", help="the edits whose result in results.csv starts with this text")
     ap.add_argument("--all", action="store_true", help="every edit of edits.json (days of machine time)")
     ap.add_argument("--equal", action="store_true", help="run the proof of equality with Yosys, not the suites")
-    ap.add_argument("--makefile-order", action="store_true",
-                    help="run the modules of `make` in the Makefile's own order (slower; see README.md, 'The order of the tests')")
+    ap.add_argument("--sort", action="store_true", help="the first suites, then the two proofs, then all other suites")
+    ap.add_argument("--shard", metavar="K/N", help="only every Nth of these edits, from the Kth on (K from 1 to N)")
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--work", help="scratch folder (default: a new temporary folder)")
     ap.add_argument("--out", help="append one JSON line per edit to this file; ids already in it are skipped")
     a = ap.parse_args()
-    global MAKEFILE_ORDER
-    MAKEFILE_ORDER = a.makefile_order
     ids = list(a.ids)
     if a.result:
         with open(HERE / "results.csv", newline="") as f:
             ids += [r["id"] for r in csv.DictReader(f) if r["result"].startswith(a.result)]
     if a.all:
-        ids += list(EDITS)
+        ids += [i for i in EDITS if i != "NONE"]
     unknown = [i for i in ids if i not in EDITS]
     if unknown or not ids:
         sys.exit(f"unknown ids: {unknown}" if unknown else "no edit named: give ids, --result or --all")
+    ids = list(dict.fromkeys(ids))
+    if a.shard:
+        k, n = map(int, a.shard.split("/"))
+        ids = ids[k - 1::n]
     done = set()
     if a.out and Path(a.out).exists():
         done = {json.loads(l)["id"] for l in Path(a.out).read_text().splitlines() if l.strip()}
-    ids = [i for i in dict.fromkeys(ids) if i not in done]
+    ids = [i for i in ids if i not in done]
+    how = "equal" if a.equal else "sort" if a.sort else "suites"
     work = a.work or tempfile.mkdtemp(prefix="wrong-edits-")
     Path(work).mkdir(parents=True, exist_ok=True)
     with Pool(a.jobs) as pool:
-        for r in pool.imap_unordered(run_edit, [(i, work, a.equal) for i in ids]):
+        for r in pool.imap_unordered(run_edit, [(i, work, how) for i in ids]):
             e = EDITS[r["id"]]
             where = f"{r['stage']}: {r['test']}" if r["stage"] else r.get("note", "")
             print(f"{r['id']:6s} src/{e['file']}:{e['line']:<4d} {r['result']:20s} {where}  ({r['secs']} s)",

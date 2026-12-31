@@ -19,13 +19,22 @@ same pins, and has two parts:
 So the two differ at no pin from the first reset on, for ever. "The same"
 leaves out what a frame sets before it uses it: bits of the shift register
 that it has not filled yet, and until its 8th bit the engine number, the two
-accept flags and the low bits of the reply. The proof carries one more fact
-along: the bit counter of a frame stops at 24.
+accept flags and the low bits of the reply, and the engine of a read-back
+while no word is on its way. The proof carries four more facts along: the bit
+counter of a frame stops at 24, the reply is loaded (`latch`) only when 8 bits
+have come, a command is given only when 24 have, and a word that is on its way
+from a memory comes from the engine that the frame named.
 
-The program memories and the bytes in the FIFOs have no reset. Both chips are
-taken to wake up with the same in them, and no later reset makes them differ:
-its first clock edge leaves the same in both (step), and the others write
-nothing (start). Needs yosys, which brings the solver ABC.
+The program memories, engine 0's copy and the bytes in the FIFOs have no
+reset. Both chips are taken to wake up with the same in them, and no later
+reset makes them differ: its first clock edge leaves the same in both (step),
+and the others write nothing (start).
+
+The memory macros are not in src/, so both chips are cut open there: what a
+macro puts out is an input, and its pins are outputs that have to be the same
+like those of the chip. seen() says when a macro looks at a pin. Two macros
+with the same words that get the same pins put out the same words. Needs
+yosys, which brings the solver ABC.
 """
 import argparse
 import csv
@@ -47,7 +56,7 @@ from run_edits import EDITS, REPO, SRC                                          
 
 FRAME = re.compile(r"host\.(cnt|sck_d|latch|cmd_valid|sh_in|sh_out|eng|accept_push|accept_pop)\b")     # for unused()
 SCRIPT = netlist.RTL.replace("memory_map", "opt_expr -fine\nopt_dff t:$dlatch\nmemory_map")      # opens a latch that never shuts
-MEMORY = re.compile(r"\.(mem|m\d+)\[")                  # the registers without a reset: program words and FIFO bytes
+MEMORY = re.compile(r"\.(ff_mem|m\d+)\[")               # the registers without a reset: engine 0's program copy and FIFO bytes
 REST = {"rst_n": 1, "ui_in[5]": 1, "ui_in[6]": 0}       # CS and SCK are inputs 5 and 6
 
 
@@ -131,9 +140,20 @@ def counts(h, at):
     return [h.equal([at[f"host.cnt[{k}]"] for k in range(5)], n) for n in range(32)]
 
 
+def broken(h, at):
+    """[(name, a signal that is 0 in every state that comes after a reset)]"""
+    n = counts(h, at)
+    other = h.either(*(h.choose(at[f"peek_engine[{k}]"], at[f"host.eng[{k}]"] ^ 1, at[f"host.eng[{k}]"]) for k in range(2)))
+    return [("a 25th bit in a frame", h.either(*n[25:])), ("a reply loaded before or after 8 bits", h.both(at["host.latch"], n[8] ^ 1)),
+            ("a command before or after 24 bits", h.both(at["host.cmd_valid"], n[24] ^ 1)),
+            ("a word read back from another engine than the frame's", h.both(at["peek_pending"], other))]
+
+
 def unused(h, name, at):
     """The signal that says: this frame sets this register before it uses it."""
     reg, bit = re.fullmatch(r"(.*?)(?:\[(\d+)\])?", name).groups()
+    if reg == "peek_engine":
+        return at["peek_pending"] ^ 1
     if reg not in ("host.sh_in", "host.sh_out", "host.eng", "host.accept_push", "host.accept_pop"):
         return 0
     bit, command, latch = int(bit or 0), at["host.cmd_valid"], at["host.latch"]
@@ -142,7 +162,7 @@ def unused(h, name, at):
     if reg == "host.sh_in":                                         # bit k is filled once more than k bits have come
         return h.either(command, *count[bit + 1:]) ^ 1
     if reg == "host.eng":
-        return h.both(early, h.either(latch, command) ^ 1)
+        return h.both(early, h.either(latch, command, at["peek_pending"]) ^ 1)
     if reg == "host.sh_out":        # the lowest bit of the reload moves up at each SCK fall, and the status overwrites it
         moved = h.either(count[bit], h.choose(at["host.sck_d"], count[bit + 1], count[bit - 1] if bit else 0))
         return h.both(h.either(early, latch), moved) if bit < 9 else 0
@@ -150,33 +170,57 @@ def unused(h, name, at):
 
 
 def graph(src, folder):
-    return netlist.graph("rtl", SCRIPT, sorted(src.glob("*.v")), folder)
+    return netlist.graph("rtl", SCRIPT, sorted(src.glob("*.v")), folder, netlist.black_boxes(src)[1])
+
+
+def seen(h, out):
+    """The output pins, with the pins of each memory macro as the macro takes them: IHP's model (test/sram_model) looks
+    at its self-test pins only while A_BIST_EN is 1, at the address only in a read or a write, and at the data and the
+    mask only in a write."""
+    def taken(name, signal):
+        macro, dot, pin = name.rpartition(".")
+        if not dot:
+            return signal
+        pins, pin = (lambda p: out[f"{macro}.{p}"]), pin.split("[")[0]
+        if pin.startswith("A_BIST_") and pin != "A_BIST_EN":
+            return h.both(signal, pins("A_BIST_EN"))
+        if pin in ("A_DIN", "A_BM"):
+            signal = h.both(signal, pins("A_WEN"))
+        if pin in ("A_DIN", "A_BM", "A_ADDR"):
+            signal = h.both(signal, h.both(pins("A_MEN"), h.either(pins("A_WEN"), pins("A_REN"))))
+        return signal if pin == "A_BIST_EN" else h.both(signal, pins("A_BIST_EN") ^ 1)
+    return {n: taken(n, s) for n, s in out.items()}
 
 
 def prove(gold, edited, folder):
     """-> what differs, an empty list if a host cannot see the edit"""
     number = {n: k for k, names in enumerate(edited.names) for n in names}
     partner = [next((number[n] for n in names if n in number), None) for names in gold.names]
-    if None in partner:
-        return ["the edited chip lacks the register " + gold.names[partner.index(None)][0]]
     names = [next((n for n in ns if FRAME.match(n)), min(ns, key=len)) for ns in gold.names]
+    if any(MEMORY.search(n) for n, p in zip(names, partner) if p is None):
+        return ["the edited chip lacks a bit of the memory"]
     memory = [(k, partner[k], n) for k, n in enumerate(names) if MEMORY.search(n)]
     more = sorted(set(range(len(edited.regs))) - set(partner))          # registers that only the edited chip has
+    # A register that only src/ has, because the edited chip never looks at it, holds what it likes: nothing is claimed of it.
+    both = lambda a: [x for x in zip(names, a, partner) if x[2] is not None]            # noqa: E731
 
     # start
     h = Logic()
     a, b = [h.unknown() for _ in gold.regs], [h.unknown() for _ in edited.regs]
+    # What a macro puts out was read at the clock edge before. Up to clock 1 that edge can lie before the reset or be
+    # its first, when the two still had their own address, so each has words of its own there.
+    own = lambda: {n: h.unknown() for n in edited.ins if "." in n}                      # noqa: E731
     pins = defaultdict(h.unknown, REST | {"rst_n": 0})
-    a, b = h.chip(gold, pins, a)[1], h.chip(edited, pins, b)[1]
+    a, b = h.chip(gold, pins, a)[1], h.chip(edited, pins | own(), b)[1]
     for k, p, _ in memory:                  # what one holds there, the other can
         a[k] = b[p] = h.unknown()
     fresh = {k: b[k] for k in more if b[k] in (0, 1)}       # their reset values
 
     def same(a, b):
-        """The claims that the two hold the same, and that the bit counter of a frame stops at 24."""
+        """The claims that the two hold the same, and those of broken()."""
         at, claims = dict(zip(names, a)), [("a new register", b[k], value) for k, value in fresh.items()]
-        claims.append(("a 25th bit in a frame", h.either(*counts(h, at)[25:]), 0))
-        for n, s, p in zip(names, a, partner):
+        claims += [(n, s, 0) for n, s in broken(h, at)]
+        for n, s, p in both(a):
             used = unused(h, n, at) ^ 1
             claims.append((n, h.both(s, used), h.both(b[p], used)))
         return claims
@@ -184,7 +228,8 @@ def prove(gold, edited, folder):
     claims = []
     for clock in range(9):                  # clock 0 stands for any clock of the reset after its first edge: its pins count
         pins = defaultdict(h.unknown, REST | {"rst_n": min(clock, 1)})
-        (out, a2), (out2, b2) = h.chip(gold, pins, a), h.chip(edited, pins, b)
+        (out, a2), (out2, b2) = h.chip(gold, pins, a), h.chip(edited, defaultdict(h.unknown, pins | own()) if clock < 2 else pins, b)
+        out, out2 = seen(h, out), seen(h, out2)
         claims += [(f"{n} in clock {clock}", out[n], out2[n]) for n in out]
         if clock:
             a, b = a2, b2
@@ -197,14 +242,15 @@ def prove(gold, edited, folder):
     h = Logic()
     a, b = [h.unknown() for _ in gold.regs], [h.unknown() for _ in edited.regs]
     at = dict(zip(names, a))
-    for n, s, p in zip(names, a, partner):
+    for n, s, p in both(a):
         b[p] = h.choose(unused(h, n, at), b[p], s)
     for k, value in fresh.items():
         b[k] = value
-    given, claims, pins = h.either(*counts(h, at)[25:]) ^ 1, [], defaultdict(h.unknown)
+    given, claims, pins = h.either(*(s for _, s in broken(h, at))) ^ 1, [], defaultdict(h.unknown)
     for rst_n in (0, 1):                    # 0: the first edge of a later reset
         pins["rst_n"] = rst_n
         (out, a2), (out2, b2) = h.chip(gold, pins, a), h.chip(edited, pins, b)
+        out, out2 = seen(h, out), seen(h, out2)
         claims += [(n, out[n], out2[n]) for n in out]
         claims += same(a2, b2) if rst_n else [(f"{n} at the start of a reset", a2[k], b2[p]) for k, p, n in memory]
     return h.differ([(n, h.both(given, x), h.both(given, y)) for n, x, y in claims], folder)
