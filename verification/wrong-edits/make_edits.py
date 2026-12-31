@@ -6,7 +6,7 @@ picked by hand, so that nobody chooses which faults the tests are asked to
 catch. Three sets:
 
   1. One token changed at a time, at every place in the four files of src/
-     where the rule fits (ids E, P, H, F and four digits, 2,209 edits):
+     where the rule fits (ids E, P, H, F and four digits, 2,545 edits):
        REL    == and !=, < and <=, > and >= swapped; a <= compare also made ==
        LOGIC  && and ||, & and | swapped
        ARITH  + and -, << and >> swapped
@@ -20,10 +20,15 @@ catch. Three sets:
        CONST  a sized constant: lowest bit and highest bit flipped, or plus and minus one
        INT    a plain number plus and minus one
   2. One operand of an && or || dropped, a forgotten guard (ids ET, PT, HT,
-     FT, 92 edits; op TERM).
-  3. 46 edits aimed at one question each (ids X, op PIN): can the tests tell
-     when one pin's output level, direction or input is dead, and how many
-     of CLKDIV's 16 bits do they need?
+     FT, 104 edits; op TERM).
+  3. 75 edits aimed at one question each (ids X, op PIN or MEM): can the
+     tests tell when one pin's output level, direction or input is dead, how
+     many of CLKDIV's 16 bits do they need, and can they tell when one
+     address bit of the program memories, one address bit of engine 0's
+     fallback copy or one bit of the read-back word is dead?
+
+sram_bb.v gets no edits: it only declares the memory macro, and the tests
+leave it out.
 
 An edit that gives the same file text as an earlier one is left out. Each
 edit has an id, the file, line and byte offsets, the old and the new text,
@@ -69,7 +74,9 @@ SWAPS = {
                  ("in_sh", "in_pins"), ("taken", "jpin"),
                  ("crc", "poly"), ("poly", "crc"), ("crc_next", "crc_step"), ("crc_step", "crc_next"),
                  ("mask1", "mask2"), ("mask2", "mask1"), ("mask2", "mask4"), ("mask4", "mask2"),
-                 ("mask4", "mask8"), ("mask8", "mask4")],
+                 ("mask4", "mask8"), ("mask8", "mask4"), ("mask8", "mask16"), ("mask16", "mask8"),
+                 ("JMP", "JMPF"), ("JMPF", "JMP"), ("pc_next", "pc"), ("last", "start_pc"), ("start_pc", "last"),
+                 ("target", "arg")],
     "project.v": [("in_s1", "in_s2"), ("in_s2", "in_s1"), ("ui_in", "uio_in"), ("uio_in", "ui_in"),
                   ("tx_empty", "rx_empty"), ("rx_empty", "tx_empty"), ("tx_full", "rx_full"),
                   ("rx_full", "tx_full"), ("tx_pop", "rx_push"), ("rx_push", "tx_pop"),
@@ -84,11 +91,16 @@ SWAPS = {
                   ("run", "clr"), ("clr", "run"), ("rx_ovf", "run"), ("k", "b"), ("divcnt", "last"),
                   ("clkdiv", "divcnt"), ("miso", "cmd_valid"), ("sel", "cmd_valid"),
                   ("host_eng_ok", "cmd_valid"), ("stalled", "tick"), ("tick", "run"),
-                  ("poly", "clkdiv"), ("clkdiv", "poly")],
+                  ("poly", "clkdiv"), ("clkdiv", "poly"), ("poly", "polyh"), ("polyh", "poly"),
+                  ("load", "peek"), ("peek", "load"), ("load", "sel"), ("sram_addr", "fetch_addr"),
+                  ("peek_engine", "eidx"), ("eidx", "peek_engine"), ("peek_pending", "cmd_valid"),
+                  ("sram_dout", "instr"), ("readback", "data"), ("fallback", "peek_pending"),
+                  ("program_last", "last"), ("last", "program_last")],
     "host_port.v": [("rise", "fall"), ("fall", "rise"), ("sck", "sck_d"), ("sck_d", "sck"),
                     ("status", "rx_head"), ("rx_head", "status"), ("sh_in", "sh_out"), ("sh_out", "sh_in"),
                     ("mosi", "sck"), ("cs_n", "sck"), ("latch", "cmd_valid"), ("cmd_valid", "latch"),
-                    ("accept_push", "accept_pop"), ("accept_pop", "accept_push")],
+                    ("accept_push", "accept_pop"), ("accept_pop", "accept_push"),
+                    ("readback", "data"), ("data", "readback")],
     "fifo8.v": [("wp", "rp"), ("rp", "wp"), ("push", "pop"), ("pop", "push"), ("full", "empty"),
                 ("empty", "full"), ("flush", "push"), ("wdata", "rdata")]
     + [(f"m{i}", f"m{(i + 1) % 16}") for i in range(16)],
@@ -350,11 +362,11 @@ def gen_terms(fname, text):
 
 
 def gen_aimed(text):
-    """Set 3, all in project.v: one pin dead at a time, and CLKDIV cut down bit by bit."""
-    def one(ident, old, new, desc):
+    """Set 3, all in project.v: one pin dead at a time, CLKDIV cut down bit by bit, one bit of the memory's way dead."""
+    def one(ident, old, new, desc, op="PIN"):
         assert text.count(old) == 1, old
         s = text.index(old)
-        return finish(dict(file="project.v", op="PIN", start=s, end=s + len(old), old=old, new=new, desc=desc),
+        return finish(dict(file="project.v", op=op, start=s, end=s + len(old), old=old, new=new, desc=desc),
                       text, ident)
 
     out = []
@@ -374,6 +386,15 @@ def gen_aimed(text):
     for bits in range(14, 7, -1):
         out.append(finish(dict(file="project.v", op="PIN", start=s, end=s + 2, old="15", new=str(bits - 1),
                                desc=f"CLKDIV keeps {bits} bits"), text, f"XD{bits - 1:02d}"))
+    for b in range(8):
+        out.append(one(f"XA{b:02d}", ".A_ADDR(sram_addr),", f".A_ADDR(sram_addr & ~(8'd1 << {b})),",
+                       f"address bit {b} of the program memories is always 0", "MEM"))
+    for b in range(5):
+        out.append(one(f"XF{b:02d}", "ff_mem[pc[4:0]]", f"ff_mem[pc[4:0] & ~(5'd1 << {b})]",
+                       f"the fallback copy is read with address bit {b} always 0", "MEM"))
+    for b in range(16):
+        out.append(one(f"XR{b:02d}", ".readback(readback)", f".readback(readback & ~(16'd1 << {b}))",
+                       f"bit {b} of the read-back word is always 0", "MEM"))
     return out
 
 
