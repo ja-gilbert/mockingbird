@@ -1311,9 +1311,12 @@ pass, and so do the long runs and the benches against outside models.
 On 12-30, three more kinds of test for the PS/2 receivers. I had pasted in a
 review by another AI assistant of the change to the receivers, which asked for
 them. The session of Claude that had made the change wrote one model test with
-four cases, which takes each of the 198 clock edges out of the two recordings in
-turn, and two chip tests. It measured the counts that the model test holds the
-programs to. No program changed.
+four cases, which takes each of the 198 clock edges out of each of the two
+recordings in turn, and two chip tests. It measured the counts that the model
+test holds the programs to. A review by another session of Claude found that the
+first chip test passed whichever edge was left out and that one sentence on the
+PC's pull was false; the first session repaired both and found the cause of what
+the sentence had left out. No program changed.
 
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.

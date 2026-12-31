@@ -2998,17 +2998,31 @@
   asked for tests with a clock edge lost at different places, with a wrong stop
   bit and no lost edge, and with frames close together. Claude wrote them. No
   program changes.
-- **A recording with one edge taken out.** Each of the 198 clock edges of the
-  keyboard in the two recordings is taken out in turn, and both receivers read
-  the rest. The test counts for each place how many frames are lost and how many
-  wrong bytes are pushed, and holds the programs to those counts. They are what
-  the programs do today, not what they should do. Without a PC
-  programs/ps2_rx_parity.s loses that frame and the next and pushes nothing
-  wrong at 196 places; at two it pushes one wrong byte. With a PC it pushes a
-  wrong byte at 34 places. programs/ps2_rx.s without a PC never gets back.
-- **On the chip.** A lost edge at each of the eleven places of a frame, and a
-  stop bit of 0 with no edge lost and frames at the least gap after it, on two
+- **A recording with one edge taken out.** In each of the two recordings each of
+  the 198 clock edges of the keyboard is taken out in turn, and both receivers
+  read the rest. The test counts for each place how many frames are lost and how
+  many wrong bytes are pushed, and holds the programs to those counts. They are
+  what the programs do today, not what they should do. Without a PC
+  programs/ps2_rx_parity.s pushes nothing wrong at 196 places and loses that
+  frame and, where there is one, the next; at two it pushes one wrong byte. With
+  a PC it pushes a wrong byte at 34 places. programs/ps2_rx.s without a PC never
+  gets back.
+- **A PC's pull does not always put them in step.** A program that sees the pull
+  counts it as the eleventh edge. In the recording CLK is high for 0.67 to 0.79
+  us before the pull, less than a tick of 1 us, and after five of the 18 frames
+  the programs do not see it: the next frame is lost too. That, and a lost start
+  bit of a byte that begins with a 1, are 55 of the 198 places. With ticks of
+  0.5 us the seven places of the second kind are left. The test holds both.
+- **On the chip.** A lost edge at each of the eleven places of a frame, each in
+  a run of its own, with the byte 55: programs/ps2_rx.s reads it differently at
+  each place but the last two, and what both programs pop is pinned for each
+  place. At the start bit's place programs/ps2_rx_parity.s pushes a wrong byte,
+  as at two places of the recording. And a stop bit of 0 with no edge lost,
+  frames at the least gap after it and one after half the wait. Both on two
   engines with both receivers, the model equal on every clock.
+- **The review.** The first form of the chip test passed whichever edge was left
+  out, and the test's text said that the PC's pull always puts the programs in
+  step. Both are repaired as above.
 - **Tests.** 4 new Python tests and two on the chip: 2,918 Python, 63 engine and
   FIFO, 130 chip and 89 long tests pass, and so do the benches against outside
   models. The lists of wrong versions of both receivers are as they were.
