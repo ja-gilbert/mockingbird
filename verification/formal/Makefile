@@ -7,7 +7,7 @@
 #                  (CI runs prove, reach and rules)
 #   make cover     reach, and the same for the chip, about 12 minutes
 #   make broken    each proof again on designs broken on purpose, about 12 minutes
-#   make pdr       the FIFO and engine proofs with a second proof engine, about 15 minutes
+#   make pdr       the FIFO and engine proofs with a second proof engine, about 20 minutes
 SBY ?= sby
 # sby runs on the python3 it finds first and needs the click package, which
 # install-tools.sh gives to the system's Python. An active .venv would hide it.

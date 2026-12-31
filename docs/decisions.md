@@ -3485,6 +3485,42 @@
   No program in programs/ uses the limit yet, and the probe still lists
   gap D.
 
+## 12-31-2026 (the proofs with the limit of a WAIT)
+
+- **The engine proof is redone on my RTL of the limit** (7faeb4d). The formal
+  job was red on this branch: on the commit of the RTL at E5_stall, as the
+  entry after this one says, and after main came in at E12_fetch_cases, which
+  the tool happened to name first. Both failed for one reason. The proof still
+  held that a WAIT is blocked whenever its input is at the wrong level, and
+  that a stalled engine keeps all its state. Claude changed nothing in src/,
+  and no statement fails on the RTL.
+- **E5 now says what the section says.** A WAIT with bit 6 set is blocked only
+  while X is not 0. In its stall X was not 0 and goes down by one; everything
+  else holds, and in every other stall X holds too. E6 is as it was: a WAIT
+  that completes leaves X alone, whichever way it ended.
+- **E13 is new: X is the most ticks it stalls.** The proof counts the ticks on
+  which a WAIT with LIMIT stalled since an instruction last completed. X is
+  always what it was then less that count, and a WAIT with LIMIT that is tried
+  after that many completes whatever its input shows. So no engine is blocked
+  at such a word for more than 255 ticks.
+- **The other proofs did not have to change.** The chip, FIFO and host port
+  proofs pass as they are. The proof that the model and the RTL are the same
+  machine passes with its program untouched: it always compared X after a
+  stall, and now finds it one less on both sides, in 256 cases more.
+- **Are the proofs awake.** 24 broken engines for the limit are all caught,
+  which makes 111 of 111, and the 3 edits that change nothing pass. With E13
+  taken out the older statements still catch each of the 24. The model proof
+  notices 7 of 7 faults of the limit planted in the model, 133 of 133 in all,
+  and all 111 broken engines. Two new searches reach a limit that runs out and
+  an input that comes with ticks left. The engine proof passes with the second
+  proof engine too.
+- **Checks that changed.** E5 and what the proof calls blocked, for the two
+  sentences of the Timing model that the section amends. Two older broken
+  designs edit lines that the limit rewrote, and are written again for the new
+  text with the same fault.
+- **Still not checked.** The wrong edits on this RTL and the netlist proof on
+  this layout, which the entry after this one lists as owed.
+
 ## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
 
 - **The RTL is in, and only src/engine.v changed** (7faeb4d, 12-30): 8 lines
