@@ -1970,3 +1970,29 @@ I read this part and the entry in docs/decisions.md before they went in.
 
 Claude drafted this part and the entry in docs/decisions.md, and its script
 added them to the two files.
+
+## 12-31-2026
+
+WAIT with a limit: what Claude wrote for it. The cloud session that wrote the
+spec and the tests of the memory change wrote the same for a WAIT that gives
+up: the section "WAIT with a limit" of docs/isa-v1.md, the model's and the
+assembler's part, 62 tests of the model and the assembler, 12 engine tests, 7
+chip tests, new counts in the two random tests, a brief that says what the RTL
+has to do and not how, and a review prompt. It tested them against a scratch
+version of its own on top of my engine.
+
+On 12-30, for the WAIT with a limit, Claude also changed one of its chip tests
+from the spec alone, which had set the bit that is LIMIT now, and wrote 11
+more, test/test_spec_only_wait.py, from the section's text and before the RTL
+of the limit was written. It added the limit to its second model and 21 rows
+to docs/promises.md. It pointed out one sentence of the Timing model that the
+section had to amend. No chip had run the new tests when they were frozen.
+
+I have seen no scratch version and no RTL of Claude's for this change.
+
+These files were written and committed before the RTL of this change. The
+RTL is a commit of its own after them on this branch, and a later entry
+says how it was written and what help I had with it.
+
+Claude drafted this part and the two entries in docs/decisions.md, and its
+script added them to the two files.
