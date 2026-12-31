@@ -2051,6 +2051,35 @@ added them to the two files.
 
 ## 12-31-2026
 
+The proofs for the WAIT with a limit, the change that the two parts after this
+one are about. After my push of the RTL of the limit the formal job was red,
+as expected: the engine proof still said that a stalled engine keeps all its
+state. In one cloud session Claude redid that proof on my RTL and changed
+nothing in src/. It rewrote the statement E5 and what the proof calls blocked,
+and wrote the new statement E13, two searches, 24 broken designs for the limit
+and 7 planted faults for the model proof. It wrote two older broken designs
+again for the lines that the limit changed, and updated the two READMEs. The
+program of the model proof did not change.
+
+The sentences that the statements follow are in the section "WAIT with a
+limit" of docs/isa-v1.md. What E13 says exactly, and the two counts it is
+proven with, are Claude's choice.
+
+A second Claude session, which had not written the proofs, reviewed the pull
+request once. It reported that it tried 19 wrong engines of its own against
+the proofs, which caught all of them, and that no statement is looser than the
+section allows. It found that this part stood between the two parts after it,
+where the words "the part before this one" in the second of them pointed at
+it; Claude moved it here and changed nothing in those two. It also found a
+sentence in docs/decisions.md that named only one of the two statements at
+which the formal job had failed, and a comment in the proof that said more
+than is true. Claude repaired both.
+
+Claude drafted this part and the entry in docs/decisions.md.
+
+Totals: no test was added or changed. All 149 suites pass on the branch, with
+3,727 tests, none failed.
+
 WAIT with a limit: what Claude wrote for it. The cloud session that wrote the
 spec and the tests of the memory change wrote the same for a WAIT that gives
 up: the section "WAIT with a limit" of docs/isa-v1.md, the model's and the
@@ -2074,25 +2103,6 @@ says how it was written and what help I had with it.
 
 Claude drafted this part and the two entries in docs/decisions.md, and its
 script added them to the two files.
-
-The proofs for the WAIT with a limit. After my push of the RTL of the limit
-the formal job was red at E5_stall, as expected: the engine proof still said
-that a stalled engine keeps all its state. In one cloud session Claude redid
-that proof on my RTL and changed nothing in src/. It rewrote the statement E5
-and what the proof calls blocked, and wrote the new statement E13, two
-searches, 24 broken designs for the limit and 7 planted faults for the model
-proof. It wrote two older broken designs again for the lines that the limit
-changed, and updated the two READMEs. The program of the model proof did not
-change.
-
-The sentences that the statements follow are in the section "WAIT with a
-limit" of docs/isa-v1.md. What E13 says exactly, and the two counts it is
-proven with, are Claude's choice.
-
-Claude drafted this part and the entry in docs/decisions.md.
-
-Totals: no test was added or changed. All 149 suites pass on the branch, with
-3,727 tests, none failed.
 
 The RTL of WAIT with a limit: how it was written. I read the brief in full
 first. Then I gave the brief to another AI tool and talked the change through

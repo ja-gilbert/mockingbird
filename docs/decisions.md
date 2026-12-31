@@ -3488,9 +3488,12 @@
 ## 12-31-2026 (the proofs with the limit of a WAIT)
 
 - **The engine proof is redone on my RTL of the limit** (7faeb4d). The formal
-  job was red on this branch at E5_stall, as the entry after this one says:
-  the proof still held that a stalled engine keeps all its state. Claude
-  changed nothing in src/, and no statement fails on the RTL.
+  job was red on this branch: on the commit of the RTL at E5_stall, as the
+  entry after this one says, and after main came in at E12_fetch_cases, which
+  the tool happened to name first. Both failed for one reason. The proof still
+  held that a WAIT is blocked whenever its input is at the wrong level, and
+  that a stalled engine keeps all its state. Claude changed nothing in src/,
+  and no statement fails on the RTL.
 - **E5 now says what the section says.** A WAIT with bit 6 set is blocked only
   while X is not 0. In its stall X was not 0 and goes down by one; everything
   else holds, and in every other stall X holds too. E6 is as it was: a WAIT
