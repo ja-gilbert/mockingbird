@@ -194,8 +194,11 @@
 
     // ---- E13: "X is the most ticks it stalls".  Two counts kept by the proof:
     //      f_x0 is X as the last instruction that completed left it (0 after a
-    //      reset or a clr), by the table and not by the engine's x; f_lstalls
-    //      is the number of ticks since then on which a WAIT with LIMIT stalled.
+    //      reset or a clr).  It is f_x of that clock: what the table makes of
+    //      the registers before the edge, which for an instruction that does
+    //      not write X is x itself; it is not read from x after the edge.
+    //      f_lstalls is the number of ticks since then on which a WAIT with
+    //      LIMIT stalled.
     //      X is then f_x0 less those ticks, so there are never more than f_x0 of
     //      them, and a WAIT with LIMIT that is tried after f_x0 of them
     //      completes "whatever the input shows" -------------------------------
