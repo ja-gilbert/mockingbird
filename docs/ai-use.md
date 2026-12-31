@@ -1375,20 +1375,25 @@ request.
 Totals: 91 new Python tests and 3 chip tests. 3,339 Python, 96 unit, 156 chip
 and 107 long tests pass, and so do the benches against outside models.
 
-Later the same day, the header of programs/capture.s. While it tried the tool on
-rows of short phases, Claude found that two sentences of the header, which it
-had written on 12-27, were wrong. It measured on the model what the program does
+On 12-28, the header of programs/capture.s. While it tried the tool on rows of
+short phases, Claude found that two sentences of the header, which it had
+written on 12-27, were wrong. It measured on the model what the program does
 with phases under 5 ticks, corrected the header and wrote three tests in
 tests/test_capture.py. No instruction of the program changed. The change waited
 for its turn until 12-31. Then Claude put it on the main of that day, tried the
 new sentences at four more CLKDIVs, which is a fourth test, ran the 71
 one-change wrong versions of capture.s, which are all caught, and put that count
-into row 47 of the probe, which had an older one.
+into row 47 of the probe, which had an older one. Another session of Claude,
+which had not written this, reviewed the pull request. It found that the header
+said too much about a pulse of 2 ticks, and that one new test failed on a
+harmless change to the program, which made a count in the probe wrong by one.
+Claude corrected the sentence and the test. On 01-01, after the WAIT with a
+limit was merged, Claude put the change on that main and ran everything again.
 
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
 
-Totals: 7 new Python tests. 3,346 Python, 96 unit, 156 chip and 107 long tests
+Totals: 7 new Python tests. 3,409 Python, 108 unit, 163 chip and 118 long tests
 pass, and so do the benches against outside models.
 
 ## 12-27-2026
