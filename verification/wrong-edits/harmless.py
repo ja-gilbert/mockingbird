@@ -33,8 +33,11 @@ and the others write nothing (start).
 The memory macros are not in src/, so both chips are cut open there: what a
 macro puts out is an input, and its pins are outputs that have to be the same
 like those of the chip. seen() says when a macro looks at a pin. Two macros
-with the same words that get the same pins put out the same words. Needs
-yosys, which brings the solver ABC.
+with the same words that get the same pins put out the same words.
+
+An edited chip that can read or write past the end of an array is not proven:
+Yosys's circuit does not show it, see outside() in run_edits.py. Needs yosys,
+which brings the solver ABC.
 """
 import argparse
 import csv
@@ -52,10 +55,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "netlist"))
 import prove as netlist             # noqa: E402  from Verilog to AND gates
-from run_edits import EDITS, REPO, SRC                                                  # noqa: E402
+from run_edits import EDITS, READ, REPO, SRC, outside          # noqa: E402
 
 FRAME = re.compile(r"host\.(cnt|sck_d|latch|cmd_valid|sh_in|sh_out|eng|accept_push|accept_pop)\b")     # for unused()
-SCRIPT = netlist.RTL.replace("memory_map", "opt_expr -fine\nopt_dff t:$dlatch\nmemory_map")      # opens a latch that never shuts
+# opt_dff opens a latch that never shuts. -mem2reg has made the registers already, so there is no memory to map.
+SCRIPT = netlist.RTL.replace("read_verilog", READ).replace("memory_map", "opt_expr -fine\nopt_dff t:$dlatch")
 MEMORY = re.compile(r"\.(ff_mem|m\d+)\[")               # the registers without a reset: engine 0's program copy and FIFO bytes
 REST = {"rst_n": 1, "ui_in[5]": 1, "ui_in[6]": 0}       # CS and SCK are inputs 5 and 6
 
@@ -274,7 +278,8 @@ def check(i):
         text = (src / e["file"]).read_text()
         (src / e["file"]).write_text(text[:e["start"]] + e["new"] + text[e["end"]:])
         try:
-            return i, prove(original(), graph(src, folder), folder)
+            wrong = outside([src / f for f in SRC])
+            return i, [wrong] if wrong else prove(original(), graph(src, folder), folder)
         except netlist.NotProven as reason:
             return i, [" ".join(str(reason).split())[:160]]
 

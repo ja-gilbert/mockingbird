@@ -41,6 +41,7 @@ TOP = {"engine.v": "engine", "fifo8.v": "fifo8", "host_port.v": "host_port",
 EDITS = {e["id"]: e for e in json.loads((HERE / "edits.json").read_text())}
 EDITS["NONE"] = dict(id="NONE", file="project.v", line=0, op="NONE", desc="no edit", start=0, end=0, old="", new="")
 MACRO = "RM_IHPSG13_1P_256x16_c2_bm_bist"
+READ = "read_verilog -mem2reg"          # a register for each word of an array: see outside()
 FAIL = re.compile(r"\b(test\w*\.[\w./=\-]+) (failed|errored)\b")
 SUMMARY = re.compile(r"\*\* TESTS=(\d+) PASS=(\d+) FAIL=(\d+) SKIP=(\d+)")
 STEP = re.compile(r"\brunning test\w*\.|\btest\w*\.[\w./=\-]+ passed\b")
@@ -83,6 +84,7 @@ def run_stage(copy, args, build, limit, quiet):
     shutil.rmtree(folder, ignore_errors=True)
     p = subprocess.Popen(["make"] + args + ["FST=-none", f"SIM_BUILD={folder}", "COCOTB_RESULTS_FILE=results_edit.xml"], cwd=copy / "test",
                          env={**os.environ, "PWD": str(copy / "test")},                     # the Makefile goes by PWD
+                         stdin=subprocess.DEVNULL,      # or a $stop in IHP's model waits for someone to type
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                          start_new_session=True, preexec_fn=_limit)
 
@@ -120,6 +122,24 @@ def run_stage(copy, args, build, limit, quiet):
     return res, test, round(time.time() - t0, 1)
 
 
+def outside(files):
+    """What Yosys says if a chip in some state reads or writes past the end of an array, '' if none can.
+
+    In Verilog such a read gives x and such a write does nothing. Yosys drops the address bits that an array has no
+    use for, so in its circuit the address starts again at the first word, and no proof on that circuit sees the
+    difference. array_ends.v asks for every address that is not fixed, with any contents of the flip-flops.
+    -nomem2reg, because `read_verilog` would drop the bits of some arrays by itself. At a fixed address, such as one
+    in a loop, READ is right, so the proofs read the files that way."""
+    script = (f"read_verilog -nomem2reg {' '.join(map(str, files))}; hierarchy -top {TOP['project.v']}; proc; flatten; "
+              f"expose -evert t:{MACRO}; memory_collect; select -assert-min 1 t:$mem_v2; "
+              f"techmap -max_iter 1 -map {HERE / 'array_ends.v'} t:$mem_v2; select -assert-min 1 t:$assert; "
+              "memory_map; delete t:$*dff*; opt_clean; sat -verify -prove-asserts -timeout 400")
+    p = subprocess.run(["yosys", "-p", script], capture_output=True, text=True)
+    if p.returncode == 0 and "SAT proof finished - no model found: SUCCESS!" in p.stdout:
+        return ""
+    return "an address can leave its array" if "proof did fail" in p.stdout + p.stderr else (p.stderr.strip() or "no result")[-160:]
+
+
 def prove_equal(edit, copy):
     """Proof that the edited design is the same circuit as the original, with Yosys.
 
@@ -127,7 +147,8 @@ def prove_equal(edit, copy):
     put side by side on the same inputs, and a SAT solver shows that no input and no state makes any output
     or any flip-flop's next value differ. First the edited file alone, then the whole chip. A bit that only
     the edit leaves undefined is a difference: synthesis may make a 0 or a 1 of it. The memory macros leave
-    both designs: what they put out is a free input, and each of their input pins an output."""
+    both designs: what they put out is a free input, and each of their input pins an output. An edited chip that
+    can leave an array is never proven: see outside()."""
     if edit["op"] == "EDGE":  # the proof compares flip-flop inputs and does not look at the clock edge
         return "not proven", "a clock edge changed: this proof cannot judge it"
     note = ""
@@ -137,14 +158,17 @@ def prove_equal(edit, copy):
                 continue
             # simplemap: `check` then looks for a loop bit by bit, and a wire whose bits depend on its own higher bits
             # is none. For the whole chip it would make the proof many times slower.
-            top, prep, limit = TOP[edit["file"]], "memory_map; opt_clean; simplemap; opt_clean; ", 120
+            top, prep, limit = TOP[edit["file"]], "opt_clean; simplemap; opt_clean; ", 120
             gold, gate = [REPO / "src" / edit["file"]], [copy / "src" / edit["file"]]
         else:
-            top, prep, limit = TOP["project.v"], f"flatten; expose -evert t:{MACRO}; memory_map; opt_clean; ", 600
+            # The two sides are matched by name, and a register in an array has more than one: jmppin[3] of the chip is
+            # jmppin in engine 3. opt_clean -purge keeps one, that with the most attributes, so the chip's get three.
+            top, limit = TOP["project.v"], 600
+            prep = f"setattr -set a 1 -set b 1 -set c 1 {top}/w:*; flatten; expose -evert t:{MACRO}; opt_clean -purge; "
             gold, gate = [REPO / "src" / f for f in SRC], [copy / "src" / f for f in SRC]
         prep = f"hierarchy -top {top}; proc; {prep}check; expose -evert-dff -dff; "
-        script = (f"read_verilog {' '.join(map(str, gold))}; {prep} rename {top} gold; design -stash gold;\n"
-                  f"read_verilog {' '.join(map(str, gate))}; {prep} rename {top} gate; design -stash gate;\n"
+        script = (f"{READ} {' '.join(map(str, gold))}; {prep} rename {top} gold; design -stash gold;\n"
+                  f"{READ} {' '.join(map(str, gate))}; {prep} rename {top} gate; design -stash gate;\n"
                   "design -copy-from gold -as gold gold; design -copy-from gate -as gate gate;\n"
                   "miter -equiv -flatten -make_outputs gold gate m; hierarchy -top m;\n"
                   # -keepdc: opt must not choose a value for an undefined bit, -enable_undef: nor may the solver
@@ -159,7 +183,8 @@ def prove_equal(edit, copy):
         if "logic loop" in out:   # a wire defined by itself: the proof would hold for the wrong reason
             return "not proven", "the edit makes a combinational loop"
         if p.returncode == 0 and "SAT proof finished - no model found: SUCCESS!" in out:
-            return f"proven equal ({'the edited file alone' if level == 'module' else 'whole chip'})", ""
+            note = outside([copy / "src" / f for f in SRC])
+            return ("not proven", note) if note else (f"proven equal ({'the edited file alone' if level == 'module' else 'whole chip'})", "")
         errors = [l for l in out.splitlines() if "ERROR" in l]
         note = ("a state and input exist where an output or a flip-flop's next value differs"
                 if "model found: FAIL!" in out or "proof did fail" in out
