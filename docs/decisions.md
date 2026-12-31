@@ -3300,11 +3300,13 @@
   of Claude's into this branch it reported my own RTL commits. It now
   compares with the branch the pull request goes into. Nothing changes
   for a pull request into main.
-- **Still not checked.** The netlist of my hardening run of 977b68f:
-  Claude's session cannot fetch it, so the netlist job on GitHub is the
-  first to prove it. The changed netlist proof on a netlist without
-  macros. That a macro on the chip does what IHP's model says. The wrong
-  edits on this RTL.
+- **On GitHub, after the push of the proofs.** The netlist job proved the
+  netlist of my hardening run of 977b68f, which Claude's session cannot
+  fetch: the same 2,459 flip-flops and the same gate counts as the scratch
+  netlist. The changed proof passed again on the netlist of 576908e, which
+  has no macro. The formal job passed, and all 146 suites.
+- **Still not checked.** That a macro on the chip does what IHP's model
+  says. The wrong edits on this RTL.
 
 ## 12-30-2026 (the memory change after its second push: layout, what is owed)
 

@@ -16,11 +16,13 @@ record.
 |---|---|---|---|---|---|
 | run 52049223986 | main at 9e1dfc7, without the CRC instruction | 5,706 | 63,780 | 46,529 | equal |
 | run 52228045531 | 576908e, with the CRC instruction | 5,834 | 68,127 | 47,442 | equal |
-| a scratch layout, not a run on GitHub | isa/sram at 977b68f, with the four memory macros | 2,459 | 50,788 | 25,872 | equal, with the macros taken out of both |
+| run 52847391623 | isa/sram at 977b68f, with the four memory macros | 2,459 | 50,788 | 25,872 | equal, with the macros taken out of both |
 
-The third row is the netlist that the same flow made of 977b68f on a cloud
-machine, to write and try the proof with macros. The row that counts is
-the one of the hardening run of the commit, which the workflow adds.
+The third row is the hardening run of 977b68f, proven by the netlist job
+on GitHub (2026-12-30). The proof with macros was written and tried on a
+scratch netlist that the same flow made of 977b68f on a cloud machine. It
+has the same counts. The changed proof also passed again there on the
+second row's netlist, which has no macro.
 
 A proof takes a minute or two. From the first clock with rst_n low on, the
 netlist does what src/ does, at every clock and for ever. That holds for
@@ -50,7 +52,7 @@ AND gates and inverters.
 **Pairs.** Synthesis kept the names of most registers, so a flip-flop of
 the netlist has the name of a register in src/. A few have none. Some are
 second copies that synthesis made to share a load: the engine number in the
-host port, and in the scratch netlist of 977b68f five bits of engine 0's
+host port, and in the netlist of 977b68f five bits of engine 0's
 PC. Others are flip-flops whose net got another name: there, the two high
 bits of each engine's LAST. The program finds out by itself which register
 such a flip-flop behaves like. It tries random contents until one register
