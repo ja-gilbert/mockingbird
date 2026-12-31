@@ -1972,6 +1972,33 @@ Claude drafted this entry and the one in docs/decisions.md.
 Totals: two chip tests added, none changed. All 146 suites pass on the branch,
 with 3,638 tests, none failed.
 
+Also on 12-31, the host driver, after the first findings of the second reviewer.
+Late on 12-30 I asked Codex to review pull request 46, the memory change. It
+reported two faults. A cloud session of Claude read them, compared each with
+docs/isa-v1.md and ran each against the model of the bridge. Both are real, and
+both are in mockingbird/host.py, which Claude Code wrote and which the pull
+request did not change. Claude drafted a reply to each finding. I read the two
+and had Claude post them under my account; each ends with a line that says
+Claude Code made it. Then I merged the pull request.
+
+The same session wrote the repair: the change to mockingbird/host.py, four tests
+in tests/test_host.py, the page docs/host-driver.md as it is now, and the new ID
+byte in the examples of docs/arty-brief.md. It ran fourteen wrong versions of
+the repaired driver against the tests. Codex wrote none of this. Its part is the
+two findings, and without them the two faults would have waited for the first
+program with a 32-bit CRC and the first read-back on the board.
+
+Another session of Claude reviewed the pull request once, starting from the
+specification and not from the change. It found a sentence in docs/decisions.md
+that said too much about the brief, and two wrong drivers that the tests let
+pass. The first session repaired both. What the entry in docs/decisions.md says
+now is the state after that.
+
+Claude drafted this entry and the one in docs/decisions.md.
+
+Totals: 4 tests added, none changed. All 146 suites pass: 3,642 tests passed,
+none failed, on main with pull requests 53 and 58 in it.
+
 ## 12-30-2026
 
 Part 2 of the memory change: what Claude wrote before the RTL. The cloud
