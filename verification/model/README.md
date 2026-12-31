@@ -49,7 +49,7 @@ true of a chip whose macros do what IHP's model does.
 | `always` | what the other parts take for granted is true after a reset and stays true. With the macros: while an engine runs, its macro puts out the word at PC; and in the one clock in which a word read back is on its way, the host port neither gives a command nor loads a reply | 2 |
 | `clear` | CLR leaves the same engine, and the address an engine gives its memory is the PC of the next clock | 5 |
 | `ticks` | the divider, the delay counter and STALLED: an engine executes the same word on the same clocks, from the macro or from the copy | 50 |
-| `instructions` | each instruction does the same, for all 4,096 pairs of opcode and arg, any delay field, any LAST and any registers, pins and FIFOs | 34,192 |
+| `instructions` | each instruction does the same, for all 4,096 pairs of opcode and arg, any delay field, any LAST and any registers, pins and FIFOs, whether it completes or stalls; a WAIT with LIMIT that stalls leaves X one less in both | 34,448 |
 | `commands` | each of the eight host commands does the same, PEEK and the second register bank among them, for every engine, config register and value | 195 |
 | `links` | the links between engines move the same bytes, for every setting of LINK and every fill of the FIFOs | 11,305 |
 | `clock` | one clock of the whole chip: pins, synchronizer, FIFOs and links together | 1,313 |
@@ -58,10 +58,19 @@ true of a chip whose macros do what IHP's model does.
 | `host` | the model's class `Host`, which most Python tests use: in every frame, of any length from the fastest that the spec allows to 2^24 clocks, it asks for the status byte and gives its command at the clocks at which the chip does. Its bytes go in and come out in order, however many wait | 16 |
 | `chips` | a `Chip` with one, two or three engines, which most Python tests use, is one with four of which the others are never started; and `clock(n)` is n clocks | 4,280 |
 
-All parts pass on isa/sram at 977b68f (2026-12-30), the RTL with the memory
-macros, as they did on isa/crc at 576908e (2026-12-28). No difference
-between the model and src/ was found. A run takes about 8 minutes on four
-cores.
+All parts pass on isa/wait at 7faeb4d (2026-12-31), the RTL with the limit
+of a WAIT (docs/isa-v1.md, "WAIT with a limit"), as they did on isa/sram at
+977b68f (2026-12-30), with the memory macros, and on isa/crc at 576908e
+(2026-12-28). No difference between the model and src/ was found. A run
+takes about 8 minutes on four cores.
+
+prove.py is the same file as on 977b68f. The limit is a change to
+`Engine._exec()` and to src/engine.v, and `instructions` runs the one
+against the other for every word. It always compared every register after
+an instruction that stalls, X among them. Until the limit both sides left X
+alone there. Now both count it down. Each of the 128 WAIT words with bit 6
+set has two cases more than before, 256 in all: with the input at the wrong
+level, the paths on which X is 0 are apart from those on which it is not.
 
 A case is one path through the model's Python code with everything else
 unknown, so one case stands for a very large number of runs. The case "a
@@ -202,13 +211,14 @@ model or of the RTL, and the parts that look at it run. One has to fail.
 
 | Set | Real faults | Noticed | Edits that change nothing | Pass, as they must |
 |---|---|---|---|---|
-| in model.py and isa.py | 126 | 126 | 1 | 1 |
-| in src/engine.v | 87 | 87 | 3 | 3 |
+| in model.py and isa.py | 133 | 133 | 1 | 1 |
+| in src/engine.v | 111 | 111 | 3 | 3 |
 | in src/project.v | 63 | 63 | 0 | 0 |
 | in src/fifo8.v | 17 | 17 | 1 | 1 |
 
 The faults of the RTL are the broken designs of verification/formal and
-ten more. Those of src/host_port.v belong to host.sby and are not in this
+ten more. Seven of the model's and 24 of the engine's are faults of the
+limit of a WAIT. Those of src/host_port.v belong to host.sby and are not in this
 table. Its reset is in this proof, though. On the RTL of 576908e, before
 the macros, twelve wrong edits delete or swap one of its reset values.
 `make` in test/ catches the four that a host can see. The other eight show
