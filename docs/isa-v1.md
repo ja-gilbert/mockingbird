@@ -16,9 +16,9 @@ page grows into the full version 1 spec later.
 
 The host frame format is unchanged. Two instructions are new: CRC and JMPF.
 
-Host command 5 is PEEK, see "Reading the program memory back", and 6 is
-CFG2, see "CRC of 32 bits". 7 stays reserved and is ignored. Every frame but
-a PEEK frame still returns ID, status and rx_head.
+Host command 5 is PEEK, see "Reading the program memory back", 6 is CFG2,
+see "CRC of 32 bits", and 7 is MEM, see "Frame memory". Every frame but a
+PEEK frame and a MEM frame still returns ID, status and rx_head.
 
 ## Config registers
 
@@ -516,7 +516,7 @@ in flip-flops, up to the tag chip-v1.
 
 - **A host tells the two chips apart by it,** and their FPGA builds too.
   With 0x4D it has 64 words, a 16-bit CRC and no host command 6. With 0x6D
-  it has what the sections of 2026-12-29, 2026-12-30 and 2026-12-31 describe.
+  it has what the sections dated 2026-12-29 and later describe.
 - **Only bit 5 differs.** Bit 7 stays 0, so MISO is low in the first bit of
   a frame, and the byte has as many changes of level as before, which the
   test of MISO's timing counts on. A host that reads the byte one bit early
@@ -643,3 +643,172 @@ stay ignored.
   repository's branches.
 - **Assembler.** `WAIT PIN name, pol, LIMIT`. Without the third word it
   assembles as before, with bit 6 = 0. `isa.WAIT_LIMIT` is the bit.
+
+## Frame memory
+
+Added 2026-12-31 (docs/decisions.md). The chip has one memory more: 8,192
+bytes in one macro of the process, `RM_IHPSG13_1P_4096x16_c3_bm_bist`,
+beside the four engines. It is a queue of bytes with a write pointer and a
+read pointer. The host fills it and one engine's TX FIFO is fed from it, or
+one engine's RX FIFO is emptied into it and the host reads it later, so a
+frame far longer than a FIFO goes out or comes in with no host frame in
+between. Host command 7, MEM, is the way to all of it, and one MEM frame
+returns an engine's program counter. No instruction is new and
+src/engine.v does not change: a program uses PULL and PUSH as before.
+
+| Name | Bits | Meaning |
+|---|---|---|
+| WP | 13 | the address the next byte is written at |
+| RP | 13 | the address of the next byte to leave |
+| BEGIN, END | 13 each | the loop of REPEAT: its first and its last byte |
+| ROUTE | 2:0 RECORD (2 EN, 1:0 SRC), 6:4 FEED (6 EN, 5:4 DST), 8 REPEAT | which RX FIFO is emptied into the memory, which TX FIFO is fed from it |
+| head | 8 and a flag | the byte at RP, read out of the macro ahead of its use |
+
+- **The bytes** have the addresses 0 to 8191, and WP + 1 and RP + 1 go from
+  8191 to 0. Like the program memory, the bytes are not reset, and one that
+  was never written is undefined.
+- **Empty and full.** The memory is empty when RP = WP. It is full when
+  WP + 1 = RP, so it holds 8,191 bytes at a time. Every pair of pointers is
+  a legal state: the memory holds the bytes from RP up to WP - 1.
+- **A byte is written** at WP, and WP + 1 follows at the same edge. Nothing
+  is ever written to a full memory.
+- **A byte is taken** from the head, never from the macro itself. At that
+  edge the head becomes empty and RP moves on: to RP + 1, or to BEGIN when
+  REPEAT is 1 and RP was equal to END.
+- **Reading ahead.** At a clock edge at which no byte is written, the head
+  is empty, no read is under way and RP is not WP, the macro reads the byte
+  at RP: a read is under way. At the next edge that byte is in the head, and
+  it stays there until it is taken. All four conditions are as they stand
+  before the edge. The macro has one port, which is why a write goes first.
+- **So a byte needs three edges.** A byte written to an empty memory at
+  edge t is read at t + 1, is in the head at t + 2 and can be taken at
+  t + 3 at the earliest. After a byte is taken at edge t, the next one can
+  be taken at t + 3 at the earliest, and one edge later for each edge from
+  t + 1 on at which a byte is written before the macro has read. A byte
+  that is written at the edge after the read, or later, costs nothing.
+- **REPEAT.** With REPEAT = 1, the byte at END is followed by the byte at
+  BEGIN, so the bytes from BEGIN to END leave again and again. RP = WP
+  still means empty: for a loop that never ends, WP lies outside it. The
+  rule looks only at the address of the byte that is taken, so an RP
+  outside the loop runs on by + 1 until it comes to END.
+
+### The MEM frame
+
+`[23:21] 7 | [20:19] eng | [18:16] reg | [15:0] data`. The reg field says
+what the frame does at its command edge and what its reply carries.
+
+| reg | Name | At the command edge | Reply, bits 15:8 and 7:0 |
+|---|---|---|---|
+| 0 | PUT | if accepted: `data[7:0]` is written | MSTAT, head byte |
+| 1 | GET | if accepted: the head byte is taken | MSTAT, head byte |
+| 2 | WP | if `data[15]` = 1: `WP <= data[12:0]` | `{3'b000, WP}` |
+| 3 | RP | if `data[15]` = 1: `RP <= data[12:0]` | `{3'b000, RP}` |
+| 4 | BEGIN | `BEGIN <= data[12:0]` | MSTAT, head byte |
+| 5 | END | `END <= data[12:0]` | MSTAT, head byte |
+| 6 | ROUTE | `ROUTE <= data`, the seven bits it has | MSTAT, head byte |
+| 7 | PC | nothing | status of engine eng, PC of engine eng |
+
+- **MSTAT** is a byte: bit 0 VALID, bit 1 FULL, bits 7:2 zero. VALID is 1
+  when the head holds a byte and FEED is off. FULL is 1 when the memory is
+  full or RECORD is on. The head byte of a reply reads 0 whenever VALID is
+  0, as rx_head does.
+- **The reply** is taken where every reply is taken, at edge 3 of the 8th
+  bit ("Host port timing"), and shows the memory as it stands after edge 2.
+  The first byte is the ID as always.
+- **PUT and GET are accepted or refused at that latch,** as PUSH and POP
+  are: a PUT is carried out only if FULL was 0 in its reply, a GET only if
+  VALID was 1. So FULL = 0 in the reply of a PUT frame means that byte was
+  written, and VALID = 1 in the reply of a GET frame means the head byte of
+  the reply is exactly the byte that was taken. This is exact because
+  ROUTE changes only through a MEM frame: while RECORD is off only the host
+  writes, and while FEED is off only the host takes.
+- **A pointer is read without writing it.** A WP or RP frame with
+  `data[15]` = 0 changes nothing, and its reply is the pointer. With
+  `data[15]` = 1 the reply is still the pointer as it was at the latch.
+  `data[14:13]` are ignored. The reply is the 13 bits of the register:
+  an RP read while a byte is in the head is the address of that byte.
+- **A write to WP or RP empties the head** and drops a read that is under
+  way, at the command edge, whatever the value. The byte at the new RP is
+  then read by the rule of "Reading ahead", so it is in the head two edges
+  after the command edge if nothing is written at the first of them.
+- **A pointer write wins.** If a byte is written at the command edge of a
+  WP write, the byte goes to the old WP and WP is the host's value. If a
+  byte is taken at the command edge of an RP write, the byte is taken and
+  RP is the host's value.
+- **BEGIN, END and ROUTE** are written at any time and take effect at the
+  command edge. What is decided at that edge still uses the old value.
+  `data[15:13]` of BEGIN and END and the bits of ROUTE that the table does
+  not name are ignored.
+- **eng** is used by the PC frame only, and data by neither GET nor PC.
+  PUT ignores `data[15:8]`.
+- **A frame cut off** before its 24th bit does nothing, and from its 8th
+  bit on it has returned its reply, like every frame.
+- **No other host command** changes the memory, its pointers, BEGIN, END
+  or ROUTE.
+
+### RECORD and FEED
+
+- **RECORD.** While RECORD EN = 1, at every clock edge: if the RX FIFO of
+  engine SRC is not empty and the memory is not full, one byte moves from
+  the head of that RX FIFO into the memory. It is written as every byte is,
+  at WP.
+- **FEED.** While FEED EN = 1, at every clock edge: if the head holds a
+  byte and the TX FIFO of engine DST is not full, the head byte is taken
+  and goes into that TX FIFO.
+- **Like a link.** Both decide on the flags as they stand before the edge,
+  so a byte an engine pushes at one edge is recorded at the next, and a
+  byte fed at one edge can be pulled at the next. RUN plays no part. SRC
+  and DST may be the same engine. Engine CLR empties that engine's FIFOs
+  and changes nothing in the memory, its pointers or ROUTE; a byte that is
+  fed at the edge of the destination's CLR is lost with the rest of that
+  TX FIFO, and the byte at the head of the source's RX FIFO is still
+  recorded at the edge of the source's CLR.
+- **The host is refused on those two FIFOs,** as on a linked one ("Host
+  port and status byte on a linked FIFO"): while RECORD names an engine,
+  its RX_VALID reads 0 and rx_head reads 0; while FEED names an engine,
+  its TX_FULL reads 1. The other status bits show the real FIFO state.
+  RECORD names engine SRC, and FEED engine DST, only while its EN is 1.
+- **The host is refused at the memory's two ends as well:** while RECORD
+  is on, FULL reads 1 and no PUT is accepted; while FEED is on, VALID
+  reads 0 and no GET is accepted. Pointers, BEGIN, END and ROUTE stay
+  open to the host.
+- **A link goes first.** While an enabled LINK names the RX FIFO of engine
+  SRC, RECORD moves nothing: the link has that FIFO. While the LINK of
+  engine DST itself is enabled, FEED moves nothing: the link has that TX
+  FIFO. The status bits of the rule before this one read the same either
+  way.
+- **Frames.** The memory carries bytes only. Where a frame ends is the
+  host's business: it reads WP before and after, or the program sends a
+  count.
+
+### The program counter
+
+- **The PC frame** is a MEM frame with reg = 7. Its reply is the status
+  byte of engine eng, as in every frame, and after it the engine's PC in
+  place of rx_head. Both are taken where every reply is taken, so the PC
+  is the one after edge 2 of the 8th bit: an instruction that completes at
+  edge 2 has moved it, and one that completes at edge 3 has not. The frame
+  changes nothing, and the accept flags of its latch are not used.
+- **PC** is the address of the word the engine executes next. It moves on
+  at the edge that completes an instruction, so while the delay of an
+  instruction runs it is already the address after it; while an
+  instruction stalls it is the address of that instruction.
+
+### Reset, and what else stays as it was
+
+- **Reset** makes WP, RP, BEGIN, END and ROUTE 0 and empties the head; a
+  read that is under way is dropped. The bytes are not reset. A byte that
+  is written at the first edge with rst_n low, by a PUT or from an RX
+  FIFO, is still written at the old WP, as a PROG word is ("Reset").
+- **One sentence of "Sentences made exact", amended.** "So are the fields
+  that a command does not use: reg outside CFG and CFG2" now reads: reg
+  outside CFG, CFG2 and MEM.
+- **The ID byte stays 0x6D.** A host that has to know whether the memory
+  is there writes RP with 0x8000 + n and reads it back: a chip without the
+  memory ignores command 7 and returns status and rx_head.
+- **Engine 0 in fallback** and every program are as before. The assembler
+  has no word for the memory: ROUTE says something about the host's use of
+  a program, not about the program.
+- **Speed.** The memory gives a byte every third clock and takes one every
+  clock. A program that pulls faster than that stalls or, with NOBLOCK,
+  gets X.

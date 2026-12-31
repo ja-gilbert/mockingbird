@@ -58,6 +58,7 @@ class Engine:
         self.poly = 0                     # POLYH and POLY, 32 bits: the CRC polynomial, bit-reversed
         self.link = 0                     # LINK register: bit 2 enable, bits 1:0 source engine
         self.index, self.peers = 0, [self]  # set by Chip: this engine's number, all engines
+        self.memory = None                # set by Chip: the frame memory, which can close a FIFO to the host
         self.tx, self.rx = deque(), deque()
         self.clr()
 
@@ -131,20 +132,28 @@ class Engine:
         """Some engine's LINK names this RX FIFO, so it is closed to the host."""
         return any(p.link & isa.LINK_EN and (p.link & 3) == self.index for p in self.peers)
 
+    def tx_fed(self):
+        """FEED of the frame memory names this engine, so its TX FIFO is closed to the host."""
+        return self.memory is not None and self.memory.feeds(self)
+
+    def rx_recorded(self):
+        """RECORD of the frame memory names this engine, so its RX FIFO is closed to the host."""
+        return self.memory is not None and self.memory.records(self)
+
     def push(self, byte):
         """Host PUSH. Returns the acceptance the status byte would have reported."""
-        if self.tx_linked() or len(self.tx) >= isa.FIFO_DEPTH:
+        if self.tx_linked() or self.tx_fed() or len(self.tx) >= isa.FIFO_DEPTH:
             return False
         self.tx.append(byte & M8)
         return True
 
     def pop(self):
         """Host POP. None when RX is empty or linked (the pop is then ignored)."""
-        return self.rx.popleft() if self.rx and not self.rx_linked() else None
+        return self.rx.popleft() if self.rx and not self.rx_linked() and not self.rx_recorded() else None
 
     def status(self):
-        return ((bool(self.rx) and not self.rx_linked() and isa.ST_RX_VALID)
-                | ((len(self.tx) >= isa.FIFO_DEPTH or self.tx_linked()) and isa.ST_TX_FULL)
+        return ((bool(self.rx) and not self.rx_linked() and not self.rx_recorded() and isa.ST_RX_VALID)
+                | ((len(self.tx) >= isa.FIFO_DEPTH or self.tx_linked() or self.tx_fed()) and isa.ST_TX_FULL)
                 | (self.run and isa.ST_RUNNING)
                 | (self.stalled and isa.ST_STALLED)
                 | ((not self.tx) and isa.ST_TX_EMPTY)
@@ -279,12 +288,153 @@ class Engine:
         return True
 
 
+class Memory:
+    """The frame memory of docs/isa-v1.md, "Frame memory": 8,192 bytes with a
+    write pointer and a read pointer, one for the chip. clock() is its part of
+    one clock edge, called by Chip.clock(). The host's side is command(), the
+    effect of one MEM frame at its command edge, and reply(), what the port
+    latches for it; put(), get() and the others are command() by name."""
+
+    def __init__(self, engines):
+        self.engines = engines
+        self.mem = [0] * isa.MEM_BYTES  # not reset; the model starts them at 0 where the chip's are undefined
+        self.reset()
+
+    def reset(self):
+        """Chip reset: everything but the bytes."""
+        self.wp = self.rp = self.begin = self.end = self.route = 0
+        self.head = None                # the byte at RP, read ahead; None while the head is empty
+        self.reading = None             # the byte of a read that is under way
+        self._read_now = False          # the read began at the last edge: a host write at that edge goes first
+
+    # ---- what ROUTE says
+    def _src(self):
+        e = self.route & 3
+        return self.engines[e] if self.route & isa.ROUTE_RECORD and e < len(self.engines) else None
+
+    def _dst(self):
+        e = (self.route >> 4) & 3
+        return self.engines[e] if self.route & isa.ROUTE_FEED and e < len(self.engines) else None
+
+    def records(self, engine):
+        return self._src() is engine
+
+    def feeds(self, engine):
+        return self._dst() is engine
+
+    # ---- state
+    def level(self):
+        """The bytes it holds: from RP up to WP - 1."""
+        return (self.wp - self.rp) % isa.MEM_BYTES
+
+    def full(self):
+        return (self.wp + 1) % isa.MEM_BYTES == self.rp
+
+    def mstat(self):
+        return ((self.head is not None and not self.route & isa.ROUTE_FEED and isa.MS_VALID)
+                | ((self.full() or bool(self.route & isa.ROUTE_RECORD)) and isa.MS_FULL))
+
+    def head_byte(self):
+        """As a reply shows it: 0 whenever VALID is 0."""
+        return self.head if self.mstat() & isa.MS_VALID else 0
+
+    def _write(self, byte):
+        self.mem[self.wp] = byte & M8
+        self.wp = (self.wp + 1) % isa.MEM_BYTES
+
+    def _take(self):
+        byte, self.head = self.head, None
+        repeat = self.route & isa.ROUTE_REPEAT and self.rp == self.end
+        self.rp = self.begin if repeat else (self.rp + 1) % isa.MEM_BYTES
+        return byte
+
+    # ---- one clock edge
+    def plan(self):
+        """What RECORD and FEED do at this edge, from the flags as they stand
+        before it. A link goes first on either FIFO. -> (record, feed)"""
+        src, dst = self._src(), self._dst()
+        record = src is not None and bool(src.rx) and not src.rx_linked() and not self.full()
+        feed = (dst is not None and self.head is not None and len(dst.tx) < isa.FIFO_DEPTH
+                and not dst.tx_linked())
+        return record, feed
+
+    def clock(self, plan):
+        """The edge itself, after the engines have had theirs: a byte an
+        engine pushed at this edge is behind the one that is recorded, and a
+        byte that is fed lands behind a PULL of this edge."""
+        record, feed = plan
+        arrived, self.reading = self.reading, None
+        self._read_now = (not record and self.head is None and arrived is None and self.rp != self.wp)
+        if self._read_now:
+            self.reading = self.mem[self.rp]
+        if record:
+            self._write(self._src().rx.popleft())
+        if feed:
+            self._dst().tx.append(self._take())
+        if arrived is not None:
+            self.head = arrived
+
+    # ---- the host: one MEM frame
+    def reply(self, eng=0):
+        """reg -> the 16 bits the port latches for a MEM frame with that reg."""
+        both = self.mstat() << 8 | self.head_byte()
+        e = self.engines[eng]
+        return {**{reg: both for reg in range(8)}, isa.MEM["WP"]: self.wp, isa.MEM["RP"]: self.rp,
+                isa.MEM["PC"]: e.status() << 8 | e.pc}
+
+    def command(self, reg, data=0, accepted=None):
+        """The frame's effect at its command edge. Call it after Chip.clock()
+        for that edge, as for every host command: what was decided at the edge
+        saw the memory as it was before. accepted: what the latch said for a
+        PUT or a GET; None takes the state as it stands now.
+        -> PUT: whether the byte was written; GET: the byte, or None."""
+        data &= 0xFFFF
+        if reg == isa.MEM["PUT"]:
+            if accepted is None:
+                accepted = not self.mstat() & isa.MS_FULL
+            if accepted:
+                if self._read_now:          # a write goes first: the read waits for the next edge
+                    self.reading, self._read_now = None, False
+                self._write(data)
+            return accepted
+        if reg == isa.MEM["GET"]:
+            if accepted is None:
+                accepted = bool(self.mstat() & isa.MS_VALID)
+            return self._take() if accepted else None
+        if reg in (isa.MEM["WP"], isa.MEM["RP"]):
+            if data & isa.MEM_SET:
+                if reg == isa.MEM["WP"]:
+                    self.wp = data % isa.MEM_BYTES
+                else:
+                    self.rp = data % isa.MEM_BYTES
+                self.head = self.reading = None     # the head is read afresh
+                self._read_now = False
+        elif reg == isa.MEM["BEGIN"]:
+            self.begin = data % isa.MEM_BYTES
+        elif reg == isa.MEM["END"]:
+            self.end = data % isa.MEM_BYTES
+        elif reg == isa.MEM["ROUTE"]:
+            self.route = data & isa.ROUTE_BITS
+        return None
+
+    def put(self, byte):
+        return self.command(isa.MEM["PUT"], byte)
+
+    def get(self):
+        return self.command(isa.MEM["GET"])
+
+    def set(self, name, value):
+        """WP, RP, BEGIN, END or ROUTE by name."""
+        self.command(isa.MEM[name], value | (isa.MEM_SET if name in ("WP", "RP") else 0))
+
+
 class Chip:
     def __init__(self, nengines=1):
         self.pins = Pins()
         self.engines = [Engine(self.pins) for _ in range(nengines)]
+        self.memory = Memory(self.engines)
         for i, e in enumerate(self.engines):
-            e.index, e.peers = i, self.engines
+            e.index, e.peers, e.memory = i, self.engines, self.memory
         self.trace = []  # (out, oe) after every clock
         self.peeked = 0  # the read-back register: one for the chip, 0 after reset
 
@@ -312,10 +462,12 @@ class Chip:
         for _ in range(n):
             inp = self.pins.s2
             moves = self._link_moves()  # decided on the FIFO state before this clock
+            plan = self.memory.plan()   # and so is what the frame memory records and feeds
             for e in self.engines:      # ascending order: higher engine wins a pin
                 e.clock(inp)
             for src, dst in moves:
                 dst.tx.append(src.rx.popleft())
+            self.memory.clock(plan)
             self.pins.sync()
             self.trace.append((self.pins.out, self.pins.oe))
 

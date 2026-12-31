@@ -29,6 +29,10 @@ receiver, an SPI master and an I2C master with clock stretching.
 - **Program memory.** 256 words of 16 bits for each engine, written by the
   host.
 - **FIFOs.** Sixteen bytes each way between the host and each engine.
+- **Frame memory.** A queue of 8,192 bytes in one memory macro, beside the
+  engines. The host fills it and it feeds one engine's transmit FIFO, or it
+  records one engine's receive FIFO and the host reads it later, so a frame
+  far longer than a FIFO needs no host frame while it is on the wire.
 - **Links.** An engine's transmit FIFO can be fed from the receive FIFO of any
   engine, so programs on two engines work on one stream without the host.
 - **Pin registers.** The engines share the pins. Each reads all 16 inputs
@@ -74,6 +78,8 @@ is deselected, and reset does not clear it.
 
 Each frame is 24 bits: `cmd[3] engine[2] reg[3] data[16]`. The reply is the
 ID byte `0x6D`, a status byte and the byte at the head of the RX FIFO.
+Command 5 returns a program word after the ID, and command 7, which works
+the frame memory, the memory's state or an engine's program counter.
 
 **Check the link.** Send `000000`. The reply is `6D 10 00`: the ID, a status
 of "TX FIFO empty", and no received data.

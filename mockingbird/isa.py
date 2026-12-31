@@ -56,10 +56,21 @@ SHIFT_IN_RIGHT = 2
  ST_TX_EMPTY, ST_RX_FULL, ST_RX_OVF) = [1 << i for i in range(7)]
 
 # Host port
-CMD_STATUS, CMD_PROG, CMD_CFG, CMD_PUSH, CMD_POP, CMD_PEEK, CMD_CFG2 = range(7)
+CMD_STATUS, CMD_PROG, CMD_CFG, CMD_PUSH, CMD_POP, CMD_PEEK, CMD_CFG2, CMD_MEM = range(8)
 HOST_ID = 0x6D
 HOST_CS, HOST_SCK, HOST_MOSI = 5, 6, 7  # input-space indices
 HOST_MISO = 7                           # output-space index
+
+# The frame memory: docs/isa-v1.md, "Frame memory". Host command 7 is MEM, and
+# its reg field says what the frame does.
+MEM = {"PUT": 0, "GET": 1, "WP": 2, "RP": 3, "BEGIN": 4, "END": 5, "ROUTE": 6, "PC": 7}
+MEM_BYTES = 8192        # addresses 0 to 8191; it is full with 8191 bytes in it
+MEM_SET = 0x8000        # data bit 15 of a WP or RP frame: write the pointer. Without it the frame only reads
+MS_VALID, MS_FULL = 1, 2            # MSTAT, the first byte of a MEM frame's reply
+ROUTE_RECORD = 0x004    # ROUTE bit 2: engine SRC's RX FIFO is emptied into the memory; SRC is bits 1:0
+ROUTE_FEED = 0x040      # ROUTE bit 6: engine DST's TX FIFO is fed from the memory; DST is bits 5:4
+ROUTE_REPEAT = 0x100    # ROUTE bit 8: the byte at END is followed by the byte at BEGIN
+ROUTE_BITS = 0x177      # the seven bits the register has
 
 
 def encode(op, delay, arg):
@@ -138,6 +149,15 @@ def crc_swap(crc):
 def host_frame(cmd, eng, reg, data):
     """24-bit MOSI word for one host transaction."""
     return (cmd << 21) | (eng << 19) | (reg << 16) | (data & 0xFFFF)
+
+
+def route(record=None, feed=None, repeat=False):
+    """The ROUTE value: record is the engine whose RX FIFO goes into the frame
+    memory, feed the engine whose TX FIFO is fed from it, None for neither."""
+    assert record in (None, 0, 1, 2, 3) and feed in (None, 0, 1, 2, 3)
+    return ((0 if record is None else ROUTE_RECORD | record)
+            | (0 if feed is None else ROUTE_FEED | feed << 4)
+            | (ROUTE_REPEAT if repeat else 0))
 
 
 def clkdiv_for(clock_hz, bit_rate, ticks_per_bit):

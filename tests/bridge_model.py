@@ -161,6 +161,12 @@ class BridgePort:
             ok = not st & isa.ST_TX_FULL if cmd == isa.CMD_PUSH else bool(st & isa.ST_RX_VALID)
             if cmd == isa.CMD_PEEK:                             # the read-back register in place of both bytes,
                 reply[1:] = self.chip.peeked >> 8, self.chip.peeked & 0xFF      # as it is before this frame's read
+            if cmd == isa.CMD_MEM:                              # the frame memory's state, a pointer, or status and PC
+                memory = self.chip.memory
+                word = memory.reply(eng)[reg]
+                reply[1:] = word >> 8, word & 0xFF
+                ok = (not memory.mstat() & isa.MS_FULL if reg == isa.MEM["PUT"]
+                      else bool(memory.mstat() & isa.MS_VALID) if reg == isa.MEM["GET"] else None)
 
         def apply():
             e = self.chip.engines[eng]
@@ -172,6 +178,8 @@ class BridgePort:
                 e.host_cfg2(reg, data)
             elif cmd == isa.CMD_PEEK:
                 self.chip.peek(eng)
+            elif cmd == isa.CMD_MEM:
+                self.chip.memory.command(reg, data, ok)
             elif cmd == isa.CMD_PUSH and ok:
                 e.push(data)
             elif cmd == isa.CMD_PUSH:
