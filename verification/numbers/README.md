@@ -3,7 +3,7 @@
 Written by Claude; see docs/ai-use.md.
 
 The docs say that a program has 17 words, that 92 of its 98 wrong versions
-are caught, that 1,950 wrong edits of the RTL are caught, that a tick is
+are caught, that 2,254 wrong edits of the RTL are caught, that a tick is
 111.12 us. Such a sentence is right on the day it is written. Then a program
 loses a word or a test is added, and nothing makes the sentence follow.
 
@@ -24,7 +24,7 @@ On the day it was written the script found 207 numbers and worked out 149.
 | The words of a program | docs/flexibility-probe.md: each row of the result table, and every "programs/x.s, N words"; the other docs; the headers of programs/*.s | the assembler |
 | Wrong versions made, caught and passing, for a program with a list | the probe's rows and notes; the table in verification/wrong-programs/README.md | run.py's rules and passes/x.txt |
 | Wrong versions made, for a program without a list | the probe's rows | run.py's rules; caught and passing only by their sum |
-| Wrong edits made, caught, proven and left | the 12-28 column and the sentences of verification/wrong-edits/README.md | results.csv |
+| Wrong edits made, caught, proven and left | the 12-31 column and the sentences of verification/wrong-edits/README.md | results.csv |
 | The host port's frame and byte rates | the probe | mockingbird/model.py |
 | The length of a tick beside its CLKDIV | the headers of programs/*.s | 20 ns a clock, and the program's own .cfg line |
 
@@ -88,7 +88,7 @@ The script prints this list at every run.
   a rate that is half or twice the true one passes. These nine are counted
   as not checked.
 - A size or a count in a wording the script does not read, as said above.
-- The 12-22 and 12-27 columns of verification/wrong-edits/README.md.
+- The columns of verification/wrong-edits/README.md before the last one.
 - The numbers of the proofs in verification/formal, model and netlist. Each
   needs its proof run, or the hardened netlist.
 - Area, timing and the other hardening figures in docs/info.md.
