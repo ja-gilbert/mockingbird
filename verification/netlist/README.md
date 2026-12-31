@@ -16,6 +16,11 @@ record.
 |---|---|---|---|---|---|
 | run 52049223986 | main at 9e1dfc7, without the CRC instruction | 5,706 | 63,780 | 46,529 | equal |
 | run 52228045531 | 576908e, with the CRC instruction | 5,834 | 68,127 | 47,442 | equal |
+| a scratch layout, not a run on GitHub | isa/sram at 977b68f, with the four memory macros | 2,459 | 50,788 | 25,872 | equal, with the macros taken out of both |
+
+The third row is the netlist that the same flow made of 977b68f on a cloud
+machine, to write and try the proof with macros. The row that counts is
+the one of the hardening run of the commit, which the workflow adds.
 
 A proof takes a minute or two. From the first clock with rst_n low on, the
 netlist does what src/ does, at every clock and for ever. That holds for
@@ -42,12 +47,16 @@ every hardening run that ends well, and by hand for an earlier one.
 own Verilog models of the cells on the other. It turns the logic of each into
 AND gates and inverters.
 
-**Pairs.** Synthesis kept the names of the registers, so each flip-flop of
-the netlist has the name of a register in src/. Two have none. They are
-second copies of the engine number in the host port, made to share the load,
-and the program finds out by itself which register they copy. Seven
-registers of src/ have no flip-flop, the low bits of the host port's reply.
-They are always 0, and synthesis left them out.
+**Pairs.** Synthesis kept the names of most registers, so a flip-flop of
+the netlist has the name of a register in src/. A few have none. Some are
+second copies that synthesis made to share a load: the engine number in the
+host port, and in the scratch netlist of 977b68f five bits of engine 0's
+PC. Others are flip-flops whose net got another name: there, the two high
+bits of each engine's LAST. The program finds out by itself which register
+such a flip-flop behaves like. It tries random contents until one register
+is left, because registers that only hold their value in most clocks look
+alike at first. Seven registers of src/ have no flip-flop, the low bits of
+the host port's reply. They are always 0, and synthesis left them out.
 
 **The step.** Suppose that every pair holds the same value now, and that the
 seven registers hold 0. The solver ABC proves that then all outputs are the
@@ -56,9 +65,25 @@ value and the seven are 0. It does so for all values at once. A name that is
 wrong would make this fail; it cannot make it pass.
 
 **The reset.** One clock with rst_n low gives both sides of a pair the same
-value, whatever they held before. This is where the step starts. The program
-memories and the bytes in the FIFOs have no reset. A netlist that wakes up
+value, whatever they held before. This is where the step starts. The bytes
+in the FIFOs and engine 0's copy of its first page have no reset, and
+before the macros the program memories had none. A netlist that wakes up
 with some content in them is like an RTL that woke up with the same.
+
+**The macros.** A memory macro is a black box on both sides: src/ only
+declares it (src/sram_bb.v), and the netlist only names it. Yosys takes the
+four out of both. What a macro puts out becomes an input with the same name
+on both sides, and each signal at one of its input pins becomes an output.
+So the step proves, with the chip's own outputs, that the netlist puts the
+same value on every pin of every macro as src/ does, in every clock: the
+address, the word, write and read enable, the mask, the self-test pins and
+the clock pin, which is the chip's clock. Two macros that get the same at
+their pins in every clock put out the same, if they held the same when the
+chip woke up; what a macro holds then is, as for the FIFO bytes, something
+the RTL's macro can hold too. In the reset clock the two sides get macro
+outputs of their own, so a reset value cannot lean on what a macro puts out.
+A macro that is missing, or one too many, gives other pins on the two sides
+and stops the proof.
 
 **The clock.** Every flip-flop has to hang on the input clk, through buffers
 only, and none may have a reset of its own that is ever active.
@@ -76,6 +101,12 @@ other's value, another clock, a reset, a gate with an input connected to
 nothing, a second driver on a net, a cell that is gone. All 52 were noticed,
 in the netlist of run 52049223986.
 
+With macros there are four more kinds: an input pin of a macro on another
+net, two bits of its address or of its data swapped, two of its output bits
+swapped (in one macro, or the same bit of two macros), and its clock pin or
+its self-test clock pin on another net. All 68 faults of a run on the
+scratch netlist of 977b68f were noticed, 16 of them at the macros.
+
 The last three kinds came after a review by a second Claude session. The first
 version of the proof took an input connected to nothing for 0, and so did not
 see a new OR gate with such an input behind another gate.
@@ -87,6 +118,9 @@ see a new OR gate with such an input behind another gate.
 - **That the layout is the netlist.** The hardening run compares the two
   itself (LVS).
 - **Anything before the first reset.**
+- **What a macro does.** The proof is about what the chip puts on its pins
+  and takes from it, not about the memory inside. ../model has IHP's
+  simulation model of it.
 - **That the cells do what their models say.** It takes the PDK's word for
   it. The model of the flip-flop is written out in prove.py, because Yosys
   cannot read the PDK's. The two agree in a simulation with 20,000 random

@@ -18,14 +18,16 @@ src/ byte for byte.
 | Proof | What is proven | Time |
 |---|---|---|
 | `fifo.sby prove` | src/fifo8.v behaves exactly like a 16-byte queue for every input sequence: nothing lost, nothing duplicated, order kept | 82 s |
-| `engine.sby prove` | src/engine.v does what docs/isa-v0.md and docs/isa-v1.md say for every instruction word, every state and every input; it can only wait for the three documented reasons; a delay always runs out; clr recovers it from any state | 2 s |
-| `chip.sby prove` | the whole chip with 4 engines: no FIFO is ever pushed while full or popped while empty; the host's accept flags are always right; a link never copies or loses a byte; a dropped byte always sets RX_OVF; the tick divider always ticks | 10 s |
-| `host.sby prove` | src/host_port.v from the pins: for a host that keeps the timing rules, at any phase to the core clock, every frame of 24 bits gives its command once with the bits the host sent, and the host reads the right reply on MISO | 2 s |
+| `engine.sby prove` | src/engine.v does what docs/isa-v0.md and docs/isa-v1.md say for every instruction word, every state and every input; it can only wait for the three documented reasons; a delay always runs out; clr recovers it from any state; the address it gives the program memory is always the PC of the next clock | 2 s |
+| `chip.sby prove` | the whole chip with 4 engines: no FIFO is ever pushed while full or popped while empty; the host's accept flags are always right; a link never copies or loses a byte; a dropped byte always sets RX_OVF; the tick divider always ticks; each memory macro is asked for the word at PC in every clock in which its engine runs and is written only by a PROG frame to a stopped engine; PTR, the read-back register and FALLBACK change only as the spec says | 11 s |
+| `host.sby prove` | src/host_port.v from the pins: for a host that keeps the timing rules, at any phase to the core clock, every frame of 24 bits gives its command once with the bits the host sent, and the host reads the right reply on MISO, which in a PEEK frame is the read-back register | 2 s |
 
-All four pass on isa/crc at 576908e (2026-12-28), the RTL with the CRC
-instruction. The first three were first run on 2026-12-22, before that
-instruction, and passed then too. Times are from a 4-core cloud machine
-with Yosys 0.33, SymbiYosys at tag yosys-0.33 and Yices 2.6.5.
+All four pass on isa/sram at 977b68f (2026-12-30), the RTL with the program
+memory in four macros of 256 words each, the far jump, the last word, the
+CRC of 32 bits, the read-back and engine 0's copy of its first page.
+They passed on the RTL before it too: the first three on 2026-12-22, all
+four with the CRC instruction on 2026-12-28. Times are from a 4-core cloud
+machine with Yosys 0.33, SymbiYosys at tag yosys-0.33 and Yices 2.6.5.
 
 No fault was found in the RTL. What the proofs did turn up is in "What the
 proofs turned up" below.
@@ -38,9 +40,9 @@ On Ubuntu 24.04 or WSL2:
 sh verification/formal/install-tools.sh    # about three minutes, uses sudo
 cd verification/formal
 make prove       # the four proofs; each must end in DONE (PASS, rc=0)
-make reach       # the FIFO, engine and host port situations below are reachable, 2 minutes
+make reach       # the FIFO, engine and host port situations below are reachable, 4 minutes
 make rules       # the host port with one timing rule relaxed: a wrong frame has to turn up, 40 s
-make cover       # reach, and the same for the chip, about 15 minutes
+make cover       # reach, and the same for the chip, about 12 minutes
 make broken      # the proofs on designs broken on purpose, about 12 minutes
 make pdr         # FIFO and engine again with a second proof engine, about 15 minutes
 ```
@@ -88,6 +90,15 @@ src/project.v is read with `-mem2reg`, which stores each array as separate
 registers so that `expose` can reach them; it does not change what the
 design does.
 
+**The memory macros have no model here.** src/ only declares the macro
+(src/sram_bb.v). In the chip proof a module with the same pins stands in
+its place (macro_any.v), and its output is any 16 bits, new in every clock.
+So whatever the chip proof shows, it shows for a macro that puts out
+anything at all: one that works, one that forgets, one that is dead. What
+the chip asks of a macro is stated at the macro's pins (M1 to M7 below).
+That a macro which does what IHP's simulation model does then hands the
+engine the word the host loaded is proven in ../model.
+
 ## The FIFO: nothing lost, duplicated or reordered
 
 props/fifo8_props.vh. Every input of fifo8 (push, pop, flush, wdata, and
@@ -131,7 +142,8 @@ props/engine_props.vh. Every input of the engine is free in every clock:
 the instruction word (all 65,536 values, including the reserved ones), the
 16 pins, the FIFO flags and data, tick, clr and the config inputs. The
 properties decode the instruction again from its bits, from the tables in
-docs/isa-v0.md, without using any of the engine's own decode wires.
+docs/isa-v0.md and docs/isa-v1.md, without using any of the engine's own
+decode wires.
 
 | Property | Statement |
 |---|---|
@@ -140,12 +152,13 @@ docs/isa-v0.md, without using any of the engine's own decode wires.
 | E3 | with no tick nothing changes |
 | E4 | on a tick with delay not 0: delay goes down by one and nothing else changes |
 | E5 | on a tick with delay 0 where the instruction is blocked: STALLED is 1 and nothing else changes. "Blocked" is exactly the three documented cases: WAIT with the pin at the wrong level, blocking PULL with TX empty, blocking PUSH with RX full |
-| E6 | on a tick with delay 0 where it is not blocked: the instruction completes at that edge. STALLED is 0, delay is the instruction's delay field, PC is the documented next PC (page-relative jump, or PC + 1 with wrap at 64), and X, Y, ISR, OSR and CRC are what the instruction table says, for every opcode including the reserved ones (no change). For the CRC instruction that is the load or the one-bit step of docs/isa-v1.md, "CRC register", with any value on poly; MOV reads either byte of the register |
+| E6 | on a tick with delay 0 where it is not blocked: the instruction completes at that edge. STALLED is 0, delay is the instruction's delay field, PC is the documented next PC (the target of a taken jump, which is in the same 32-word page for JMP and anywhere in the 256 words for the far jump JMPF; else word 0 after word LAST; else PC + 1, with word 0 after word 255), and X, Y, ISR, OSR and CRC are what the instruction table says, for every opcode including the reserved ones (no change). JMPF takes its condition from bits 11:9 and has no delay. For the CRC instruction that is the load, the swap of the two halves or the one-bit step of docs/isa-v1.md, "CRC register" and "CRC of 32 bits", with any 32 bits on poly; MOV reads either of the two low bytes of the register |
 | E7 | the engine is never more than 15 ticks away from trying an instruction (with a helper: ticks spent in delay plus delay left is at most 15) |
 | E8 | tx_pop, rx_push and rx_drop are given exactly when a PULL or PUSH completes; never a pop of an empty FIFO, never a push into a full one, never push and drop together, never a drop from a blocking PUSH; the byte pushed is ISR |
 | E9 | the pin write strobes and data of OUT and SETP are exactly the documented ones, for out and oe |
 | E10 | no strobe of any kind unless an instruction completes in that clock (none in the clock of a clr, none while stalled, none in a delay) |
 | E11 | a byte popped from the TX FIFO is the byte that lands in OSR |
+| E12 | `fetch`, the address the engine gives the program memory for the coming edge, is the value PC has after that edge: 0 in a reset clock, START in the clock of a clr, the next PC when an instruction completes, PC in every other clock |
 
 Why this is "never stuck". An engine that has a tick can be in only three
 situations: paying a delay (E4, at most 15 ticks, E7), completing an
@@ -164,8 +177,9 @@ below).
 ## The chip: every handoff of a byte
 
 props/chip_props.vh. The whole of src/project.v with host_port, fifo8 and
-engine, 4 engines. ui_in and uio_in are free in every clock: any SCK, CS
-and MOSI waveform, however badly timed, and any pin levels. Every property
+engine, 4 engines, and the stand-in for the four macros. ui_in and uio_in
+are free in every clock: any SCK, CS and MOSI waveform, however badly
+timed, and any pin levels. So is the output of every macro. Every property
 is proven for each of the four engines.
 
 Frame decoding:
@@ -237,6 +251,35 @@ Host control and the tick divider:
 | D4 | in every case: counted from the last tick, start, CLR or CLKDIV write, a running engine never waits more than 65,535 clocks, so its next tick comes within 65,536 (with a helper: time waited plus time still to go is at most 65,535) |
 | D5 | helper: the compare value is CLKDIV - 1, or 0 for CLKDIV 0 and 1 |
 
+The pins of the memory macros (docs/isa-v1.md, "Program memory of 256
+words"). A macro takes its pins at the clock edge and puts the word out
+after it, so "at the last edge" is the edge before the clock that the
+statement is about:
+
+| Property | Statement |
+|---|---|
+| M1 | each macro hangs on the chip's clock with one port: in every clock it is enabled and either writes or reads, all 16 bits, with the self-test off |
+| M2 | a macro writes exactly in the clock of a PROG command to its engine while that engine is stopped: the 16 bits of the frame, at PTR |
+| M3 | a PEEK command to a stopped engine reads at PTR |
+| M4 | in every other clock the macro reads at `fetch`, so that after the edge it has read at the PC of that clock. Also in a reset clock and in the clock of a CLR |
+| M5 | while an engine runs its macro is never written, whatever the host sends |
+| M6 | in every clock in which an engine runs, its macro read at the last edge, at the PC of this clock: what it puts out is the word at PC |
+| M7 | `instr` of an engine is its macro's output; only engine 0 with FALLBACK set takes its copy instead |
+
+M6 with E12 is the sentence "in every clock in which an instruction can
+execute, instr is the word at PC". It needs no helper about the macro,
+because it is about addresses, not about contents.
+
+PTR, the read-back register and FALLBACK (docs/isa-v1.md, "Reading the
+program memory back" and "Engine 0 without its macro"):
+
+| Property | Statement |
+|---|---|
+| P1 to P4 | PTR is 0 after reset; it goes up by one after a PROG or a PEEK command to a stopped engine, with 0 after 255; a write to config register 5 sets it; nothing else changes it |
+| B1 to B3 | the read-back register is 0 after reset; two edges after a PEEK command to a stopped engine it holds what that engine's macro put out, which by M3 is the word it read at PTR; it changes at no other time, so a PEEK to a running engine leaves it alone |
+| B4 | a reply is never loaded in the one clock in which a word is on its way into the register (with a helper on where the host port stands in that clock) |
+| Y1 to Y3 | FALLBACK is 0 after reset; a write to register 7 of engine 0's second bank sets it from bit 0 if engine 0 is stopped; nothing else changes it, not a CLR and not a write while engine 0 runs |
+
 ## The host port: every frame, at any phase
 
 host_pins.v. src/host_port.v behind the two-flop synchronizer of
@@ -255,12 +298,12 @@ it the host rests for 8 clocks (docs/isa-v1.md, "Reset").
 |---|---|
 | P1 | the command pulse comes once for each frame with at least 24 SCK rises, at edge 3 of the 24th (docs/isa-v1.md, "Command"), and at no other time. So a frame that is broken off gives none |
 | P2 | cmd, eng, reg and data are then the 24 bits that were on MOSI at those rises |
-| P3 | at each of its first 24 rises the host finds the right bit on MISO: the ID 0x6D, then status, then rx_head, both as they stood before edge 3 of the 8th rise |
+| P3 | at each of its first 24 rises the host finds the right bit on MISO: the ID 0x6D, then status, then rx_head, both as they stood before edge 3 of the 8th rise. In a frame whose first three bits are 5, a PEEK, the 16 bits are the read-back register as it stood then |
 | P4 | the accept flags that go with the command are those of the status byte the host has read |
 | P5 | the status and rx_head of the reply are those of the engine that the frame names |
 | P6 | after 24 bits MISO reads 0 |
 | P7 | MISO is 0 while CS is high, from 4 clocks after CS rose |
-| N1 to N7 | helpers: what the port's registers hold, given the host's own count of SCK rises and falls |
+| N1 to N8 | helpers: what the port's registers hold, given the host's own count of SCK rises and falls |
 
 P2 and P4 are what the chip proof builds on: it shows what happens to a byte
 once the port has given the command (G4 and K2 to K7).
@@ -300,6 +343,16 @@ spec asks for 4 in all of these, so there is a margin of a clock or two.
 - "An engine never gets stuck": D1 to D4 (a running engine gets ticks), E3
   to E7 (every tick makes progress or waits for one of three outside
   conditions), R2 with E2 (the host can always stop it or restart it).
+- "An engine executes the word the host loaded at its PC": P1 to P4 (PTR is
+  where the host put it), M2 (the word of the frame is written there, and
+  nothing else ever writes), M5 (not while the engine runs), E12, M4 and M6
+  (the macro is asked for the word at PC in time), M7 (that word is the
+  instruction). The link that is missing here, that a macro gives back at
+  an address what was last written there, is in ../model for IHP's
+  simulation model of the macro.
+- "The host reads back the word that is in the memory": M3 (the macro reads
+  at PTR), B1 to B3 (its output reaches the register and stays), B4 and P3
+  (the reply of a later PEEK frame is that register).
 
 Each sentence is a chain of separately proven links. The chains are
 reasoning written here; no single run of the tool proves a whole chain. The
@@ -319,14 +372,18 @@ deliberate fault each. "Caught" means the proof no longer passes.
 | Set | Real faults | Caught | Edits that change nothing | Pass, as they must |
 |---|---|---|---|---|
 | fifo8 | 16 | 16 | 1 (the same full flag written another way) | 1 |
-| engine | 53 | 53 | 3 (see the MOV note below) | 3 |
-| chip | 31 | 31 | 0 | 0 |
-| host port | 18 | 18 | 1 (an edge that cannot come in that clock) | 1 |
+| engine | 87 | 87 | 3 (see the MOV note below) | 3 |
+| chip | 63 | 63 | 0 | 0 |
+| host port | 25 | 25 | 1 (an edge that cannot come in that clock) | 1 |
 
-Of the engine's 53, 26 are faults of the CRC instruction. Most broken host
-ports already fail at a helper. A search from reset (not kept here) also
-gave a run for each of the 18 in which one of P1 to P7 is false, so the
-claims themselves notice every one.
+Of the engine's 87, 36 are faults of the CRC instruction, 16 of the far
+jump and the last word and 8 of `fetch`. Of the chip's 63, 32 are faults at
+the macros' pins, in PTR, in the read-back register and in FALLBACK. Most
+broken host ports already fail at a helper. For the 18 host ports of the
+chip before the read-back, a search from reset (not kept here) also gave a
+run for each in which one of P1 to P7 is false, so the claims themselves
+notice every one of those. The 7 that came with the read-back were not
+searched in that way.
 
 This check found one weakness, in the proofs and not in the RTL: the first
 set of chip properties passed a host port that took `eng` from the wrong
@@ -334,23 +391,31 @@ frame bits. The accept flags stayed consistent, only for the wrong engine.
 Properties G1 to G4 were added for that and catch it.
 
 **Reachability** (`make cover`). The tool searches from reset for an input
-sequence that reaches each situation the properties talk about. All 26 are
+sequence that reaches each situation the properties talk about. All 36 are
 reached:
 
 - fifo8, 5: full; full again after 20 pops (the pointers have wrapped);
   push and pop in one clock on a full FIFO; the same in mid-fill after 18
   pops; empty after 33 pops (two laps).
-- engine, 8: a stall that resolves; 15 ticks of delay; a taken `X--` jump;
-  a drop; an 8-bit OUT of 0xA5 to pins 12 and up; PC wrapping from 63 to 0;
-  a CRC step that xors CAN's polynomial into a register of 0x7FFF; a MOV
-  that reads the high byte of a CRC register of 0xB001.
-- chip, 9: a host PUSH accepted; a host PUSH refused; a host POP accepted
+- engine, 13: a stall that resolves; 15 ticks of delay; a taken `X--` jump;
+  a drop; an 8-bit OUT of 0xA5 to pins 12 and up; PC going from word 63 to
+  word 0 with LAST 63; a CRC step that xors CAN's polynomial into a register
+  of 0x7FFF; a MOV that reads the second byte of a CRC register of 0xB001; a
+  far jump taken on `X--` from word 3 to word 200; PC running on above LAST
+  from word 255 to word 0; a CRC step with Ethernet's polynomial from a
+  register of all ones; a SWAP of the halves of 0xDEBB20E3; a JMP not taken
+  at word LAST 40 that is followed by word 0.
+- chip, 13: a host PUSH accepted; a host PUSH refused; a host POP accepted
   with the byte 0xA5 in the reply; a host POP refused; a byte crossing a
   link; a dropped byte; a tick with CLKDIV 7; a PULL that pops a byte; a
-  link move in the clock of the source engine's CLR.
-- host port, 4: a whole frame with a given command and reply, one SCK rise
+  link move in the clock of the source engine's CLR; the word 0xC0DE
+  arriving in the read-back register; engine 0 executing with FALLBACK set;
+  a PROG frame and a PEEK frame sent to a running engine.
+- host port, 5: a whole frame with a given command and reply, one SCK rise
   sampled late and one on time; the first bit of a second frame after a
-  command; a 26th SCK rise in one frame; a frame broken off after 23 bits.
+  command; a 26th SCK rise in one frame; a frame broken off after 23 bits;
+  a whole PEEK frame whose reply is the read-back register and not the
+  status (`host.sby peek`).
 
 The chip search holds CS and SCK to one fixed pattern, a 24-bit frame every
 50 clocks, because with a free waveform it slowed to minutes per clock past
@@ -366,8 +431,9 @@ allow it.
 **Second proof engine** (`make pdr`). The FIFO and engine proofs pass again
 with ABC's PDR algorithm, which shares nothing with Yices (about 14 minutes
 and 10 s). The same for the chip did not finish in 40 minutes and was
-stopped: no result either way. The chip proof stands on the Yices run and
-the 31 broken chips.
+stopped: no result either way. That was the chip before the macros, and
+it was not tried again. The chip proof stands on the Yices run and the 63
+broken chips.
 
 ## What the proofs turned up
 
@@ -398,6 +464,11 @@ None of these is a fault, and none needed a change to src/.
   and the engine and the links check the flags first. The only ways a byte
   is discarded are the documented ones: a non-blocking PUSH on a full RX
   FIFO, which always sets RX_OVF (O1), and a CLR or a reset.
+- **A PROG frame whose command comes in a reset clock still writes its
+  word.** The macro has no reset, and the write does not look at rst_n
+  (M2). The word goes to the address PTR had, and PTR is 0 after that clock
+  (P1). The chip before the macros did the same with its flip-flops. A PEEK
+  in a reset clock reads, and the read-back register stays 0 (B1).
 - **Two guards in the engine's MOV make each other redundant.** `mov_ok`
   keeps destinations 4 to 7 out, and the `case (dst)` under it has no
   branch for them either. An edit to either one alone changes nothing,
@@ -420,22 +491,32 @@ None of these is a fault, and none needed a change to src/.
    late. But a flip-flop that is still undecided after a whole clock is not
    something RTL can express.
 4. **NENGINES = 4**, the value in src/project.v, for the chip proof.
-5. **Registers without a reset start with any value** (FIFO bytes, program
-   memory). The tool tries all of them. This is stronger than simulation,
-   not an assumption.
+5. **Registers without a reset start with any value** (FIFO bytes, engine
+   0's copy of its first page). The tool tries all of them. This is
+   stronger than simulation, not an assumption. The memory macros are not
+   in these proofs at all: what they put out is free in every clock.
 6. **The tools are trusted**: Yosys's reading of the Verilog and the
    solver. The broken designs and the second engine are the check on that.
 7. **The reference queue and the properties are a reading of the spec.** A
    proof shows the RTL matches the properties, so a property that says the
    wrong thing proves the wrong thing. They are short enough to read: 81,
-   207, 228 and 206 lines.
+   245, 322 and 230 lines.
 
 ## What is not proven
 
-- The pin register file (which engine wins a pin, out and oe), PROG and the
-  program memory, and the CFG registers other than CTRL, LINK and CLKDIV.
-  These are proven against the Python model instead (../model), not against
-  the spec.
+- The pin register file (which engine wins a pin, out and oe) and the
+  config registers other than CTRL, LINK, CLKDIV, PTR and FALLBACK. These
+  are proven against the Python model instead (../model), not against the
+  spec.
+- What a memory macro does with its pins. ../model proves that IHP's
+  simulation model of the macro is a memory of 256 words, and with it the
+  whole way of a program word from the frame to the engine. That the macro
+  on the chip does what that model says is IHP's word, and the tests on the
+  chip that comes back are the check.
+- Engine 0's copy: here only that `instr` is the macro's output unless
+  FALLBACK is set (M7) and when FALLBACK changes (Y1 to Y3). That the copy
+  holds the words written below word 32, and that engine 0 then executes
+  the copy's word at PC bits 4:0, is proven in ../model.
 - Anything with NENGINES other than 4.
 - A whole end-to-end sentence in one run (see above).
 
@@ -446,6 +527,7 @@ None of these is a fault, and none needed a change to src/.
   writes chip_formal.v and the `expose` line of chip.sby.
 - host_pins.v: the wrapper of the host port, with the synchronizer, the
   host's rules and the properties in one file.
+- macro_any.v: what stands in for a memory macro in the chip proof.
 - props/fifo8_props.vh, props/engine_props.vh, props/chip_props.vh: the
   properties, with the names used here.
 - mutate.py, mutants_fifo.py, mutants_engine.py, mutants_chip.py,
