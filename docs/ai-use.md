@@ -1970,7 +1970,7 @@ proofs missed a read past the end of an array, and Claude added a check.
 Claude drafted this entry and the one in docs/decisions.md.
 
 Totals: two chip tests added, none changed. All 146 suites pass on the branch,
-with 3,636 tests, none failed.
+with 3,638 tests, none failed.
 
 ## 12-30-2026
 
