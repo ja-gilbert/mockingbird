@@ -2,7 +2,10 @@ name: scope
 # Commits by Claude may not touch src/, fpga/ or info.yaml, and have to say why
 # when they change what decides a result (.github/scope.py). It runs on pull
 # requests, so it also looks at a branch that is older than this file, and with
-# the script that is on main.
+# the script that is on main. It looks at the commits that the pull request
+# adds to the branch it goes into: for one into main that is everything since
+# main, as before; for one into another branch, the commits already on that
+# branch are not this pull request's.
 # This file itself is the pull request's own copy. One that changes .github/ can
 # switch this job off, and GitHub counts a skipped job as passed. So read the
 # changes to .github/ before you trust a green mark.
@@ -19,8 +22,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Commits by Claude since main
+      - name: Commits by Claude since the branch the pull request goes into
+        env:
+          BASE: ${{ github.base_ref }}
         run: |
           git show origin/main:.github/scope.py > /tmp/scope.py ||
             cp .github/scope.py /tmp/scope.py
-          python3 /tmp/scope.py origin/main
+          python3 /tmp/scope.py "origin/$BASE"
