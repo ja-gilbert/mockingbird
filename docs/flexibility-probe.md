@@ -869,20 +869,20 @@ the first, the fourth and the fifth, and ps2_rx.s pushes three wrong bytes
 after the first.
 
 `programs/ps2_rx_timeout.s`, 32 words, one full page, added on 12-30 by Claude,
-is a third receiver, for a line on which a clock edge can be lost. It checks
-the parity bit and the stop bit as ps2_rx_parity.s does, and it looks at the
-time between the clock edges of a frame, which the other two do not. JMP PIN
-looks at CLK every 2 ticks, with a count in Y. CLK high for more than 72 ticks
-inside a frame is a lost edge: the protocol's longest high time is 50 us, and a
-lost edge leaves 90 us or more. CLK low for more than 78 ticks is a host that
-stops the device: the frame is dropped, and the one that the device sends again
-is read. The parity goes through the CRC register, which with POLY 1 is one bit
-that turns over with every 1, since JMP PIN is not free for DAT here. After
-every fault the program waits for an idle line, CLK high for 86 ticks, where
-ps2_rx_parity.s waits only after a stop bit of 0, for DAT high for 1.2 ms. The
-limits fit the protocol's table for a CLKDIV of 36 to 62, and the tests hold
-both ends: at 35 a clock that is high for 50 us is taken for a lost edge, at 63
-a lost edge can pass.
+is a third receiver, for a line on which a clock edge can be lost. It checks the
+parity bit and the stop bit as ps2_rx_parity.s does, and it looks at the time
+between the clock edges of a frame, which the other two do not. JMP PIN looks at
+CLK every 2 ticks, with a count in Y. CLK high for more than 72 ticks inside a
+frame is a lost edge: the protocol's longest high time is 50 us, and a lost edge
+leaves 90 us or more. CLK low for more than 78 ticks after one of the first ten
+edges is a host that stops the device: the frame is dropped, and the one that
+the device sends again is read. The parity goes through the CRC register, which
+with POLY 1 is one bit that turns over with every 1, since JMP PIN is not free
+for DAT here. After every fault the program waits for an idle line, CLK high for
+86 ticks, where ps2_rx_parity.s waits only after a stop bit of 0, for DAT high
+for 1.2 ms. The limits fit the protocol's table for a CLKDIV of 36 to 62, and
+the tests hold both ends: at 35 a clock that is high for 50 us is taken for a
+lost edge, at 63 a lost edge can pass.
 
 What it buys, measured in tests/test_ps2_timeout.py. In the two recordings each
 of the clock edges that the keyboard makes, eleven in each of 18 frames, was
@@ -894,19 +894,25 @@ parity fits; this one has dropped the frame by then. What the other two do with
 a lost edge is in verification/ps2-lost-edge.
 
 What it costs. After a fault, frames with CLK high for less than 86 us between
-them are lost until a longer pause, and the protocol allows 50 us; below 72 us
-a wrong byte can be pushed as well, when the parity fits a frame read from the
-wrong place. When the edge of a start bit is lost, the fault shows only at the
-end of the frame, and the next frame needs an idle line of 160 us. Five tests
-named test_shortfall_ state these. The range of CLKDIV is narrow where
-ps2_rx_parity.s reads frames up to 583, and for another tick the three counts
-in the program change with it. On the RTL, test/test_ps2_timeout_chip.py has
-the first key of the recording with a PC, as sigrok's ps2 decoder reads the
-pins, a lost edge at each of the eleven places, and wrong frames with a frame
-that the host cuts short. Not shown: no keyboard or mouse has been on the
-chip's pins, the lost edges are ones that we took out and not ones that a
-device lost, and the program has not run on the same wires as ps2_tx.s, so its
-header's advice to CLR it after each byte sent is from the other two receivers.
+them are lost until a longer pause, and the protocol allows 50 us; below 72 us a
+wrong byte can be pushed as well, when the parity fits a frame read from the
+wrong place. When the edge of a start bit or of the stop bit is lost, the fault
+shows only at the end of the frame, and the next frame is read when CLK was high
+for 160 us before it. And the program does not time CLK low after the eleventh
+edge: a host that stops the device while CLK is high before that edge is not
+seen as one. Its pull is the eleventh edge, so the byte is pushed, and pushed
+again when the device sends it once more; with a parity bit of 0 still on DAT
+the frame counts as a wrong one and the second copy is lost in the wait, so the
+byte is not pushed at all. Seven tests named test_shortfall_ state these. The
+range of CLKDIV is narrow where ps2_rx_parity.s reads frames up to 583, and for
+another tick the three counts in the program change with it. On the RTL,
+test/test_ps2_timeout_chip.py has the first key of the recording with a PC, as
+sigrok's ps2 decoder reads the pins, a lost edge at each of the eleven places,
+and wrong frames with a frame that the host cuts short. Not shown: no keyboard
+or mouse has been on the chip's pins, the lost edges are ones that we took out
+and not ones that a device lost, and the program has not run on the same wires
+as ps2_tx.s, so its header's advice to CLR it after each byte sent is from the
+other two receivers.
 
 `programs/ps2_tx.s`, 32 words, added on 12-27 by Claude, is host to device. The
 host pushes a byte. The program holds CLK low for 115 us, pulls DAT low, which
