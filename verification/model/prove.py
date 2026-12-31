@@ -1096,7 +1096,7 @@ def status(e):
 
 
 def apart(what, e=None):
-    """Three statements about the RTL alone, each for every content of the chip and every input in one clock
+    """Four statements about the RTL alone, each for every content of the chip and every input in one clock
     (docs/isa-v1.md, "Reading the program memory back" and "Engine 0 without its macro"). Each puts two chips side
     by side that differ in one thing, and compares every register after the edge, every input of every engine,
     FIFO and macro in this clock, and every output pin. No register and no such input is left out: they are
@@ -1109,7 +1109,12 @@ def apart(what, e=None):
                 which is the clock after a PEEK of engine 0 (part `commands`). So in fallback nothing of engine 0
                 depends on its macro's output.
       readback  The read-back register holds one word or another: nothing differs but the register itself, where it
-                is not taken over, and the reply that the host port loads in a frame of command 5."""
+                is not taken over, and the reply that the host port loads in a frame of command 5.
+      reply     The host port's reply register (sh_out) holds one value or another: nothing differs but that
+                register after the edge and MISO, output 7, in this clock.
+    After `peek` the two chips are the same in every register. After the others they differ at most in the
+    read-back register and in the reply register, and `readback` and `reply` say what that can change in the
+    next clock: the same two registers and MISO. So the three hold for every later clock too."""
     i, r = CHIP.inp, CHIP.reg
     inside = re.compile(r"g\[\d\]\.(core|txf|rxf|sram)\.")
     seen = {f"in this clock: {n}": t for n, t in CHIP.out.items() if inside.match(n) or n in ("uo_out", "uio_out", "uio_oe")}
@@ -1141,6 +1146,11 @@ def apart(what, e=None):
         taken = z3.And(r["peek_pending"] == 1, r["peek_engine"] == 0)
         word = "after the edge: readback"
         return 1, differ(but(claims, "readback") | {"the read-back register": z3.Or(taken, a[word] == b[word])})
+    if what == "reply":
+        sh, pins = r["host.sh_out"], "in this clock: uo_out"
+        a, b, claims = two([], (sh, fresh("one_reply", sh.size())), (sh, fresh("another_reply", sh.size())))
+        claims = {n: c for n, c in but(claims, "host.sh_out").items() if n != pins}
+        return 1, differ(claims | {"the output pins but MISO": z3.Extract(6, 0, a[pins]) == z3.Extract(6, 0, b[pins])})
     a, b, claims = two([], (r["readback"], fresh("one_word", 16)), (r["readback"], fresh("another_word", 16)))
     loads = z3.And(r["host.latch"] == 1, CHIP.out["host.cs_n"] == 0, z3.Extract(7, 5, r["host.sh_in"]) == isa.CMD_PEEK)
     word, reply = "after the edge: readback", "after the edge: host.sh_out"
@@ -1374,7 +1384,7 @@ PARTS = {       # name: (what it shows, function, the arguments of its jobs)
     "clock": ("one clock of the whole chip: pins, FIFOs and links", clock, [(k,) for k in range(32)]),
     "status": ("the status byte and the reply are the model's", status, [(e,) for e in range(N)]),
     "apart": ("a PEEK to a running engine changes nothing; in fallback engine 0's macro reaches only the read-back",
-              apart, [("peek", e) for e in range(N)] + [("fallback",), ("readback",)]),
+              apart, [("peek", e) for e in range(N)] + [("fallback",), ("readback",), ("reply",)]),
     "host": ("class Host calls them at the clocks at which the host port does", host, [("pins",), ("idle",)] + [
         ("frame", p, w, last) for p in (False, True) for w in (False, True) for last in ("push", "pop")]),
     "chips": ("a Chip with fewer engines is one whose others never start; clock(n) is n clocks", chips, [(4, "times")] + [

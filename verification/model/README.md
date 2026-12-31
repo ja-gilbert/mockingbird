@@ -54,7 +54,7 @@ true of a chip whose macros do what IHP's model does.
 | `links` | the links between engines move the same bytes, for every setting of LINK and every fill of the FIFOs | 11,305 |
 | `clock` | one clock of the whole chip: pins, synchronizer, FIFOs and links together | 1,313 |
 | `status` | the status byte, and the reply and accept flags that the host port loads; the reply of a PEEK frame is the model's read-back register | 6,464 |
-| `apart` | three statements about the RTL alone, see "Two chips side by side" below: a PEEK to a running engine changes nothing; in fallback nothing depends on what engine 0's macro puts out but the read-back register; the read-back register reaches nothing but the reply of a PEEK frame | 6 |
+| `apart` | four statements about the RTL alone, see "Two chips side by side" below: a PEEK to a running engine changes nothing; in fallback nothing depends on what engine 0's macro puts out but the read-back register; the read-back register reaches nothing but the reply of a PEEK frame; the reply register reaches nothing but MISO | 7 |
 | `host` | the model's class `Host`, which most Python tests use: in every frame, of any length from the fastest that the spec allows to 2^24 clocks, it asks for the status byte and gives its command at the clocks at which the chip does. Its bytes go in and come out in order, however many wait | 16 |
 | `chips` | a `Chip` with one, two or three engines, which most Python tests use, is one with four of which the others are never started; and `clock(n)` is n clocks | 4,280 |
 
@@ -131,7 +131,8 @@ its PC in front of it, because the macro read at `fetch` at the last edge
 and nothing wrote since.
 
 **Two chips side by side** (`apart`). Three sentences of the spec say that
-something has no effect. Each is proven on the RTL alone, for one clock and
+something has no effect, and a fourth statement closes the argument. Each
+is proven on the RTL alone, for one clock and
 every content of the chip: two copies of the chip differ in one thing, and
 the proof compares every register after the edge, every input of every
 engine, FIFO and macro in that clock, and every output pin. The list of
@@ -151,13 +152,20 @@ what to compare comes from Yosys, so no register is left out by hand.
 3. The read-back register holds one word or another: nothing differs but
    the register itself and the reply that the host port loads in a frame of
    command 5.
+4. The host port's reply register holds one value or another: nothing
+   differs but that register after the edge and MISO in that clock.
 
-One clock is enough for "for ever" here, because the two copies are the
-same again after it, in every register.
+One clock is enough for "for ever". After statement 1 the two copies are
+the same again in every register. After statements 2 and 3 they are not:
+they can differ in the read-back register and in the reply register. But
+3 and 4 say what a difference in these two can change in the next clock:
+the same two registers and MISO, nothing else. So from then on the copies
+differ at most there, in every later clock, and nothing outside the chip
+shows it but MISO.
 
 ## What one clock means
 
-The model has no SPI pins: a host command is a method call. These four
+The model has no SPI pins: a host command is a method call. These five
 rules say which calls stand for one clock edge of the chip. They are the
 rules by which test/test_random.py keeps the two in step.
 
