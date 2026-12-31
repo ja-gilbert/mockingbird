@@ -3,8 +3,9 @@
 Written by Claude Code, as were the files it describes; see docs/ai-use.md.
 This page is about the host software for a PC: `mockingbird/host.py`, the
 driver, and `mockingbird/board.py`, the steps for the Arty A7 board of
-`docs/arty-brief.md`. State on 2026-12-26: both have run against a model of
-the bridge and the chip (`tests/test_host.py`), and not yet on a board.
+`docs/arty-brief.md`. State on 2026-12-31: both have run against a model of
+the bridge and the chip (`tests/test_host.py`), and docs/decisions.md
+records no run on a board yet.
 
 ## What a host does
 
@@ -70,7 +71,9 @@ returns one `(id, status, rx_head)` for each, `reset()` and `wait(seconds)`.
   For a PEEK frame the last two are the read-back register, bits 15:8 and
   bits 7:0, and the driver takes no status from them. `status(eng)`: the
   status byte alone.
-- `cfg(name, value, eng)`: writes one config register, such as `"CLKDIV"`.
+- `cfg(name, value, eng)`: writes one config register by its name, such as
+  `"CLKDIV"`, or `"POLYH"` of the second bank. The chip clears POLYH at a
+  write to POLY, so POLYH is written after it.
 - `load(prog, eng, **cfg)`: PTR = 0, the words, then the program's `.cfg`
   values, which keywords override. `prog` is anything with `.words` and
   `.cfg`; a `.cfg2`, as the assembler makes it for `.cfg POLYH`, holds the

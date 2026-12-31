@@ -240,6 +240,42 @@ def test_a_word_read_back_is_not_taken_for_a_status_byte():
     assert host.room[0] == isa.FIFO_DEPTH, "the replies behind a PEEK in the same batch still count"
 
 
+def test_cfg_writes_a_register_of_either_bank_by_its_name():
+    """POLYH is register 0 of the second bank and goes with host command 6;
+    the names of the first bank go with CFG as before."""
+    port, host = session()
+    e = port.chip.engines[2]
+    host.cfg("POLY", 0x8320, 2)
+    host.cfg("POLYH", 0xEDB8, 2)
+    assert e.poly == 0xEDB88320
+    assert port.written[-1] == isa.host_frame(isa.CMD_CFG2, 2, isa.CFG2["POLYH"], 0xEDB8).to_bytes(3, "big")
+    host.cfg("CLKDIV", 7, 2)
+    assert (e.clkdiv, e.poly) == (7, 0xEDB88320)
+    host.cfg("POLY", 0x8408, 2)
+    assert e.poly == 0x8408, "the chip's rule: a write to POLY clears POLYH, so POLYH is written after it"
+
+
+def test_only_the_reply_of_a_peek_is_left_out_of_the_room_count():
+    """A PEEK reply says nothing about the FIFO, so the count stays as it
+    was: not 16 and not 0. Every other frame returns a status (docs/isa-v1.md,
+    "Every frame but a PEEK frame still returns ID, status and rx_head"), and
+    a CFG2 frame's counts like any."""
+    port, host = session()
+    host.load(SimpleNamespace(words=[0x1000], cfg={}))
+    assert [host.push(b) for b in (1, 2, 3)] == [True] * 3 and host.room[0] == isa.FIFO_DEPTH - 3
+    host.cfg("PTR", 0)
+    host.xfer(isa.CMD_PEEK)
+    assert host.xfer(isa.CMD_PEEK) == (isa.HOST_ID, 0x10, 0x00)
+    assert host.room[0] == isa.FIFO_DEPTH - 3
+    host.load(prog("uart_tx"), CLKDIV=4)                # 320 clocks a byte
+    host.cfg("CTRL", isa.CTRL_RUN)                      # without CLR: the three bytes leave
+    host.send(b"\x04\x05")
+    assert host.room[0] < isa.FIFO_DEPTH, "the last reply the driver saw was a push's"
+    host.link.wait(0.001)
+    assert host.xfer(isa.CMD_CFG2, 0, isa.CFG2["POLYH"], 0)[1] & isa.ST_TX_EMPTY
+    assert host.room[0] == isa.FIFO_DEPTH, "the status of a CFG2 frame shows the FIFO empty"
+
+
 def test_start_is_run_and_clr_together_and_stop_clears_run():
     port, host = session()
     assert host.push(0xAA, 3) and not host.status(3) & isa.ST_TX_EMPTY

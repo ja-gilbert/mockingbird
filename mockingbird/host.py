@@ -150,7 +150,7 @@ class Host:
 
     # ---- the chip
     def reset(self):
-        """Reset the chip and check that all four engines answer 4D 10 00."""
+        """Reset the chip and check that all four engines answer 6D 10 00."""
         self.link.reset()
         self.room = [isa.FIFO_DEPTH] * NENGINES
         want = (isa.HOST_ID, isa.ST_TX_EMPTY, 0)
@@ -164,7 +164,12 @@ class Host:
         return self.xfer(isa.CMD_STATUS, eng)[1]
 
     def cfg(self, name, v, eng=0):
-        self.xfer(isa.CMD_CFG, eng, isa.CFG[name], v)
+        """Write one config register by its name: one of the first bank, or
+        POLYH of the second. The chip clears POLYH at a write to POLY."""
+        if name in isa.CFG2:
+            self.xfer(isa.CMD_CFG2, eng, isa.CFG2[name], v)
+        else:
+            self.xfer(isa.CMD_CFG, eng, isa.CFG[name], v)
 
     def load(self, prog, eng=0, **over):
         """Load a program and its .cfg values; keywords override them. prog is
