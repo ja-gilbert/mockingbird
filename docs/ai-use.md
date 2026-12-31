@@ -1324,6 +1324,20 @@ request.
 Totals: 4 new Python tests and 2 chip tests. 2,918 Python, 63 engine and FIFO,
 130 chip and 89 long tests pass, and so do the benches against outside models.
 
+On 12-30, rules for a second AI reviewer. Claude looked into how Codex, OpenAI's
+coding agent, can review pull requests here, and I decided to use it beside the
+review by a second session of Claude. Claude wrote AGENTS.md, which tells Codex
+what to report and what to leave alone. Another session of Claude reviewed the
+file and found that it asked nothing about new tests or about a change to the
+ISA documents; the first session repaired that. When this was written, no review
+by Codex had run.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: no new test. 2,918 Python, 63 engine and FIFO, 130 chip and 89 long
+tests pass, and so do the benches against outside models.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
