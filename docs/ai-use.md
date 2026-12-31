@@ -1354,6 +1354,27 @@ request.
 Totals: 2 new Python tests. 3,244 Python, 95 unit, 152 chip and 107 long tests
 pass, and so do the benches against outside models.
 
+On 12-30, a third PS/2 receiver, programs/ps2_rx_timeout.s. I had pasted in a
+review by another AI assistant of the change to the PS/2 receivers, which asked
+whether a recovery by the clock should be looked into. The session of Claude
+that had made that change tried four forms of such a receiver in scratch,
+measured each on made-up lines with a lost clock edge and on the two recordings
+of keyboards, and kept the fourth. It wrote the program and its header, 74 model
+tests, three chip tests, the rows in the table of late edges and in the probe,
+taught the tool for wrong versions the CRC instruction, ran the 155 wrong
+versions and wrote a reason for each of the 8 that no test catches. Another
+session of Claude, which had not written the program, reviewed the pull request
+and found three statements about it that were not true; the first session
+measured each, corrected the header and the texts and added tests for them. I
+had not asked for this program. When I was told of it, I said that it could go
+as a pull request of its own. I wrote none of it.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 91 new Python tests and 3 chip tests. 3,339 Python, 96 unit, 156 chip
+and 107 long tests pass, and so do the benches against outside models.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
