@@ -32,7 +32,7 @@ sys.path.insert(0, str(REPO))
 from mockingbird import asm  # noqa: E402
 
 CODE = re.compile(r"^(\s*(?:\w+:)?\s*)(JMP|WAIT|IN|OUT|PUSH|PULL|MOV|SETP|SET|NOP|CRC)\b([^;\[]*)(?:\[(\d+)\])?(.*)$")
-SETTING = re.compile(r"^(\.(?:cfg|pin)\s+(\w+)\s+)(\d+)(.*)$")
+SETTING = re.compile(r"^(\.(?:cfg|pin)\s+(\w+)\s+)(\d+)(?!\w)(.*)$")
 CONDITIONS = (("!PIN,", "PIN,"), ("PIN,", "!PIN,"), ("!X,", ""), ("!Y,", ""), ("X--,", ""), ("Y--,", ""), ("X!=Y,", ""))
 VALUES = {"CLKDIV": lambda v: (v + 1, v - 1), "JMPPIN": lambda v: (v + 1, v - 1), "SHIFT": lambda v: (v ^ 1, v ^ 2), "START": lambda v: (v + 1,),
           "POLY": lambda v: (v + 1, v - 1)}
@@ -50,7 +50,8 @@ def read(text):
     for i, _, op, args, _, _ in code:
         words = [w for w in re.findall(r"\w+", args) if w not in program.labels and w not in program.pins]
         condition = args.split(",")[0].strip() + "," if op == "JMP" and "," in args else "PIN,"
-        if not all(re.fullmatch(r"[A-Z]+|\d+", w) for w in words) or condition not in dict(CONDITIONS):
+        known = args.strip() in CRC if op == "CRC" else condition in dict(CONDITIONS)
+        if not all(re.fullmatch(r"[A-Z]+|\d+", w) for w in words) or not known:
             raise ValueError(f"line {i + 1} is not written the way the rules know: {op}{args}")
     if len(code) != len(program.words) or sorted(s[2] for s in settings) != sorted([*program.cfg, *program.pins]):
         raise ValueError(f"asm.py finds {len(program.words)} words and {len(program.cfg) + len(program.pins)} settings, "
