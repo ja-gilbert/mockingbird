@@ -96,8 +96,8 @@ puts it into the public domain, and the program that it is played into:
 | wiegand-8a640910 | a 13.56 MHz card reader and the card 8a640910 | wiegand/36bit | Sean Burford, 2016 | public domain, README of sigrok-dumps | wiegand_rx |
 | unknown_ceiling_light | the infrared remote of a ceiling light, NEC | ir/nec/extended | Gerhard Sittig, 2020 | public domain, README of sigrok-dumps | ir_nec_rx |
 | vcr_philips_0082_button_standby_hold | a universal remote as a Philips video recorder's, standby held, RC-5; no description | ir/rc-5/hama_8in1 | Uwe Hermann, 2014 | public domain, README of sigrok-dumps; the folder has none | rc5_rx |
-| ps2_keyboard_asdfgh | a PS/2 keyboard on a PC mainboard, the keys A, S, D, F, G and H; after each byte the PC holds the clock low | ps2/keyboard | Uwe Hermann, 2016 | public domain, README of sigrok-dumps | ps2_rx, ps2_rx_parity |
-| ps2_keyboard_asdfgh_no_inhibit | the same keys on a host that only listens | ps2/keyboard | Maik Merten, 2019 | public domain, README of sigrok-dumps | ps2_rx, ps2_rx_parity |
+| ps2_keyboard_asdfgh | a PS/2 keyboard on a PC mainboard, the keys A, S, D, F, G and H; after each byte the PC holds the clock low | ps2/keyboard | Uwe Hermann, 2016 | public domain, README of sigrok-dumps | ps2_rx, ps2_rx_parity, ps2_rx_timeout |
+| ps2_keyboard_asdfgh_no_inhibit | the same keys on a host that only listens | ps2/keyboard | Maik Merten, 2019 | public domain, README of sigrok-dumps | ps2_rx, ps2_rx_parity, ps2_rx_timeout |
 | maplin_l95ar_three_a | the radio remote of a mains socket, a PT2262 | rc/pt2262/maplin_l95ar | steversig, 2018 | public domain, README of sigrok-dumps | capture |
 | SENT2010_03p0us_6dn_pp_nsp_A6 | a motor's position sensor on SENT | sent | Nie Guangze, 2020 | public domain, README of sigrok-dumps | capture |
 | am2302_1mhz | a humidity sensor, AM2302 | am230x/am2302 | Johannes Römer, 2014 | public domain, README of sigrok-dumps | dht22 |

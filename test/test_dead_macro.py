@@ -9,9 +9,9 @@ as the spec tells the host to leave an engine whose macro reads back wrong.
 What each test leans on that is not the chip: the host gets its own bytes
 back through a wire from MOSI to MISO, a decoder that knows nothing of the
 chip reads the SPI frame off the pins, and the pins keep the model's timing
-clock for clock. The last test shows that the build is what it claims to
-be: without FALLBACK the same program does not run, and a read-back does
-not return the words that were loaded.
+clock for clock. without_fallback_the_macros_of_this_build_are_dead shows
+that the build is what it claims to be: without FALLBACK the same program
+does not run, and a read-back does not return the words that were loaded.
 
 What this does not show: with x, a simulator takes the else branch of an
 `if` and a `case` item only on an exact match, so an RTL that used the
@@ -148,3 +148,18 @@ async def without_fallback_the_macros_of_this_build_are_dead(dut):
     popped, _, _ = await spi_loopback(dut, host)
     if popped == [*DATA, None]:
         fail("without FALLBACK engine 0 sent the host's bytes back: this build's macros are not dead")
+
+
+@cocotb.test(timeout_time=1, timeout_unit="ms")
+async def the_macros_delay_pin_is_high(dut):
+    """IHP's model of the macro says that A_DLY has to be tied to 1. If it is
+    not, the model writes an error into the log and calls $stop, and a
+    simulator that nobody types into goes on, so no test that reads words
+    notices. The pin sets the macro's own timing, which no
+    simulation here has, so the test reads the pin."""
+    await reset(dut)
+    for _ in range(4):
+        await FallingEdge(dut.clk)
+        for i, m in enumerate(macros(dut)):
+            if str(m.A_DLY.value) != "1":
+                fail(f"A_DLY of engine {i}'s macro is {m.A_DLY.value}, and test/sram_model says it must be 1")

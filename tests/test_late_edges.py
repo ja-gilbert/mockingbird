@@ -86,6 +86,7 @@ HERE = {
     "test_pdm_rx": "the_bits_of_the_microphone",
     "test_ps2": "a_long_pause_between_frames",
     "test_ps2_parity": "a_host_that_is_late many_wrong_frames_then_a_good_one",
+    "test_ps2_timeout": "the_corners_of_the_table good_and_wrong_frames_mixed a_host_that_is_late",
     "test_ps2_tx": "both_directions_on_one_pair_of_wires",
     "test_pulse_width": "three_measurements_one_after_the_other",
     "test_quadrature": "at_8_ticks_every_walk_is_followed with_a_host",

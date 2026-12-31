@@ -68,8 +68,8 @@ NOT_CHECKED = (
     "A size or a count in a wording the script does not read: a number not followed by \"words\" (\"a 32-word "
     "page\"), a number written as a word (\"four of the 64 words\"), and wrong versions in a sentence with neither "
     "\"versions\" nor \"caught\".",
-    "The 12-22 and 12-27 columns of verification/wrong-edits/README.md: results.csv keeps the 12-27 result of each "
-    "edit, and the columns' other numbers are of runs on trees that are not main.",
+    "The columns of verification/wrong-edits/README.md before the last one: results.csv keeps the 12-28 result of "
+    "each edit that is still made, and the columns' other numbers are of runs on trees that are not main.",
     "Numbers of proofs in verification/formal, verification/model and verification/netlist (broken designs caught, "
     "planted faults, flip-flops): each needs its proof run or the hardened netlist, which the formal and netlist jobs "
     "make.",

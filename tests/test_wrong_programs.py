@@ -46,6 +46,32 @@ def test_a_program_written_another_way(old, new):
         run.versions(text)
 
 
+WITH_A_CRC = """.pin DAT 2
+.cfg POLY 1
+       CRC  ZEROS
+       IN   PIN DAT, 1
+       CRC  ISR
+again: JMP  again
+"""
+
+
+def test_the_crc_instruction_and_its_polynomial():
+    """A CRC gets a version that loads or takes in the other thing, and POLY one that is one off, up and down."""
+    whats = [what for what, _ in run.versions(WITH_A_CRC)]
+    for what in ("word 0, CRC ZEROS: ZEROS becomes ONES", "word 2, CRC ISR: ISR becomes OSR", ".cfg POLY 1 becomes 2", ".cfg POLY 1 becomes 0"):
+        assert what in whats, what
+
+
+@pytest.mark.parametrize("old, new", [("CRC  ZEROS", "CRC  SWAP"), (".cfg POLY 1", ".cfg POLY 0x1")])
+def test_a_crc_that_the_rules_do_not_know(old, new):
+    """asm.py makes a program of both. The rules have no wrong version of a SWAP, and would make none of a POLY in hex."""
+    text = WITH_A_CRC.replace(old, new)
+    asm.assemble(text)
+    assert text != WITH_A_CRC
+    with pytest.raises(ValueError):
+        run.versions(text)
+
+
 def judge(monkeypatch, on_version, as_it_is=(0, "9 passed in 1.00s", None)):
     """judge() with a pytest that only pretends: on_version(what) is its answer for a wrong version."""
     what_is = {new: what for what, new in run.versions(PROGRAM)}

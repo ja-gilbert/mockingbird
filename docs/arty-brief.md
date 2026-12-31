@@ -221,13 +221,13 @@ A command is three bytes from the PC: one frame for the host port, most
 significant byte first, so the first byte holds `cmd`, `eng` and `reg` and
 the other two the data (`docs/isa-v0.md`, "Host port"). The bridge sends the
 frame to the chip and sends back the three bytes the chip answered: the ID
-`0x4D`, the status byte and the head of the RX FIFO.
+`0x6D`, the status byte and the head of the RX FIFO.
 
 | PC sends | Meaning | PC receives |
 |---|---|---|
-| `00 00 00` | STATUS, engine 0 | `4D 10 00` after a reset |
-| `45 00 00` | CFG PTR = 0, engine 0 | `4D 10 00` |
-| `60 00 55` | PUSH `0x55`, engine 0 | `4D 10 00` |
+| `00 00 00` | STATUS, engine 0 | `6D 10 00` after a reset |
+| `45 00 00` | CFG PTR = 0, engine 0 | `6D 10 00` |
+| `60 00 55` | PUSH `0x55`, engine 0 | `6D 10 00` |
 
 On the chip's side the bridge is an SPI host, and the port's rules are in
 `docs/isa-v0.md` ("Electrical rules") and `docs/isa-v1.md` ("Host port
@@ -248,7 +248,8 @@ The chip changes MISO two clocks after the clock edge that first sees SCK
 low. Every chip test in `test/` uses 8 clocks high and 8 low. A planning
 copy read every reply right with 8 and with 4, taking MISO in the clock in
 which it raised SCK. With 3 the reply came back one bit late: `26` where
-`4D` belongs.
+`4D` belongs. That was the chip with the ID `0x4D`; one bit late, `6D`
+reads `36`.
 
 **More than one command.** The PC does not wait for a reply before it sends
 the next command. The driver sends up to 64 commands in one go and then
@@ -509,7 +510,7 @@ every 50 clocks, is looking at the middle of every bit.
 Everything X in the waveform from the first clock on: a register that
 nothing ever gave a value.
 
-`26` where `4D` should be is `4D` one bit late.
+`36` where `6D` should be is `6D` one bit late.
 
 A reply and a new command do not need the same shift register.
 

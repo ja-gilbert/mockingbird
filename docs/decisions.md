@@ -3377,6 +3377,183 @@
 - **Still not checked.** That a macro on the chip does what IHP's model
   says. The wrong edits on this RTL.
 
+## 12-30-2026 (the header of the PS/2 sender, on a receiver on the same wires)
+
+- **programs/ps2_tx.s, the header only.** It said that a receiver on the same
+  wires counts the request as a clock edge and loses its place. Since 12-28 the
+  receivers pass over an edge with DAT high, so that is over. The header now
+  says what they do. Both read the byte that is sent as a frame.
+  programs/ps2_rx.s pushes it, or at some alignments a wrong byte in its place.
+  programs/ps2_rx_parity.s drops it at the acknowledge, a 0 where the stop bit
+  is, and then waits for an idle line, so an answer that begins within 1.2 ms
+  after the acknowledge is lost. Either can still lose its place, because the
+  sender moves DAT where a receiver looks for the start bit. The advice holds:
+  CLR the receiver after each byte sent. The tests for this came with the
+  receivers' change. This closes the item left open on 12-28.
+- **Two more lines there.** The header said that each bit comes one to two ticks
+  after the falling edge. The parity bit takes two to three, because one more
+  instruction stands between the edge and the bit. The test of the wires allows
+  for it: at CLKDIV 50 DAT moves 52 to 151 clocks after an edge. And the first
+  bit, with a device that starts to clock 100 us after the request, comes one to
+  two ticks after its edge only up to CLKDIV 312: over that the edge is there
+  before the program looks for it, and the bit comes up to 4.2 ticks after it at
+  361, still in time. That is as old as the program; a new test holds it. No
+  instruction changes.
+- **Wrong versions.** The program has its list now: 141 versions with one change
+  each, 113 caught, 28 listed with a reason. One of them was a hole and is
+  closed. With a PUSH that does not wait, the seventeenth result is lost when
+  the host pops nothing, and no test left the results in the FIFO. A new test
+  does.
+- **One existing test changes in its text only.** The sentence that said the
+  header still had the old reason goes, there and in note 10 of the probe.
+- **The review** found no fault in the program or its tests. It found that this
+  entry and the probe had one of the listed versions wrong, and the two limits
+  of the header that the lines above name: the first bit over CLKDIV 312, and
+  the wrong byte from programs/ps2_rx.s.
+- **Tests.** 2 new Python tests: 3,244 Python, 95 unit, 152 chip and 107 long
+  tests pass, and so do the benches against outside models.
+- **Still not checked.** Five of the 28 listed versions put a bit a tick later
+  than the header says: four of them only over CLKDIV 300, and one, the stop bit
+  after a parity bit of 0, at every CLKDIV. No test measures that. The sender
+  and a receiver together run in the model only. No keyboard or mouse has been
+  on the pins.
+
+## 12-31-2026 (the wrong edits on the chip with memory macros)
+
+- **The wrong edits ran again on the RTL that is on main** (4165e21), because
+  the memory change moved or changed a good part of it. 2,724 small edits,
+  377 more than on 12-28. Of the 2,649 made by rule, 201 do not compile and
+  a test catches 2,179. 153 are proven to be the same circuit and 104 to make
+  no difference that a host can see. 12 are left. The 75 aimed edits are all
+  caught.
+- **No fault in the RTL, one gap in the tests.** The memory macro's pin A_DLY
+  has to be 1. With 0, IHP's model writes an error into the log and the
+  simulation goes on, so every suite passed. The proof that the model and the
+  RTL are the same machine rejects it. The bench with dead macros has a test
+  for the pin now.
+- **One more test, for the gate level.** Three edits to the rule that LAST 0
+  means 63 were caught only by suites that do not run there. A new test in
+  test_sram_chip.py catches all three.
+- **The 12 that are left** are in verification/wrong-edits/README.md with a
+  reason and with what stops each: a proof fails on 8 and synthesis refuses 4.
+  Five came with the memory change. In two of them a stopped engine's macro
+  reads at PTR when it need not, and nothing looks at that word.
+- **The review found a weakness in both proofs:** a read past the end of an
+  array is undefined in Verilog, but Yosys reads another word. Both refuse a
+  chip now that can do that. No result changed, and src/ itself cannot.
+- **They run on GitHub now,** started by hand (wrong-edits.yaml), because one
+  run takes 56 hours of simulation. It is no check of a pull request. These
+  runs came from a scratch branch that is not merged: GitHub starts a workflow
+  by hand only when it is on main.
+- **Still not covered.** The timed WAIT is not on main yet, so no edit touches
+  it. The list and the run have to be made again when it is.
+
+## 12-31-2026 (host driver: the second config bank, the reply of a PEEK)
+
+- **The first findings of the second reviewer.** Codex read pull request 46, the
+  memory change, at bb1b16f and reported two faults. Claude compared both with
+  docs/isa-v1.md and ran them against the model of the bridge: both are real,
+  and both are in mockingbird/host.py, the driver for a PC, which that pull
+  request did not change. Neither is in src/ or in the specification. I merged
+  46 as it was, and this is the repair.
+- **load() wrote the first bank alone.** The assembler keeps `.cfg POLYH` in a
+  list of its own, for host command 6, and the driver never sent it. A program
+  with POLY 0x8320 and POLYH 0xEDB8 had the polynomial 0x00008320 on the chip,
+  where the model has 0xEDB88320. Now the second bank is written after the
+  first, because a write to POLY clears POLYH. cfg() takes POLYH by its name
+  too, where it raised an error. No program in programs/ sets POLYH yet.
+- **A word read back was taken for a status byte.** The reply of a PEEK frame
+  carries the read-back register in place of status and rx_head. The driver read
+  its upper byte as status all the same, so the word 0x1000 looked like
+  TX_EMPTY, and the driver counted 16 free places in a TX FIFO that was full.
+  After RUN without CLR it then sent 16 pushes at once, and a refused byte ended
+  up behind a later one. The driver has no call for PEEK, so this needed a frame
+  sent with xfer(). Now no room is counted from such a reply. The reviewer named
+  a line of src/host_port.v for it; that line does what the specification says.
+- **Tests.** Four new ones in tests/test_host.py, against the model of the
+  bridge: one for each fault, one for cfg(), and one that only the reply of a
+  PEEK is left out of the count. The first two fail on the driver as it was.
+  Fourteen wrong versions of the repaired driver, each with one change, all fail
+  one of the four.
+- **The review.** Another session of Claude read the pull request against the
+  specification. It found that this entry said too much about the brief, and
+  that the tests let two careful wrong drivers pass: one that counts no room
+  after any PEEK, and one that ignores the status of a CFG2 frame as well.
+  Before that, the first nine wrong versions had shown a third: every reply
+  behind a PEEK in the same batch ignored. All three fail now.
+- **Docs.** docs/host-driver.md describes this chip now. docs/arty-brief.md has
+  the new ID, 0x6D, in its examples and nothing more. Its paragraphs on the
+  program memories, on what Vivado builds them from and on the files of src/ are
+  still those of the chip with its memory in flip-flops. They stay owed, with
+  the entry of 12-30 on the second push.
+- **Checks that changed.** mockingbird/host.py, which the tests of the driver
+  and the Arty bench use, and one line of comment in mockingbird/board.py. No
+  test that was there changed.
+- **Totals.** All 146 suites pass: 3,642 tests passed, none failed, 14 skipped,
+  on main with pull requests 53 and 58 in it.
+- **Still not there.** Calls of the driver that read the memory back and set
+  FALLBACK: the benches in test/ have them, the driver has not.
+
+## 12-30-2026 (a third PS/2 receiver, which times the clock)
+
+- **Why.** programs/ps2_rx_parity.s counts the clock edges of a frame. After a
+  lost edge it finds its place again only at an idle line of 1.2 ms, and with a
+  PC, whose pull on CLK is one more edge, it can push a wrong byte. A review
+  from outside that I had pasted in asked whether a recovery by the clock should
+  be looked into. Claude tried it and wrote programs/ps2_rx_timeout.s. I had not
+  asked for a third receiver, so it came as a pull request of its own.
+- **What it does.** It checks the parity bit and the stop bit as
+  programs/ps2_rx_parity.s does, and it looks at CLK every 2 ticks while it
+  waits for an edge of a frame. CLK high for more than 72 ticks is a lost edge:
+  the protocol's longest high time is 50 us, and a lost edge leaves 90 us or
+  more. CLK low for more than 78 ticks after one of the first ten edges is the
+  host, which stops the device: the frame is dropped and the one that the device
+  sends again is read. After every fault it waits until CLK has been high for 86
+  ticks. 32 words, one page. The parity goes through the CRC register, which is
+  one bit with POLY 1, because JMP PIN has to look at CLK.
+- **What that buys.** In each of the two recordings of keyboards each of the 198
+  clock edges was taken out in turn. The program loses the frame without the
+  edge and no other, at all 198 places of each, and pushes nothing wrong.
+- **What it costs.** After a fault, frames with CLK high for less than 86 us
+  between them are lost until a longer pause. The protocol allows 50 us; the
+  recordings have 1.08 ms or more. Below 72 us a wrong byte can be pushed. After
+  a lost start bit or a lost stop-bit edge the next frame needs CLK high for 160
+  us. A host that stops the device while CLK is high before the eleventh edge is
+  not seen as one, since the program does not time CLK low after that edge: the
+  byte is pushed twice, or not at all when a parity bit of 0 is still on DAT.
+  And CLKDIV has to be 36 to 62, where programs/ps2_rx_parity.s reads frames up
+  to 583. The header says all of this, and seven tests named test_shortfall_
+  state it.
+- **Three other forms were tried first,** in scratch. One went straight back to
+  the start bit after a fault: with frames close together it pushed a wrong byte
+  in half of the lines. One without the look at DAT at the start bit pushed
+  wrong bytes with a PC. So the wait and that look are in.
+- **The tool for wrong versions learns the CRC instruction.**
+  verification/wrong-programs/run.py could not read a program with one. The
+  rules for the other instructions are as they were, and no other program with a
+  list has a CRC instruction. Of this program: 155 versions with one change
+  each, 147 caught, 8 listed with a reason. The first run left 22, and four of
+  those showed holes that tests now close: a frame with the wrong parity bit and
+  a stop bit of 0 at once, an input beside DAT that is high, and the idle line,
+  which was pinned a tick too loosely.
+- **The one review** found no instruction to change and three statements that
+  were not true: that a host that stops the device always has its frame dropped,
+  that only a lost start bit needs the longer pause, and that the limit for CLK
+  low was pinned by a test. Claude measured each, and the reviewer was right.
+  The header, the probe and this entry now say what the program does, and three
+  tests were added: CLK low for 75 and for 79 ticks after each of the first ten
+  edges, and the two shortfalls. The tool for wrong versions also refuses a CRC
+  SWAP and a POLY written in hex now, where it stopped without a reason or made
+  no version; no program has either.
+- **Tests.** 91 new Python tests and three on the chip: 3,339 Python, 96 unit,
+  156 chip and 107 long tests pass, and so do the benches against outside
+  models.
+- **Still not checked.** No keyboard or mouse has been on the pins. The lost
+  edges are ones that Claude took out, not ones that a device lost. The program
+  has not run on the same wires as programs/ps2_tx.s: its header's advice, to
+  CLR it after each byte sent, comes from the other two receivers.
+  programs/ps2_rx_parity.s is as it was.
+
 ## 12-30-2026 (the memory change after its second push: layout, what is owed)
 
 - **The hardening run of the second push passed** (977b68f: read-back, the
