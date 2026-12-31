@@ -45,7 +45,7 @@ is how a program sets bit times without spending extra words.
 |---|---|
 | `JMP cond, label` | Jump always, on X or Y zero, on X or Y nonzero with decrement, on X != Y, or on an input pin, to a word of the same page of 32 |
 | `JMPF cond, label` | The same jump to any word of the memory, with no delay field |
-| `WAIT PIN p, level` | Stall until an input pin has that level |
+| `WAIT PIN p, level` | Stall until an input pin has that level. With a third word, `LIMIT`, for X ticks at most: X counts down while it stalls |
 | `IN PIN p, n` | Shift n pins into ISR |
 | `OUT PIN/DIR p, n` | Shift n bits of OSR onto pin levels or pin directions |
 | `PUSH` | ISR to the RX FIFO for the host |

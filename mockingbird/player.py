@@ -108,7 +108,7 @@ class Player:
         e = self.engine
         if e.stalled and not e.delay:               # it tries the same instruction again on every tick
             op, _, arg = isa.decode(e.mem[e.pc])
-            if (op == isa.WAIT and self.pins.s2 >> (arg & 15) & 1 != arg >> 7 or op == isa.PULL and not e.tx
+            if (op == isa.WAIT and not arg & isa.WAIT_LIMIT and self.pins.s2 >> (arg & 15) & 1 != arg >> 7 or op == isa.PULL and not e.tx
                     or op == isa.PUSH and len(e.rx) == isa.FIFO_DEPTH):
                 return None
         divider = max(e.clkdiv, 1)
