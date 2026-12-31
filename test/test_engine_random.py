@@ -21,7 +21,13 @@ clock that completes no instruction every strobe is zero. An X or a Z on
 anything read is a failure that names the signal.
 
 Counted, from the model's side: the cases in MIN, each with a minimum of about
-a fifth of what the fixed seeds give. A case that never comes up catches
+a fifth of what the fixed seeds give. The family "limit" is the WAIT with a
+limit of docs/isa-v1.md: a tick on which X counted (count, and borrow when
+its low four bits were 0), the limit running out after a stall (out), at
+once with X = 0 (out_at_once), at the last word and with a delay; the input
+coming at the first look, after a stall, and in the look at X = 0; and X
+holding in a WAIT without LIMIT (none_x) and in a PUSH or PULL that stalls
+with bit 6 set (other_stall). A case that never comes up catches
 nothing, so a count under its minimum fails the test.
 
 Not covered: the divider, the FIFOs, the config registers and the pin file are
@@ -81,7 +87,7 @@ for _fam, _members, _n in (
         ("out", [(n, r) for n in range(1, 9) for r in (0, 1)], 27),       # (count, OUT_RIGHT)
         ("mov_dst", range(8), 25), ("mov_src", range(8), 36), ("mov_op", range(4), 63),
         ("mov_crc", [(s, o) for s in (6, 7) for o in range(3)], 1),       # (CRCL or CRCH, operation)
-        ("wait_bit", (4, 5, 6), 228), ("setp_bit", (4, 5), 77),           # an ignored argument bit was set
+        ("wait_bit", (4, 5), 228), ("setp_bit", (4, 5), 77),              # an ignored argument bit was set
         ("push_bit", range(7), 5), ("pull_bit", range(7), 19),            # the same, NOBLOCK on a full or empty queue
         ("crc_bit", range(2, 7), 23), ("crc_load_bit", range(2, 7), 7),   # the same, and the CRC register changed
         ("crc_xor_width", WIDTHS, 13), ("crc_ones_width", WIDTHS, 5),     # by the width that POLY gives
@@ -104,6 +110,9 @@ MIN.update({
     ("last", "255>0"): 14, ("last", "delay"): 5, ("last", "jmp_not"): 2, ("last", "jmp_taken"): 25,
     ("last", "jmpf_not"): 3, ("last", "jmpf_taken"): 5, ("last", "new"): 5, ("last", "pc_above"): 1912,
     ("last", "stall"): 8, ("last", "then_0"): 29,
+    ("limit", "borrow"): 2, ("limit", "count"): 66, ("limit", "none_x"): 244, ("limit", "other_stall"): 15,
+    ("limit", "out"): 3, ("limit", "out_at_once"): 25, ("limit", "out_delay"): 10, ("limit", "out_last"): 1,
+    ("limit", "pin"): 7, ("limit", "pin_at_0"): 1, ("limit", "pin_first"): 11,
     ("mov_nop", "dst_crc"): 9, ("mov_nop", "op"): 15, ("mov_nop", "src"): 7,
     ("past15", "in"): 105, ("past15", "out"): 115, ("past15", "out_wrap"): 24,
     ("pull", "blk_release"): 11, ("pull", "blk_wait"): 569, ("pull", "bytes"): 330, ("pull", "nb_empty"): 152,
@@ -152,7 +161,7 @@ def gen_word(r, pc, raw):
             target = r.randrange(lo + 1, 32)
         arg = cond << 5 | target
     elif op == isa.WAIT:
-        arg = r.getrandbits(1) << 7 | junk & 0x70 | r.randrange(16)
+        arg = r.getrandbits(2) << 6 | junk & 0x30 | r.randrange(16)         # the level, and LIMIT for half of them
     elif op in (isa.IN, isa.OUT):                           # NULL or DIR one time in four
         arg = (r.random() < 0.25) << 7 | r.getrandbits(7)
     elif op in (isa.PUSH, isa.PULL):
@@ -462,11 +471,24 @@ class Bench:
             did["case", "tick_delay"] += 1
             return
         if op == isa.WAIT:              # counted for a WAIT that stalls too
-            for b in (4, 5, 6):
+            for b in (4, 5):
                 did["wait_bit", b] += arg >> b & 1
             did["hi_pin", "wait"] += pin >= 8 and (inp >> pin ^ inp >> (pin - 8)) & 1
+            there = inp >> pin & 1 == arg >> 7
+            if arg & isa.WAIT_LIMIT:    # docs/isa-v1.md, "WAIT with a limit": X counts the ticks it stalls
+                did.update({("limit", "count"): not completed, ("limit", "borrow"): not completed and x0 & 15 == 0,
+                            ("limit", "out"): completed and not there and stalled0,
+                            ("limit", "out_at_once"): completed and not there and not stalled0,
+                            ("limit", "out_last"): completed and not there and pc0 == m.last,
+                            ("limit", "out_delay"): completed and not there and dly > 0,
+                            ("limit", "pin"): completed and there and stalled0 and x0 > 0,
+                            ("limit", "pin_at_0"): completed and there and stalled0 and x0 == 0,
+                            ("limit", "pin_first"): completed and there and not stalled0 and x0 > 0})
+            else:                       # without LIMIT, X holds
+                did["limit", "none_x"] += not completed and x0 > 0
         did["last", "stall"] += not completed and pc0 == m.last
         if not completed:               # only three things stall
+            did["limit", "other_stall"] += op != isa.WAIT and bool(arg & isa.WAIT_LIMIT) and x0 > 0  # X holds
             did[("wait_stall", "hi" if pin >= 8 else "lo") if op == isa.WAIT
                 else ("push", "blk_wait") if op == isa.PUSH else ("pull", "blk_wait")] += 1
             return

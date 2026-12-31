@@ -1314,3 +1314,241 @@ async def clr_and_reset_clear_all_32_bits_of_the_crc(dut):
     assert val(dut.crc) == 0xFFFFFFFF
     await h.reset()
     assert val(dut.crc) == 0, f"crc {val(dut.crc):#010x} after a reset: all 32 bits are cleared"
+
+
+# ---- WAIT with a limit: docs/isa-v1.md, "WAIT with a limit". What is expected is counted here from that text.
+
+LIMITED = """
+    {load}
+    NOP                     ; the WAIT under test goes here
+    SETP PIN 0, 1
+    MOV ISR, X
+    PUSH
+done: JMP done
+"""
+
+
+async def limited(dut, n, t, pol=1, delay=0, tick_every=1, idx=4, junk=0, others=0, between=False):
+    """LIMITED once from a reset: X = n, then a WAIT with LIMIT for input idx
+    at level pol, with this delay and junk in bits 5:4. The input is there
+    from look t of the WAIT on (the first look is 0), or never (None).
+    `others` is what the other fifteen inputs show. With `between`, the input
+    is there in every clock without a tick, where nothing looks. Checked in
+    every clock: X, pc and stalled; at the end the clock in which pin 0 rose
+    and the byte pushed, which is X after the wait."""
+    stalls = n if t is None else min(n, t)
+    words = asm.assemble(LIMITED.format(load="MOV X, ~NULL" if n == 255 else f"SET X, {n}")).words
+    words[1] = isa.encode(isa.WAIT, delay, pol << 7 | isa.WAIT_LIMIT | junk << 4 | idx)
+
+    def inputs(cycle):
+        there = t is not None and cycle // tick_every >= 1 + t      # tick 0 loads X, the looks are ticks 1, 2, ...
+        if between and cycle % tick_every != tick_every - 1:
+            there = True
+        return others & ~(1 << idx) | (pol if there else 1 - pol) << idx
+
+    case = f"X = {n}, the input at look {t}, level {pol}, input {idx}, delay {delay}, a tick every {tick_every} clocks"
+    h = Harness(dut, words, inputs=inputs, tick_every=tick_every)
+    await h.reset()
+    for cycle in range((6 + stalls + delay) * tick_every):
+        await h.step()
+        ticks = (cycle + 1) // tick_every                           # the ticks so far
+        want = (0, 0, 0) if ticks == 0 else (n - min(stalls, ticks - 1), 1 if ticks <= 1 + stalls else 2, int(2 <= ticks <= 1 + stalls))
+        if ticks <= 2 + stalls + delay:                             # up to the SETP: after it pc and X go on
+            got = (val(dut.x), val(dut.pc), val(dut.stalled))
+            assert got == want, f"{case}: after clock {cycle} X, pc, stalled are {got}, not {want}"
+    setp = (2 + stalls + delay) * tick_every + tick_every - 1
+    assert rises(h, 0) == [setp], f"{case}: pin 0 rose in clocks {rises(h, 0)}, not in {setp}"
+    assert list(h.rx) == [n - stalls], f"{case}: X after the wait was {list(h.rx)}, not {n - stalls}"
+    return h
+
+
+@cocotb.test()
+async def wait_limit_every_arrival(dut):
+    """X from 0 to 5, both levels, the input there at every look up to two
+    past the limit, and never: it stalls min(X, look) ticks, X is that much
+    less afterwards, and with X = 0 it never stalls."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for pol in (0, 1):
+        for n in (0, 1, 2, 5):
+            for t in [*range(n + 3), None]:
+                await limited(dut, n, t, pol)
+
+
+@cocotb.test()
+async def wait_limit_of_255(dut):
+    """The longest limit: 255 ticks stalled, and the input one look before
+    the end, at the last look and one after it."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for t in (None, 3, 254, 255, 256):
+        await limited(dut, 255, t)
+
+
+@cocotb.test()
+async def wait_limit_counts_ticks_not_clocks(dut):
+    """A tick every 3 and every 7 clocks. X holds between ticks, and an input
+    that is there only between ticks ends nothing."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for tick_every in (3, 7):
+        for t in (None, 2):
+            await limited(dut, 4, t, tick_every=tick_every)
+        await limited(dut, 4, None, tick_every=tick_every, between=True)
+        await limited(dut, 4, 3, pol=0, tick_every=tick_every, between=True)
+
+
+@cocotb.test()
+async def wait_limit_pays_its_delay_whichever_way_it_ends(dut):
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for delay in (1, 5, 15):
+        for t in (None, 0, 1, 3):
+            await limited(dut, 3, t, delay=delay)
+    await limited(dut, 3, None, delay=4, tick_every=2)
+    await limited(dut, 0, None, delay=4)
+
+
+@cocotb.test()
+async def wait_limit_on_every_input(dut):
+    """Each of the 16 inputs, both levels, while the other fifteen show the
+    level waited for."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for idx in range(16):
+        for pol in (0, 1):
+            for t in (None, 1):
+                await limited(dut, 3, t, pol=pol, idx=idx, others=0xFFFF if pol else 0)
+
+
+@cocotb.test()
+async def wait_limit_ignores_bits_5_and_4(dut):
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for junk in (1, 2, 3):
+        for t in (None, 1):
+            await limited(dut, 3, t, junk=junk)
+
+
+@cocotb.test()
+async def wait_without_limit_never_counts(dut):
+    """Bit 6 = 0, with and without bits 5:4: it stalls for as long as the
+    input is not there, X = 9 all the while and afterwards."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for junk in range(4):
+        words = asm.assemble(LIMITED.format(load="SET X, 9")).words
+        words[1] = isa.encode(isa.WAIT, 0, 0x80 | junk << 4 | 4)
+        h = Harness(dut, words, inputs=lambda cycle: (cycle >= 300) << 4)
+        await h.reset()
+        for cycle in range(305):
+            await h.step()
+            if 1 <= cycle < 300:
+                assert (val(dut.x), val(dut.pc), val(dut.stalled)) == (9, 1, 1), f"bits 5:4 = {junk}, clock {cycle}"
+        assert rises(h, 0) == [301] and list(h.rx) == [9], f"bits 5:4 = {junk}: {rises(h, 0)}, {list(h.rx)}"
+
+
+@cocotb.test()
+async def wait_limit_changes_nothing_but_x(dut):
+    """Y, ISR, OSR and the CRC register are loaded, then a WAIT with LIMIT
+    runs out after 6 ticks. Afterwards each of them is pushed. No strobe in
+    the ticks it stalls: the harness holds the pins and both queues to the
+    model in every clock."""
+    src = """
+    PULL                    ; OSR = 0xA5
+    SET Y, 55
+    CRC ONES                ; the register: 0xFFFF with this POLY
+    IN PIN 8, 8             ; ISR = 0x3C
+    SET X, 6
+    WAIT PIN 4, 1, LIMIT
+    PUSH                    ; ISR
+    MOV ISR, Y
+    PUSH
+    MOV ISR, OSR
+    PUSH
+    MOV ISR, CRCL
+    PUSH
+    MOV ISR, X
+    PUSH
+done: JMP done
+"""
+    h = await run(dut, src, 26, tx=[0xA5], cfg={"POLY": 0x8408}, inputs=lambda cycle: 0x3C << 8)
+    assert list(h.rx) == [0x3C, 55, 0xA5, 0xFF, 0], [hex(b) for b in h.rx]
+    assert val(dut.crc) == 0xFFFF
+
+
+@cocotb.test()
+async def wait_limit_at_the_last_word(dut):
+    """LAST = 1 and word 1 is the WAIT. While it stalls the fetch address
+    stays at 1. In the clock it completes, by the input or by the limit, the
+    address is 0, and word 0 executes next."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for comes in (False, True):
+        src = "SET X, 3\nWAIT PIN 4, 1, LIMIT\nSETP PIN 15, 1"
+        h = Harness(dut, asm.assemble(src).words, cfg={"START": isa.start_value(0, 1)},
+                    inputs=lambda cycle: (comes and cycle == 3) << 4)
+        await h.reset()
+        for _ in range(8):
+            await h.step()
+        stalls = 2 if comes else 3              # the SET at clock 0, the looks from clock 1 on
+        assert h.fetches[:3 + stalls] == [1] * (1 + stalls) + [0, 1], f"the input {'comes' if comes else 'never comes'}: {h.fetches}"
+        assert not bit(h.pins.out, 15)
+
+
+@cocotb.test()
+async def wait_limit_and_clr(dut):
+    """A clr while it stalls, and a clr in the very clock the limit runs out:
+    X is 0 afterwards and pc is at START. With X = 0 the WAIT at START then
+    completes at once."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    words = asm.assemble("JMP 9\n" + "NOP\n" * 8 + "SET X, 5\nJMP 2").words        # word 2 is the WAIT, START = 2
+    words[2] = isa.encode(isa.WAIT, 0, 0x80 | isa.WAIT_LIMIT | 4)
+    words[3:8] = asm.assemble("MOV ISR, X\nPUSH\nSETP PIN 0, 1").words + [words[0]] * 2
+    for at in (3, 5, 6):                        # SET at clock 1, the looks from clock 3 on, the limit runs out in clock 8
+        h = Harness(dut, words, cfg={"START": 0})
+        await h.reset()
+        for cycle in range(2 + at):
+            await h.step()
+        assert (val(dut.pc), val(dut.x)) == (2, 6 - at), (at, val(dut.pc), val(dut.x))
+        h.m.start = 2
+        dut.start_pc.value = 2
+        await h.step(clr=True)
+        assert (val(dut.pc), val(dut.x), val(dut.stalled)) == (2, 0, 0), f"clr at clock {2 + at}"
+        for _ in range(4):
+            await h.step()
+        assert list(h.rx) == [0] and rises(h, 0) == [2 + at + 4], (at, list(h.rx), rises(h, 0))
+
+
+@cocotb.test()
+async def wait_limit_does_not_count_in_a_delay(dut):
+    """SET X, 6 [4]: in the four ticks of that delay the WAIT has not begun
+    and X stays 6. Then it counts."""
+    words = asm.assemble("SET X, 6 [4]\nWAIT PIN 4, 1, LIMIT\nSETP PIN 0, 1\ndone: JMP done").words
+    h = Harness(dut, words)
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    await h.reset()
+    seen = []
+    for _ in range(14):
+        await h.step()
+        seen.append(val(dut.x))
+    assert seen == [6] * 5 + [5, 4, 3, 2, 1, 0, 0, 0, 0], seen
+    assert rises(h, 0) == [12]
+
+
+@cocotb.test()
+async def push_and_pull_that_stall_with_bit_6_set_do_not_count(dut):
+    """Bits 6:0 of PUSH and PULL are ignored. A blocking PULL on an empty
+    queue and a blocking PUSH on a full one stall with bit 6 set, and X is
+    33 all the while and afterwards."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for op, tx, rx in ((isa.PULL, [], []), (isa.PUSH, [1], list(range(isa.FIFO_DEPTH)))):
+        words = asm.assemble("SET X, 33\nNOP\nMOV ISR, X\nPUSH NOBLOCK\nSETP PIN 0, 1\ndone: JMP done").words
+        words[1] = isa.encode(op, 0, 0x80 | isa.WAIT_LIMIT | 9)
+        h = Harness(dut, words, tx=tx, rx=rx)
+        await h.reset()
+        for cycle in range(40):
+            await h.step()
+            assert (val(dut.x), val(dut.pc), val(dut.stalled)) == (33, 1, int(cycle >= 1)), f"op {op}, clock {cycle}"
+        if op == isa.PULL:
+            h.tx.append(7)
+            h.m.tx.append(7)
+        else:
+            h.rx.clear()
+            h.m.rx.clear()
+        for _ in range(5):
+            await h.step()
+        assert val(dut.x) == 33 and rises(h, 0) == [43], f"op {op}: X {val(dut.x)}, pin 0 rose at {rises(h, 0)}"
+        assert h.rx[-1] == 33
