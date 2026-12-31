@@ -3484,3 +3484,38 @@
 - **Not checked.** The proofs of the engine do not know the exception yet.
   No program in programs/ uses the limit yet, and the probe still lists
   gap D.
+
+## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
+
+- **The RTL is in, and only src/engine.v changed** (7faeb4d, 12-30): 8 lines
+  in and 5 out by git's count. No flip-flop is new: the layout has 2,459, as
+  the one before it had.
+- **Every test that was written before the RTL passes on it.** On my laptop:
+  the engine tests 66 of 66, the 7 at the chip's pins, the 11 that Claude
+  wrote from the section alone, and every suite: 149 suites, 3,729 tests
+  passed, none failed, 6 skipped. On GitHub, on the pushed commit: 3,721
+  passed, none failed, 14 skipped. GitHub skips the 8 tests against
+  Microchip's EEPROM model, which it does not have.
+- **The hardening run of this commit passed** (run 52890339136). Slow corner
+  64.02 MHz, which is 4.38 ns of slack at 20 ns and 1.05 ns at 16.67 ns.
+  Typical corner 102.94 MHz. No setup and no hold violation, no pin over its
+  slew limit and no output over its load limit. Fill 40.7 % of the core.
+  Routing, LVS and the antenna check are clean, and Tiny Tapeout's precheck
+  passed.
+- **The limit cost no slack that this run shows.** The run of the memory
+  change had 61.64 MHz and 40.8 %. A new layout places every cell anew, so I
+  do not count the 0.60 ns more as a gain. 50 MHz stays the clock (12-07).
+- **Gate level,** the same 157 chip tests on the netlist of this layout: 145
+  passed, none failed, 12 skipped (11 need sigrok, which that job does not
+  have, and one test of host timing). The repository's power check (run
+  52909896741) finds the grid connected and every supply pin of the four
+  macros under a wire of its own net.
+- **Main came in,** as it stood after pull requests 54, 55, 56 and 46
+  (4165e21). Nothing collided. Claude had run every suite on the merged files
+  with my RTL: 149 suites, 3,727 tests passed, none failed, 14 skipped.
+- **Owed, and red until then.** The proofs of the engine are not redone for
+  the limit: the formal job failed on the pushed commit at E5_stall, the
+  property that a stalled engine holds all its state, and stays red until they
+  are. The proof that the netlist equals the RTL is not run on this layout,
+  and the wrong edits are not run on this RTL. No program uses the limit yet,
+  and the probe still lists gap D.

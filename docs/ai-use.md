@@ -2074,3 +2074,40 @@ says how it was written and what help I had with it.
 
 Claude drafted this part and the two entries in docs/decisions.md, and its
 script added them to the two files.
+
+The RTL of WAIT with a limit: how it was written. I read the brief in full
+first. Then I gave the brief to another AI tool and talked the change through
+with it before writing anything. I wrote all of the RTL for the limit in
+src/engine.v myself. When I had the tool check my code, it found one syntax
+error and suggested some extra comments. I typed the fix and the comments in
+myself. The tool wrote nothing into the file.
+
+That is my account as I wrote it down for Claude's script on 12-30, after I
+committed the RTL, word for word.
+
+A Claude session that worked in my checkout that evening ran the checks of the
+pack on my RTL and reviewed it. It changed no file under src/ and found no
+fault.
+
+The order of that evening, because the part before this one says that the RTL
+is a commit after Claude's files: Claude's script showed me that part and the
+two entries in docs/decisions.md before I began the RTL, and I confirmed them
+at 8:10 PM. I committed the RTL at 9:28 PM, after every suite had passed on
+it, and pushed the branch at 9:59 PM.
+
+A script of Claude's then merged main into this branch. Main had four more
+pull requests by then: Claude's further tests of the PS/2 receivers, its
+proofs on the chip with memory macros, its AGENTS.md, and my memory change.
+Nothing of them collided with this branch. Before it committed the merge the
+script compared the merged files with the ones Claude had tested, and ran the
+number check.
+
+Claude read the jobs of the push on GitHub, and started the power check of the
+layout after I said yes to it. The figures in docs/decisions.md under this
+date, in the entry on the RTL and its layout, are from their logs. The figures
+of the runs on my laptop are the ones the session there reported.
+
+I read this part and the entry in docs/decisions.md before they went in.
+
+Claude drafted this part, but for my account, and the entry in
+docs/decisions.md, and its script added them to the two files.
