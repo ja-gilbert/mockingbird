@@ -39,6 +39,7 @@ does not have.
 import argparse
 import os
 import random
+import re
 import sys
 import tempfile
 import time
@@ -63,17 +64,17 @@ import z3  # noqa: E402
 
 import rtl  # noqa: E402
 from mockingbird import isa, model  # noqa: E402
-from symbolic import Bool, Int, bounds, condition, decide, explore, term  # noqa: E402
+from symbolic import W, Bool, Int, bounds, condition, decide, explore, term  # noqa: E402
 
 N, DEPTH, FULL = 4, isa.DEPTH, isa.FIFO_DEPTH
-ENGINE = FIFO = CHIP = None                 # the three designs of rtl.build()
+ENGINE = FIFO = CHIP = MACRO = None         # the four designs of rtl.build()
 TRUE = z3.BoolVal(True)
 
 
 # ---- between formulas of the RTL and numbers of the model
 def num(t):
     """A signal of the RTL as a number for the model."""
-    return Int(z3.ZeroExt(32 - t.size(), t), 0, (1 << t.size()) - 1)
+    return Int(z3.ZeroExt(W - t.size(), t), 0, (1 << t.size()) - 1)
 
 
 def flag(t):
@@ -82,10 +83,10 @@ def flag(t):
 
 def same(value, t):
     """A value of the model equals a signal of the RTL. A value that needs more bits than the signal has is
-    not equal to it: all 32 bits are compared."""
+    not equal to it: all 64 bits are compared."""
     if isinstance(value, bool) or isinstance(value, Bool):
         return (value.c if isinstance(value, Bool) else z3.BoolVal(value)) == (t == 1)
-    return term(value) == z3.ZeroExt(32 - t.size(), t)
+    return term(value) == z3.ZeroExt(W - t.size(), t)
 
 
 def bits(value, n):
@@ -178,7 +179,7 @@ def played(q, was):
 
 
 def length(q):
-    return Int(z3.ZeroExt(27, q.n), 0, FULL) if isinstance(q, Queue) else len(q)
+    return Int(z3.ZeroExt(W - 5, q.n), 0, FULL) if isinstance(q, Queue) else len(q)
 
 
 model.len = length      # Python wants a plain number from len(): the model's calls of it get this function
@@ -208,22 +209,70 @@ def same_queue(a, b):
         x == y for x, y in zip(a.places, b.places) if not x.eq(y)])))
 
 
+def read(words, at):
+    """The word of a list of formulas at an address that is a formula: the last one for an address behind the list."""
+    w = words[-1]
+    for k in range(len(words) - 2, -1, -1):
+        w = z3.If(at == k, words[k], w)
+    return w
+
+
 class Memory:
-    """The list of program words, with unknown words."""
+    """A list of program words, with unknown words: the 256 of a macro or the 32 of engine 0's flip-flop copy."""
 
     def __init__(self, words):
         self.words = list(words)
 
+    def inside(self, i):
+        """A Python list raises IndexError for an index outside it (the model uses no negative one)."""
+        lo, hi = bounds(i)
+        if not (0 <= lo and hi < len(self.words)) and decide(z3.Or(term(i) < 0, term(i) >= len(self.words))):
+            raise IndexError("outside the list")
+
     def __getitem__(self, i):
-        w = self.words[-1]
-        for k in range(DEPTH - 1):
-            w = z3.If(term(i) == k, self.words[k], w)
-        return num(w)
+        self.inside(i)
+        return num(read(self.words, term(i)))
 
     def __setitem__(self, i, value):
-        lo, hi = bounds(i)
-        assert 0 <= lo and hi < DEPTH, "outside the list"
+        self.inside(i)
         self.words = [z3.If(term(i) == k, bits(value, 16), w) for k, w in enumerate(self.words)]
+
+
+def macro_step(words, dout, pin, after_write):
+    """What the memory macro does at a clock edge with the pins `pin` (men, wen, ren, addr, din, bm): it writes one
+    word through the mask, or it reads one word, or it does nothing. after_write: its output after a write. Part
+    `macro` shows that IHP's model is this, with the output it keeps or writes through; every other part gives an
+    unknown word there, as docs/isa-v1.md says ("In the clock after a PROG word instr is undefined").
+    -> (the words, the output)"""
+    write = z3.simplify(z3.And(pin["men"] == 1, pin["wen"] == 1))
+    reads = z3.And(pin["men"] == 1, pin["ren"] == 1)
+    old = read(words, pin["addr"])
+    new = (old & ~pin["bm"]) | (pin["din"] & pin["bm"])
+    if z3.is_false(write):              # the same words, down to the same formulas
+        return list(words), z3.If(reads, old, dout)
+    return ([z3.If(z3.And(write, pin["addr"] == k), new, w) for k, w in enumerate(words)],
+            z3.If(write, after_write, z3.If(reads, old, dout)))
+
+
+PINS = ("men", "wen", "ren", "addr", "din", "bm")
+
+
+def peeked(reg, dout):
+    """What the model calls `peeked`: the read-back register, and in the one clock after a PEEK already the output of
+    the macro that was read, which the register takes at the next edge. No reply is loaded in that clock (part
+    `always`), so a host cannot tell the two apart."""
+    return z3.If(reg["peek_pending"] == 1, read(dout, reg["peek_engine"]), reg["readback"])
+
+
+def last_word(start):
+    """LAST of a START register: bits 15:8, where 0 means 63 (docs/isa-v1.md, "The last word")."""
+    high = z3.Extract(15, 8, start)
+    return z3.If(high == 0, z3.BitVecVal(isa.LAST_DEFAULT, 8), high)
+
+
+def delay_field(word):
+    """The delay an instruction word asks for: bits 11:8, and none for JMPF (docs/isa-v1.md, "Far jump")."""
+    return z3.If(z3.Extract(15, 12, word) == isa.JMPF, z3.BitVecVal(0, 4), z3.Extract(11, 8, word))
 
 
 # ---- the check at the end of every part
@@ -264,16 +313,24 @@ def run_paths(run, given, claims):
 
 
 # ---- the model with unknown contents
-CORE = dict(pc=6, x=8, y=8, isr=8, osr=8, crc=16, delay=4)         # the engine's registers and their widths
+CORE = dict(pc=8, x=8, y=8, isr=8, osr=8, crc=32, delay=4)         # the engine's registers and their widths
 WORK = tuple(r for r in CORE if r != "delay")                       # those that an instruction can change
-CONFIG = ("clkdiv", "start", "jmppin", "ptr", "poly", "link")       # those with the same name in model and RTL
-KNOWN = set(CORE) | set(CONFIG) | {"stalled", "cnt", "run", "out_right", "in_right", "rx_ovf", "mem", "tx", "rx",
-                                   "pins", "index", "peers"}
+CONFIG = ("clkdiv", "jmppin", "ptr", "link")                        # those with the same name in model and RTL
+KNOWN = set(CORE) | set(CONFIG) | {"start", "last", "poly", "ff", "fallback", "stalled", "cnt", "run", "out_right",
+                                   "in_right", "rx_ovf", "mem", "tx", "rx", "pins", "index", "peers"}
+FF = isa.FALLBACK_WORDS
+
+
+def copy_words(chip):
+    """Engine 0's copy of its first 32 words, in flip-flops."""
+    return [chip[f"g[0].fallback_mem.ff_mem[{k}]"] for k in range(FF)]
 
 
 def fill(e, core, chip, i, tx, rx, mem):
-    """Give engine e of a model the contents that `core` (the engine's registers) and `chip` (the registers of
-    project.v, engine i) have. A field of the model that this proof does not know is an error."""
+    """Give engine e of a model the contents that `core` (the engine's registers), `chip` (the registers of
+    project.v, engine i) and `mem` (the words of its macro) have. START holds two fields of the model, and POLYH
+    and POLY are one. Only engine 0 has the copy and FALLBACK; the others keep what a new engine has there. A
+    field of the model that this proof does not know is an error."""
     if set(vars(e)) != KNOWN:
         raise SystemExit(f"model.Engine has other fields than this proof knows: {set(vars(e)) ^ KNOWN}")
     for r in CORE:
@@ -281,21 +338,38 @@ def fill(e, core, chip, i, tx, rx, mem):
     e.stalled = flag(core["stalled"])
     for r in CONFIG:
         setattr(e, r, num(chip[f"{r}[{i}]"]))
+    start = chip[f"start[{i}]"]
+    e.start, e.last = num(z3.Extract(7, 0, start)), num(last_word(start))
+    e.poly = num(z3.Concat(chip[f"polyh[{i}]"], chip[f"poly[{i}]"]))
     e.run, e.rx_ovf = flag(chip[f"run[{i}]"]), flag(chip[f"rx_ovf[{i}]"])
     shift = chip[f"shift[{i}]"]
     e.out_right, e.in_right = flag(z3.Extract(0, 0, shift)), flag(z3.Extract(1, 1, shift))
     e.cnt = num(chip[f"g[{i}].divcnt"])
     e.tx, e.rx, e.mem = tx, rx, mem
+    if i == 0:
+        e.ff, e.fallback = Memory(copy_words(chip)), flag(chip["fallback"])
+    elif e.ff != [0] * FF or e.fallback is not False:
+        raise SystemExit("a new model.Engine has something in its copy or has FALLBACK set")
 
 
-def same_config(e, chip, i):
-    """Claims: what project.v keeps for engine i, without the FIFOs."""
-    shift = chip[f"shift[{i}]"]
+def same_words(name, model_words, words):
+    return {f"{name}[{k}]": w.eq(x) or w == x for k, (w, x) in enumerate(zip(model_words, words, strict=True))}
+
+
+def same_config(e, chip, i, mem):
+    """Claims: what project.v keeps for engine i, without the FIFOs, and the words of its macro."""
+    shift, start = chip[f"shift[{i}]"], chip[f"start[{i}]"]
     c = {f"{r}[{i}]": same(getattr(e, r), chip[f"{r}[{i}]"]) for r in CONFIG + ("run", "rx_ovf")}
+    c[f"start[{i}]"] = same(e.start, z3.Extract(7, 0, start))
+    c[f"last[{i}]"] = same(e.last, last_word(start))
+    c[f"poly[{i}]"] = same(e.poly, z3.Concat(chip[f"polyh[{i}]"], chip[f"poly[{i}]"]))
     c[f"shift[{i}]"] = z3.And(same(e.out_right, z3.Extract(0, 0, shift)), same(e.in_right, z3.Extract(1, 1, shift)))
     c[f"divcnt[{i}]"] = same(e.cnt, chip[f"g[{i}].divcnt"])
-    for k, w in enumerate(e.mem.words):
-        c[f"mem[{i}][{k}]"] = w.eq(chip[f"g[{i}].mem[{k}]"]) or w == chip[f"g[{i}].mem[{k}]"]
+    c |= same_words(f"mem[{i}]", e.mem.words, mem)
+    if i == 0:
+        c |= same_words("copy", e.ff.words, copy_words(chip)) | {"fallback": same(e.fallback, chip["fallback"])}
+    else:
+        c[f"no copy and no FALLBACK in engine {i}"] = e.ff == [0] * FF and e.fallback is False
     return c
 
 
@@ -336,7 +410,7 @@ def numbers(seed):
         lo = 0 if name in ("%",) else r.choice((0, 0, -5000))
         a = r.randrange(lo, r.choice((2, 256, 65536)))
         b = r.randrange(0, 13) if name in ("<<", ">>") else r.randrange(1, 300) if name == "%" else r.randrange(lo, 65536)
-        va, vb = fresh("a", 32), fresh("b", 32)
+        va, vb = fresh("a", W), fresh("b", W)
         sa = Int(va, min(lo, a), max(65535, a))
         sb = Int(vb, 0, 13) if name in ("<<", ">>") else Int(vb, min(lo, b), 65535)
         if name == "%":
@@ -360,7 +434,7 @@ def fifo(what):
     """Class Queue does to its bytes what a deque does, class Memory does to its words what a list does, and
     src/fifo8.v does what class Queue does."""
     if what == "list":
-        i, word = fresh("i", 6), fresh("word", 16)
+        i, word = fresh("i", 8), fresh("word", 16)
         m = Memory([fresh(f"w{k}", 16) for k in range(DEPTH)])
         old, read = m.words, m[num(i)]
         m[num(i)] = num(word)
@@ -382,7 +456,7 @@ def fifo(what):
             if what == "append":        # behind the others
                 i_th = [z3.If(q.n == i, c.at(i) == byte, x) for i, x in enumerate(i_th)]
             size = {"append": q.n + 1, "popleft": q.n - 1, "clear": z3.BitVecVal(0, 5)}.get(what, q.n)
-            res = {"popleft": lambda: same(got, before[0]), "len": lambda: term(got) == z3.ZeroExt(27, q.n),
+            res = {"popleft": lambda: same(got, before[0]), "len": lambda: term(got) == z3.ZeroExt(W - 5, q.n),
                    "[0]": lambda: q.n == 0 if got is None else z3.And(q.n != 0, same(got, before[0]))}
             return {"bytes": z3.And(i_th), "length": c.n == size, "result": res.get(what, lambda: got is None)()}
         return run_paths(run, z3.And(z3.ULE(q.n, FULL), given), claims)
@@ -399,6 +473,23 @@ def fifo(what):
                             "bytes after the edge": same_queue(after, want)}, z3.ULE(now.n, FULL))
 
 
+IHP = "m.i_SRAM_1P_behavioral_bm_bist."     # the registers of IHP's model, as rtl.py reads it
+
+
+def macro(_):
+    """IHP's behavioural model of the memory macro, with its self-test pins at 0, does at a clock edge what
+    macro_step() says: 256 words of 16 bits, one written through the mask or one read, and an output that keeps the
+    word last read. After a write the model's output is the word written if A_REN is high too and unchanged
+    otherwise; no other part uses that."""
+    i, r = MACRO.inp, MACRO.reg
+    words, dout, pin = [r[IHP + f"memory[{k}]"] for k in range(DEPTH)], r[IHP + "dr_r"], {p: i[p] for p in PINS}
+    written = (read(words, i["addr"]) & ~i["bm"]) | (i["din"] & i["bm"])
+    want, out = macro_step(words, dout, pin, z3.If(i["ren"] == 1, written, dout))
+    claims = {f"word {k}": MACRO.nxt[IHP + f"memory[{k}]"] == w for k, w in enumerate(want)}
+    claims |= {"output after the edge": MACRO.nxt[IHP + "dr_r"] == out, "output": MACRO.out["dout"] == dout}
+    return 1, differ(claims)
+
+
 def engine_inputs(tx, rx, **fixed):
     """Values for the inputs of src/engine.v that a FIFO gives, and for those named."""
     v = {"tx_empty": z3.If(tx.n == 0, z3.BitVecVal(1, 1), z3.BitVecVal(0, 1)), "tx_rdata": tx.at(0),
@@ -411,9 +502,10 @@ EIGHT = 0xFF7F      # the pin levels without output 7
 
 
 def instructions(op, quick):
-    """Engine._exec(), for every word with this opcode, against src/engine.v on a tick with no delay left. Unknown: the
-    delay field of the word, all registers, RX_OVF, both FIFOs, all 16 inputs, SHIFT, JMPPIN and POLY. The rest of the
-    engine plays no part: neither its number nor its CLKDIV, for example. The part `ticks` shows when clock() calls it."""
+    """Engine._exec(), for every word with this opcode, against src/engine.v on a tick with no delay left. Unknown: bits
+    11:8 of the word (the delay, and for JMPF the condition), all registers, RX_OVF, both FIFOs, all 16 inputs, SHIFT,
+    JMPPIN, LAST and all 32 bits of the polynomial. The rest of the engine plays no part: neither its number nor its
+    CLKDIV, for example. The part `ticks` shows when clock() calls it."""
     count, bad = 0, []
     inp = ENGINE.inp
     tx, rx = queue("tx"), queue("rx")
@@ -435,7 +527,7 @@ def instructions(op, quick):
             for r in WORK:
                 setattr(e, r, num(ENGINE.reg[r]))
             e.rx_ovf, e.out_right, e.in_right = flag(ovf), flag(inp["out_right"]), flag(inp["in_right"])
-            e.jmppin, e.poly = num(inp["jmppin"]), num(inp["poly"])
+            e.jmppin, e.poly, e.last = num(inp["jmppin"]), num(inp["poly"]), num(inp["last"])
             e.pins, e.tx, e.rx = pins, tx.copy(), rx.copy()
             before, levels = dict(vars(e)), dict(vars(pins))
             done = e._exec(num(word), num(inp["in_pins"]))
@@ -449,7 +541,7 @@ def instructions(op, quick):
             we, wd, oe_we, oe_wd = (o[n] for n in ("out_we", "out_wdata", "oe_we", "oe_wdata"))
             c = {r: same(getattr(e, r), after[r]) for r in WORK}
             c["stalled"] = after["stalled"] == (0 if done else 1)
-            c["delay"] = after["delay"] == (z3.Extract(11, 8, word) if done else 0)
+            c["delay"] = after["delay"] == (delay_field(word) if done else 0)
             c["out"] = same(pins.out, (out & ~(we & EIGHT)) | (wd & we & EIGHT))
             c["oe"] = same(pins.oe, z3.Extract(15, 8, (z3.Concat(oe, z3.BitVecVal(0, 8)) & ~oe_we) | (oe_wd & oe_we)))
             c["pop"] = z3.BoolVal([a for a, _ in pop] == ["popleft"]) == (o["tx_pop"] == 1)
@@ -470,8 +562,11 @@ def instructions(op, quick):
 def ticks(i):
     """Engine.clock() around the instruction, for engine i of the chip: when it executes, the word at PC, the divider, the
     delay counter and STALLED. _exec() is replaced by one with an unknown outcome. It finds the engine as it was before
-    the clock, but for the divider, and after it clock() sets only STALLED and the delay and looks at no field."""
+    the clock, but for the divider, and after it clock() sets only STALLED and the delay and looks at no field.
+    The word at PC is the macro's output, which is that word while the engine runs (part `always`), or for engine 0
+    with FALLBACK set the word of its copy."""
     tx, rx, core, regs = queue("tx"), queue("rx"), core_vars(), CHIP.reg
+    mem = Memory([fresh(f"mem.{k}", 16) for k in range(DEPTH)])
     now = put(CHIP.out, [(CHIP.inp["rst_n"], z3.BitVecVal(1, 1)), (CHIP.inp[f"g[{i}].core.pc"], core["pc"])])
     divcnt = put({"divcnt": CHIP.nxt[f"g[{i}].divcnt"]}, [(CHIP.inp["rst_n"], z3.BitVecVal(1, 1))])["divcnt"]
     tick, run_, cnt = now[f"g[{i}].core.tick"], regs[f"run[{i}]"], regs[f"g[{i}].divcnt"]
@@ -481,12 +576,12 @@ def ticks(i):
     done = z3.Bool("done")
     wraps = z3.And(run_ == 1, cnt == 0xFFFF)     # the longest period ends at count 65534: only a count that ran past
                                                  # its CLKDIV gets here (docs/isa-v1.md, "CLKDIV is written while ...")
-    given = z3.And(z3.ULE(tx.n, FULL), z3.ULE(rx.n, FULL), regs[f"clr[{i}]"] == 0, z3.Not(wraps))
-    mem = Memory([regs[f"g[{i}].mem[{k}]"] for k in range(DEPTH)])
+    given = z3.And(z3.ULE(tx.n, FULL), z3.ULE(rx.n, FULL), regs[f"clr[{i}]"] == 0, z3.Not(wraps), z3.Implies(
+        run_ == 1, CHIP.inp[f"g[{i}].sram.A_DOUT"] == read(mem.words, core["pc"])))
 
     def run():
         e, calls = alone(), []
-        fill(e, core, regs, i, tx.copy(), rx.copy(), mem)
+        fill(e, core, regs, i, tx.copy(), rx.copy(), Memory(mem.words))
 
         def execute(word, inp):
             left = {f: Forbidden() for f in KNOWN}
@@ -512,7 +607,7 @@ def ticks(i):
             c["divcnt"] = same(count, divcnt)
             c["stalled"] = same(e.stalled, z3.If(done, z3.BitVecVal(0, 1), z3.BitVecVal(1, 1)))
             c["delay"] = z3.Not(done) if isinstance(e.delay, Forbidden) else z3.And(
-                done, same(e.delay, z3.Extract(11, 8, now[f"g[{i}].core.instr"])))
+                done, same(e.delay, delay_field(now[f"g[{i}].core.instr"])))
         else:
             c["does not execute"] = z3.Not(z3.And(tick == 1, core["delay"] == 0))
             c |= same_core(e, idle) | {"divcnt": same(e.cnt, divcnt)}
@@ -522,7 +617,8 @@ def ticks(i):
 
 
 def clear(_):
-    """Engine.clr() against an engine with clr = 1, and what every later part uses of the engine's strobes."""
+    """Engine.clr() against an engine with clr = 1, and what every later part uses of the engine: of its strobes, and
+    that fetch is in every clock the PC it has after the edge (docs/isa-v1.md, "Program memory of 256 words")."""
     tx, rx, core = queue("tx"), queue("rx"), core_vars()
     values = engine_inputs(tx, rx, rst_n=1) + [(ENGINE.reg[r], core[r]) for r in core]
     after, strobes = put(ENGINE.nxt, values), put({n: ENGINE.out[n] for n in STROBES}, values)
@@ -531,9 +627,12 @@ def clear(_):
 
     def run():
         e = alone()
-        chip = {f"{r}[0]": fresh(f"cfg.{r}", 6 if r in ("start", "ptr") else 16) for r in CONFIG + ("run", "rx_ovf", "shift")}
-        chip |= {"start[0]": start, "g[0].divcnt": fresh("cnt", 16)}
+        chip = {f"{r}[0]": fresh(f"cfg.{r}", 16) for r in CONFIG + ("run", "rx_ovf", "shift", "poly", "polyh")}
+        chip |= {"start[0]": z3.Concat(fresh("cfg.last", 8), start), "g[0].divcnt": fresh("cnt", 16),
+                 "fallback": fresh("cfg.fallback", 1)}
+        chip |= {f"g[0].fallback_mem.ff_mem[{k}]": fresh(f"cfg.copy{k}", 16) for k in range(FF)}
         fill(e, core, chip, 0, tx.copy(), rx.copy(), Forbidden())
+        e.ff = Forbidden()              # a CLR neither reads nor writes the copy
         before = dict(vars(e))
         e.clr()
         return e, unchanged(e, before, " ".join(CORE) + " stalled cnt rx_ovf")
@@ -543,10 +642,11 @@ def clear(_):
         "nothing else changes": r[1]})
     bad += differ({"no strobe in a CLR": z3.And([strobes[s] == 0 for s in STROBES])}, clr == 1)
     bad += differ(engine_facts(strobes, tx, rx))
+    bad += differ({"fetch is the PC after the edge": ENGINE.out["fetch"] == ENGINE.nxt["pc"]})
     s = Chip((CHIP.inp["rst_n"], 1))                    # the divider is in project.v; the part `clock` has the rest
     bad += differ({f"the divider of engine {e} restarts": z3.Implies(s.reg[f"clr[{e}]"] == 1, d == 0)
                    for e in range(N) for d in [s.after()[f"g[{e}].divcnt"]]})
-    return n + 3, bad
+    return n + 4, bad
 
 
 def engine_facts(strobe, tx, rx):
@@ -558,13 +658,18 @@ def engine_facts(strobe, tx, rx):
 
 # ---- the chip around the engines
 class Chip:
-    """The chip before a clock edge: its registers, eight queues, and the strobes of its four engines, all
-    unknown. now: its signals. after(): its registers after the edge. queues(): its FIFOs after the edge."""
+    """The chip before a clock edge: its registers, eight queues, the words and the output of its four macros, and
+    the strobes and fetch of its four engines, all unknown. now: its signals. after(): its registers after the edge.
+    queues(): its FIFOs after the edge. macros(): the words and outputs of its macros after the edge."""
 
     def __init__(self, *fixed):
         i, bit = CHIP.inp, lambda c: z3.If(c, z3.BitVecVal(1, 1), z3.BitVecVal(0, 1))
         self.reg, self.core = CHIP.reg, [core_vars(e) for e in range(N)]
         self.tx, self.rx = ([queue(f"{k}{e}") for e in range(N)] for k in ("tx", "rx"))
+        self.mem = [[fresh(f"mem{e}.{k}", 16) for k in range(DEPTH)] for e in range(N)]
+        self.dout = [i[f"g[{e}].sram.A_DOUT"] for e in range(N)]
+        self.fetch = [i[f"g[{e}].core.fetch"] for e in range(N)]    # the engine's PC after the edge (part `clear`)
+        self.pc = [self.core[e]["pc"] for e in range(N)]
         self.fixed = [(a, b if z3.is_expr(b) else z3.BitVecVal(b, a.size())) for a, b in fixed]
         for e in range(N):
             for q, f in ((self.tx[e], f"g[{e}].txf."), (self.rx[e], f"g[{e}].rxf.")):
@@ -593,21 +698,35 @@ class Chip:
                 res[-1].append(q2)
         return res
 
+    def macros(self, *more):
+        """-> (the words of each macro after the edge, the output of each). After a write the output is unknown."""
+        o = self.put({f"g[{e}].sram.A_{p.upper()}": CHIP.out[f"g[{e}].sram.A_{p.upper()}"] for e in range(N) for p in PINS},
+                     *more)
+        done = [macro_step(self.mem[e], self.dout[e], {p: o[f"g[{e}].sram.A_{p.upper()}"] for p in PINS},
+                           fresh(f"after_write{e}", 16)) for e in range(N)]
+        return [m for m, _ in done], [d for _, d in done]
+
     @staticmethod
     def waits(r):
         """The reply of a frame is loaded and its command is still to come, or comes at the next edge."""
         return z3.Or(r["cmd_valid"] == 1, z3.And(z3.UGE(r["host.cnt"], 8), z3.ULE(r["host.cnt"], 23), r["host.latch"] == 0))
 
-    def invariant(self, reg=None, tx=None, rx=None):
+    def invariant(self, reg=None, tx=None, rx=None, mem=None, dout=None, pc=None):
         """What is true of the chip on every clock after a reset (part `always` proves it)."""
         r, tx, rx = reg or self.reg, tx or self.tx, rx or self.rx
+        mem, dout, pc = mem or self.mem, dout or self.dout, pc or self.pc
         cnt, eng, latch, cmd, waits = r["host.cnt"], r["host.eng"], r["host.latch"] == 1, r["cmd_valid"] == 1, self.waits(r)
         inv = {"at most 16 bytes": z3.And([z3.ULE(q.n, FULL) for q in tx + rx]),
                "24 bits counted": z3.ULE(cnt, 24), "a command only at bit 24": z3.Implies(cmd, cnt == 24),
                "the reply only at bit 8": z3.Implies(latch, cnt == 8),
                "no command in the clock of a CLR": z3.And([z3.Implies(r[f"clr[{e}]"] == 1, z3.And(
-                   z3.Not(cmd), z3.Or(cnt == 24, cnt == 0))) for e in range(N)])}
+                   z3.Not(cmd), z3.Or(cnt == 24, cnt == 0))) for e in range(N)]),
+               "no command and no reply in the clock after a PEEK": z3.Implies(r["peek_pending"] == 1, z3.And(
+                   z3.Not(cmd), z3.Not(latch), z3.Or(cnt == 24, cnt == 0)))}
         for e in range(N):
+            # docs/isa-v1.md: "in every clock in which an instruction can execute, instr is the word at pc"
+            inv[f"the macro of engine {e} puts out the word at PC while it runs"] = z3.Implies(
+                r[f"run[{e}]"] == 1, dout[e] == read(mem[e], pc[e]))
             linked = z3.Or([z3.And(z3.Extract(2, 2, r[f"link[{d}]"]) == 1, z3.Extract(1, 0, r[f"link[{d}]"]) == e)
                             for d in range(N)])
             inv[f"an accepted PUSH still fits, engine {e}"] = z3.Implies(
@@ -618,21 +737,22 @@ class Chip:
         return inv
 
     def given(self):
-        """The invariant, and the facts about the strobes that the part `clear` proves."""
+        """The invariant, and the facts about the strobes that the part `clear` proves. Without the invariant's
+        lines on the output of the macros: only the part `ticks` needs one of them, and states it itself."""
         facts = [c for e in range(N) for c in engine_facts(self.strobe[e], self.tx[e], self.rx[e]).values()]
         quiet = [z3.Implies(self.reg[f"clr[{e}]"] == 1, z3.And([self.strobe[e][s] == 0 for s in STROBES])) for e in range(N)]
-        return z3.And(list(self.invariant().values()) + facts + quiet)
+        return z3.And([c for n, c in self.invariant().items() if not n.startswith("the macro of engine")] + facts + quiet)
 
-    def model(self, reg=None, tx=None, rx=None):
+    def model(self, reg=None, tx=None, rx=None, mem=None, dout=None):
         """A model.Chip with the same contents."""
-        r = reg or self.reg
+        r, mem = reg or self.reg, mem or self.mem
         c = model.Chip(nengines=N)
         if not whole(c):
             raise SystemExit("model.Pins or model.Chip has other fields than this proof knows")
         for e, eng in enumerate(c.engines):
             t, x = (tx or self.tx)[e], (rx or self.rx)[e]
-            fill(eng, self.core[e], r, e, t.copy(), x.copy(),
-                 Memory([r[f"g[{e}].mem[{k}]"] for k in range(DEPTH)]))
+            fill(eng, self.core[e], r, e, t.copy(), x.copy(), Memory(mem[e]))
+        c.peeked = num(peeked(r, dout or self.dout))
         c.pins.out, c.pins.oe = num(r["out_r"]), num(r["oe_r"])
         c.pins.s1, c.pins.s2 = num(r["in_s1"]), num(r["in_s2"])
         c.pins.inp = num(z3.Concat(CHIP.inp["uio_in"], CHIP.inp["ui_in"]))
@@ -641,13 +761,14 @@ class Chip:
 
 def whole(c):
     """No field more or less, and each engine has its number, its neighbours and the pins of its chip."""
-    return (set(vars(c)) == {"pins", "engines", "trace"} and set(vars(c.pins)) == {"out", "oe", "inp", "s1", "s2"} and all(
+    return (set(vars(c)) == {"pins", "engines", "trace", "peeked"} and set(vars(c.pins)) == {"out", "oe", "inp", "s1", "s2"} and all(
         set(vars(e)) == KNOWN and e.index == i and e.peers is c.engines and e.pins is c.pins for i, e in enumerate(c.engines)))
 
 
 def picture(c):
     """Every object that the contents of a model are made of, with its fields as they are now."""
     parts = [c, c.pins, *c.engines] + [part for e in c.engines for part in (e.tx, e.rx, e.mem)]
+    parts += [e.ff for e in c.engines if isinstance(e.ff, Memory)]
     return [(part, {f: [*v] if isinstance(v, list) else [v] for f, v in vars(part).items()}) for part in parts]
 
 
@@ -660,32 +781,42 @@ def still(before):
                for part, was in before)
 
 
-def same_chip(c, reg, tx, rx, core, clocks=0):
-    """Claims: model c has the contents of project.v's registers, of the queues and of the engines, and has made so many
-    clocks. Not what a method was meant to do, but everything it could have done."""
-    claims = {"out": (term(c.pins.out) ^ z3.ZeroExt(16, reg["out_r"])) & EIGHT == 0,
+def same_chip(c, reg, tx, rx, core, mem, dout, clocks=0):
+    """Claims: model c has the contents of project.v's registers, of the queues, of the macros and of the engines,
+    and has made so many clocks. Not what a method was meant to do, but everything it could have done."""
+    claims = {"out": (term(c.pins.out) ^ z3.ZeroExt(W - 16, reg["out_r"])) & EIGHT == 0, "peeked": same(c.peeked, peeked(reg, dout)),
               "oe": same(c.pins.oe, reg["oe_r"]), "in_s1": same(c.pins.s1, reg["in_s1"]),
               "in_s2": same(c.pins.s2, reg["in_s2"]), "in": same(c.pins.inp, z3.Concat(CHIP.inp["uio_in"], CHIP.inp["ui_in"])),
               "fields, numbers, neighbours": whole(c) and len(c.engines) == N, "trace": len(c.trace) == clocks}
     for e, eng in enumerate(c.engines):
-        claims |= same_config(eng, reg, e)
+        claims |= same_config(eng, reg, e, mem[e])
         claims |= {f"{r} {e}": t for r, t in same_core(eng, core[e]).items()}
         claims |= {f"TX FIFO {e}": same_queue(eng.tx, tx[e]), f"RX FIFO {e}": same_queue(eng.rx, rx[e])}
     return claims
 
 
 def wiring(i):
-    """Each engine and each FIFO is connected to its own registers of project.v, the host port to inputs 5 to 7
-    and output 7, and the other outputs to the pin registers."""
+    """Each engine and each FIFO is connected to its own registers of project.v, the host port to inputs 5 to 7,
+    output 7 and the read-back register, and the other outputs to the pin registers. An engine's instr is the output of its macro, and
+    for engine 0 with FALLBACK set the word of its copy at PC bits 4:0. Each macro has the chip's clock, its
+    self-test pins at 0 and A_DLY at 1, which is how rtl.py reads IHP's model for the part `macro`. It is always
+    enabled, and in every clock it writes or it reads, never both."""
     s = Chip()
     n, r, f = s.now, s.reg, f"g[{i}]."
     ones = {"clk": CHIP.inp["clk"], "rst_n": CHIP.inp["rst_n"]}
+    start = r[f"start[{i}]"]
     claims = {f"core.{a}": n[f + "core." + a] == b for a, b in {
-        **ones, "clr": r[f"clr[{i}]"], "start_pc": r[f"start[{i}]"], "jmppin": r[f"jmppin[{i}]"], "poly": r[f"poly[{i}]"],
+        **ones, "clr": r[f"clr[{i}]"], "start_pc": z3.Extract(7, 0, start), "last": last_word(start),
+        "jmppin": r[f"jmppin[{i}]"], "poly": z3.Concat(r[f"polyh[{i}]"], r[f"poly[{i}]"]),
         "out_right": z3.Extract(0, 0, r[f"shift[{i}]"]), "in_right": z3.Extract(1, 1, r[f"shift[{i}]"]),
         "in_pins": r["in_s2"]}.items()}
-    pc = s.core[i]["pc"]
-    claims["core.instr"] = same(Memory([r[f + f"mem[{k}]"] for k in range(DEPTH)])[num(pc)], n[f + "core.instr"])
+    word = s.dout[i]
+    if i == 0:
+        word = z3.If(r["fallback"] == 1, read(copy_words(r), z3.Extract(4, 0, s.pc[0])), word)
+    claims["core.instr"] = n[f + "core.instr"] == word
+    claims |= {f"sram.A_{a}": n[f + "sram.A_" + a] == b for a, b in {
+        "CLK": CHIP.inp["clk"], "MEN": 1, "REN": ~n[f + "sram.A_WEN"], "DLY": 1, "BIST_CLK": 0, "BIST_EN": 0, "BIST_MEN": 0, "BIST_WEN": 0, "BIST_REN": 0,
+        "BIST_ADDR": 0, "BIST_DIN": 0, "BIST_BM": 0}.items()}
     claims["core.tx_empty"] = (n[f + "core.tx_empty"] == 1) == (s.tx[i].n == 0)
     claims["core.rx_full"] = (n[f + "core.rx_full"] == 1) == (s.rx[i].n == FULL)
     claims["core.tx_rdata"] = z3.Or(s.tx[i].n == 0, n[f + "core.tx_rdata"] == s.tx[i].at(0))
@@ -697,7 +828,7 @@ def wiring(i):
     claims |= {f"host.{a}": n[f"host.{a}"] == b for a, b in {
         **ones, "cs_n": z3.Extract(isa.HOST_CS, isa.HOST_CS, r["in_s2"]), "sck": z3.Extract(isa.HOST_SCK, isa.HOST_SCK, r["in_s2"]),
         "mosi": z3.Extract(isa.HOST_MOSI, isa.HOST_MOSI, r["in_s2"]), "status": n["status_sel"],
-        "rx_head": n["rx_head_sel"]}.items()}
+        "rx_head": n["rx_head_sel"], "readback": r["readback"]}.items()}
     return 1, differ(claims, s.given())
 
 
@@ -770,7 +901,7 @@ def one_clock(moves):
     known = [(s.now["link_move"], z3.BitVecVal(sum(1 << d for _, d in moves), N)),
              (s.now["link_pop"], z3.BitVecVal(sum(1 << a for a, _ in moves), N))]
     known += [(link[d], z3.BitVecVal(isa.LINK_EN | a, 3)) for a, d in moves]
-    after, (tx, rx) = s.after(*known), s.queues(*known)
+    after, (tx, rx), (mem, dout) = s.after(*known), s.queues(*known), s.macros(*known)
     reg = s.reg | {f"link[{d}]": z3.BitVecVal(isa.LINK_EN | a, 3) for a, d in moves}
 
     def run(moves=moves):
@@ -792,7 +923,8 @@ def one_clock(moves):
         return c
 
     def claims(c):      # what the engines themselves do is in other parts: here their registers and dividers stay as they are
-        cl = same_chip(c, after | {f"g[{e}].divcnt": s.reg[f"g[{e}].divcnt"] for e in range(N)}, tx, rx, s.core, clocks=1)
+        cl = same_chip(c, after | {f"g[{e}].divcnt": s.reg[f"g[{e}].divcnt"] for e in range(N)}, tx, rx, s.core,
+                       mem, dout, clocks=1)
         cl["trace of the pins"] = c.trace[0][0] is c.pins.out and c.trace[0][1] is c.pins.oe
         cl |= {f"clr[{e}]": after[f"clr[{e}]"] == 0 for e in range(N)}
         return cl
@@ -818,24 +950,31 @@ def contents(c, n=N):
 
 def commands(eng, cmd, reg):
     """One host command, applied to the chip as the part `clock` leaves it: the same as the RTL, which does the
-    step and the command at one edge. reg: the config register, or None for a command that has no use for these bits."""
+    step and the command at one edge. reg: the config register, or None for a command that has no use for these bits.
+    A PROG word is in the macro's list after the edge, and for engine 0 below word 32 in the copy too. After a PEEK
+    the model's `peeked` is the word that the macro has on its output, on its way to the read-back register."""
     i, r = CHIP.inp, CHIP.reg
     word = z3.Concat(z3.BitVecVal(cmd, 3), z3.BitVecVal(eng, 2), fresh("reg", 3) if reg is None else z3.BitVecVal(reg, 3),
                      fresh("data", 16))
     s = Chip((i["rst_n"], 1), (r["host.sh_in"], word), (r["host.eng"], eng))
     data = z3.Extract(15, 0, word)
     given = z3.And(s.given(), r["cmd_valid"] == 1, r["host.eng"] == eng, r["host.sh_in"] == word)
-    middle, (mtx, mrx) = s.after((r["cmd_valid"], 0)), s.queues((r["cmd_valid"], 0))        # without the command
-    after, (tx, rx) = s.after((r["cmd_valid"], 1)), s.queues((r["cmd_valid"], 1))
+    no, yes = (r["cmd_valid"], 0), (r["cmd_valid"], 1)
+    middle, (mtx, mrx), (mmem, mdout) = s.after(no), s.queues(no), s.macros(no)             # without the command
+    after, (tx, rx), (mem, dout) = s.after(yes), s.queues(yes), s.macros(yes)
     ctrl = cmd == isa.CMD_CFG and reg == isa.CFG["CTRL"]
     clr = z3.Extract(1, 1, data) if ctrl else z3.BitVecVal(0, 1)
     drop = s.strobe[eng]["rx_drop"]
 
     def run():
-        c = s.model(middle, mtx, mrx)
+        c = s.model(middle, mtx, mrx, mmem, mdout)
         e, ok = c.engines[eng], True
         if cmd == isa.CMD_PROG:
             e.host_prog(num(data))
+        elif cmd == isa.CMD_PEEK:
+            c.peek(eng)
+        elif cmd == isa.CMD_CFG2:
+            e.host_cfg2(reg, num(data))
         elif ctrl:                                  # rule 3
             v = data & ~isa.CTRL_CLR
             e.host_cfg(reg, num(z3.If(drop == 1, v & ~isa.CTRL_CLR_OVF, v)))
@@ -850,7 +989,7 @@ def commands(eng, cmd, reg):
 
     def claims(result):
         c, ok = result
-        cl = same_chip(c, after, tx, rx, s.core)
+        cl = same_chip(c, after, tx, rx, s.core, mem, dout)
         cl["the model takes the command"] = ok
         cl |= {f"clr[{e}]": after[f"clr[{e}]"] == (clr if e == eng else 0) for e in range(N)}
         return cl
@@ -863,28 +1002,36 @@ HOST_RESET = {"host.sck_d": 0, "host.sh_in": 0, "host.sh_out": isa.HOST_ID << 16
 
 def reset(_):
     """One clock with rst_n low, whatever the registers held before, for example at power-up: the chip is a new
-    Chip(4) with the old program memories, and in them the word of a PROG command whose edge this is. The host
-    port is at the start of a frame. No register is left out but the bytes in the FIFOs, which are empty."""
+    Chip(4) with the old program memories and engine 0's old copy, and in them the word of a PROG command whose
+    edge this is. The host port is at the start of a frame, the read-back register is 0 and FALLBACK is off. No
+    register is left out but the bytes in the FIFOs, which are empty."""
     s = Chip((CHIP.inp["rst_n"], 0))
     after, r, bad = s.after(), s.reg, []
+    mem, dout = s.macros()
     core = put(ENGINE.nxt, [(ENGINE.inp["rst_n"], z3.BitVecVal(0, 1))])
     new, old = model.Chip(nengines=N), s.model()
     claims = {"out": same(new.pins.out, after["out_r"]), "oe": same(new.pins.oe, after["oe_r"]),
               "in_s1": same(new.pins.s1, after["in_s1"]), "in_s2": same(new.pins.s2, after["in_s2"])}
     claims |= {n: after[n] == v for n, v in HOST_RESET.items()}
+    claims |= {"peeked": same(new.peeked, peeked(after, dout)), "readback": after["readback"] == 0,
+               "no word on its way": z3.And(after["peek_pending"] == 0, after["peek_engine"] == 0)}
     for e, eng in enumerate(new.engines):
         prog = z3.And(r["cmd_valid"] == 1, z3.Extract(23, 21, r["host.sh_in"]) == isa.CMD_PROG, r["host.eng"] == e)
 
         def run(e=e):
             m = old.engines[e]
-            m.mem, m.ptr = Memory([r[f"g[{e}].mem[{k}]"] for k in range(DEPTH)]), num(r[f"ptr[{e}]"])
+            m.mem, m.ptr = Memory(s.mem[e]), num(r[f"ptr[{e}]"])
+            if e == 0:
+                m.ff = Memory(copy_words(r))
             if decide(prog):
                 m.host_prog(num(z3.Extract(15, 0, r["host.sh_in"])))
-            return m.mem
-        bad += run_paths(run, TRUE, lambda mem, e=e: {
-            f"mem[{e}][{k}]": w == after[f"g[{e}].mem[{k}]"] for k, w in enumerate(mem.words)})[1]
-        eng.mem = Memory([after[f"g[{e}].mem[{k}]"] for k in range(DEPTH)])
-        claims |= same_config(eng, after, e)
+            return m.mem, m.ff
+        bad += run_paths(run, TRUE, lambda res, e=e: same_words(f"mem[{e}]", res[0].words, mem[e]) | (
+            same_words("copy", res[1].words, copy_words(after)) if e == 0 else {}))[1]
+        eng.mem = Memory(mem[e])
+        if e == 0:
+            eng.ff = Memory(copy_words(after))
+        claims |= same_config(eng, after, e, mem[e])
         claims |= {f"{a} {e}": c for a, c in same_core(eng, core).items()}
         claims[f"clr[{e}]"] = after[f"clr[{e}]"] == 0
         claims[f"FIFOs {e}"] = len(eng.tx) == 0 and len(eng.rx) == 0        # part `fifo`: a reset empties the RTL's
@@ -895,16 +1042,17 @@ def always(rst_n):
     """The invariant of class Chip: true after a reset clock, and kept by every clock. Also: from the clock that
     loads a reply to the one of its POP the oldest byte stays, so the byte the host reads is the one that pop()
     gives. And a divider never passes its end, and so never wraps, unless a host lowers CLKDIV while the engine
-    runs."""
+    runs. Part of the invariant is that the macro of an engine that runs has the word at PC on its output: an
+    engine that runs after the edge was not written and not read back at it, so its macro read at fetch."""
     s = Chip((CHIP.inp["rst_n"], rst_n))
-    after, (tx, rx) = s.after(), s.queues()
+    after, (tx, rx), (mem, dout) = s.after(), s.queues(), s.macros()
     if not rst_n:                                       # part `fifo`: a reset empties a FIFO
         tx, rx = ([Queue(q.places, q.first, z3.BitVecVal(0, 5)) for q in qs] for qs in (tx, rx))
         given = TRUE
     else:
         given = s.given()
     bad = []
-    for name, c in s.invariant(after, tx, rx).items():
+    for name, c in s.invariant(after, tx, rx, mem, dout, s.fetch).items():        # fetch: the PC after the edge
         bad += differ({name: c}, given)
     r = s.reg
     for e in range(N):
@@ -921,25 +1069,84 @@ def always(rst_n):
 
 def status(e):
     """Engine.status() against the status byte of project.v, and the reply that the host port loads: status, head
-    and the two accept flags of the engine it addresses."""
+    and the two accept flags of the engine it addresses. In a frame of command 5 (PEEK) the 16 bits of the reply
+    are the model's `peeked` instead, whatever the engine."""
     s = Chip((CHIP.inp["rst_n"], 1), (CHIP.reg["host.eng"], e))
     after, r = s.after(), s.reg
     loads = z3.And(r["host.latch"] == 1, s.now["host.cs_n"] == 0)
+    peek = z3.Extract(7, 5, r["host.sh_in"]) == isa.CMD_PEEK        # the frame's first three bits, at its eighth
 
     def run():
         c = s.model()
         before = picture(c)
         st = c.engines[e].status()
-        return st, still(before), (c.engines[e].rx[0] if st & isa.ST_RX_VALID else 0)
+        return st, still(before), (c.engines[e].rx[0] if st & isa.ST_RX_VALID else 0), c.peeked
 
     def claims(result):
-        st, kept, head = result
+        st, kept, head, word = result
+        reply = z3.Extract(22, 7, after["host.sh_out"])
         return {"reading it changes nothing": kept, "status": same(st, z3.Extract(8 * e + 7, 8 * e, s.now["status"])),
                 "status_sel": same(st, s.now["status_sel"]), "rx_head_sel": same(head, s.now["rx_head_sel"]),
-                "reply": z3.Implies(loads, z3.Extract(22, 7, after["host.sh_out"]) == z3.Concat(bits(st, 8), bits(head, 8))),
+                "reply": z3.Implies(z3.And(loads, z3.Not(peek)), reply == z3.Concat(bits(st, 8), bits(head, 8))),
+                "reply of a PEEK frame": z3.Implies(z3.And(loads, peek), same(word, reply)),
                 "accept_push": z3.Implies(loads, (after["accept_push"] == 1) == z3.BoolVal(not st & isa.ST_TX_FULL)),
                 "accept_pop": z3.Implies(loads, (after["accept_pop"] == 1) == z3.BoolVal(bool(st & isa.ST_RX_VALID)))}
-    return run_paths(run, z3.And([r["host.eng"] == e] + [z3.ULE(q.n, FULL) for q in s.tx + s.rx]), claims)
+    given = [r["host.eng"] == e, s.invariant()["no command and no reply in the clock after a PEEK"]]
+    return run_paths(run, z3.And(given + [z3.ULE(q.n, FULL) for q in s.tx + s.rx]), claims)
+
+
+def apart(what, e=None):
+    """Three statements about the RTL alone, each for every content of the chip and every input in one clock
+    (docs/isa-v1.md, "Reading the program memory back" and "Engine 0 without its macro"). Each puts two chips side
+    by side that differ in one thing, and compares every register after the edge, every input of every engine,
+    FIFO and macro in this clock, and every output pin. No register and no such input is left out: they are
+    taken from the list that Yosys gives.
+      peek      A PEEK frame to engine e while it runs, against no command at all: nothing differs. So a PEEK never
+                changes what a running engine executes: its macro still reads at fetch, nothing is written, PTR and
+                the read-back register stay.
+      fallback  FALLBACK is set, and the macro of engine 0 puts out one word or another: nothing differs but the
+                read-back register after the edge, and that only while peek_pending is set and peek_engine is 0,
+                which is the clock after a PEEK of engine 0 (part `commands`). So in fallback nothing of engine 0
+                depends on its macro's output.
+      readback  The read-back register holds one word or another: nothing differs but the register itself, where it
+                is not taken over, and the reply that the host port loads in a frame of command 5."""
+    i, r = CHIP.inp, CHIP.reg
+    inside = re.compile(r"g\[\d\]\.(core|txf|rxf|sram)\.")
+    seen = {f"in this clock: {n}": t for n, t in CHIP.out.items() if inside.match(n) or n in ("uo_out", "uio_out", "uio_oe")}
+    seen |= {f"after the edge: {n}": t for n, t in CHIP.nxt.items()}
+    need = ("core.instr", "core.tick", "core.clr", "core.start_pc", "core.last", "core.in_pins", "txf.push", "txf.wdata",
+            "txf.flush", "rxf.pop", "sram.A_ADDR", "sram.A_WEN", "sram.A_REN", "sram.A_MEN", "sram.A_DIN", "sram.A_BM")
+    if not all(f"in this clock: g[{k}].{n}" in seen for k in range(N) for n in need):
+        raise SystemExit("the list of what to compare is not what this part expects")
+
+    def two(common, one, other):
+        """The two chips' signals, and the claim for each that it is the same in both."""
+        fix = [(a, b if z3.is_expr(b) else z3.BitVecVal(b, a.size())) for a, b in common]
+        a, b = put(seen, fix + [one]), put(seen, fix + [other])
+        return a, b, {n: a[n] == b[n] for n in seen}
+
+    def but(claims, *regs):
+        """Without the claims for these registers after the edge, under each of their names."""
+        return {n: c for n, c in claims.items() if not any(
+            n == f"after the edge: {x}" for x in r if any(r[x] is r[g] for g in regs))}
+
+    if what == "peek":
+        frame = z3.Concat(z3.BitVecVal(isa.CMD_PEEK, 3), z3.BitVecVal(e, 2), fresh("reg", 3), fresh("data", 16))
+        _, _, claims = two([(r["host.sh_in"], frame), (r["host.eng"], e), (r[f"run[{e}]"], 1)],
+                           (r["cmd_valid"], z3.BitVecVal(1, 1)), (r["cmd_valid"], z3.BitVecVal(0, 1)))
+        return 1, differ(claims)
+    if what == "fallback":
+        a, b, claims = two([(r["fallback"], 1)], (i["g[0].sram.A_DOUT"], fresh("one_word", 16)),
+                           (i["g[0].sram.A_DOUT"], fresh("another_word", 16)))
+        taken = z3.And(r["peek_pending"] == 1, r["peek_engine"] == 0)
+        word = "after the edge: readback"
+        return 1, differ(but(claims, "readback") | {"the read-back register": z3.Or(taken, a[word] == b[word])})
+    a, b, claims = two([], (r["readback"], fresh("one_word", 16)), (r["readback"], fresh("another_word", 16)))
+    loads = z3.And(r["host.latch"] == 1, CHIP.out["host.cs_n"] == 0, z3.Extract(7, 5, r["host.sh_in"]) == isa.CMD_PEEK)
+    word, reply = "after the edge: readback", "after the edge: host.sh_out"
+    return 1, differ(but(claims, "readback", "host.sh_out") | {
+        "the register is taken over after a PEEK": z3.Or(r["peek_pending"] == 0, a[word] == b[word]),
+        "the reply of another frame": z3.Or(loads, a[reply] == b[reply])})
 
 
 class AtLeast(Forbidden):
@@ -1030,7 +1237,7 @@ def host(what, *how):
         return 1, bad + ["send() does not put its bytes behind the others"] * (h.tx.asked != [("extend", data)]) + [
             f"Host allows a frame of {model.Host.FRAME} clocks"] * (model.Host.FRAME < FRAME)
     if what == "idle":
-        t, frame, top = fresh("t", 32), fresh("frame", 32), 1 << 24
+        t, frame, top = fresh("t", W), fresh("frame", W), 1 << 24
 
         def idle():
             h = model.Host(SimpleNamespace(engines=[Forbidden()]))
@@ -1041,10 +1248,10 @@ def host(what, *how):
             h.clock()
             return h._t, unchanged(h, before, "_t")
         return run_paths(idle, z3.And(FRAME - 1 <= t, t < frame, FRAME <= frame, frame <= top), lambda r: {
-            "counts": term(r[0]) == z3.If(t + 1 == frame, z3.BitVecVal(0, 32), t + 1), "does nothing else": r[1]})
+            "counts": term(r[0]) == z3.If(t + 1 == frame, z3.BitVecVal(0, W), t + 1), "does nothing else": r[1]})
 
     pop, waiting, last = how
-    st, refused, popped, byte = fresh("status", 8), fresh("refused", 32), object(), object()
+    st, refused, popped, byte = fresh("status", 8), fresh("refused", W), object(), object()
     op = None if not (pop or waiting) else "push" if waiting and (not pop or last == "pop") else "pop"  # they take turns
 
     def run():
@@ -1086,9 +1293,11 @@ def chips(n, *how):
         assert whole(small) and all(
             vars(a)[f] == vars(b)[f] for a, b in zip(small.engines, new.engines) for f in KNOWN - set(own)), "a new Chip differs"
         vars(small.pins).update(vars(big.pins))
+        small.peeked = big.peeked
         for a, b in zip(small.engines, big.engines):
             vars(a).update({f: v for f, v in vars(b).items() if f not in own} | {
-                "tx": b.tx.copy(), "rx": b.rx.copy(), "mem": Memory(b.mem.words)})
+                "tx": b.tx.copy(), "rx": b.rx.copy(), "mem": Memory(b.mem.words),
+                "ff": Memory(b.ff.words) if isinstance(b.ff, Memory) else list(b.ff)})
         for a, b in zip(new.engines[n:], big.engines[n:]):
             vars(b).update({f: v for f, v in vars(a).items() if f not in own})
         return small, big
@@ -1112,8 +1321,10 @@ def chips(n, *how):
             new = model.Chip(N).engines
             c = {f"formula {k}": a == b for k, (a, b) in enumerate(zip(contents(small, n), contents(big, n), strict=True))}
             c |= {f"{f} {e}": getattr(a, f) is getattr(b, f) for e, (a, b) in enumerate(zip(small.engines, big.engines))
-                  for f in KNOWN - {*own, "tx", "rx", "rx_ovf", "mem"}}
-            c["programs"] = all(a is b for x, y in zip(small.engines, big.engines) for a, b in zip(x.mem.words, y.mem.words))
+                  for f in KNOWN - {*own, "tx", "rx", "rx_ovf", "mem", "ff"}}
+            c["programs"] = all(a is b for x, y in zip(small.engines, big.engines) for a, b in zip(
+                x.mem.words + getattr(x.ff, "words", x.ff), y.mem.words + getattr(y.ff, "words", y.ff), strict=True))
+            c["peeked"] = small.peeked is big.peeked
             c["the others stay as new"] = all(
                 vars(a)[f] == vars(b)[f] for a, b in zip(new[n:], big.engines[n:]) for f in KNOWN - {*own})
             return c | {"whole": whole(small) and whole(big), "order": order, "trace": len(small.trace) == len(big.trace) == 1}
@@ -1144,12 +1355,14 @@ def chips(n, *how):
 
 
 LINKS = (None, 4, 5, 6, 7)              # the LINK of an engine: off (whatever source it names), or from engine 0 to 3
-CMDS = [(isa.CMD_CFG, r) for r in range(8)] + [(c, None) for c in range(8) if c != isa.CMD_CFG]
+CMDS = [(c, r) for c in (isa.CMD_CFG, isa.CMD_CFG2) for r in range(8)] + [
+    (c, None) for c in range(8) if c not in (isa.CMD_CFG, isa.CMD_CFG2)]
 PARTS = {       # name: (what it shows, function, the arguments of its jobs)
     "numbers": ("symbolic.py calculates as Python does (a test, not a proof)", numbers, [(s,) for s in range(4)]),
     "fifo": ("fifo8.v is a deque of 16 bytes", fifo,
              [(w,) for w in ("append", "popleft", "clear", "[0]", "len", "list", "fifo8.v")]),
-    "wiring": ("project.v connects engines, FIFOs, host port and pins as it should", wiring, [(e,) for e in range(N)]),
+    "macro": ("IHP's model of the memory macro is a list of 256 words with one port", macro, [(0,)]),
+    "wiring": ("project.v connects engines, FIFOs, macros, host port and pins as it should", wiring, [(e,) for e in range(N)]),
     "reset": ("one reset clock gives a new model.Chip, whatever was there", reset, [(0,)]),
     "always": ("what the other parts take for granted is always true", always, [(0,), (1,)]),
     "clear": ("CLR leaves the same engine", clear, [(0,)]),
@@ -1160,6 +1373,8 @@ PARTS = {       # name: (what it shows, function, the arguments of its jobs)
     "links": ("the links choose the same bytes to move", links, [(a, b) for a in LINKS for b in LINKS]),
     "clock": ("one clock of the whole chip: pins, FIFOs and links", clock, [(k,) for k in range(32)]),
     "status": ("the status byte and the reply are the model's", status, [(e,) for e in range(N)]),
+    "apart": ("a PEEK to a running engine changes nothing; in fallback engine 0's macro reaches only the read-back",
+              apart, [("peek", e) for e in range(N)] + [("fallback",), ("readback",)]),
     "host": ("class Host calls them at the clocks at which the host port does", host, [("pins",), ("idle",)] + [
         ("frame", p, w, last) for p in (False, True) for w in (False, True) for last in ("push", "pop")]),
     "chips": ("a Chip with fewer engines is one whose others never start; clock(n) is n clocks", chips, [(4, "times")] + [
@@ -1177,25 +1392,28 @@ def job(a):
 
 def every_register():
     """A register of the RTL that this proof does not know is an error, not something to pass over in silence."""
-    per = [f"{r}[{e}]" for r in (*CONFIG, "run", "clr", "shift", "rx_ovf") for e in range(N)]
-    per += [f"g[{e}].{r}" for e in range(N) for r in ("divcnt", *(f"mem[{k}]" for k in range(DEPTH)))]
-    for design, name, known in ((ENGINE, "engine.v", {*CORE, "stalled"}),
-                                (FIFO, "fifo8.v", {*(f"m{k}" for k in range(FULL)), "wp", "rp"}),
-                                (CHIP, "project.v", {*per, *HOST_RESET, "out_r", "oe_r", "in_s1", "in_s2"})):
+    per = [f"{r}[{e}]" for r in (*CONFIG, "start", "poly", "polyh", "run", "clr", "shift", "rx_ovf") for e in range(N)]
+    per += [f"g[{e}].divcnt" for e in range(N)] + [f"g[0].fallback_mem.ff_mem[{k}]" for k in range(FF)]
+    per += ["readback", "peek_pending", "peek_engine", "fallback"]
+    for design, name, known in ((ENGINE, "src/engine.v", {*CORE, "stalled"}),
+                                (FIFO, "src/fifo8.v", {*(f"m{k}" for k in range(FULL)), "wp", "rp"}),
+                                (CHIP, "src/project.v", {*per, *HOST_RESET, "out_r", "oe_r", "in_s1", "in_s2"}),
+                                (MACRO, "IHP's model of the macro", {*(IHP + f"memory[{k}]" for k in range(DEPTH)),
+                                                                     IHP + "dr_r"})):
         kinds = {t.sexpr() for t in design.reg.values()}
         missing = [n for n in known if n not in design.reg] or kinds - {design.reg[n].sexpr() for n in known}
         if missing:
-            raise SystemExit(f"src/{name}: registers other than this proof knows: {', '.join(sorted(missing))}")
+            raise SystemExit(f"{name}: registers other than this proof knows: {', '.join(sorted(missing))}")
 
 
 def main():
-    global ENGINE, FIFO, CHIP
+    global ENGINE, FIFO, CHIP, MACRO
     unknown = set(OPT.only or ()) - set(PARTS)
     if unknown:
         sys.exit(f"no such part: {', '.join(sorted(unknown))}. Parts: {', '.join(PARTS)}")
     parts = [p for p in PARTS if (not OPT.only or p in OPT.only) and not (OPT.stop and p == "numbers")]
     with tempfile.TemporaryDirectory(prefix="model-proof-") as work:
-        ENGINE, FIFO, CHIP = rtl.build(OPT.src, work)
+        ENGINE, FIFO, CHIP, MACRO = rtl.build(OPT.src, work)
     every_register()
     t0, failed = time.time(), []
     with Pool(OPT.jobs) as pool:        # the workers are copies of this process and have the three designs
