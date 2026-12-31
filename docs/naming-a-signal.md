@@ -107,10 +107,10 @@ what such a host has to do.
   100 ns at CLKDIV 1. A shorter one sets the program back by what it lacks of
   5 ticks, until two edges pass between two looks: six phases of 4.5 ticks in
   a row are all seen, and 200 of them give 154 bytes. A single pulse between
-  longer phases is seen from 2 ticks on, with a count of 0. What is missed
-  counts as part of the phase around it, and low and high stay in step. Until
-  12-31 the header of capture.s said 4.5 ticks and that low and high are then
-  swapped; it says this now, and tests/test_capture.py and
+  phases of 5 ticks or more is seen from 2 ticks on, with a count of 0. What
+  is missed counts as part of the phase around it, and low and high stay in
+  step. Until 12-31 the header of capture.s said 4.5 ticks and that low and
+  high are then swapped; it says this now, and tests/test_capture.py and
   tests/test_identify.py hold it. The tool wants more room than the program:
   it gives a name only when the shortest length of a capture is over 6 ticks,
   120 ns at CLKDIV 1. A clock is named at CLKDIV 1 only when no length is

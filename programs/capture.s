@@ -16,7 +16,7 @@
 ; row are all seen and three of 4 ticks, and of longer rows some are not.
 ; A phase that is not seen counts, with the one after it, as part of the
 ; phase before, so low and high stay in step. A single pulse of 2 ticks
-; between longer phases is seen, with a count of 0.
+; between phases of 5 ticks or more is seen, with a count of 0.
 ;
 ; The PUSH does not wait, since the line does not: a host that does not
 ; pop loses bytes, with RX_OVF set, and then no longer knows low from
