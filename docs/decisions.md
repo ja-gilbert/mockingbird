@@ -3439,8 +3439,8 @@
   reads at PTR when it need not, and nothing looks at that word.
 - **They run on GitHub now,** started by hand (wrong-edits.yaml), because one
   run takes 56 hours of simulation. It is no check of a pull request. These
-  runs came from a branch that is deleted: GitHub starts a workflow by hand
-  only when it is on main.
+  runs came from a scratch branch that is not merged: GitHub starts a workflow
+  by hand only when it is on main.
 - **Still not covered.** The timed WAIT is not on main yet, so no edit touches
   it. The list and the run have to be made again when it is.
 

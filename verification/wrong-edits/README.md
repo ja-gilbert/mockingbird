@@ -38,8 +38,8 @@ belong to the Verilog files of 4165e21. The timed WAIT is not on main yet, so
 no edit touches it: the run has to be repeated when it is.
 
 **Where the numbers of 12-31 come from.** The runs were made on GitHub from a
-branch, claude/wrong-edits-run, that is deleted: GitHub starts a workflow by
-hand only when its file is on main already. All edits:
+scratch branch, claude/wrong-edits-run, that is not merged: GitHub starts a
+workflow by hand only when its file is on main already. All edits:
 https://github.com/ja-gilbert/mockingbird/actions/runs/52908048054. Then the
 117 that had passed or were proven harmless, and three that only a long suite
 had caught, once more with the two new tests and the final harmless.py:
