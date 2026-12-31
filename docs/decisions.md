@@ -3246,3 +3246,34 @@
   read-back and the fallback, and the setting: the hardening run of the
   push is the first. The three counts and the
   macros' pins are read in its final timing report.
+
+## 12-30-2026 (the memory change after its second push: layout, what is owed)
+
+- **The hardening run of the second push passed** (977b68f: read-back, the
+  fallback and the buffer setting). Slow corner 61.64 MHz, which is 3.78 ns
+  of slack at 20 ns and 0.44 ns at 16.67 ns. Typical corner 99.44 MHz. No
+  setup and no hold violation. Fill 40.8 % of the core, 2,459 flip-flops,
+  the four macros 112,508 um2. Routing, LVS and the antenna check are
+  clean, and Tiny Tapeout's precheck passed.
+- **The buffer setting did on my RTL what the trial said.** No pin over its
+  slew limit and no output over its load limit at any corner, where the run
+  of part 1 had 18 and 6.
+- **60 MHz closes by 0.44 ns, and I do not count on it.** Two layouts of
+  one chip differ by about 0.25 ns. 50 MHz stays the clock (12-07) and has
+  3.78 ns. The changes that follow are read against this run.
+- **Tests on the pushed commit:** 146 suites, 3,573 tests passed, none
+  failed. Among them the 14 chip tests and the 3 dead-macro tests of this
+  part, and the 12 that Claude wrote from the spec alone before the RTL
+  existed. Gate level, the same 150 chip tests on the netlist of this
+  layout: 138 passed, none failed, 12 skipped (11 need sigrok, which that
+  job does not have, and one test of host timing).
+- **The power grid on this layout:** the repository's check, run on this
+  layout, finds the grid connected and every supply pin of the four macros
+  under a wire of its own net, and no LVS error.
+- **Main came in once more,** with pull request 52 (the I2C target after a
+  STOP, the Qi reader). It touches no file of the chip.
+- **Owed, and red until then.** The proofs do not know the memory change:
+  the formal job fails on this branch, and the proof that the netlist
+  equals the RTL cannot take the macro yet. The wrong edits are not run
+  again on this RTL. docs/host-driver.md and docs/arty-brief.md still
+  describe the chip before the change.

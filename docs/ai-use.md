@@ -1931,3 +1931,42 @@ script added them and this part. The figures in that entry are Claude's, from
 its layouts; I did not run those.
 
 I read the new lines in src/config.json and both entries before they went in.
+
+The RTL of part 2 of the memory change: how it was written. I wrote the RTL
+of read-back and of engine 0's fallback on 12-30 with another AI tool beside
+me. It walked me through the implementation. It wrote the declarations of
+the registers and wires, among them wires that are set to a constant, and
+the comments that changed, and it told me how the conditional expressions
+are built. I wrote those expressions and every other line of the Verilog
+myself, and I typed all of it in by hand, the tool's declarations and
+comments too. Two comments have wording of Claude's: the one on the host
+commands that change nothing in src/project.v and the one on the engine's
+instruction input in src/engine.v. One lint warning, a name declared twice,
+I repaired myself. I have not yet gone over the whole implementation again,
+and I will, so that I can explain every line of it.
+
+A Claude Code session then read my RTL from Claude's review prompt and ran the checks. It changed no file.
+
+The order of that day, because the entry of part 2 above says that the RTL
+"is not written as this entry goes in": Claude's script showed me that
+entry before I began, and it was true then. I confirmed it at 1:09 PM, when
+the RTL was written and not yet committed, so the entry is a commit before
+the RTL and was confirmed after it. I committed the RTL at 2:00 PM, after
+every suite had passed on it.
+
+A fifth script of Claude's merged main into this branch after the second
+push. Main had one more pull request of Claude's by then: its repair of the
+I2C target after a STOP and of the Qi reader, two faults that recordings of
+real devices had shown. Nothing of it collided with this branch. Before it
+committed the merge the script compared every file with the one Claude had
+tested, and ran the number check, the tests of the two programs and the
+recordings on the chip with my RTL.
+
+Claude read the jobs of the second push on GitHub. The figures in
+docs/decisions.md under this date, in the entry on the layout after the
+second push, are from their logs.
+
+I read this part and the entry in docs/decisions.md before they went in.
+
+Claude drafted this part and the entry in docs/decisions.md, and its script
+added them to the two files.
