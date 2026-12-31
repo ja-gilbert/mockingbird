@@ -3268,12 +3268,15 @@
   the chip.** A PEEK to a running engine changes nothing: no register and
   no input of an engine, a FIFO or a macro differs from a clock without a
   command. With FALLBACK set, what engine 0's macro puts out reaches the
-  read-back register after a PEEK of engine 0 and nothing else.
+  read-back register after a PEEK of engine 0 and nothing else. From
+  there it reaches the reply of a PEEK frame and MISO, and no more: two
+  further statements say so, the second added after the review.
 - **The engine and host port proofs follow the spec as it is now:** a PC of
   8 bits, the last word, the far jump, a CRC of 32 bits, the address the
   engine gives its memory, and the reply of a PEEK frame.
-- **No fault in the RTL.** One thing the spec does not say: a PROG frame
-  whose command comes in a reset clock still writes its word. The chip
+- **No fault in the RTL.** The proofs also confirm one sentence of the
+  spec that is easy to miss: a PROG frame whose command comes in a reset
+  clock still writes its word ("Program memory is not reset"). The chip
   before did the same.
 - **Are the proofs awake.** Broken designs: 87 of 87 engines, 63 of 63
   chips and 25 of 25 host ports are caught, and the 4 edits that change

@@ -419,8 +419,8 @@ reached:
 
 The chip search holds CS and SCK to one fixed pattern, a 24-bit frame every
 50 clocks, because with a free waveform it slowed to minutes per clock past
-clock 90 and was stopped. MOSI, all other pins and the program memory stay
-free. This narrowing (`F_GUIDE` in props/chip_props.vh) is compiled into
+clock 90 and was stopped. MOSI, all other pins and what the memory macros
+put out stay free. This narrowing (`F_GUIDE` in props/chip_props.vh) is compiled into
 the `cover` and `limit` searches only. The proofs do not have it:
 `chip.sby prove` leaves SCK and CS free. A situation the narrowed search
 reaches is a real run of the chip; the narrowing could only make it miss
@@ -465,8 +465,8 @@ None of these is a fault, and none needed a change to src/.
   is discarded are the documented ones: a non-blocking PUSH on a full RX
   FIFO, which always sets RX_OVF (O1), and a CLR or a reset.
 - **A PROG frame whose command comes in a reset clock still writes its
-  word.** The macro has no reset, and the write does not look at rst_n
-  (M2). The word goes to the address PTR had, and PTR is 0 after that clock
+  word,** as docs/isa-v1.md says ("Program memory is not reset"). The macro
+  has no reset, and the write does not look at rst_n (M2). The word goes to the address PTR had, and PTR is 0 after that clock
   (P1). The chip before the macros did the same with its flip-flops. A PEEK
   in a reset clock reads, and the read-back register stays 0 (B1).
 - **Two guards in the engine's MOV make each other redundant.** `mov_ok`

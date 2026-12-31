@@ -1877,7 +1877,16 @@ as not redone. The two statements about read-back and the fallback come from
 Claude's own notes on that part. What they say exactly, how they are proven
 and what each proof takes a macro to be is Claude's choice.
 
-No review by a second session has read these proofs as this entry goes in.
+A second Claude session, which had not written the proofs, reviewed the
+pull request once. It tried 12 wrong edits of the RTL and 2 wrong netlists
+against the proofs, which caught all of them, and ran the netlist proof and
+two parts of the model proof itself. The engine proof and the other parts it
+only read. It found no loosened statement. It found that the changed scope
+job would not have run again when a pull request is pointed at another
+branch, one sentence in docs/decisions.md that was wrong (the spec does say
+what a PROG frame in a reset clock does), and an argument in the model
+proof's README that claimed too much. Claude repaired the three and added a
+fourth statement to the part `apart` for the last.
 
 Claude drafted this entry and the one in docs/decisions.md.
 
