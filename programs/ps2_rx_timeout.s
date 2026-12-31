@@ -17,10 +17,12 @@
 ; - CLK high inside a frame: up to 70 ticks is always taken, more than 72 never.
 ;   The protocol's longest is 50 us. After a lost edge CLK is high for 90 us
 ;   or more: 30 high, 30 where it should be low, 30 high.
-; - CLK low: up to 75 ticks is always taken, more than 78 never. The protocol's
-;   longest is 50 us. A host that stops the device holds CLK low for 100 us
-;   or more: the frame is dropped, and the program looks for a start bit as
-;   soon as CLK is high again, since the device sends that byte once more.
+; - CLK low after each of the first ten edges: up to 75 ticks is always taken,
+;   more than 78 never. The protocol's longest is 50 us. A host that stops
+;   the device holds CLK low for 100 us or more: the frame is dropped, and
+;   the program looks for a start bit as soon as CLK is high again, since the
+;   device sends that byte once more. Not so when the host takes CLK while it
+;   is high before the eleventh edge: "What it does not do".
 ; - After every fault the program waits for an idle line before it looks for
 ;   a start bit again: CLK high at 41 looks in a row. A frame that begins when
 ;   CLK has been high for 86 ticks is read; with 84 or less it is lost. The
@@ -52,10 +54,11 @@
 ; less than 86 us between them are lost, good ones too, until a longer pause
 ; or a CLR, and the protocol allows 50 us. Below 72 us a wrong byte can be
 ; pushed there as well, when the parity fits a frame read from the wrong
-; place. When the program has read from the wrong place, because the edge of
-; a start bit was lost or a frame began in the last ticks of the wait, it
-; finds the fault at the end of that frame, 72 us after the last edge: then
-; the next frame is read if CLK was high for 160 us before it. In the two
+; place. When the program finds the fault only at the end of a frame, 72 us
+; after CLK rose for the last time, the next frame is read if CLK was high
+; for 160 us before it. That is so when the edge of the stop bit was lost,
+; and when the program has read from the wrong place, because the edge of a
+; start bit was lost or a frame began in the last ticks of the wait. In the two
 ; recordings CLK is high for 1.08 ms or more before every frame. That is two
 ; recordings, with keys typed by hand: nothing in the protocol says that a
 ; device has to.
@@ -66,6 +69,15 @@
 ; with the wait for an idle line (START), so a start in the middle of a frame
 ; costs that frame and no more; from word 0, where a reset leaves the engine
 ; without a CLR, it comes to the same wait without a push.
+;
+; It does not time CLK low after the eleventh edge. So a host that stops the
+; device while CLK is high before that edge, from 2 ticks after CLK rose, is
+; not seen as one: its pull is the eleventh edge. With DAT high then, the
+; byte is pushed, and pushed again when the device sends it once more, as
+; the protocol tells it to. With DAT low, a parity bit of 0 still on the
+; line, the frame counts as a wrong one, and the device's second copy, 50 us
+; after the host lets go, is lost in the wait: that byte is not pushed at
+; all.
 ;
 ; A byte that the PC sends to the device is read as a frame too, when the PC
 ; moves DAT 3 us or more after CLK falls, and dropped when the device

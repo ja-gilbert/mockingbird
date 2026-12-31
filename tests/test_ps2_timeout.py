@@ -202,6 +202,32 @@ def test_how_long_clk_may_be_high_in_a_frame(ticks, taken):
             fail(f"CLK high for {ticks} ticks inside a frame, {shift} clocks into the tick: the host pops {hexes(read(clk, dat))}")
 
 
+def stretched(byte, k, ticks, shift):
+    """A frame at the fastest clock with CLK low for ticks after the falling
+    edge of bit k and DAT as it is for as long, then c3 -> what the host pops."""
+    clk, dat = ps2.frame(byte, **FASTEST)
+    edge, more = IDLE[0] + k * (HIGH[0] + LOW[0]), ticks * DIV - LOW[0]
+    longer = clk[:edge] + [0] * more + clk[edge:], dat[:edge] + [dat[edge]] * more + dat[edge:]
+    return read(*line(longer, ps2.frame(0xC3, **FASTEST), shift=shift))
+
+
+@pytest.mark.parametrize("ticks, taken", [(LOW_LIMIT[0], True), (LOW_LIMIT[1] + 1, False)])
+def test_how_long_clk_may_be_low_in_a_frame(ticks, taken):
+    """Out of the table on purpose: ff with CLK low for 75 ticks after one of
+    its first ten falling edges is read at all 50 alignments, and with 79
+    ticks at none: the program takes that for a host and looks for a start
+    bit again. The bits that follow in ff are all 1, so none of their edges
+    is a start bit, and c3 after it is read either way. After the eleventh
+    edge the program does not time CLK low: the last two tests of "a frame
+    that the host cuts short"."""
+    for k in range(ps2.BITS - 1):
+        for shift in range(DIV):
+            got, want = stretched(0xFF, k, ticks, shift), ([0xFF] if taken else []) + [0xC3]
+            if got != want:
+                fail(f"CLK low for {ticks} ticks after the edge of bit {k}, {shift} clocks into the tick: the host pops {hexes(got)},"
+                     f" expected {hexes(want)}")
+
+
 @pytest.mark.parametrize("corner", [c for c in CORNERS if c["high"] == HIGH[1]], ids=[n for n in NAMES if n.startswith("50/")])
 def test_the_smallest_clkdiv(corner):
     """At CLKDIV 36 the slowest clock of the table, 50 us high, is read: three
@@ -284,7 +310,9 @@ def test_after_a_lost_edge_inside_a_frame_86_ticks_are_enough(k):
     """When the lost edge is one of the eight data bits' or the parity bit's,
     the program sees it there, the rest of the frame keeps it waiting, and the
     next frame is read when CLK was high for 86 ticks before it. All 50
-    alignments at the fastest clock."""
+    alignments at the fastest clock. Not the start bit's and not the stop
+    bit's edge: after those the fault shows only at the end of the frame, and
+    the two shortfall tests below have them."""
     for shift in range(DIV):
         made = [ps2.frame(0x5A, skip=k, **FASTEST), ps2.frame(0xC3, **{**FASTEST, "idle": IDLE_LINE[0] * DIV})]
         if read(*line(*made, shift=shift)) != [0xC3]:
@@ -305,6 +333,30 @@ def test_shortfall_after_a_lost_start_bit_the_next_frame_needs_a_longer_pause():
     assert all(got == [0x77] for got in seen[100]), "100 us"
     assert [0x77] in seen[157], "157 us"
     assert all(got == [0xC3, 0x77] for got in seen[LATE_FAULT]), "160 us"
+
+
+def test_shortfall_after_a_lost_stop_bit_edge_the_next_frame_needs_a_longer_pause():
+    """The header: when the lost edge is the stop bit's, the program waits for
+    it for 72 ticks after CLK rose for the last time, and only then for the
+    idle line. So the next frame is read when CLK was high for 160 ticks
+    before it, counted from that rise, and the 86 ticks do not do. At the
+    fastest clock the frame would have ended 60 us after the rise: c3 86 us
+    after that end, 146 us in all, is lost at all 50 alignments, and with 160
+    us in all it is read at all 50, with the device's low time from 30 us up
+    in steps of 9 clocks, because the place of the program's looks in the
+    tick follows from the edges before. Measured: 158 us are too few at some
+    alignment. A host should read the frame 50 us after the one it lost."""
+    def after(us, shift, low=LOW[0]):
+        times = dict(high=HIGH[0], low=low, before=LATE)
+        made = [ps2.frame(0x5A, skip=10, **times), ps2.frame(0xC3, **{**times, "idle": us * US - HIGH[0] - low}),
+                ps2.frame(0x77, **{**times, "idle": LATE_FAULT * DIV})]
+        return read(*line(*made, shift=shift))
+    end = (HIGH[0] + LOW[0]) // US
+    assert all(after(end + IDLE_LINE[0], shift) == [0x77] for shift in range(DIV)), "86 us after the end of the frame"
+    assert [0x77] in [after(158, shift) for shift in range(DIV)], "158 us"
+    for low in range(LOW[0], LOW[0] + 2 * DIV, 9):
+        for shift in range(DIV):
+            assert after(LATE_FAULT, shift, low) == [0xC3, 0x77], f"160 us, CLK low for {low} clocks, {shift} clocks into the tick"
 
 
 @pytest.mark.parametrize("byte", [0xFE, 0x35, 0x00, 0xFF, 0x80])
@@ -378,10 +430,12 @@ def cut_short(byte, k, held, keep, shift):
 def test_a_frame_that_the_host_cuts_short(byte):
     """The protocol: a host that pulls CLK low for 100 us or more before the
     eleventh falling edge stops the frame, and the device sends the byte again
-    when CLK has been high for 50 us. The byte is popped once. CLK is low for
-    100 us and for 300 us from the edge of each of the first ten bits, and the
-    device lets DAT go at once, after 50 us, or not before the host lets CLK
-    go. Three alignments."""
+    when CLK has been high for 50 us. Here the host takes CLK while it is low
+    after the edge of one of the first ten bits, and the byte is popped once.
+    CLK is low for 100 us and for 300 us from that edge, and the device lets
+    DAT go at once, after 50 us, or not before the host lets CLK go. Three
+    alignments. A host that takes CLK while it is high before the eleventh
+    edge is the shortfall test below."""
     for k in range(ps2.BITS - 1):
         for held, keep in ((70 * US, 0), (70 * US, 50 * US), (270 * US, 50 * US), (270 * US, 270 * US)):
             for shift in SOME:
@@ -397,6 +451,46 @@ def test_a_pull_after_the_eleventh_edge_cuts_nothing_short():
     The program has pushed it by then: a device that sent it again all the
     same would have it popped twice."""
     assert cut_short(0x5A, 10, 270 * US, 0, 0) == [0x5A, 0x5A]
+
+
+def cut_high(byte, at, held, keep, shift):
+    """A frame at the fastest clock up to at clocks into the high time before
+    its eleventh falling edge, where the host takes CLK and holds it low for
+    held clocks. The device lets DAT go keep clocks into that. When the host
+    lets CLK go, the device waits 50 us and sends the whole frame again, and
+    160 us after that c3 -> what the host pops."""
+    clk, dat = ps2.frame(byte, **FASTEST)
+    end = IDLE[0] + 9 * (HIGH[0] + LOW[0]) + LOW[0] + at
+    first = clk[:end] + [0] * held, dat[:end] + [dat[end - 1]] * keep + [1] * (held - keep)
+    return read(*line(first, ps2.frame(byte, **FASTEST), ps2.frame(0xC3, **{**FASTEST, "idle": LATE_FAULT * DIV}), shift=shift))
+
+
+def test_shortfall_a_host_that_stops_the_device_before_the_eleventh_edge():
+    """The protocol: stopped before the eleventh falling edge, the device
+    sends the byte again. When the host takes CLK in the high time before
+    that edge, the program cannot tell its pull from the edge, and it does
+    not time CLK low after the eleventh. Measured, 10 to 29 us after CLK
+    rose, CLK held for 100 us and for 300 us, three alignments. With DAT high
+    three ticks after the pull the byte is pushed, and the device's second
+    copy too: popped twice. DAT is high when the stop bit is out, which it is
+    from 15 us on here, when the parity bit is a 1, or when the device lets
+    DAT go at once. With a parity bit of 0 still on DAT (01, pulled 10 or 14
+    us after the rise, DAT kept) the frame counts as one with a stop bit of 0,
+    and the second copy, 50 us after the host lets go, is lost in the wait:
+    the byte is not popped at all. c3 after it is read. A pull in the first 2
+    ticks after CLK rose is taken as CLK still low and the byte popped once;
+    that is not pinned here. A host should pop the byte once."""
+    for byte in (0x5A, 0x01):
+        for at in (10 * US, 14 * US, 16 * US, 20 * US, 29 * US):
+            for held in (100 * US, 300 * US):
+                for keep in (0, held):
+                    for shift in SOME:
+                        low = ps2.parity(byte) == 0 and at < 15 * US and keep
+                        got, want = cut_high(byte, at, held, keep, shift), ([] if low else [byte, byte]) + [0xC3]
+                        if got != want:
+                            fail(f"{byte:02x} stopped {at // US} us into the high time before the eleventh edge for {held // US} us,"
+                                 f" DAT let go after {keep // US} us, {shift} clocks into the tick: the host pops {hexes(got)},"
+                                 f" expected {hexes(want)}")
 
 
 # ---- the idle line after a fault
