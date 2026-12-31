@@ -3029,6 +3029,31 @@
 - **Still not checked.** The lost edges are ones that Claude took out, not ones
   that a device lost. No keyboard or mouse has been on the pins.
 
+## 12-30-2026 (rules for a second reviewer from another company)
+
+- **AGENTS.md, written by Claude.** Codex, OpenAI's coding agent, reads this
+  file before it reviews a pull request. What one session of Claude writes,
+  another session of Claude reviews, and both can miss the same thing. I want a
+  reader from another company beside that.
+- **What it says.** The reviewer reads and never edits, because src/, fpga/ and
+  info.yaml are mine. The assembly is this project's own and is defined only in
+  docs/isa-v1.md and docs/isa-v0.md; without that a reader would take it for
+  RP2040 PIO. A finding needs the line, the sentence of the specification it
+  breaks and an input that fails.
+- **Three rules, each with what is not a fault.** A program does what its
+  protocol's own specification says, except for the limits in its header. A
+  changed test still catches what it caught, unless the commit gives a reason
+  that holds up. The RTL does what the ISA documents say, clock for clock, as
+  long as the host keeps their rules.
+- **It is no check.** No job depends on it, and a pull request without a finding
+  from it is not proved by that. It is also no outside reader for fpga/arty.xdc
+  and fpga/build.tcl, whose lines came from ChatGPT.
+- **Tests.** Nothing that a test reads changes. All suites pass as before: 2,918
+  Python, 63 engine and FIFO, 130 chip and 89 long tests, and the benches
+  against outside models.
+- **Still open.** No review has run with these rules. The first ones will show
+  how many findings are real, and whether the rules have to change.
+
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
 - **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing
