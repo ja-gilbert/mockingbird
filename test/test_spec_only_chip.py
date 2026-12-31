@@ -23,6 +23,12 @@ predecessor's. The file as it was frozen on 2026-12-28 is in the history of main
 Not in this file: host command 5 (PEEK) and register 7 of engine 0's second bank (FALLBACK), which the sections of
 2026-12-30 added. No test here sends a whole frame with either. test_spec_only_readback.py holds those two
 sections, and the second model has them since then.
+
+Changed by Claude on 2026-12-30 for the section "WAIT with a limit", which docs/isa-v1.md gets on 2026-12-31 and
+which makes bit 6 of a WAIT word LIMIT. One test changed: test_wait_for_every_input set bits 6:4 of its WAIT words
+to show that they are ignored, and now sets bits 5:4, the two that stay ignored. No other test here has a WAIT word
+with one of the three bits set. The change was made from the section's text, when no RTL for it existed.
+test_spec_only_wait.py holds that section, and the second model has the limit since then.
 """
 
 import os
@@ -906,11 +912,12 @@ async def test_the_load_pointer(b):
     expect(b.bus(t + 2), 0x7E, "engine 1's own program")
 
 
-@promise("F4", "F15", "P1", "T10", "P6")
+@promise("F4", "F15", "F18", "P1", "T10", "P6")
 async def test_wait_for_every_input(b):
-    """isa-v0: WAIT stalls "until `in[idx] == pol`", and argument bits [6:4] "are ignored when set". For each input
-    all the others stand at the wrong level for it."""
-    words = [w for i in range(16) for w in (WAIT(i, 1) | i % 8 << 4, SETP(0, 1), WAIT(i, 0) | (15 - i) % 8 << 4,
+    """isa-v0: WAIT stalls "until `in[idx] == pol`". Of the argument bits [6:4] that version 0 calls ignored, isa-v1
+    has since 2026-12-31: "bits 5:4 stay ignored". Bit 6 is LIMIT and is 0 here. For each input all the others stand
+    at the wrong level for it."""
+    words = [w for i in range(16) for w in (WAIT(i, 1) | i % 4 << 4, SETP(0, 1), WAIT(i, 0) | (15 - i) % 4 << 4,
                                             SETP(0, 0, 15))]
     await b.load(0, words)
     b.inputs_to(0)

@@ -1,5 +1,5 @@
-"""Run the tests of test_spec_only_chip.py and test_spec_only_readback.py on the second model (spec_chip.py) in plain
-Python, without a simulator.
+"""Run the tests of test_spec_only_chip.py, test_spec_only_readback.py and test_spec_only_wait.py on the second model
+(spec_chip.py) in plain Python, without a simulator.
 
     python spec_dry_run.py [part of a test's name ...]
 """
@@ -13,6 +13,7 @@ import spec_bench
 import spec_chip
 import test_spec_only_chip  # noqa: F401  registers the tests
 import test_spec_only_readback  # noqa: F401  and those of read-back and the fallback
+import test_spec_only_wait  # noqa: F401  and those of the WAIT with a limit
 
 
 def power_up(seed=1, chip=None):
