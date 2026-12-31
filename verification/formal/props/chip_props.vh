@@ -129,6 +129,62 @@
                                            && rx_rdata[8*fe +: 8] == f_head);
         end
 
+        // ---- M: the memory macro's pins (docs/isa-v1.md, "Program memory of
+        //      256 words").  The macro's output is free in this proof, so
+        //      these say what the chip asks of the macro, not what it holds.
+        wire [7:0] f_ptr  = ptr[8*fe +: 8];
+        wire [7:0] f_pc   = pc[8*fe +: 8];
+        wire [7:0] f_addr = m_addr[8*fe +: 8];
+        wire f_prog = here && (cmd == 3'd1) && !run[fe];   // a PROG word to a stopped engine
+        wire f_peek = here && (cmd == 3'd5) && !run[fe];   // a PEEK to a stopped engine
+        reg       f_read_q;       // at the last edge the macro read a word and wrote none,
+        reg [7:0] f_addr_q;       // at this address
+        always @(posedge clk) begin
+            f_read_q <= m_men[fe] && m_ren[fe] && !m_wen[fe];
+            f_addr_q <= f_addr;
+        end
+        always @(*) if (f_pv) begin
+            // one port, on the chip's clock, all 16 bits, the self-test off:
+            // it writes or it reads, in every clock
+            /*M1_one_port*/ assert (m_clk[fe] == clk && m_men[fe] && m_ren[fe] == !m_wen[fe]
+                                    && m_bm[16*fe +: 16] == 16'hFFFF
+                                    && !m_bist_en[fe] && !m_bist_clk[fe]);
+            // a word is written by a PROG frame to a stopped engine and by
+            // nothing else: at PTR, the frame's 16 bits
+            /*M2_write*/ assert (m_wen[fe] == f_prog);
+            if (f_prog)
+                /*M2_word*/ assert (f_addr == f_ptr && m_din[16*fe +: 16] == data);
+            // a PEEK reads at PTR
+            if (f_peek)
+                /*M3_peek*/ assert (f_addr == f_ptr);
+            // while an engine runs its macro is never written, whatever the host sends
+            if (run[fe])
+                /*M5_running*/ assert (!m_wen[fe] && m_ren[fe]);
+            // "in every clock in which an instruction can execute, instr is
+            // the word at pc": the macro's output is the word it read at pc
+            // at the last edge.  Shown for every clock in which the engine runs.
+            if (run[fe])
+                /*M6_word_at_pc*/ assert (f_read_q && f_addr_q == f_pc);
+            // instr is the macro's output; engine 0 can be given its copy instead
+            if (fe != 0 || !fallback)
+                /*M7_instr*/ assert (instr[16*fe +: 16] == sram_dout[16*fe +: 16]);
+        end
+        always @(posedge clk) if (f_pv) begin
+            // in every other clock the macro reads at fetch: at the value pc
+            // has after that edge.  Also in a reset clock and in the clock of a clr.
+            if ($past(!f_prog && !f_peek))
+                /*M4_fetch*/ assert (f_read_q && f_addr_q == f_pc);
+            // ---- P: PTR.  It moves on after a word written and after a word read back
+            if ($past(!rst_n))
+                /*P1_reset*/ assert (f_ptr == 8'd0);
+            else if ($past(f_prog || f_peek))
+                /*P2_next*/ assert (f_ptr == $past(f_ptr) + 8'd1);        // 0 follows 255
+            else if ($past(here && cmd == 3'd2 && reg_addr == 3'd5))
+                /*P3_set*/ assert (f_ptr == $past(data[7:0]));
+            else
+                /*P4_hold*/ assert (f_ptr == $past(f_ptr));
+        end
+
         // ---- O: a dropped byte is always reported ---------------------------
         always @(posedge clk) if (f_pv && $past(rst_n)) begin
             if ($past(rx_drop[fe]))
@@ -185,11 +241,42 @@
 `endif
     end endgenerate
 
+    // ---- B: the read-back register (docs/isa-v1.md, "Reading the program
+    //      memory back").  f_way: a word is on its way, which is the one clock
+    //      after a PEEK to a stopped engine; f_who: from which engine's macro.
+    wire      f_peeks = cmd_valid && (cmd == 3'd5) && !run[eng];
+    reg       f_way;
+    reg [1:0] f_who;
+    always @(posedge clk) begin
+        f_way <= rst_n && f_peeks;
+        f_who <= eng;
+    end
+    wire [15:0] f_out_who = sram_dout[16*f_who +: 16];
+    always @(posedge clk) if (f_pv) begin
+        // the word the macro read at PTR at the command edge (M3) is in the
+        // register two edges after that edge, and the register changes at no other time
+        if ($past(!rst_n))     B1_reset: assert (readback == 16'd0);
+        else if ($past(f_way)) B2_word:  assert (readback == $past(f_out_who));
+        else                   B3_hold:  assert (readback == $past(readback));
+        // FALLBACK: a write to register 7 of engine 0's second bank, taken
+        // only while engine 0 is stopped
+        if ($past(!rst_n))     Y1_reset: assert (!fallback);
+        else if ($past(cmd_valid && cmd == 3'd6 && eng == 2'd0 && reg_addr == 3'd7 && !run[0]))
+                               Y2_write: assert (fallback == $past(data[0]));
+        else                   Y3_hold:  assert (fallback == $past(fallback));
+    end
+    always @(*) if (f_pv) begin
+        // a reply is never loaded in the one clock in which a word is on its
+        // way, so a reply holds a word the register has kept for a while
+        B4_settled:     assert (!(f_way && h_latch));
+        B4_settled_inv: assert (!f_way || ((h_cnt == 5'd24 || h_cnt == 5'd0) && !cmd_valid && !h_latch));
+    end
+
 `ifdef F_GUIDE
     // ---- search aid, for the cover and limit runs ONLY (never for a proof):
     //      the host's CS and SCK follow one fixed pattern, a 24-bit frame every
     //      50 clocks, and there is no second reset.  MOSI, every other pin and
-    //      the program memory stay free.  This only narrows where the tool
+    //      the output of the memory macros stay free.  This only narrows where the tool
     //      looks for an example; an example it finds is a real run of the chip.
     reg [5:0] f_ph = 6'd0;                       // position in the 50-clock frame
     always @(posedge clk) f_ph <= (!rst_n || f_ph == 6'd49) ? 6'd0 : f_ph + 6'd1;
@@ -224,5 +311,12 @@
                                       && (tx_wp[9:5] - tx_rp[9:5])
                                          == $past(tx_wp[9:5] - tx_rp[9:5]) + 5'd1
                                       && rx_empty[0]);
+        // a word read back: the PEEK two clocks ago, the macro's word now in the register
+        V10_read_back: cover ($past(f_way) && readback == 16'hC0DE);
+        // engine 0 executes with FALLBACK set
+        V11_fallback_tick: cover (fallback && tick[0]);
+        // a running engine is sent a PROG frame and a PEEK frame
+        V12_prog_running: cover (cmd_valid && cmd == 3'd1 && run[eng]);
+        V13_peek_running: cover (cmd_valid && cmd == 3'd5 && run[eng]);
     end
 `endif

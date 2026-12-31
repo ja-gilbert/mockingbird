@@ -1,17 +1,19 @@
-// Formal properties for src/engine.v, E1 to E11 of README.md.  Written by
+// Formal properties for src/engine.v, E1 to E12 of README.md.  Written by
 // Claude (docs/ai-use.md).  Every f_ name is written from docs/isa-v0.md
-// and docs/isa-v1.md (the CRC instruction from its "CRC register" section),
-// decoding `instr` again from its bits; none of the
-// engine's own decode wires (op, stall, fire, exec, taken, ...) is used.
-// The engine's inputs are left completely free: any instruction word, any
-// pins, any FIFO flags, any poly, tick and clr in any clock.
+// and docs/isa-v1.md (the CRC instruction from "CRC register" and "CRC of
+// 32 bits", the next PC from "The last word" and "Far jump", fetch from
+// "Program memory of 256 words"), decoding `instr` again from its bits;
+// none of the engine's own decode wires (op, stall, fire, exec, taken,
+// pc_next, ...) is used.  The engine's inputs are left completely free: any
+// instruction word, any pins, any FIFO flags, any poly, any last word, tick
+// and clr in any clock.
     reg f_pv = 1'b0;                       // 0 only in clock 0
     always @(posedge clk) f_pv <= 1'b1;
     always @(*) if (!f_pv) assume (!rst_n);       // the first clock is a reset clock
 
     // ---- the instruction word, by the table in isa-v0.md -------------------
     wire [3:0] f_op  = instr[15:12];
-    wire [3:0] f_dly = instr[11:8];
+    wire [3:0] f_dly = (instr[15:12] == 4'd10) ? 4'd0 : instr[11:8];   // JMPF has no delay field
     wire [7:0] f_a   = instr[7:0];
     wire [3:0] f_n   = (f_a[2:0] == 3'd0) ? 4'd8 : {1'b0, f_a[2:0]};   // count, 0 means 8
     wire [3:0] f_grp = f_a[6:3];                                       // IN, OUT: first pin
@@ -25,9 +27,13 @@
     wire f_try  = tick && (delay == 4'd0) && !clr;   // this clock tries mem[pc]
     wire f_done = f_try && !f_blocked;               // and completes it at this edge
 
-    // ---- JMP ---------------------------------------------------------------
+    // ---- JMP and JMPF: one table of conditions, numbered in arg[7:5] for JMP
+    //      and in instr[11:9] for JMPF ("Far jump") --------------------------
+    wire       f_jmp  = (f_op == 4'd0);
+    wire       f_jmpf = (f_op == 4'd10);
+    wire [2:0] f_cn   = f_jmpf ? instr[11:9] : f_a[7:5];
     reg f_cond;
-    always @(*) case (f_a[7:5])
+    always @(*) case (f_cn)
         3'd0: f_cond = 1'b1;
         3'd1: f_cond = (x == 8'd0);
         3'd2: f_cond = (x != 8'd0);
@@ -37,7 +43,12 @@
         3'd6: f_cond = in_pins[jmppin];
         3'd7: f_cond = !in_pins[jmppin];
     endcase
-    wire [5:0] f_pc_next = (f_op == 4'd0 && f_cond) ? {pc[5], f_a[4:0]} : pc + 6'd1;
+    // "The last word": a taken jump goes first, then word 0 follows word
+    // `last`, and at every other word PC + 1 (word 0 follows word 255)
+    wire [7:0] f_pc_next = (f_jmp  && f_cond) ? {pc[7:5], f_a[4:0]}     // stays in its page
+                         : (f_jmpf && f_cond) ? f_a                     // any of the 256 words
+                         : (pc == last)       ? 8'd0
+                         :                      pc + 8'd1;
 
     // ---- IN and OUT data, bit by bit ---------------------------------------
     reg [7:0]  f_idata, f_odata;     // bit k pairs with pin f_grp + k
@@ -73,7 +84,7 @@
             3'd2: f_msrc = isr;
             3'd3: f_msrc = osr;
             3'd6: f_msrc = crc[7:0];                   // CRCL
-            3'd7: f_msrc = crc[15:8];                  // CRCH
+            3'd7: f_msrc = crc[15:8];                  // CRCH, still bits 15:8 of the 32
             default: f_msrc = 8'd0;                    // 4 = NULL; 5 is reserved and f_mov keeps it out
         endcase
         f_mval = f_msrc;
@@ -82,7 +93,7 @@
     end
     wire f_mov = (f_op == 4'd6) && (f_dst <= 3'd4) && (f_src != 3'd5) && (f_mop != 2'd3);
 
-    // ---- CRC (isa-v1.md, "CRC register") -----------------------------------
+    // ---- CRC (isa-v1.md, "CRC register" and "CRC of 32 bits") ---------------
     reg f_cbit;                                        // the bit the source gives
     always @(*) case (f_a[1:0])
         2'd0: f_cbit = out_right ? osr[0] : osr[7];    // OSR: the bit the next OUT of one bit sends
@@ -90,25 +101,26 @@
         2'd2: f_cbit = in_pins[jmppin];                // PIN
         2'd3: f_cbit = crc[0];                         // SHIFT
     endcase
-    reg [15:0] f_ones;                                 // a 1 in every bit up to the highest set bit of poly
+    reg [31:0] f_ones;                                 // a 1 in every bit up to the highest set bit of poly
     integer fc;
     always @(*) begin
-        f_ones = 16'd0;
-        for (fc = 0; fc < 16; fc = fc + 1)
-            if ((poly >> fc) != 16'd0) f_ones[fc] = 1'b1;
+        f_ones = 32'd0;
+        for (fc = 0; fc < 32; fc = fc + 1)
+            if ((poly >> fc) != 32'd0) f_ones[fc] = 1'b1;
     end
-    wire [15:0] f_crc_bit  = {1'b0, crc[15:1]} ^ ((crc[0] ^ f_cbit) ? poly : 16'd0);
-    wire [15:0] f_crc_load = f_a[0] ? f_ones : 16'd0;
-    wire [15:0] f_crc      = (f_op != 4'd9) ? crc : f_a[7] ? f_crc_load : f_crc_bit;
+    wire [31:0] f_crc_bit  = {1'b0, crc[31:1]} ^ ((crc[0] ^ f_cbit) ? poly : 32'd0);
+    wire [31:0] f_crc_load = f_a[1] ? {crc[15:0], crc[31:16]}        // SWAP, bit 0 ignored
+                           : f_a[0] ? f_ones : 32'd0;                // ONES, ZERO
+    wire [31:0] f_crc      = (f_op != 4'd9) ? crc : f_a[7] ? f_crc_load : f_crc_bit;
 
     // ---- the registers after an instruction that completes -----------------
     reg [7:0] f_x, f_y, f_isr, f_osr;
     always @(*) begin
         f_x = x; f_y = y; f_isr = isr; f_osr = osr;
         case (f_op)
-            4'd0: begin
-                if (f_a[7:5] == 3'd2 && f_cond) f_x = x - 8'd1;
-                if (f_a[7:5] == 3'd4 && f_cond) f_y = y - 8'd1;
+            4'd0, 4'd10: begin                          // X-- and Y-- count on JMP and on JMPF
+                if (f_cn == 3'd2 && f_cond) f_x = x - 8'd1;
+                if (f_cn == 3'd4 && f_cond) f_y = y - 8'd1;
             end
             4'd2: f_isr = f_isr_wide[7:0];
             4'd3: f_osr = f_osr_wide[7:0];
@@ -121,17 +133,17 @@
                 if (f_dst == 3'd3) f_osr = f_mval;
             end
             4'd7: if (f_a[7]) f_y = {1'b0, f_a[6:0]}; else f_x = {1'b0, f_a[6:0]};
-            default: ;                                  // WAIT, SETP, CRC, 10..15
+            default: ;                                  // WAIT, SETP, CRC, 11..15
         endcase
     end
 
     // ---- E1..E6: what the next clock edge does, case by case ---------------
-    wire [53:0] f_regs = {pc, x, y, isr, osr, crc};
+    wire [71:0] f_regs = {pc, x, y, isr, osr, crc};
     always @(posedge clk) if (f_pv) begin
         if ($past(!rst_n)) begin
-            E1_reset:  assert (f_regs == 54'd0 && delay == 4'd0 && !stalled);
+            E1_reset:  assert (f_regs == 72'd0 && delay == 4'd0 && !stalled);
         end else if ($past(clr)) begin
-            E2_clr:    assert (pc == $past(start_pc) && f_regs[47:0] == 48'd0
+            E2_clr:    assert (pc == $past(start_pc) && f_regs[63:0] == 64'd0
                                && delay == 4'd0 && !stalled);
         end else if ($past(!tick)) begin
             E3_frozen: assert (f_regs == $past(f_regs) && delay == $past(delay)
@@ -148,6 +160,15 @@
             E6_done_crc:  assert (crc == $past(f_crc));
         end
     end
+
+    // ---- E12: fetch, the address the program memory reads at the coming edge
+    //      ("Program memory of 256 words"): in every clock, whatever rst_n,
+    //      tick and clr are, it is the value pc has after that edge ----------
+    always @(posedge clk) if (f_pv)
+        E12_fetch_is_next_pc: assert (pc == $past(fetch));
+    always @(*)                                    // the same, case by case, also in clock 0
+        E12_fetch_cases: assert (fetch == (!rst_n ? 8'd0 : clr ? start_pc
+                                           : f_done ? f_pc_next : pc));
 
     // ---- E7: the engine reaches an instruction again within 15 ticks -------
     reg [4:0] f_since;                     // ticks spent in delay since the last try
@@ -193,15 +214,32 @@
     always @(posedge clk) if (f_pv && $past(f_pv)) begin
         C1_stall_then_go: cover ($past(stalled) && !stalled && $past(rst_n && !clr));
         C2_delay15:       cover (f_since == 5'd15);
-        C3_jmp_xdec:      cover ($past(rst_n && f_done && f_op == 4'd0 && f_a[7:5] == 3'd2
+        C3_jmp_xdec:      cover ($past(rst_n && f_done && f_jmp && f_a[7:5] == 3'd2
                                        && f_cond) && x == 8'd5);
         C4_drop:          cover (rx_drop);
         C5_out8:          cover (f_out && f_n == 4'd8 && osr == 8'hA5 && !f_a[7] && f_grp == 4'd12);
-        C6_wrap_pc:       cover ($past(pc) == 6'd63 && pc == 6'd0 && $past(rst_n && !clr));
+        C6_wrap_pc:       cover ($past(pc) == 8'd63 && $past(last) == 8'd63 && pc == 8'd0
+                                 && $past(rst_n && !clr));
         // CAN's polynomial: ONES gives 0x7FFF, and a 0 from the pin then shifts and xors
         C7_crc_can:       cover ($past(rst_n && f_done && f_op == 4'd9 && f_a[7:0] == 8'h02)
-                                 && $past(crc) == 16'h7FFF && $past(poly) == 16'h4CD1 && crc == 16'h732E);
+                                 && $past(crc) == 32'h7FFF && $past(poly) == 32'h4CD1 && crc == 32'h732E);
         // the register read by MOV: CRCH of 0xB001, the remainder of a good USB data packet
-        C8_mov_crch:      cover ($past(rst_n && f_done && f_op == 4'd6 && f_a == 8'h07) && $past(crc) == 16'hB001
+        C8_mov_crch:      cover ($past(rst_n && f_done && f_op == 4'd6 && f_a == 8'h07) && $past(crc) == 32'hB001
                                  && x == 8'hB0);
+        // a far jump that is taken, out of the page, with X counted down
+        C9_jmpf_xdec:     cover ($past(rst_n && f_done && f_jmpf && f_cn == 3'd2 && f_cond)
+                                 && $past(pc) == 8'd3 && pc == 8'd200 && x == 8'd5);
+        // PC above LAST runs on, through word 255 to word 0
+        C10_wrap_255:     cover ($past(pc) == 8'd255 && $past(last) == 8'd63 && pc == 8'd0
+                                 && $past(rst_n && !clr && f_done && !f_jmp && !f_jmpf));
+        // Ethernet's polynomial: ONES gives all 32 bits, and a step from there
+        C11_crc_eth:      cover ($past(rst_n && f_done && f_op == 4'd9 && f_a[7:0] == 8'h02)
+                                 && $past(crc) == 32'hFFFFFFFF && $past(poly) == 32'hEDB88320
+                                 && $past(in_pins[jmppin]) && crc == 32'h7FFFFFFF);
+        // SWAP: the halves change places
+        C12_crc_swap:     cover ($past(rst_n && f_done && f_op == 4'd9 && f_a[7:0] == 8'h82)
+                                 && $past(crc) == 32'hDEBB20E3 && crc == 32'h20E3DEBB);
+        // a JMP not taken at word LAST is followed by word 0
+        C13_last_jmp:     cover ($past(rst_n && f_done && f_jmp && !f_cond) && $past(pc) == 8'd40
+                                 && $past(last) == 8'd40 && pc == 8'd0);
     end

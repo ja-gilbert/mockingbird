@@ -27,6 +27,7 @@ jobs:
           path: |
             verification/formal/*_prove/logfile.txt
             verification/formal/*_cover/logfile.txt
+            verification/formal/*_peek/logfile.txt
             verification/formal/*_prove/engine_0/*.vcd
 
       # see verification/model/README.md
