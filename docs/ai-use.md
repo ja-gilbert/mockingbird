@@ -1858,6 +1858,19 @@ added them to the two files.
 Before the RTL the tests of the model and the assembler pass. The engine
 tests and the new chip tests fail until the RTL is in.
 
+The RTL of the memory change, part 1: how it was written. For the RTL I gave
+another AI tool the brief that Claude wrote for this change. It walked me
+through the implementation and showed most of the code. It explained it to
+me, and I went through the changes. I typed everything in by hand, except the
+instance of the memory macro in src/project.v
+(RM_IHPSG13_1P_256x16_c2_bm_bist sram, with its list of ports), which is
+pasted from that tool. I used it more for explanation than for copying and
+pasting code, and that is all it was used for in these changes.
+
+This part went into the log after the entries of 12-30 below it. Until then
+my account stood only in the text of pull request 46. It is that account,
+with the tool's name left out; Claude's script added it here.
+
 ## 12-30-2026
 
 The proofs on the chip with memory macros. After my second push of the memory
