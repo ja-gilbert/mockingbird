@@ -186,6 +186,29 @@ def test_a_missed_phase_does_not_swap_low_and_high():
     assert n > 5000 and short > 8000 and long > 500, (n, short, long)
 
 
+@pytest.mark.parametrize("div", [1, 2, 3, 8])
+def test_the_same_at_other_clkdivs(div):
+    """The header counts in ticks, and the three tests above run at the
+    program's own CLKDIV, 19. At CLKDIV 1, 2, 3 and 8, with the first edge
+    at every clock of a look: 300 phases of 5 ticks in a row are all
+    counted; three phases of 4 ticks in a row are all seen and of four
+    some are not; a pulse of 2 ticks between long phases is seen, with a
+    count of 0."""
+    def line(lengths, offset, pop):
+        return run(phases([30 * div + offset, *lengths, 30 * div], lead=40 * div), div=div, pop=pop)
+
+    def pushes(lengths, offset):
+        return sum(name == "PUSH" for _, name, _ in line(lengths, offset, False).seen) - 2
+
+    places = range(2 * div)
+    assert all(pushes([5 * div] * 300, offset) == 300 for offset in places)
+    assert all(pushes([4 * div] * 3, offset) == 3 for offset in places)
+    assert any(pushes([4 * div] * 4, offset) != 4 for offset in places)
+    for offset in places:
+        rx = line([30 * div, 2 * div, 30 * div], offset, True).rx
+        assert len(rx) == 5 and rx[2] == 0, (offset, rx)
+
+
 # ---- SENT
 
 def messages(n, seed, data=6):
