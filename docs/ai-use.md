@@ -1981,17 +1981,22 @@ change. Claude drafted a reply to each finding. I read the two and had Claude
 post them under my account; each ends with a line that says Claude Code made it.
 Then I merged the pull request.
 
-The same session wrote the repair: the change to mockingbird/host.py, the two
-tests in tests/test_host.py, and the lines of docs/host-driver.md and
-docs/arty-brief.md that still described the chip before the memory change. It
-ran nine wrong versions of the repaired driver against the tests. Codex wrote
-none of this. Its part is the two findings, and without them the two faults
-would have waited for the first program with a 32-bit CRC and the first
-read-back on the board.
+The same session wrote the repair: the change to mockingbird/host.py, four tests
+in tests/test_host.py, the page docs/host-driver.md as it is now, and the new ID
+byte in the examples of docs/arty-brief.md. It ran fourteen wrong versions of
+the repaired driver against the tests. Codex wrote none of this. Its part is the
+two findings, and without them the two faults would have waited for the first
+program with a 32-bit CRC and the first read-back on the board.
+
+Another session of Claude reviewed the pull request once, starting from the
+specification and not from the change. It found a sentence in docs/decisions.md
+that said too much about the brief, and two wrong drivers that the tests let
+pass. The first session repaired both. What the entry in docs/decisions.md says
+now is the state after that.
 
 Claude drafted this entry and the one in docs/decisions.md.
 
-Totals: 2 tests added, none changed. All 146 suites pass: 3,636 tests passed,
+Totals: 4 tests added, none changed. All 146 suites pass: 3,638 tests passed,
 none failed.
 
 ## 12-30-2026

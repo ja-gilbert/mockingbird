@@ -3460,8 +3460,8 @@
   list of its own, for host command 6, and the driver never sent it. A program
   with POLY 0x8320 and POLYH 0xEDB8 had the polynomial 0x00008320 on the chip,
   where the model has 0xEDB88320. Now the second bank is written after the
-  first, because a write to POLY clears POLYH. No program in programs/ sets
-  POLYH yet.
+  first, because a write to POLY clears POLYH. cfg() takes POLYH by its name
+  too, where it raised an error. No program in programs/ sets POLYH yet.
 - **A word read back was taken for a status byte.** The reply of a PEEK frame
   carries the read-back register in place of status and rx_head. The driver read
   its upper byte as status all the same, so the word 0x1000 looked like
@@ -3470,17 +3470,26 @@
   up behind a later one. The driver has no call for PEEK, so this needed a frame
   sent with xfer(). Now no room is counted from such a reply. The reviewer named
   a line of src/host_port.v for it; that line does what the specification says.
-- **Tests.** One for each fault in tests/test_host.py, against the model of the
-  bridge. Both fail on the driver as it was. Of nine wrong versions of the
-  repaired driver, each with one change, the first form of the second test let
-  one pass: every reply behind a PEEK in the same batch ignored. It has four
-  lines more for that, and all nine fail now.
-- **Docs.** docs/host-driver.md and docs/arty-brief.md still gave the ID 0x4D
-  and 64 words, which the entry of 12-30 on the second push lists as owed. Both
-  describe this chip now.
+- **Tests.** Four new ones in tests/test_host.py, against the model of the
+  bridge: one for each fault, one for cfg(), and one that only the reply of a
+  PEEK is left out of the count. The first two fail on the driver as it was.
+  Fourteen wrong versions of the repaired driver, each with one change, all fail
+  one of the four.
+- **The review.** Another session of Claude read the pull request against the
+  specification. It found that this entry said too much about the brief, and
+  that the tests let two careful wrong drivers pass: one that counts no room
+  after any PEEK, and one that ignores the status of a CFG2 frame as well.
+  Before that, the first nine wrong versions had shown a third: every reply
+  behind a PEEK in the same batch ignored. All three fail now.
+- **Docs.** docs/host-driver.md describes this chip now. docs/arty-brief.md has
+  the new ID, 0x6D, in its examples and nothing more. Its paragraphs on the
+  program memories, on what Vivado builds them from and on the files of src/ are
+  still those of the chip with its memory in flip-flops. They stay owed, with
+  the entry of 12-30 on the second push.
 - **Checks that changed.** mockingbird/host.py, which the tests of the driver
-  and the Arty bench use. No test that was there changed.
-- **Totals.** All 146 suites pass: 3,636 tests passed, none failed, 14 skipped.
+  and the Arty bench use, and one line of comment in mockingbird/board.py. No
+  test that was there changed.
+- **Totals.** All 146 suites pass: 3,638 tests passed, none failed, 14 skipped.
 - **Still not there.** Calls of the driver that read the memory back and set
   FALLBACK: the benches in test/ have them, the driver has not.
 
