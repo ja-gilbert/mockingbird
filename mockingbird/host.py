@@ -6,9 +6,9 @@ docs/isa-v1.md, and docs/arty-brief.md ("The bridge") for the serial link.
 Three layers, and only the lowest knows how bytes travel:
 
   a link      any object with frames(words) -> [(id, status, rx_head), ...],
-              one per 24-bit frame and in order; reset(), which resets the
-              chip and leaves the link ready; and wait(seconds), which lets
-              that much time pass.
+              one per 24-bit frame and in order, the three bytes the chip
+              answered; reset(), which resets the chip and leaves the link
+              ready; and wait(seconds), which lets that much time pass.
   SerialLink  the link for the Arty's serial bridge, on a pyserial port.
   Host        the chip as a user sees it: reset, load, start, send, receive.
 
@@ -106,7 +106,9 @@ class Host:
     has more pushes on their way than room[eng], and when it knows of no room
     it sends one push alone. Only the host fills an unlinked TX FIFO, so room
     is 16 after a reset, after CLR and after any reply that shows TX_EMPTY, one
-    less for every accepted push, and unknown after a LINK write."""
+    less for every accepted push, and unknown after a LINK write. The reply of
+    a PEEK frame is a word of the program memory and no status (docs/isa-v1.md,
+    "Reading the program memory back"), so room is not taken from it."""
 
     def __init__(self, link):
         self.link = link
@@ -128,6 +130,8 @@ class Host:
                 raise HostError("frame %06X was answered %s: the first byte must be the chip's ID, %02X. %s"
                                 % (w, _hex(r), isa.HOST_ID, BOARD_CHECKS))
             cmd, eng, reg, st = w >> 21, (w >> 19) & 3, (w >> 16) & 7, r[1]
+            if cmd == isa.CMD_PEEK:
+                continue                                # the read-back register: these two bytes are no status
             if st & isa.ST_TX_EMPTY and not st & isa.ST_TX_FULL:
                 self.room[eng] = isa.FIFO_DEPTH         # empty before this frame's command ran
             if cmd == isa.CMD_PUSH:
@@ -140,7 +144,8 @@ class Host:
         return replies
 
     def xfer(self, cmd, eng=0, reg=0, data=0):
-        """One 24-bit frame -> (id, status, rx_head)."""
+        """One 24-bit frame -> (id, status, rx_head). A PEEK frame has the
+        read-back register in place of the last two: (id, bits 15:8, bits 7:0)."""
         return self._frames([self._word(cmd, eng, reg, data)])[0]
 
     # ---- the chip
@@ -163,8 +168,11 @@ class Host:
 
     def load(self, prog, eng=0, **over):
         """Load a program and its .cfg values; keywords override them. prog is
-        anything with .words and .cfg, such as an asm.Program. The engine must
-        be stopped: the chip ignores PROG frames to a running one."""
+        anything with .words and .cfg, such as an asm.Program; its .cfg2, when
+        it has one, holds the values of the second bank (POLYH). Those are
+        written after all of the first bank, because a write to POLY clears
+        POLYH. The engine must be stopped: the chip ignores PROG frames to a
+        running one."""
         if len(prog.words) > isa.DEPTH:
             raise HostError("a program of %d words: the memory holds %d" % (len(prog.words), isa.DEPTH))
         words = [self._word(isa.CMD_CFG, eng, isa.CFG["PTR"], 0)]
@@ -173,9 +181,11 @@ class Host:
             if r[1] & isa.ST_RUNNING:
                 raise HostError("engine %d is running, so the chip ignored the program and nothing was "
                                 "loaded or configured: stop(%d) first, then load" % (eng, eng))
-        cfg = dict(prog.cfg)
-        cfg.update(over)
-        self._frames([self._word(isa.CMD_CFG, eng, isa.CFG[name], cfg[name]) for name in cfg])
+        cfg, cfg2 = dict(prog.cfg), dict(getattr(prog, "cfg2", {}))
+        for name in over:
+            (cfg2 if name in isa.CFG2 else cfg)[name] = over[name]
+        self._frames([self._word(isa.CMD_CFG, eng, isa.CFG[name], cfg[name]) for name in cfg]
+                     + [self._word(isa.CMD_CFG2, eng, isa.CFG2[name], cfg2[name]) for name in cfg2])
 
     def start(self, eng=0):
         """RUN and CLR together: the program starts at START with empty FIFOs."""
