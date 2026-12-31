@@ -14,6 +14,11 @@ fails on the RTL can be wrong itself; the sentence it quotes decides.
 
 Everything goes through the pins. A PEEK frame is host command 5; its reply is the ID and then 16 bits of the
 read-back register, which the bench's Reply gives as status (bits 15:8) and head (bits 7:0).
+
+Changed by Claude on 2026-12-31 for the section "Frame memory", which makes host command 7 the MEM frame: one line
+of the random run sent command 7 with any reg as the command that does nothing, and now sends it with reg 7, the
+frame that returns an engine's program counter and changes nothing. The frame of command 7 in the first test
+(reg 5) writes the frame memory's END now and leaves the read-back register alone as before. Nothing else changed.
 """
 
 import os
@@ -654,8 +659,9 @@ async def test_random_programs_with_read_back_and_fallback(b):
             elif pick < 0.98:                                       # a frame of any command that is cut off
                 await host(rng.choice([PEEK, PEEK, rng.randrange(8)]), eng, 0, rng.getrandbits(16),
                            clocks=rng.randrange(24), **timing)
-            elif pick < 0.99:
-                await host(7, eng, rng.randrange(8), rng.getrandbits(16), **timing)
+            elif pick < 0.99:                                       # command 7 with reg 7: a PC frame changes nothing
+                rng.randrange(8)                                    # (until 2026-12-31 it was reserved, with any reg)
+                await host(7, eng, 7, rng.getrandbits(16), **timing)
             else:
                 await b.reset(rng.choice([1, 2]), 8)
     b.every = None

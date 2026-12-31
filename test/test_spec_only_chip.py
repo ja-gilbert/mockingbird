@@ -28,6 +28,12 @@ Changed by Claude on 2026-12-30 for the section "WAIT with a limit", which docs/
 which makes bit 6 of a WAIT word LIMIT. One test changed: test_wait_for_every_input set bits 6:4 of its WAIT words
 to show that they are ignored, and now sets bits 5:4, the two that stay ignored. No other test here has a WAIT word
 with one of the three bits set. The change was made from the section's text, when no RTL for it existed.
+
+Changed by Claude on 2026-12-31 for the section "Frame memory", which makes host command 7 the MEM frame. Two
+places sent a whole frame with command 7 to see that it did nothing: the test of commands 6 and 7, which is now
+the test of command 6 alone, and one line of the random run, which now sends command 7 with reg 7, the frame
+that returns an engine's program counter and changes nothing. The frame memory's own tests are in
+test_spec_only_frame.py. The change was made from the section's text, when no RTL for it existed.
 test_spec_only_wait.py holds that section, and the second model has the limit since then.
 """
 
@@ -1434,11 +1440,13 @@ async def test_config_bits_without_a_name(b):
 
 
 @promise("C8", "C4", "W3", "W7")
-async def test_command_7_does_nothing_and_6_is_the_second_bank(b):
-    """isa-v1: "6 is CFG2, see "CRC of 32 bits". 7 stays reserved and is ignored. Every frame but a PEEK frame still
-    returns ID, status and rx_head."; CRC of 32 bits: "Register 0 of it is POLYH ... Registers 1 to 6, and register 7
-    of the other engines, are reserved and a write to them is ignored." Engine 1 shows its registers and what ONES
-    loads, before and after. Host command 5 and register 7 of engine 0 are not sent here."""
+async def test_command_6_is_the_second_bank_and_its_reserved_registers_do_nothing(b):
+    """isa-v1: "6 is CFG2, see "CRC of 32 bits", and 7 is MEM, see "Frame memory". Every frame but a PEEK frame and a
+    MEM frame still returns ID, status and rx_head."; CRC of 32 bits: "Register 0 of it is POLYH ... Registers 1 to 6,
+    and register 7 of the other engines, are reserved and a write to them is ignored." Engine 1 shows its registers
+    and what ONES loads, before and after. Host commands 5 and 7 and register 7 of engine 0 are not sent here.
+    Until 2026-12-31 this test also sent command 7 with every register and saw that it did nothing: command 7 is
+    the frame memory's since, and test_spec_only_frame.py has its tests."""
     words = [SET(X, 0x5A), MOV(ISR, X), PUSH(), SETP(0, 1), SET(Y, 0x33), WAIT(1, 1), CRC_ONES(), *DUMP32]
     for eng in (0, 2, 3):
         await b.run(eng, halted([SETP(eng + 3, 1)]))
@@ -1450,12 +1458,11 @@ async def test_command_7_does_nothing_and_6_is_the_second_bank(b):
         await b.ctrl(1, running)
         await b.push(1, 0x77)
         await b.cfg(1, PTR, 3)
-        for cmd, regs in ((7, range(8)), (6, range(1, 8))):
-            for reg in regs:
-                for data in (0xFFFF, b.rng.getrandbits(16), 0):
-                    r = await b.send(cmd, 1, reg, data)
-                    expect((r.id, r.status, r.head), (0x6D, RX_VALID | STALLED | (RUNNING if running else 0), 0x5A),
-                           f"reply of command {cmd}, register {reg}")
+        for reg in range(1, 8):
+            for data in (0xFFFF, b.rng.getrandbits(16), 0):
+                r = await b.send(CFG2, 1, reg, data)
+                expect((r.id, r.status, r.head), (0x6D, RX_VALID | STALLED | (RUNNING if running else 0), 0x5A),
+                       f"reply of command 6, register {reg}")
         expect(b.rows(b.n, b.n), [idle], "pads")
     for w in (SETP(1, 1), JMP(4)):                                  # PTR is still 3
         await b.send(PROG, 1, 0, w)
@@ -2858,8 +2865,9 @@ async def test_random_programs_against_the_second_model(b):
                 await host(PROG, eng, 0, random_word(rng), **timing)     # nothing happens if it runs
             elif pick < 0.98:
                 await host(rng.choice([0, 1, 2, 3, 4, 6, 7]), eng, 0, 0, clocks=rng.randrange(24), **timing)
-            elif pick < 0.99:                                       # the command that is left reserved
-                await host(7, eng, rng.randrange(8), rng.getrandbits(16), **timing)
+            elif pick < 0.99:                                       # command 7 with reg 7: a PC frame changes nothing
+                rng.randrange(8)                                    # (until 2026-12-31 it was reserved, with any reg)
+                await host(7, eng, 7, rng.getrandbits(16), **timing)
             else:
                 await b.reset(rng.choice([1, 2]), 8)
     b.every = None

@@ -19,12 +19,22 @@ them existed. No chip had run them when this was written; test_spec_only_readbac
 The WAIT with a limit (bit 6 of a WAIT word) came on 2026-12-30 too, from the section "WAIT with a limit" that
 docs/isa-v1.md gets on 2026-12-31, written when no RTL for it existed. No chip had run it when this was written;
 test_spec_only_wait.py is its test.
+
+The frame memory (host command 7, MEM) came on 2026-12-31, from the section "Frame memory" of docs/isa-v1.md,
+written when no RTL for it existed and without opening the design note or the pack of that change. No chip had run
+it when this was written; test_spec_only_frame.py is its test.
 """
 
 ENGINES, DEPTH, FIFO = 4, 256, 16
 CS, SCK, MOSI, MISO = 5, 6, 7, 7
 STATUS, PROG, CFG, PUSH, POP = range(5)
-CFG2 = 6                                   # the second bank of config registers; command 7 is ignored
+CFG2 = 6                                   # the second bank of config registers
+MEM = 7                                    # the frame memory: its reg field says what the frame does
+PUT, GET, MEM_WP, MEM_RP, BEGIN, END, ROUTE, MEM_PC = range(8)
+BYTES = 8192                               # "8,192 bytes in one macro"
+VALID, MEM_FULL = 1, 2                     # MSTAT: "bit 0 VALID, bit 1 FULL, bits 7:2 zero"
+# ROUTE: "2:0 RECORD (2 EN, 1:0 SRC), 6:4 FEED (6 EN, 5:4 DST), 8 REPEAT"
+RECORD_EN, FEED_EN, REPEAT = 0x004, 0x040, 0x100
 PEEK = 5                                   # reads a word of a stopped engine's macro into the read-back register
 CLKDIV, CTRL, START, SHIFT, JMPPIN, PTR, LINK, POLY = range(8)
 POLYH = 0                                  # register 0 of the second bank
@@ -174,6 +184,65 @@ class Engine:
         return writes
 
 
+class Memory:
+    """The frame memory: "a queue of bytes with a write pointer and a read pointer"."""
+
+    def __init__(self):
+        self.bytes = [None] * BYTES        # "the bytes are not reset, and one that was never written is undefined"
+        self.reset()
+
+    def reset(self):
+        # "Reset makes WP, RP, BEGIN, END and ROUTE 0 and empties the head; a read that is under way is dropped."
+        self.wp = self.rp = self.begin = self.end = self.route = 0
+        self.holds = False                 # the flag of the head
+        self.head = 0                      # its byte, None for one that nobody wrote
+        self.reading = False               # "a read is under way": the macro has read `read`, not yet in the head
+        self.read = 0
+
+    def full(self):
+        return (self.wp + 1) % BYTES == self.rp        # "It is full when WP + 1 = RP"
+
+    def record(self):
+        """The engine whose RX FIFO is emptied into the memory, or None."""
+        return self.route & 3 if self.route & RECORD_EN else None
+
+    def feed(self):
+        """The engine whose TX FIFO is fed, or None."""
+        return self.route >> 4 & 3 if self.route & FEED_EN else None
+
+    def mstat(self):
+        """MSTAT and the head byte of a reply."""
+        # "VALID is 1 when the head holds a byte and FEED is off. FULL is 1 when the memory is full or RECORD is on."
+        valid = self.holds and self.feed() is None
+        if valid and self.head is None:
+            raise Undefined(f"byte {self.rp} of the frame memory was never written")
+        # "The head byte of a reply reads 0 whenever VALID is 0"
+        return valid | (self.full() or self.record() is not None) << 1, self.head if valid else 0
+
+    def edge(self, written, taken):
+        """One clock edge. written: the byte that is written at it, or None. taken: whether the head byte is taken.
+        Both were decided on the state before the edge, and so is the reading ahead."""
+        # "At a clock edge at which no byte is written, the head is empty, no read is under way and RP is not WP,
+        # the macro reads the byte at RP"
+        begins = written is None and not self.holds and not self.reading and self.rp != self.wp
+        if self.reading:                   # "At the next edge that byte is in the head"
+            self.holds, self.head, self.reading = True, self.read, False
+        if begins:
+            self.reading, self.read = True, self.bytes[self.rp]
+        if written is not None:            # "A byte is written at WP, and WP + 1 follows at the same edge."
+            self.bytes[self.wp] = written
+            self.wp = (self.wp + 1) % BYTES
+        if taken:
+            # "At that edge the head becomes empty and RP moves on: to RP + 1, or to BEGIN when REPEAT is 1 and RP
+            # was equal to END."
+            self.holds = False
+            self.rp = self.begin if self.route & REPEAT and self.rp == self.end else (self.rp + 1) % BYTES
+
+    def drop(self):
+        """"A write to WP or RP empties the head and drops a read that is under way" """
+        self.holds = self.reading = False
+
+
 class Port:
     """The SPI slave. A rise that edge 0 samples is counted at edge 2; what the count asks for is done at edge 3."""
 
@@ -181,6 +250,7 @@ class Port:
         self.sck = 0                       # SCK one clock ago, behind the synchronizer
         self.start_of_frame()
         self.accept_push = self.accept_pop = False
+        self.accept_put = self.accept_get = False
 
     def start_of_frame(self):
         self.bits = self.word = 0
@@ -197,6 +267,7 @@ class Chip:
     def __init__(self):
         self.engines = [Engine() for _ in range(ENGINES)]
         self.engines[0].copy = [None] * COPY
+        self.memory = Memory()
         self.reset()
 
     def reset(self):
@@ -205,6 +276,7 @@ class Chip:
         self.level = self.dir = 0
         self.first = self.pins = 0         # the two flops of the synchronizer
         self.readback = 0                  # "16 bits, one for the whole chip, 0 after reset"
+        self.memory.reset()
         self.port = Port()
 
     def outputs(self):
@@ -217,19 +289,46 @@ class Chip:
 
     def status(self, n):
         e = self.engines[n]
-        valid = bool(e.rx) and not self.linked_from(n)
-        full = len(e.tx) == FIFO or bool(e.link >> 2)
+        # "while RECORD names an engine, its RX_VALID reads 0 and rx_head reads 0; while FEED names an engine, its
+        # TX_FULL reads 1": names is taken as EN = 1 with SRC or DST that engine
+        valid = bool(e.rx) and not self.linked_from(n) and self.memory.record() != n
+        full = len(e.tx) == FIFO or bool(e.link >> 2) or self.memory.feed() == n
         s = (valid | full << 1 | e.run << 2 | e.stalled << 3 | (not e.tx) << 4 | (len(e.rx) == FIFO) << 5
              | e.overflow << 6)
         return s, e.rx[0] if valid else 0, not full, valid
 
+    def recorded(self):
+        """The engine whose RX FIFO gives the memory a byte at this edge, or None: "if the RX FIFO of engine SRC is
+        not empty and the memory is not full"; "While an enabled LINK names the RX FIFO of engine SRC, RECORD moves
+        nothing" """
+        src = self.memory.record()
+        if src is not None and self.engines[src].rx and not self.memory.full() and not self.linked_from(src):
+            return src
+
+    def fed(self):
+        """The engine whose TX FIFO gets the head byte at this edge, or None: "if the head holds a byte and the TX
+        FIFO of engine DST is not full"; "While the LINK of engine DST itself is enabled, FEED moves nothing" """
+        dst = self.memory.feed()
+        if dst is not None and self.memory.holds and len(self.engines[dst].tx) < FIFO \
+                and not self.engines[dst].link >> 2:
+            return dst
+
     def clock(self, rst_n, ui, uio):
         """One rising edge of the core clock, with these levels at the pins before it."""
-        port, engines = self.port, self.engines
+        port, engines, memory = self.port, self.engines, self.memory
+        cmd, n, reg, data = port.fields()
+        # a PUT that its latch accepted: "a PUT is carried out only if FULL was 0 in its reply"
+        put = port.command and cmd == MEM and reg == PUT and port.accept_put
         if not rst_n:
-            cmd, n, _, data = port.fields()
             if port.command and cmd == PROG and not engines[n].run:
                 self.write(engines[n], data)                # "not held back by reset either", "written to both"
+            # "A byte that is written at the first edge with rst_n low, by a PUT or from an RX FIFO, is still
+            # written at the old WP"
+            src = self.recorded()
+            if put:
+                memory.bytes[memory.wp] = data & 255
+            elif src is not None:
+                memory.bytes[memory.wp] = engines[src].rx[0]
             self.reset()
             return
         pins = self.pins
@@ -239,6 +338,8 @@ class Chip:
             served = self.linked_from(src)[-1:]
             if served and e.rx and len(engines[served[0]].tx) < FIFO:
                 moves.append((src, served[0]))
+        record, feed = self.recorded(), self.fed()
+        get = port.command and cmd == MEM and reg == GET and port.accept_get
         loading = port.latch
         if loading:
             s, head, port.accept_push, port.accept_pop = self.status(port.word >> 3 & 3)
@@ -250,6 +351,25 @@ class Chip:
                     raise Undefined("a PEEK frame replies with a word that nobody has written")
                 port.reply = port.reply & 0x800000 | self.readback << 7
                 port.accept_push = port.accept_pop = False  # "the push and pop flags of its latch are not used"
+            if port.word >> 5 == MEM:
+                # "The reply is taken where every reply is taken, at edge 3 of the 8th bit, and shows the memory as
+                # it stands after edge 2."
+                what = port.word & 7
+                mstat, head = memory.mstat() if what not in (MEM_WP, MEM_RP, MEM_PC) else (0, 0)
+                if what == MEM_WP:
+                    answer = memory.wp                      # "{3'b000, WP}"
+                elif what == MEM_RP:
+                    answer = memory.rp
+                elif what == MEM_PC:
+                    # "the status byte of engine eng, as in every frame, and after it the engine's PC in place of
+                    # rx_head"
+                    answer = s << 8 | engines[port.word >> 3 & 3].pc
+                else:
+                    answer = mstat << 8 | head
+                port.reply = port.reply & 0x800000 | answer << 7
+                port.accept_push = port.accept_pop = False
+                # "PUT and GET are accepted or refused at that latch"
+                port.accept_put, port.accept_get = not mstat & MEM_FULL, bool(mstat & VALID)
         command, port.command, port.latch = port.command, False, False
         fields = port.fields()
 
@@ -269,6 +389,16 @@ class Chip:
         self.level &= ~(1 << MISO)                          # output 7 is masked
         for src, dst in moves:
             engines[dst].tx.append(engines[src].rx.pop(0))
+        # The memory's edge. "Nothing is ever written to a full memory": a PUT was accepted with FULL at 0 and only
+        # the host writes while RECORD is off.
+        written = data & 255 if put else None               # "PUT ignores data[15:8]"
+        if record is not None:
+            written = engines[record].rx.pop(0)
+        if feed is not None:
+            if memory.head is None:
+                raise Undefined(f"byte {memory.rp} of the frame memory was never written")
+            engines[feed].tx.append(memory.head)
+        memory.edge(written, get or feed is not None)
         for e in engines:
             if e.clearing:
                 e.clear()
@@ -298,6 +428,21 @@ class Chip:
             e.tx.append(data & 255)
         elif cmd == POP and port.accept_pop:
             e.rx.pop(0)
+        elif cmd == MEM:
+            m = self.memory
+            # "With data[15] = 1": "WP <= data[12:0]"; "A pointer write wins."
+            if reg == MEM_WP and data >> 15:
+                m.wp = data % BYTES
+                m.drop()
+            elif reg == MEM_RP and data >> 15:
+                m.rp = data % BYTES
+                m.drop()
+            elif reg == BEGIN:                              # "data[15:13] of BEGIN and END ... are ignored"
+                m.begin = data % BYTES
+            elif reg == END:
+                m.end = data % BYTES
+            elif reg == ROUTE:                              # "the seven bits it has"
+                m.route = data & (RECORD_EN | 3 | FEED_EN | 0x30 | REPEAT)
         elif cmd == CFG2:
             if reg == POLYH:                                        # 1 to 6, and 7 of engines 1 to 3: "ignored"
                 e.poly = e.poly & 0xFFFF | data << 16
