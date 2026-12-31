@@ -16,7 +16,8 @@ gets its old id and result in two more columns, and the script lists those that
 a test caught then and none catches now.
 
 The column `why` is written by hand. It is kept as long as the edit has the
-same result as in the results.csv that is there, or as in COMMIT.
+same result as in the results.csv that is there, if that one is of the same
+edits, or as in COMMIT.
 """
 import argparse
 import csv
@@ -85,7 +86,11 @@ def main():
         sys.exit("\n".join(["results.csv is not written:", *wrong[:40], f"{len(wrong)} in all"]))
     path = HERE / "results.csv"
     with open(path, newline="") as f:
-        here = {(r["id"], r["edit"], r["result"]): r for r in csv.DictReader(f)}
+        there = list(csv.DictReader(f))
+    # An id says nothing across two lists: the same one can be another edit of the same kind.
+    ours = [(i, f"src/{e['file']}", str(e["line"]), e["desc"]) for i, e in EDITS.items() if i != "NONE"]
+    same_list = [(r["id"], r["file"], r["line"], r["edit"]) for r in there] == ours
+    here = {(r["id"], r["result"]): r for r in there} if same_list else {}
     before, rows = old_edits(a.before) if a.before else {}, []
     for i, e in EDITS.items():
         if i == "NONE":
@@ -93,7 +98,7 @@ def main():
         r, old = got[i], before.get((e["file"], e["start"], e["end"], e["new"]), {})
         result, proof = re.fullmatch(r"([^(]*?)(?: \((.*)\))?", r["result"]).groups()
         by = f"{r['stage']}: {r['test']}" if r["test"] else f"{r['stage']} ({r['note']})" if r["stage"] else proof or ""
-        same = here.get((i, e["desc"], result), {})
+        same = here.get((i, result), {})
         why = same.get("why") or (old.get("why") if old.get("result") == result else "") or ""
         rows.append(dict(zip(FIELDS, (i, f"src/{e['file']}", e["line"], e["op"], e["desc"], result,
                                       "harmless.py" if result == "proven harmless" else by, why,

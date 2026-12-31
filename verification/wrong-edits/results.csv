@@ -2118,10 +2118,10 @@ H0103,src/host_port.v,48,DEL,assignment to eng deleted,caught,make: test_random.
 H0104,src/host_port.v,48,CONST,constant 2'd0 becomes 2'd1,proven harmless,harmless.py,eng is loaded at bit 8 of every frame before the status latch and the command use it,H0098,proven harmless
 H0105,src/host_port.v,49,SWAP,latch replaced by cmd_valid,proven harmless,harmless.py,latch is not reset: a latch pulse left over at reset loads status into the reply register once; CS high reloads the ID,H0099,proven harmless
 H0106,src/host_port.v,49,DEL,assignment to latch deleted,proven harmless,harmless.py,latch is not reset: a latch pulse left over at reset loads status into the reply register once; CS high reloads the ID,H0100,proven harmless
-H0107,src/host_port.v,49,CONST,constant 1'b0 becomes 1'b1,proven harmless,harmless.py,accept_push is loaded by the status latch at bit 8 of every frame before bit 24 uses it,H0101,proven harmless
+H0107,src/host_port.v,49,CONST,constant 1'b0 becomes 1'b1,proven harmless,harmless.py,latch is 1 after reset: status is loaded into the reply register in the first clock; CS high reloads the ID,H0101,proven harmless
 H0108,src/host_port.v,50,SWAP,cmd_valid replaced by latch,proven harmless,harmless.py,"cmd_valid is not reset, but sh_in is, so a pulse left over at reset carries command 0 (STATUS), which changes nothing",H0102,proven harmless
 H0109,src/host_port.v,50,DEL,assignment to cmd_valid deleted,proven harmless,harmless.py,"cmd_valid is not reset, but sh_in is, so a pulse left over at reset carries command 0 (STATUS), which changes nothing",H0103,proven harmless
-H0110,src/host_port.v,50,CONST,constant 1'b0 becomes 1'b1,proven harmless,harmless.py,accept_pop is loaded by the status latch at bit 8 of every frame before bit 24 uses it,H0104,proven harmless
+H0110,src/host_port.v,50,CONST,constant 1'b0 becomes 1'b1,proven harmless,harmless.py,"cmd_valid is 1 in the first clock after reset with sh_in 0: command 0 (STATUS), which changes nothing",H0104,proven harmless
 H0111,src/host_port.v,51,SWAP,accept_push replaced by accept_pop,caught,make: test_random.random_traffic,,H0105,caught
 H0112,src/host_port.v,51,DEL,assignment to accept_push deleted,caught,make: test_random.random_traffic,,H0106,caught
 H0113,src/host_port.v,51,CONST,constant 1'b0 becomes 1'b1,proven harmless,harmless.py,accept_push is loaded by the status latch at bit 8 of every frame before bit 24 uses it,H0107,proven harmless
