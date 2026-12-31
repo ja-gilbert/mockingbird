@@ -3247,6 +3247,65 @@
   push is the first. The three counts and the
   macros' pins are read in its final timing report.
 
+## 12-30-2026 (the proofs on the chip with memory macros)
+
+- **The proofs are redone on my RTL of the memory change** (977b68f, with
+  read-back and the fallback): the four formal proofs, the proof that the
+  model and the RTL are the same machine, and the proof of the netlist. The
+  formal job was red on this branch because they still described the chip
+  with flip-flop memory. Claude changed nothing in src/. The entry after
+  this one was written before them and lists them as owed.
+- **Each proof had to say what a macro is,** because src/ only declares it.
+  The chip proof leaves its output free, any 16 bits in every clock, and
+  states what the chip does at its pins: a macro is written only by a PROG
+  frame to a stopped engine, at PTR; in every other clock it reads at the PC
+  of the next clock, or at PTR for a PEEK; it is never written while its
+  engine runs. The model proof takes IHP's simulation model, proves that it
+  is a memory of 256 words with one port, and follows a program word from
+  the frame to the instruction. The netlist proof takes the macros out of
+  both sides and proves that each of their pins gets the same value.
+- **Two statements for the additions of 12-30, proven for every content of
+  the chip.** A PEEK to a running engine changes nothing: no register and
+  no input of an engine, a FIFO or a macro differs from a clock without a
+  command. With FALLBACK set, what engine 0's macro puts out reaches the
+  read-back register after a PEEK of engine 0 and nothing else.
+- **The engine and host port proofs follow the spec as it is now:** a PC of
+  8 bits, the last word, the far jump, a CRC of 32 bits, the address the
+  engine gives its memory, and the reply of a PEEK frame.
+- **No fault in the RTL.** One thing the spec does not say: a PROG frame
+  whose command comes in a reset clock still writes its word. The chip
+  before did the same.
+- **Are the proofs awake.** Broken designs: 87 of 87 engines, 63 of 63
+  chips and 25 of 25 host ports are caught, and the 4 edits that change
+  nothing pass. The model proof notices 126 of 126 faults planted in the
+  model and all 167 in the RTL. The engine proof passes with the second
+  proof engine too.
+- **Two holes in the model proof, both closed.** The program that changes
+  one register at a time, in every kind of clock, found them: no part said
+  that the host port is given the read-back register, and none could have
+  seen a CLR write engine 0's copy. Now 1,173 such changes are noticed and
+  70 are listed as harmless, each with its reason.
+- **The netlist proof passes on a scratch netlist,** which Claude's layout
+  session made of 977b68f with the same flow: 2,459 flip-flops. All 68
+  faults planted in that netlist are noticed, 16 of them at the macros'
+  pins. Its first run failed, and not for a difference: eight flip-flops
+  of LAST have another name in the netlist, and the proof paired six of
+  them with the wrong registers. It now tries random contents until one
+  register is left.
+- **Checks that changed.** Statements of the engine, chip and host port
+  proofs, their lists of broken designs, the parts and fault lists of the
+  model proof, and how the netlist proof pairs flip-flops. All for the
+  chip as docs/isa-v1.md describes it on this branch. And one job: the
+  scope check compared every pull request with main, so on a pull request
+  of Claude's into this branch it reported my own RTL commits. It now
+  compares with the branch the pull request goes into. Nothing changes
+  for a pull request into main.
+- **Still not checked.** The netlist of my hardening run of 977b68f:
+  Claude's session cannot fetch it, so the netlist job on GitHub is the
+  first to prove it. The changed netlist proof on a netlist without
+  macros. That a macro on the chip does what IHP's model says. The wrong
+  edits on this RTL.
+
 ## 12-30-2026 (the memory change after its second push: layout, what is owed)
 
 - **The hardening run of the second push passed** (977b68f: read-back, the

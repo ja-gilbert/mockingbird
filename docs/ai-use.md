@@ -1860,6 +1860,32 @@ tests and the new chip tests fail until the RTL is in.
 
 ## 12-30-2026
 
+The proofs on the chip with memory macros. After my second push of the memory
+change the formal job was red, as expected: the proofs were written for the
+chip with flip-flop memory. In one cloud session Claude redid them on my RTL
+and changed nothing in src/. It wrote the new statements of the engine, chip
+and host port proofs in verification/formal/, the module that stands in for a
+macro there (macro_any.v), the 73 new broken designs, the parts `macro` and
+`apart` of the model proof and the changes to its other parts, the new planted
+faults, the handling of macros in the netlist proof, the changes to the
+three READMEs, and one change to the scope job, which docs/decisions.md
+explains. Another cloud session of Claude, the one of the layout trials,
+made the scratch netlist that the netlist proof was tried on.
+
+The entries of 12-29 and 12-30 in docs/decisions.md had listed the proofs
+as not redone. The two statements about read-back and the fallback come from
+Claude's own notes on that part. What they say exactly, how they are proven
+and what each proof takes a macro to be is Claude's choice.
+
+No review by a second session has read these proofs as this entry goes in.
+
+Claude drafted this entry and the one in docs/decisions.md.
+
+Totals: no test was added or changed. All 146 suites pass on the branch, with
+3,628 tests, none failed.
+
+## 12-30-2026
+
 Part 2 of the memory change: what Claude wrote before the RTL. The cloud
 session that wrote the spec and the tests of the memory change wrote the same
 for reading the memory back and for engine 0's fallback: two more sections of
