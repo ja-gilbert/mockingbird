@@ -9,7 +9,7 @@ word 3, SETP PIN DAT, 0: one tick more | before the first byte, with both wires 
 word 4, PULL: one tick more | the request begins a tick later
 word 5, MOV OSR, ~OSR: one tick more | the request begins a tick later
 word 13, OUT DIR DAT, 1: one tick more | the bit is on DAT. The program waits for the rising edge a tick later, which is still before it: four ticks after the falling edge, 28.9 us at the largest CLKDIV, and the clock stays low for 30
-word 14, WAIT PIN CLK, 1: one tick more | not measured: over CLKDIV 300 a bit can then come later than the header says, one to two ticks after the edge and two to three for the parity bit. At 361 with the fastest clock a data bit comes up to 20.5 us after it and the parity bit up to 27.6, where the program has 14.5 and 21.6. The device takes it at 30 us. Up to CLKDIV 300 nothing on the wires moves
+word 14, WAIT PIN CLK, 1: one tick more | not measured: over CLKDIV 300 a bit can then come later than the header says, one to two ticks after the edge and two to three for the parity bit. At 361 with the fastest clock a data bit after the first comes up to 20.5 us after it and the parity bit up to 27.6, where the program has 14.5 and 21.6. The device takes it at 30 us. Up to CLKDIV 300 nothing on the wires moves
 word 15, JMP !PIN, zero: one tick more | not measured: as word 14
 word 15, JMP !PIN, zero: condition !PIN becomes PIN | counts the zeros: of eight bits they are odd in number when the ones are
 word 16, MOV X, ~X: one tick more | not measured: as word 14
