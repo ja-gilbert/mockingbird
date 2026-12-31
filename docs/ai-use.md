@@ -1338,6 +1338,22 @@ request.
 Totals: no new test. 2,918 Python, 63 engine and FIFO, 130 chip and 89 long
 tests pass, and so do the benches against outside models.
 
+On 12-30, the header of programs/ps2_tx.s. The change to the PS/2 receivers had
+left it with a reason that was no longer true. The session of Claude that made
+that change wrote the header's new lines, took the sentences about the old
+reason out of one test and out of note 10 of the probe, ran the 141 wrong
+versions of the program and wrote a reason for each of the 28 that no test
+catches. The list showed one hole, and it wrote a test for it. A review by
+another session of Claude found one sentence here and in the probe that was
+wrong and two in the header that said too much; the first session measured each,
+corrected them and wrote one more test. No instruction changed.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 2 new Python tests. 3,244 Python, 95 unit, 152 chip and 107 long tests
+pass, and so do the benches against outside models.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still

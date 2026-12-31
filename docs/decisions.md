@@ -3377,6 +3377,47 @@
 - **Still not checked.** That a macro on the chip does what IHP's model
   says. The wrong edits on this RTL.
 
+## 12-30-2026 (the header of the PS/2 sender, on a receiver on the same wires)
+
+- **programs/ps2_tx.s, the header only.** It said that a receiver on the same
+  wires counts the request as a clock edge and loses its place. Since 12-28 the
+  receivers pass over an edge with DAT high, so that is over. The header now
+  says what they do. Both read the byte that is sent as a frame.
+  programs/ps2_rx.s pushes it, or at some alignments a wrong byte in its place.
+  programs/ps2_rx_parity.s drops it at the acknowledge, a 0 where the stop bit
+  is, and then waits for an idle line, so an answer that begins within 1.2 ms
+  after the acknowledge is lost. Either can still lose its place, because the
+  sender moves DAT where a receiver looks for the start bit. The advice holds:
+  CLR the receiver after each byte sent. The tests for this came with the
+  receivers' change. This closes the item left open on 12-28.
+- **Two more lines there.** The header said that each bit comes one to two ticks
+  after the falling edge. The parity bit takes two to three, because one more
+  instruction stands between the edge and the bit. The test of the wires allows
+  for it: at CLKDIV 50 DAT moves 52 to 151 clocks after an edge. And the first
+  bit, with a device that starts to clock 100 us after the request, comes one to
+  two ticks after its edge only up to CLKDIV 312: over that the edge is there
+  before the program looks for it, and the bit comes up to 4.2 ticks after it at
+  361, still in time. That is as old as the program; a new test holds it. No
+  instruction changes.
+- **Wrong versions.** The program has its list now: 141 versions with one change
+  each, 113 caught, 28 listed with a reason. One of them was a hole and is
+  closed. With a PUSH that does not wait, the seventeenth result is lost when
+  the host pops nothing, and no test left the results in the FIFO. A new test
+  does.
+- **One existing test changes in its text only.** The sentence that said the
+  header still had the old reason goes, there and in note 10 of the probe.
+- **The review** found no fault in the program or its tests. It found that this
+  entry and the probe had one of the listed versions wrong, and the two limits
+  of the header that the lines above name: the first bit over CLKDIV 312, and
+  the wrong byte from programs/ps2_rx.s.
+- **Tests.** 2 new Python tests: 3,244 Python, 95 unit, 152 chip and 107 long
+  tests pass, and so do the benches against outside models.
+- **Still not checked.** Five of the 28 listed versions put a bit a tick later
+  than the header says: four of them only over CLKDIV 300, and one, the stop bit
+  after a parity bit of 0, at every CLKDIV. No test measures that. The sender
+  and a receiver together run in the model only. No keyboard or mouse has been
+  on the pins.
+
 ## 12-30-2026 (the memory change after its second push: layout, what is owed)
 
 - **The hardening run of the second push passed** (977b68f: read-back, the
