@@ -3494,6 +3494,66 @@
 - **Still not there.** Calls of the driver that read the memory back and set
   FALLBACK: the benches in test/ have them, the driver has not.
 
+## 12-30-2026 (a third PS/2 receiver, which times the clock)
+
+- **Why.** programs/ps2_rx_parity.s counts the clock edges of a frame. After a
+  lost edge it finds its place again only at an idle line of 1.2 ms, and with a
+  PC, whose pull on CLK is one more edge, it can push a wrong byte. A review
+  from outside that I had pasted in asked whether a recovery by the clock should
+  be looked into. Claude tried it and wrote programs/ps2_rx_timeout.s. I had not
+  asked for a third receiver, so it came as a pull request of its own.
+- **What it does.** It checks the parity bit and the stop bit as
+  programs/ps2_rx_parity.s does, and it looks at CLK every 2 ticks while it
+  waits for an edge of a frame. CLK high for more than 72 ticks is a lost edge:
+  the protocol's longest high time is 50 us, and a lost edge leaves 90 us or
+  more. CLK low for more than 78 ticks after one of the first ten edges is the
+  host, which stops the device: the frame is dropped and the one that the device
+  sends again is read. After every fault it waits until CLK has been high for 86
+  ticks. 32 words, one page. The parity goes through the CRC register, which is
+  one bit with POLY 1, because JMP PIN has to look at CLK.
+- **What that buys.** In each of the two recordings of keyboards each of the 198
+  clock edges was taken out in turn. The program loses the frame without the
+  edge and no other, at all 198 places of each, and pushes nothing wrong.
+- **What it costs.** After a fault, frames with CLK high for less than 86 us
+  between them are lost until a longer pause. The protocol allows 50 us; the
+  recordings have 1.08 ms or more. Below 72 us a wrong byte can be pushed. After
+  a lost start bit or a lost stop-bit edge the next frame needs CLK high for 160
+  us. A host that stops the device while CLK is high before the eleventh edge is
+  not seen as one, since the program does not time CLK low after that edge: the
+  byte is pushed twice, or not at all when a parity bit of 0 is still on DAT.
+  And CLKDIV has to be 36 to 62, where programs/ps2_rx_parity.s reads frames up
+  to 583. The header says all of this, and seven tests named test_shortfall_
+  state it.
+- **Three other forms were tried first,** in scratch. One went straight back to
+  the start bit after a fault: with frames close together it pushed a wrong byte
+  in half of the lines. One without the look at DAT at the start bit pushed
+  wrong bytes with a PC. So the wait and that look are in.
+- **The tool for wrong versions learns the CRC instruction.**
+  verification/wrong-programs/run.py could not read a program with one. The
+  rules for the other instructions are as they were, and no other program with a
+  list has a CRC instruction. Of this program: 155 versions with one change
+  each, 147 caught, 8 listed with a reason. The first run left 22, and four of
+  those showed holes that tests now close: a frame with the wrong parity bit and
+  a stop bit of 0 at once, an input beside DAT that is high, and the idle line,
+  which was pinned a tick too loosely.
+- **The one review** found no instruction to change and three statements that
+  were not true: that a host that stops the device always has its frame dropped,
+  that only a lost start bit needs the longer pause, and that the limit for CLK
+  low was pinned by a test. Claude measured each, and the reviewer was right.
+  The header, the probe and this entry now say what the program does, and three
+  tests were added: CLK low for 75 and for 79 ticks after each of the first ten
+  edges, and the two shortfalls. The tool for wrong versions also refuses a CRC
+  SWAP and a POLY written in hex now, where it stopped without a reason or made
+  no version; no program has either.
+- **Tests.** 91 new Python tests and three on the chip: 3,339 Python, 96 unit,
+  156 chip and 107 long tests pass, and so do the benches against outside
+  models.
+- **Still not checked.** No keyboard or mouse has been on the pins. The lost
+  edges are ones that Claude took out, not ones that a device lost. The program
+  has not run on the same wires as programs/ps2_tx.s: its header's advice, to
+  CLR it after each byte sent, comes from the other two receivers.
+  programs/ps2_rx_parity.s is as it was.
+
 ## 12-30-2026 (the memory change after its second push: layout, what is owed)
 
 - **The hardening run of the second push passed** (977b68f: read-back, the
