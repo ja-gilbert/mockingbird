@@ -3554,6 +3554,40 @@
   CLR it after each byte sent, comes from the other two receivers.
   programs/ps2_rx_parity.s is as it was.
 
+## 12-28-2026 (capture.s: what its header said of short phases was wrong)
+
+- **Two sentences in the header of programs/capture.s were wrong:** that a phase
+  has to last 4.5 ticks, and that when a shorter one is missed "low and high are
+  swapped". Claude had written the header on 12-27 and found it on 12-28, while
+  the tool that names a line was tried on rows of short phases. Note 47 of
+  docs/flexibility-probe.md said the same and was corrected with the tool on
+  12-30. This corrects the header. No instruction of the program changes.
+- **What the program does, on the model.** A phase of 5 ticks or more is
+  counted, in a row of any length. A shorter one sets the program back by what
+  it lacks of 5 ticks, and a longer one gives that back: six phases of 4.5 ticks
+  in a row are all seen and of seven some are not, three of 4 ticks and not
+  four. A single pulse of 2 ticks between long phases is always seen, with a
+  count of 0, and one a clock shorter at 37 of the 38 places. That is counted at
+  CLKDIV 19 with the edge at each of the 38 clocks of two ticks. The row of 5
+  ticks, the rows of 4 ticks and the pulse are also counted at CLKDIV 1, 2, 3
+  and 8.
+- **A missed phase does not swap low and high.** It counts, with the phase after
+  it, as part of the phase before, so three phases become one byte and every
+  later byte is still of its own level. The tool reads the bytes in turn as low
+  and high, so it leans on this.
+- **Tests.** Four new tests in tests/test_capture.py, seven with their cases,
+  hold the new sentences: the rows, the pulse of 2 ticks, 7,336 bytes of 30
+  random lines that each follow a look at the other level, and the other
+  CLKDIVs. All 71 one-change wrong versions of capture.s are caught: 66 by
+  tests/test_capture.py, and the 5 that still meet the header by a test of the
+  tool, which holds every byte and the clock of its PUSH. Row 47 of the probe
+  had an older count, 72 with 67 caught, and has this one now; the check of the
+  numbers no longer lists the row as out of date. It was put on the main of
+  12-31, after the chip's memory change; the tests of 12-28 pass on it as they
+  were. 3,346 Python and 156 chip tests pass.
+- **Still not checked.** These tests run on the model, not on the RTL. No signal
+  has been on the pin of a board.
+
 ## 12-30-2026 (the memory change after its second push: layout, what is owed)
 
 - **The hardening run of the second push passed** (977b68f: read-back, the
