@@ -26,12 +26,14 @@ import random
 import re
 import shutil
 import subprocess
+from collections import Counter
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 
 import pytest
 
-from mockingbird import ps2, recording
+from mockingbird import asm, player, ps2, recording
 from test_ps2 import CORNERS, DIV, EARLY, FASTEST, IDLE, LATE, NAMES, US, counted
 from test_ps2_parity import QUICK, WAIT, Bench, to_device
 
@@ -134,6 +136,113 @@ def test_how_long_dat_is_high_before_a_frame_in_the_recordings():
 def test_the_recordings_of_a_keyboard(name, line):
     """Each program reads all 18 bytes of each recording."""
     play(name, recorded(line)).check(KEYS[line], f"the recording {line}")
+
+
+# (frames lost from the one without the edge on, wrong bytes pushed for them): at how many of the 198 places. Measured.
+WITHOUT_AN_EDGE = {
+    ("ps2_rx", PC): {(0, 0): 56, (1, 0): 1, (1, 1): 86, (2, 2): 9, (3, 2): 1, (7, 6): 1, (9, 8): 1, (10, 9): 1, (11, 10): 10, (12, 11): 10,
+                     (13, 12): 1, (14, 13): 10, (15, 14): 1, (16, 15): 10},
+    ("ps2_rx", ALONE): {(18 - j, 17 - j): 11 for j in range(18)},
+    ("ps2_rx_parity", PC): {(0, 0): 43, (1, 0): 68, (1, 1): 32, (2, 0): 53, (3, 1): 2},
+    ("ps2_rx_parity", ALONE): {(1, 0): 11, (2, 0): 185, (3, 1): 2},
+}
+# The same with a PC and ticks of half the length, CLKDIV 25, at which the programs see every pull of the PC. Measured.
+WITH_HALF_THE_TICK = {
+    "ps2_rx": {(0, 0): 74, (1, 0): 1, (1, 1): 116, (3, 2): 1, (3, 3): 1, (5, 5): 1, (6, 6): 1, (8, 8): 1, (9, 9): 1, (11, 11): 1},
+    "ps2_rx_parity": {(0, 0): 54, (1, 0): 95, (1, 1): 42, (2, 0): 5, (3, 1): 2},
+}
+MISSED = 2, 4, 6, 7, 11                                 # the frames of the recording after which the programs do not see the PC's pull
+
+
+@both
+@pytest.mark.parametrize("line", [PC, ALONE])
+def test_a_recording_with_one_clock_edge_taken_out(name, line):
+    """Each of the 198 falling edges that the keyboard makes in a recording,
+    eleven in each of 18 frames, taken out in turn: CLK stays high through that
+    low time. Everything else is as recorded, at the recording's full length
+    with no pause cut (mockingbird/player.py). The frames before are read each
+    time. Counted from the frame without the edge: how many frames are lost,
+    up to the last one that is not pushed as it was sent, and how many bytes
+    are pushed for them. Measured, for edges that we took out and not for ones
+    that a keyboard lost.
+
+    Without a PC. ps2_rx.s never gets back, at all 198 places: no frame from
+    the one without the edge on is pushed as it was sent, and for them it
+    pushes one byte fewer than there are frames, each made of the end of one
+    frame and the beginning of the next. ps2_rx_parity.s pushes nothing wrong
+    at 196 places: it loses that frame and the next at 185, and that frame
+    alone at the 11 of the last frame, which has no next. At the other two
+    the edge of a start bit is gone and the first 0 after it is taken for it:
+    three frames lost and one wrong byte, 63, pushed.
+
+    With a PC, whose pull after each frame is one more edge. A program that
+    sees it counts it as the eleventh and is in step again for the next
+    frame, but what it read is the frame with its bits moved by one.
+    ps2_rx_parity.s pushes that byte when the parity fits: the right byte at
+    43 places, at each of which every bit from the lost edge on is a 1, and a
+    wrong byte in the frame's place at 32. At 68 it drops the frame alone.
+    ps2_rx.s pushes a wrong byte in the frame's place at 86 places and the
+    right one at 56, and drops the frame at one.
+
+    At the other 55 places neither program is in step for the next frame.
+    ps2_rx_parity.s drops that frame and the next at 53 and pushes a wrong
+    byte and loses three at two; ps2_rx.s is out of step for 2 to 16 frames.
+    There are two causes. The first is the tick. In the recording CLK is high
+    for 16 to 19 samples at 24 MHz, 0.67 to 0.79 us, between the stop bit's
+    clock and the PC's pull. That is less than a tick of 1 us, and a program
+    that does not look in that time takes the pull for the low time of the
+    stop bit's clock: the start bit of the next frame is its eleventh edge.
+    It is so after five of the 18 frames here, 2, 4, 6, 7 and 11, and those
+    are 50 of the 55 places, every edge of the five frames but the stop
+    bit's. Which frames they are follows from when the program was started.
+    The second cause is the start bit's edge of a byte that begins with a 1:
+    1b, 23, 2b and 33, seven frames that have a next one. The edges with DAT
+    high are passed over as a pull is, the first 0 is taken for the start
+    bit, and more than one edge is missing then. Two of those seven places
+    are in frames 6 and 11, so the two causes share them.
+
+    The second table holds that. With CLKDIV 25, ticks of 0.5 us, the
+    programs see every pull, and of the 55 places the seven of the second
+    cause are left. That is less than the 42 that the header of
+    ps2_rx_parity.s asks for, because its wait is then too short for the 1s
+    of a slow byte; this keyboard is not slow, and the number is here only to
+    show the cause."""
+    taken = recording.read(HERE / "recordings" / f"{line}.sr", "Clock", "Data")
+    prog, (first, changes), keys = asm.assemble(PROGRAMS[name]), taken.lines["Clock"], KEYS[line]
+    per = len(changes) // (2 * len(keys))                   # the falling edges of a frame: with a PC one more, its pull
+    assert first == 1 and len(changes) == 2 * per * len(keys) and per == (12 if line == PC else 11)
+
+    def pushed(clock, **cfg):
+        on = {prog.pins["CLK"]: player.line(replace(taken, lines={**taken.lines, "Clock": (1, clock)}), "Clock"), prog.pins["DAT"]: player.line(taken, "Data")}
+        return bytes(player.Player(prog, **cfg).play(on, player.clock(taken, taken.samples) + 4000 * US).bytes)
+
+    def costs(**cfg):
+        """-> {(frame, edge): (frames lost, bytes pushed for them)} with that edge taken out"""
+        assert pushed(changes, **cfg) == keys
+        cost = {}
+        for j in range(len(keys)):
+            for edge in range(ps2.BITS):
+                k = j * per + edge
+                got = pushed(changes[:2 * k] + changes[2 * k + 2:], **cfg)
+                assert got[:j] == keys[:j], f"frame {j} without edge {edge}: the frames before it are read as {got[:j].hex(' ')}"
+                rest, after, back = got[j:], keys[j:], 0
+                while back < min(len(rest), len(after)) and rest[-1 - back] == after[-1 - back]:
+                    back += 1
+                cost[j, edge] = len(after) - back, len(rest) - back
+        return cost
+
+    cost = costs()
+    assert dict(Counter(cost.values())) == WITHOUT_AN_EDGE[name, line], sorted(Counter(cost.values()).items())
+    if line == PC:
+        high = [changes[2 * (j * per + ps2.BITS)] - changes[2 * (j * per + ps2.BITS) - 1] for j in range(len(keys))]
+        assert taken.rate == 24_000_000 and (min(high), max(high)) == (16, 19), "CLK is high for 16 to 19 samples before the PC pulls it low"
+        ones = {j for j in range(len(keys) - 1) if keys[j] & 1}                    # a first data bit of 1, and a next frame
+        two = {place for place, (lost, _) in cost.items() if lost > 1}
+        assert two == {(j, edge) for j in MISSED for edge in range(ps2.BITS - 1)} | {(j, 0) for j in ones}
+        assert len(two) == 55 and len(ones) == 7 and ones & set(MISSED) == {6, 11}
+        half = costs(CLKDIV=DIV // 2)
+        assert dict(Counter(half.values())) == WITH_HALF_THE_TICK[name], sorted(Counter(half.values()).items())
+        assert {place for place, (lost, _) in half.items() if lost > 1} == {(j, 0) for j in ones}
 
 
 @pytest.mark.skipif(SIGROK is None, reason="sigrok-cli is not installed")

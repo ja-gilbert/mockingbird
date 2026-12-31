@@ -10,7 +10,7 @@ of prove.py that look at the edited code run on that copy, first with --quick
 and then in full, until one of them fails: then the proof as a whole fails
 too. A fault whose note says NOT A BREAK changes nothing that the claim is
 about, and has to pass. The RTL's faults are those of
-verification/formal/mutants_*.py and three more.
+verification/formal/mutants_*.py and some more.
 """
 import argparse
 import importlib.util
@@ -30,7 +30,8 @@ REPO = HERE.parents[1]
 # wrong). They are named m01, m02 and so on in this order.
 MODEL = {
     "instructions": [
-        ("model", "nxt = (self.pc & ~31) | target", "nxt = target", "JMP leaves its page"),
+        ("model", "cond, target = arg >> 5, (self.pc & ~(isa.PAGE - 1)) | (arg & (isa.PAGE - 1))",
+         "cond, target = arg >> 5, arg & (isa.PAGE - 1)", "JMP leaves its page"),
         ("model", "take = self.x != 0\n                if take:\n                    self.x -= 1",
          "take = self.x != 0\n                self.x = (self.x - 1) & M8", "X-- counts down from 0"),
         ("model", "6: pin == 1, 7: pin == 0", "6: pin == 0, 7: pin == 1", "JMP PIN and !PIN swapped"),
@@ -52,14 +53,15 @@ MODEL = {
         ("model", "src != 5 and mop <= 2", "mop <= 2", "MOV from the reserved source writes 0"),
         ("model", "src != 5 and mop <= 2", "src != 5", "MOV with the reserved operation copies"),
         ("model", '[::-1], 2)\n                if dst', ', 2)\n                if dst', "MOV :: does not reverse"),
-        ("model", "self.crc & M8, self.crc >> 8)[src]", "self.crc >> 8, self.crc & M8)[src]", "CRCL and CRCH swapped"),
+        ("model", "self.crc & M8, (self.crc >> 8) & M8)[src]", "(self.crc >> 8) & M8, self.crc & M8)[src]", "CRCL and CRCH swapped"),
         ("model", "self.y = arg & 0x7F", "self.y = arg & 0x3F", "SET Y loses a bit"),
         ("model", "(arg >> 6) & 1)", "(arg >> 5) & 1)", "SETP takes its value from the wrong bit"),
         ("model", "(self.osr & 1 if self.out_right else self.osr >> 7,", "(self.osr >> 7 if self.out_right else self.osr & 1,",
          "CRC OSR takes the bit OUT sends last"),
         ("model", "self.isr >> 7 if self.in_right else", "self.isr >> 7 if self.out_right else", "CRC ISR follows OUT_RIGHT"),
-        ("isa", "CRC_LOAD, CRC_ONES = 0x80, 0x01", "CRC_LOAD, CRC_ONES = 0x80, 0x02", "CRC ONES decoded from the wrong bit"),
-        ("isa", "return (1 << poly_reg.bit_length()) - 1", "return 0xFFFF", "CRC ONES sets all 16 bits"),
+        ("isa", "CRC_LOAD, CRC_ONES, CRC_SWAP = 0x80, 0x01, 0x02", "CRC_LOAD, CRC_ONES, CRC_SWAP = 0x80, 0x04, 0x02",
+         "CRC ONES decoded from the wrong bit"),
+        ("isa", "return (1 << poly_reg.bit_length()) - 1", "return 0xFFFFFFFF", "CRC ONES sets all 32 bits"),
         ("isa", "return (crc >> 1) ^", "return (crc >> 2) ^", "a CRC step shifts by two"),
         ("isa", "if (crc ^ bit) & 1 else 0", "if crc & 1 else 0", "a CRC step ignores its data bit"),
         ("model", "        # reserved opcodes execute as NOP\n", "        elif op == 12:\n            self.x = 0\n",
@@ -69,9 +71,27 @@ MODEL = {
         ("model", "if idx >= isa.NPINS:\n            return", "if idx >= isa.NPINS:\n            idx -= 16", "a group past pin 15 wraps to pin 0"),
         ("model", "                self.rx.append(self.isr)\n", "                self.rx.append(self.isr)\n                self.rx_ovf = False\n",
          "a PUSH that fits clears RX_OVF"),
-        ("model", "nxt = (self.pc + 1) % isa.DEPTH", "nxt = (self.pc + (1 if self.clkdiv < 1000 else 2)) % isa.DEPTH",
+        ("model", "else (self.pc + 1) % isa.DEPTH", "else (self.pc + (1 if self.clkdiv < 1000 else 2)) % isa.DEPTH",
          "a slow engine skips every other word"),
         ("model", "self.x = arg & 0x7F", "self.x = arg & 0x7F if self.index != 2 else 0", "SET X loads 0 in engine 2"),
+        # the far jump, the last word and the CRC of 32 bits (2026-12-30)
+        ("model", "nxt = 0 if self.pc == self.last else", "nxt = 0 if self.pc == isa.LAST_DEFAULT else", "LAST is always 63"),
+        ("model", "nxt = 0 if self.pc == self.last else", "nxt = 0 if self.pc >= self.last else", "PC above LAST goes to word 0"),
+        ("model", "nxt = 0 if self.pc == self.last else", "nxt = self.start if self.pc == self.last else",
+         "word START follows word LAST"),
+        ("model", "            if take:\n                nxt = target", "            if take and self.pc != self.last:\n                nxt = target",
+         "a taken jump at word LAST goes to word 0"),
+        ("model", "if op in (isa.JMP, isa.JMPF):", "if op == isa.JMP:", "JMPF is a NOP"),
+        ("model", "cond, target = isa.jmpf_cond(word), arg", "cond, target = isa.jmpf_cond(word), arg & 0x7F",
+         "JMPF reaches only the lower 128 words"),
+        ("model", "cond, target = isa.jmpf_cond(word), arg", "cond, target = arg >> 5, arg", "JMPF takes its condition from the target"),
+        ("isa", "return (word >> 9) & 7", "return (word >> 8) & 7", "JMPF reads its condition one bit too low"),
+        ("isa", "return ((crc << 16) | (crc >> 16)) & 0xFFFFFFFF", "return ((crc << 16) | (crc & 0xFFFF)) & 0xFFFFFFFF",
+         "CRC SWAP copies the lower half up"),
+        ("model", "if arg & isa.CRC_SWAP:", "if arg & isa.CRC_SWAP and not arg & isa.CRC_ONES:", "bit 0 is not ignored in a CRC SWAP"),
+        ("isa", "return (crc >> 1) ^", "return ((crc >> 1) & 0xFFFF7FFF) ^", "a CRC step does not carry bit 16 into bit 15"),
+        ("isa", "(poly_reg if (crc ^ bit) & 1 else 0)", "(poly_reg & 0xFFFF if (crc ^ bit) & 1 else 0)",
+         "a CRC step applies only the lower half of the polynomial"),
     ],
     "ticks": [
         ("model", "self.delay -= 1", "self.delay = 0", "a delay takes one tick"),
@@ -79,8 +99,13 @@ MODEL = {
         ("model", "max(self.clkdiv, 1) - 1", "max(self.clkdiv, 1)", "a tick comes one clock late"),
         ("model", "max(self.clkdiv, 1) - 1", "max(self.clkdiv, 2) - 1", "CLKDIV 0 and 1 run at half speed"),
         ("model", "self.cnt = 0                  # divider held at zero while stopped", "pass", "a stopped divider keeps its count"),
-        ("model", "self.delay = (word >> 8) & 0xF", "self.delay = (self.mem[self.pc] >> 8) & 0xF", "the delay comes from the next word"),
-        ("model", "(word >> 8) & 0xF", "(word >> 8) & 0x7", "a delay of 8 or more is cut"),
+        ("model", "self.delay = isa.delay_of(word)", "self.delay = isa.delay_of(self.mem[self.pc])", "the delay comes from the next word"),
+        ("isa", "else (word >> 8) & 0xF", "else (word >> 8) & 0x7", "a delay of 8 or more is cut"),
+        ("isa", "return 0 if word >> 12 == JMPF else (word >> 8) & 0xF", "return (word >> 8) & 0xF", "JMPF waits out its condition bits"),
+        ("model", "        if self.fallback:\n            return self.ff[self.pc % isa.FALLBACK_WORDS]", "        if False:\n            return 0",
+         "engine 0 in fallback executes from the macro"),
+        ("model", "return self.ff[self.pc % isa.FALLBACK_WORDS]", "return self.ff[min(self.pc, isa.FALLBACK_WORDS - 1)]",
+         "the copy does not repeat above word 31"),
         ("model", "        self.stalled = not done\n", "        self.stalled = not done\n        self.rx_ovf = False\n", "an instruction clears RX_OVF"),
         ("model", "        if self.delay:\n", "        if self.delay and self.index != 3:\n", "engine 3 has no delays"),
         ("model", "        if done:\n", "        if True:\n", "an instruction that stalls starts its delay"),
@@ -116,6 +141,30 @@ MODEL = {
          "PROG clears X and PC"),
         ("model", "        self.tx.append(byte & M8)\n", "        self.tx.append(byte & M8)\n        self.peers[0].osr = 0\n",
          "a PUSH clears OSR of engine 0"),
+        # LAST, POLYH, the read-back and engine 0's copy (2026-12-30)
+        ("isa", "return (start_reg >> 8) & 0xFF or LAST_DEFAULT", "return (start_reg >> 8) & 0xFF", "LAST 0 means word 0"),
+        ("isa", "return (start_reg >> 8) & 0xFF or LAST_DEFAULT", "return (start_reg >> 8) & 0x7F or LAST_DEFAULT",
+         "LAST cannot name the upper 128 words"),
+        ("model", "self.poly = val               # the low half", "self.poly = (self.poly & ~0xFFFF) | val               # the low half",
+         "a POLY write keeps POLYH"),
+        ("model", "self.poly = ((val & 0xFFFF) << 16) | (self.poly & 0xFFFF)", "self.poly = (val & 0xFFFF) << 16", "a POLYH write clears POLY"),
+        ("model", "if reg == isa.CFG2[\"POLYH\"]:", "if reg in (isa.CFG2[\"POLYH\"], 3):", "register 3 of the second bank writes POLYH too"),
+        ("model", "self.index == 0 and not self.run:\n            self.fallback", "self.index == 0:\n            self.fallback",
+         "FALLBACK changes while engine 0 runs"),
+        ("model", "self.fallback = bool(val & 1)", "self.fallback = bool(val)", "any bit of the value sets FALLBACK"),
+        ("model", "if self.index == 0 and self.ptr < isa.FALLBACK_WORDS:", "if self.index == 0 and self.ptr < isa.FALLBACK_WORDS and self.fallback:",
+         "the copy is written only in fallback"),
+        ("model", "            self.ff[self.ptr] = word & 0xFFFF     # both copies", "            self.ff[self.ptr ^ 1] = word & 0xFFFF     # both copies",
+         "the copy takes the word at the neighbour address"),
+        ("model", "        if self.run:\n            return None\n        word = self.mem[self.ptr]", "        word = self.mem[self.ptr]",
+         "a PEEK reads back from a running engine"),
+        ("model", "        word = self.mem[self.ptr]\n        self.ptr = (self.ptr + 1) % isa.DEPTH\n        return word",
+         "        word = self.mem[self.ptr]\n        return word", "PTR stays after a PEEK"),
+        ("model", "        word = self.mem[self.ptr]\n        self.ptr = (self.ptr + 1) % isa.DEPTH\n        return word",
+         "        word = self.word_at_pc()\n        self.ptr = (self.ptr + 1) % isa.DEPTH\n        return word", "a PEEK reads the word at PC"),
+        ("model", "        if word is not None:\n            self.peeked = word", "        self.peeked = word or 0",
+         "a PEEK to a running engine clears the read-back register"),
+        ("model", "        word = self.engines[eng].host_peek()", "        word = self.engines[0].host_peek()", "every PEEK reads engine 0"),
     ],
     "status": [
         ("model", "((not self.tx) and isa.ST_TX_EMPTY)", "((not self.rx) and isa.ST_TX_EMPTY)", "TX_EMPTY shows the RX FIFO"),
@@ -152,6 +201,9 @@ MODEL = {
     ],
     "reset": [
         ("model", "        self.clkdiv = 0\n", "        self.clkdiv = 2\n", "another CLKDIV after reset"),
+        ("model", "self.peeked = 0  # the read-back register", "self.peeked = 1  # the read-back register", "the read-back register is 1 after reset"),
+        ("model", "self.fallback = False             # engine 0 only", "self.fallback = True             # engine 0 only", "FALLBACK is set after reset"),
+        ("model", "self.last = isa.LAST_DEFAULT      # START bits 15:8", "self.last = isa.DEPTH - 1      # START bits 15:8", "LAST is 255 after reset"),
     ],
     "host": [
         ("model", "LATCH = 4 + 7 * 8 + 3", "LATCH = 4 + 7 * 8 + 2", "Host reads the status one clock early"),
@@ -179,11 +231,24 @@ MODEL = {
 # The parts that look at each file of the RTL. host_port.v is not in the lists: the proof host.sby of verification/formal
 # and its own broken designs are for that file.
 RTL = {"engine": ("reset", "clear", "ticks", "instructions"), "fifo8": ("fifo",),
-       "project": ("wiring", "reset", "always", "clear", "ticks", "status", "commands", "links", "clock")}
+       "project": ("wiring", "reset", "always", "clear", "ticks", "status", "commands", "links", "clock", "apart")}
 
 
 MORE = {
     "chip": {
+        "p24_fallback_reads_macro": ("project", "fallback ? ff_mem[pc[4:0]] : sram_dout[16*e +: 16];",
+                                     "(fallback && pc[4:0] != 5'd7) ? ff_mem[pc[4:0]] : sram_dout[16*e +: 16];",
+                                     "in fallback engine 0 still takes word 7 of each page from its macro"),
+        "p25_copy_six_bits": ("project", "fallback ? ff_mem[pc[4:0]]", "fallback ? ff_mem[pc[4:0] & {5{pc[7:5] == 3'd0}}]",
+                              "in fallback every word above 31 is the copy's word 0"),
+        "p26_copy_missed": ("project", "if (load && (ptr[e] < 8'd32)) begin", "if (load && (ptr[e] < 8'd31)) begin",
+                            "the copy misses word 31"),
+        "p27_last_zero": ("project", "(start[e][15:8] == 8'd0) ? 8'd63 : start[e][15:8];", "start[e][15:8];",
+                          "LAST 0 means word 0, not word 63"),
+        "p28_polyh_kept": ("project", "                            polyh[eidx]  <= 16'd0;\n", "", "a POLY write keeps POLYH"),
+        "p29_polyh_low": ("project", ".poly({polyh[e], poly[e]})", ".poly({poly[e], polyh[e]})", "POLYH and POLY change places"),
+        "p30_cfg2_any_reg": ("project", "3'd6: if (reg_addr == 3'd0) //CFG2", "3'd6: if (reg_addr[1:0] == 2'd0) //CFG2",
+                             "register 4 of the second bank writes POLYH too"),
         "p22_push_looks_at_reg": ("project", "cmd == 3'd3 && accept_push", "cmd == 3'd3 && reg_addr == 3'd0 && accept_push",
                                   "PUSH works only with 0 in the bits that name a config register"),
         "p23_prog_looks_at_reg": ("project", "sel && cmd == 3'd1 && !run[e]", "sel && cmd == 3'd1 && reg_addr == 3'd0 && !run[e]",

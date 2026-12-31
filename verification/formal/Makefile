@@ -2,10 +2,10 @@
 # to install the tools. Written by Claude (docs/ai-use.md).
 #
 #   make prove     the four full proofs, about two minutes
-#   make reach     the situations the FIFO, engine and host port proofs talk about are reachable, 2 minutes
+#   make reach     the situations the FIFO, engine and host port proofs talk about are reachable, 4 minutes
 #   make rules     the host port with one timing rule relaxed: a wrong frame has to turn up, 40 s
 #                  (CI runs prove, reach and rules)
-#   make cover     reach, and the same for the chip, about 15 minutes
+#   make cover     reach, and the same for the chip, about 12 minutes
 #   make broken    each proof again on designs broken on purpose, about 12 minutes
 #   make pdr       the FIFO and engine proofs with a second proof engine, about 15 minutes
 SBY ?= sby
@@ -23,6 +23,7 @@ reach:
 	$(SBY) -f fifo.sby cover
 	$(SBY) -f engine.sby cover
 	$(SBY) -f host.sby cover
+	$(SBY) -f host.sby peek
 
 rules:
 	$(SBY) -f host.sby low high idle hold race
@@ -43,7 +44,7 @@ pdr:
 
 clean:
 	rm -rf fifo_prove fifo_cover fifo_pdr engine_prove engine_cover engine_pdr \
-	       chip_prove chip_cover chip_limit chip_pdr host_prove host_cover \
+	       chip_prove chip_cover chip_limit chip_pdr host_prove host_cover host_peek \
 	       host_low host_high host_idle host_hold host_race mut
 
 .PHONY: prove reach rules cover broken pdr clean

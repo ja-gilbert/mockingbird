@@ -8,19 +8,20 @@ an `if`, so when an `if` depends on a Bool, explore() runs the function once
 for each side that is possible and returns every path: the condition under
 which Python takes it, and what the function did on it.
 
-A formula has 32 bits and a Python integer has no width. So each Int carries
+A formula has 64 bits and a Python integer has no width. So each Int carries
 the smallest and the largest value it can have, every operation works out the
-new bounds, and a result that might not fit in 32 bits is an error, never a
-wrong answer.
+new bounds, and a result that might not fit in 64 bits is an error, never a
+wrong answer. (The CRC register and its polynomial have 32 bits, and the model
+shifts them left by up to 16.)
 """
 import z3
 
-W = 32
+W = 64
 LOW, HIGH = -(1 << W - 1), (1 << W - 1) - 1
 
 
 class TooWide(Exception):
-    """A result might not fit in 32 bits."""
+    """A result might not fit in 64 bits."""
 
 
 # ---- the paths of a function
@@ -80,7 +81,7 @@ def explore(run, given=z3.BoolVal(True)):
 
 # ---- unknown numbers
 def term(v):
-    """The 32-bit formula of an Int, a Bool or a Python number."""
+    """The 64-bit formula of an Int, a Bool or a Python number."""
     if isinstance(v, Int):
         return v.t
     if isinstance(v, Bool):

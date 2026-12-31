@@ -18,6 +18,13 @@ with a register of src/, by its name, and ABC proves two things:
          reset. They are left out here: whatever a flip-flop of them holds is
          a value that its register can hold too.)
 So from the first reset on the two do the same, at every clock and for ever.
+
+A macro, such as the memory of 256 words, is a black box on both sides: a
+module that src/ only declares. It is taken out of both. What it puts out
+becomes an input with the same name on both sides, and each of its input pins
+becomes an output, so the step proves that the netlist puts the same value on
+every pin of every macro as src/ does, the clock pin among them. In the reset
+clock the two sides get outputs of their own from their macros.
 """
 import argparse
 import itertools
@@ -45,7 +52,7 @@ NETLIST = """read_verilog {files}
 hierarchy -check -top {top}
 proc
 flatten
-check -assert
+{macros}check -assert
 opt_expr
 opt_dff
 simplemap t:$dff
@@ -55,10 +62,13 @@ hierarchy -check -top {top}
 proc
 flatten
 opt_clean
-memory_map
+{macros}memory_map
 opt_clean
 techmap
 """
+# A black box of src/ leaves the design: its pins become pins of the chip, named instance.pin.
+BLACK_BOX = re.compile(r"\(\*\s*blackbox\s*\*\)\s*module\s+(\w+)")
+MACRO = "select -assert-min 1 t:{name}\nexpose -evert t:{name}\nselect -assert-none t:{name}\n"
 # dfflegalize fails if a flip-flop still has a reset of its own, the select if one has another clock than the input clk.
 # A bit that the RTL leaves undefined becomes an input of its own, so the proof is for any value of it.
 GRAPH = """dfflegalize -cell $_DFF_P_ x
@@ -182,10 +192,17 @@ class Graph:
             print(".end", file=f)
 
 
-def graph(name, script, files, folder):
-    """The logic of one side, by Yosys."""
+def black_boxes(src):
+    """The files of src/ that declare a black box, and the names of these modules."""
+    found = {f: BLACK_BOX.findall(f.read_text()) for f in sorted(src.resolve().glob("*.v"))}
+    return [f for f, names in found.items() if names], [n for names in found.values() for n in names]
+
+
+def graph(name, script, files, folder, boxes=()):
+    """The logic of one side, by Yosys. boxes: the names of the modules that are black boxes."""
     commands, out = folder / f"{name}.ys", folder / f"{name}.aag"
-    commands.write_text((script + GRAPH).format(files=" ".join(map(str, files)), top=TOP, out=out))
+    commands.write_text((script + GRAPH).format(files=" ".join(map(str, files)), top=TOP, out=out,
+                                                macros="".join(MACRO.format(name=b) for b in boxes)))
     p = subprocess.run(["yosys", "-q", str(commands)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if p.returncode:
         raise NotProven(f"yosys, {name}: {p.stdout.strip()[-600:] or f'stopped with {p.returncode}'}")
@@ -193,39 +210,51 @@ def graph(name, script, files, folder):
 
 
 def rtl_graph(src, folder):
-    return graph("rtl", RTL, sorted(src.resolve().glob("*.v")), folder)
+    return graph("rtl", RTL, sorted(src.resolve().glob("*.v")), folder, black_boxes(src)[1])
 
 
-def netlist_graph(netlist, commit, folder):
-    """netlist: the file. commit: the PDK's."""
+def netlist_graph(netlist, commit, folder, src):
+    """netlist: the file. commit: the PDK's. src: the folder with the RTL, for its declarations of black boxes."""
     (folder / "cells.v").write_text(cells(netlist.read_text(), *models(commit, folder)))
-    g = graph("netlist", NETLIST, [folder / "cells.v", netlist.resolve()], folder)
+    declared, boxes = black_boxes(src)
+    g = graph("netlist", NETLIST, [folder / "cells.v", *declared, netlist.resolve()], folder, boxes)
     if g.undefined:
         raise NotProven(f"{len(g.undefined)} signals of the netlist have no defined level")
     return g
 
 
 # ---- the proof
-def pair(rtl, net, rnd, width=4096):
+def pair(rtl, net, rnd, width=4096, rounds=64):
     """The register of src/ for each flip-flop of the netlist. Most have its name. A flip-flop without one is a copy
-    that synthesis made: its register is the one that behaves the same on random contents. All of this is a guess
-    that the proof has to confirm. -> [register], [the flip-flops that are copies]"""
+    that synthesis made, or the flip-flop of a register whose name the netlist does not keep: its register is the one
+    that behaves the same on random contents. Many registers only hold their value in most clocks and so look alike,
+    which is why this goes on with new contents until one register is left. All of this is a guess that the proof
+    has to confirm. -> [register], [the flip-flops without a name]"""
     number = {n: k for k, names in enumerate(rtl.names) for n in names}
     pairs = [next((number[n] for n in names if n in number), None) for names in net.names]
     copies = [k for k, r in enumerate(pairs) if r is None]
-    if copies:
+    named, alike = set(pairs), {k: list(range(len(rtl.regs))) for k in copies}
+    gates = {k: net.behind(net.next[k]) for k in copies}
+    ones = (1 << width) - 1
+    for _ in range(rounds if copies else 0):
         some = lambda: rnd.getrandbits(width)                                           # noqa: E731
-        ins, held = {n: some() for n in rtl.ins}, [some() if r in pairs else 0 for r in range(len(rtl.regs))]
+        ins, held = {n: some() for n in rtl.ins}, [some() if r in named else 0 for r in range(len(rtl.regs))]
         get = rtl.run({**{lit: ins[n] for n, lit in rtl.ins.items()}, **{x: some() for x in rtl.undefined}, **dict(zip(rtl.regs, held))})
         after = [get(lit) for lit in rtl.next]
         known = {**{lit: ins[n] for n, lit in net.ins.items()},
                  **{lit: 0 if r is None else held[r] for lit, r in zip(net.regs, pairs)}}
         for k in copies:
-            gates = net.behind(net.next[k])
-            pairs[k] = next((r for r in range(len(rtl.regs))
-                             if net.run({**known, net.regs[k]: held[r]}, gates)(net.next[k]) == after[r]), None)
-            if pairs[k] is None:
-                raise NotProven(f"no register of src/ behaves like the flip-flop {net.names[k][:3]}")
+            if len(alike[k]) > 1:
+                # each of the runs side by side has one bit in the flip-flop: what follows a 0 there, and what a 1
+                zero, one = (net.run({**known, net.regs[k]: v}, gates[k])(net.next[k]) for v in (0, ones))
+                alike[k] = [r for r in alike[k] if ((zero & ~held[r]) | (one & held[r])) & ones == after[r] & ones]
+        if all(len(a) < 2 for a in alike.values()):
+            break
+    for k in copies:
+        if not alike[k]:
+            raise NotProven(f"no register of src/ behaves like the flip-flop {net.names[k][:3]}")
+        # still more than one: rather a register that has no flip-flop yet
+        pairs[k] = next((r for r in alike[k] if r not in named), alike[k][0])
     return pairs, copies
 
 
@@ -251,17 +280,25 @@ def compare(what, a, b, inputs, names, folder):
 def prove(rtl, net, folder, say=print):
     """The two graphs are the same machine, or NotProven."""
     if set(rtl.ins) != set(net.ins) or set(rtl.outs) != set(net.outs):
-        raise NotProven("the two have other pins")
+        other = sorted(set(rtl.ins) ^ set(net.ins) | set(rtl.outs) ^ set(net.outs))
+        raise NotProven(f"the two have other pins or other macros, such as {other[0]}")
     name = lambda r: min(rtl.names[r], key=len)                                         # noqa: E731
+    # a pin of a macro is named instance.pin, and no pin of the chip has a dot in its name
+    read, driven = [n for n in sorted(rtl.ins) if "." in n], [n for n in sorted(rtl.outs) if "." in n]
+    if read or driven:
+        macros = sorted({n.rsplit(".", 1)[0] for n in read + driven})
+        say(f"{len(macros)} macros are black boxes on both sides ({', '.join(macros)}): the {len(driven)} signals at their "
+            f"input pins are proven as outputs, their {len(read)} output signals are inputs")
     pairs, copies = pair(rtl, net, random.Random(1))
     zero = sorted(set(range(len(rtl.regs))) - set(pairs))       # registers without a flip-flop: always 0, which is proven too
     say(f"{len(net.regs)} flip-flops, all on the clock input: {len(net.regs) - len(copies)} have the name of a register of src/, "
-        f"{len(copies)} are copies of one ({', '.join(name(pairs[k]) for k in copies) or 'none'})")
+        f"{len(copies)} have none and behave like one ({', '.join(name(pairs[k]) for k in copies) or 'none'})")
     say(f"{len(zero)} registers of src/ have no flip-flop, because they are always 0: {', '.join(map(name, zero)) or 'none'}")
     say(f"logic: {len(rtl.gates)} AND gates in src/, {len(net.gates)} in the netlist")
     regs, flops = [f"r{r}" for r in range(len(rtl.regs))], [f"f{k}" for k in range(len(net.regs))]
     any_value = {lit: f"x{k}" for k, lit in enumerate(rtl.undefined)}
-    inputs = [*rtl.ins, *regs, *flops, *any_value.values()]
+    apart = {n: f"{n}_of_the_netlist" for n in read}            # in the reset clock a macro of the netlist may put out something else
+    inputs = [*rtl.ins, *regs, *flops, *any_value.values(), *apart.values()]
 
     # step: a pair holds one value. The results: all outputs, and what each flip-flop takes at the clock edge
     t, outs = time.time(), sorted(rtl.outs)
@@ -281,7 +318,7 @@ def prove(rtl, net, folder, say=print):
     if len(free) != len(set(free)):
         raise NotProven("reset: two flip-flops of one register have no reset value")
     compare("reset", (rtl, there, [rtl.next[r] for r in [pairs[k] for k in chosen] + zero]),
-            (net, {lit: 0 if n == "rst_n" else n for n, lit in net.ins.items()} | dict(zip(net.regs, flops)),
+            (net, {lit: 0 if n == "rst_n" else apart.get(n, n) for n, lit in net.ins.items()} | dict(zip(net.regs, flops)),
              [net.next[k] for k in chosen] + [0] * len(zero)), inputs, [name(r) for r in [pairs[k] for k in chosen] + zero], folder)
     kinds = sorted({re.sub(r"\d+", "*", name(r)) for r in free})
     say(f"proven  reset  {len(chosen)} flip-flops get their reset value, whatever they held; {len(free)} have none: "
@@ -304,7 +341,7 @@ def main():
         print(f"netlist of commit {chip['commit'][:7]}, {chip['workflow_url']}", flush=True)
         try:
             with ThreadPoolExecutor() as pool:
-                both = pool.submit(rtl_graph, a.src, folder), pool.submit(netlist_graph, netlist, pdk["PDK_VERSION"], folder)
+                both = pool.submit(rtl_graph, a.src, folder), pool.submit(netlist_graph, netlist, pdk["PDK_VERSION"], folder, a.src)
             prove(*(side.result() for side in both), folder)
         except NotProven as reason:
             sys.exit(f"NOT proven. {reason}")

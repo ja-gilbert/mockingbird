@@ -1308,6 +1308,36 @@ docs/decisions.md has each.
 Totals: 55 new Python tests. 2,914 Python, 63 engine and FIFO and 128 chip tests
 pass, and so do the long runs and the benches against outside models.
 
+On 12-30, three more kinds of test for the PS/2 receivers. I had pasted in a
+review by another AI assistant of the change to the receivers, which asked for
+them. The session of Claude that had made the change wrote one model test with
+four cases, which takes each of the 198 clock edges out of each of the two
+recordings in turn, and two chip tests. It measured the counts that the model
+test holds the programs to. A review by another session of Claude found that the
+first chip test passed whichever edge was left out and that one sentence on the
+PC's pull was false; the first session repaired both and found the cause of what
+the sentence had left out. No program changed.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 4 new Python tests and 2 chip tests. 2,918 Python, 63 engine and FIFO,
+130 chip and 89 long tests pass, and so do the benches against outside models.
+
+On 12-30, rules for a second AI reviewer. Claude looked into how Codex, OpenAI's
+coding agent, can review pull requests here, and I decided to use it beside the
+review by a second session of Claude. Claude wrote AGENTS.md, which tells Codex
+what to report and what to leave alone. Another session of Claude reviewed the
+file and found that it asked nothing about new tests or about a change to the
+ISA documents; the first session repaired that. When this was written, no review
+by Codex had run.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: no new test. 2,918 Python, 63 engine and FIFO, 130 chip and 89 long
+tests pass, and so do the benches against outside models.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
@@ -1857,6 +1887,54 @@ added them to the two files.
 
 Before the RTL the tests of the model and the assembler pass. The engine
 tests and the new chip tests fail until the RTL is in.
+
+The RTL of the memory change, part 1: how it was written. For the RTL I gave
+another AI tool the brief that Claude wrote for this change. It walked me
+through the implementation and showed most of the code. It explained it to
+me, and I went through the changes. I typed everything in by hand, except the
+instance of the memory macro in src/project.v
+(RM_IHPSG13_1P_256x16_c2_bm_bist sram, with its list of ports), which is
+pasted from that tool. I used it more for explanation than for copying and
+pasting code, and that is all it was used for in these changes.
+
+This part went into the log after the entries of 12-30 below it. Until then
+my account stood only in the text of pull request 46. It is that account,
+with the tool's name left out; Claude's script added it here.
+
+## 12-30-2026
+
+The proofs on the chip with memory macros. After my second push of the memory
+change the formal job was red, as expected: the proofs were written for the
+chip with flip-flop memory. In one cloud session Claude redid them on my RTL
+and changed nothing in src/. It wrote the new statements of the engine, chip
+and host port proofs in verification/formal/, the module that stands in for a
+macro there (macro_any.v), the 73 new broken designs, the parts `macro` and
+`apart` of the model proof and the changes to its other parts, the new planted
+faults, the handling of macros in the netlist proof, the changes to the
+three READMEs, and one change to the scope job, which docs/decisions.md
+explains. Another cloud session of Claude, the one of the layout trials,
+made the scratch netlist that the netlist proof was tried on.
+
+The entries of 12-29 and 12-30 in docs/decisions.md had listed the proofs
+as not redone. The two statements about read-back and the fallback come from
+Claude's own notes on that part. What they say exactly, how they are proven
+and what each proof takes a macro to be is Claude's choice.
+
+A second Claude session, which had not written the proofs, reviewed the
+pull request once. It tried 12 wrong edits of the RTL and 2 wrong netlists
+against the proofs, which caught all of them, and ran the netlist proof and
+two parts of the model proof itself. The engine proof and the other parts it
+only read. It found no loosened statement. It found that the changed scope
+job would not have run again when a pull request is pointed at another
+branch, one sentence in docs/decisions.md that was wrong (the spec does say
+what a PROG frame in a reset clock does), and an argument in the model
+proof's README that claimed too much. Claude repaired the three and added a
+fourth statement to the part `apart` for the last.
+
+Claude drafted this entry and the one in docs/decisions.md.
+
+Totals: no test was added or changed. All 146 suites pass on the branch, with
+3,628 tests, none failed.
 
 ## 12-30-2026
 

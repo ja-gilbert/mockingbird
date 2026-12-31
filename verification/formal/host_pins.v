@@ -36,7 +36,8 @@ module host_pins (
     input wire       rst_n,                         // free: a reset in any clock
     input wire       n_cs, n_sck, n_mosi,           // free, within the rules below
     input wire       late_cs, late_sck, late_mosi,  // free
-    input wire [7:0] status, rx_head                // of the addressed engine: free in every clock
+    input wire [7:0] status, rx_head,               // of the addressed engine: free in every clock
+    input wire [15:0] readback                      // the chip's read-back register: free in every clock
 );
     localparam [7:0] ID = 8'h6D;                    // docs/isa-v1.md, "The ID byte"
     reg f_pv = 1'b0;
@@ -111,7 +112,7 @@ module host_pins (
     wire [4:0]  cnt;
     host_port dut (
         .clk(clk), .rst_n(rst_n), .cs_n(s2_cs), .sck(s2_sck), .mosi(s2_mosi), .miso(miso), .eng(eng),
-        .status(status), .rx_head(rx_head), .cmd_valid(cmd_valid), .cmd(cmd), .reg_addr(reg_addr), .data(data),
+        .status(status), .rx_head(rx_head), .readback(readback), .cmd_valid(cmd_valid), .cmd(cmd), .reg_addr(reg_addr), .data(data),
         .accept_push(accept_push), .accept_pop(accept_pop),
         .sck_d(sck_d), .latch(latch), .sh_in(sh_in), .sh_out(sh_out), .cnt(cnt)
     );
@@ -127,11 +128,19 @@ module host_pins (
             {r24_1, r24_2, r24_3} <= {edge0 && k_now == 5'd24, r24_1, r24_2};
         end
 
-    // ---- the reply the host has to read: the ID, then status and rx_head as they stand before edge 3 of the 8th rise
-    reg [15:0] took;
+    // ---- the reply the host has to read: the ID, then status and rx_head as they stand before edge 3 of the 8th rise.
+    //      In a frame whose command is 5 (PEEK, docs/isa-v1.md "Reading the program memory back") the read-back
+    //      register as it stands then is sent in their place, whatever the engine. `kind` is the frame's command:
+    //      MOSI at its first three rises.
+    reg [2:0]  kind;
+    reg [15:0] took, took_st;                       // the 16 bits sent; status and rx_head at that moment
     reg        taken;
     always @(posedge clk) begin
-        if (r8_3) took <= {status, rx_head};
+        if (rst_n && rise && k < 5'd3) kind <= {kind[1:0], n_mosi};
+        if (r8_3) begin
+            took    <= (kind == 3'd5) ? readback : {status, rx_head};
+            took_st <= {status, rx_head};
+        end
         taken <= rst_n && !(c_cs && !n_cs) && (taken || r8_3);
     end
     wire [23:0] want = {ID, took};
@@ -143,7 +152,7 @@ module host_pins (
         if (cmd_valid) P2_bits:  assert ({cmd, eng, reg_addr, data} == sent);
         if (rst_n && rise && k < 5'd24) P3_miso:  assert (miso == want[23 - k]);     // read by the host at its own SCK rise
         if (rst_n && rise && k >= 5'd8) P3_taken: assert (taken);
-        if (cmd_valid) P4_accept: assert (accept_push == !took[9] && accept_pop == took[8]);
+        if (cmd_valid) P4_accept: assert (accept_push == !took_st[9] && accept_pop == took_st[8]);
         if (latch && !p_cs) P5_engine: assert (eng == sent[4:3] && r8_3);       // the status asked for is that engine's
         if (rst_n && rise && k >= 5'd24) P6_zeros: assert (!miso);              // after 24 bits
         if (p_cs && t_cs >= 4'd4 && t_rst >= 4'd3) P7_idle: assert (!miso);     // docs/isa-v1.md, "MISO is always driven"
@@ -155,6 +164,9 @@ module host_pins (
         if (t_rst <= 4'd8) N2_reset: assert (k == 5'd0 && !taken && t_cs >= t_rst && t_sck >= t_rst);
         if (t_rst >= 4'd1 && t_rst <= 4'd8) N2_rest: assert (p_cs && !p_sck);
         if (!p_cs && t_rst != 4'd0) N3_falls: assert (k == 5'd25 ? f == 5'd24 : {4'd0, p_sck} + f == k);
+        if (t_rst != 4'd0 && k == 5'd1) N8_kind1: assert (kind[0] == sent[0]);
+        if (t_rst != 4'd0 && k == 5'd2) N8_kind2: assert (kind[1:0] == sent[1:0]);
+        if (t_rst != 4'd0 && k >= 5'd3) N8_kind:  assert ({21'd0, kind} == ((sent >> (c - 5'd3)) & 24'd7));
         if (t_rst >= 4'd3) begin
             if (t_cs  >= 4'd2) N4_s1:  assert (s1_cs == p_cs);
             if (t_cs  >= 4'd3) N4_s2:  assert (s2_cs == p_cs);
@@ -169,7 +181,7 @@ module host_pins (
                 N7_latch: assert (latch == r8_3 && (!latch || c == 5'd8) && taken == (c >= 5'd8 && !latch));
                 N7_out:   assert (sh_out == ({ID, taken ? took : 16'd0} << f));
                 if (c >= 5'd8) N7_eng: assert (eng == ((sent >> (c - 5'd5)) & 24'd3));
-                if (taken) N7_accept: assert (accept_push == !took[9] && accept_pop == took[8]);
+                if (taken) N7_accept: assert (accept_push == !took_st[9] && accept_pop == took_st[8]);
             end
         end
 `endif
@@ -186,7 +198,11 @@ module host_pins (
 `ifdef ONE_FRAME
     // ... and to reach the 24th bit in minutes: one fixed word on MOSI, changed after SCK falls, CS low up to bit 23
     // at least, and edges taken late only at the first bit and from bit 23 on
+`ifdef PEEK
+    localparam [23:0] WORD = 24'hA4A55A;            // the same frame with command 5
+`else
     localparam [23:0] WORD = 24'h64A55A;
+`endif
     always @(*) if (rst_n && t_rst >= 4'd8) begin
         assume (n_mosi == (f < 5'd24 ? WORD[23 - f] : 1'b0) && !late_mosi);
         if (c_cs && n_cs) assume (k >= 5'd23);
@@ -201,9 +217,14 @@ module host_pins (
     reg [1:0] seen;                                 // an SCK rise was taken late, one was taken on time
     always @(posedge clk) seen <= !rst_n ? 2'd0 : seen | {rise && late_sck, rise && !late_sck};
     always @(posedge clk) if (f_pv) begin
+`ifdef PEEK
+        // a whole PEEK frame: the host read the read-back register, and status and rx_head were something else
+        V5_peek:    cover (cmd_valid && sent == 24'hA4A55A && took == 16'hBEEF && took_st == 16'h1234 && seen == 2'd3);
+`else
         V1_command: cover (cmd_valid && sent == 24'h64A55A && took == 16'h1234 && seen == 2'd3);
         V2_second:  cover (rise && k == 5'd0 && frames == 2'd1);
         V3_long:    cover (rise && k == 5'd25);
         V4_cut:     cover (c_cs && n_cs && k == 5'd23);
+`endif
     end
 endmodule

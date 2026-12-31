@@ -2992,6 +2992,72 @@
   sentences in verification/numbers/check.py, and tests/test_numbers.py counts
   12 of them.
 
+## 12-30-2026 (three more kinds of test for the PS/2 receivers)
+
+- **Why.** A review from outside of the change of 12-28, which I had pasted in,
+  asked for tests with a clock edge lost at different places, with a wrong stop
+  bit and no lost edge, and with frames close together. Claude wrote them. No
+  program changes.
+- **A recording with one edge taken out.** In each of the two recordings each of
+  the 198 clock edges of the keyboard is taken out in turn, and both receivers
+  read the rest. The test counts for each place how many frames are lost and how
+  many wrong bytes are pushed, and holds the programs to those counts. They are
+  what the programs do today, not what they should do. Without a PC
+  programs/ps2_rx_parity.s pushes nothing wrong at 196 places and loses that
+  frame and, where there is one, the next; at two it pushes one wrong byte. With
+  a PC it pushes a wrong byte at 34 places. programs/ps2_rx.s without a PC never
+  gets back.
+- **A PC's pull does not always put them in step.** A program that sees the pull
+  counts it as the eleventh edge. In the recording CLK is high for 0.67 to 0.79
+  us before the pull, less than a tick of 1 us, and after five of the 18 frames
+  the programs do not see it: the next frame is lost too. That, and a lost start
+  bit of a byte that begins with a 1, are 55 of the 198 places. With ticks of
+  0.5 us the seven places of the second kind are left. The test holds both.
+- **On the chip.** A lost edge at each of the eleven places of a frame, each in
+  a run of its own, with the byte 55: programs/ps2_rx.s reads it differently at
+  each place but the last two, and what both programs pop is pinned for each
+  place. At the start bit's place programs/ps2_rx_parity.s pushes a wrong byte,
+  as at two places of the recording. And a stop bit of 0 with no edge lost,
+  frames at the least gap after it and one after half the wait. Both on two
+  engines with both receivers, the model equal on every clock.
+- **The review.** The first form of the chip test passed whichever edge was left
+  out, and the test's text said that the PC's pull always puts the programs in
+  step. Both are repaired as above.
+- **Tests.** 4 new Python tests and two on the chip: 2,918 Python, 63 engine and
+  FIFO, 130 chip and 89 long tests pass, and so do the benches against outside
+  models. The lists of wrong versions of both receivers are as they were.
+- **Still not checked.** The lost edges are ones that Claude took out, not ones
+  that a device lost. No keyboard or mouse has been on the pins.
+
+## 12-30-2026 (rules for a second reviewer from another company)
+
+- **AGENTS.md, written by Claude.** Codex, OpenAI's coding agent, reads this
+  file before it reviews a pull request. What one session of Claude writes,
+  another session of Claude reviews, and both can miss the same thing. I want a
+  reader from another company beside that.
+- **What it says.** The reviewer reads and never edits, and only I change src/,
+  fpga/ and info.yaml. The assembly is this project's own and is defined only in
+  docs/isa-v1.md and docs/isa-v0.md; without that a reader would take it for
+  RP2040 PIO. A finding needs the line, the sentence of the specification it
+  breaks and an input that fails.
+- **Three rules, each with what is not a fault.** A program does what its
+  protocol's own specification says, except for limits that its header or the
+  probe states. A test, new or changed, catches a wrong program and wrong RTL.
+  The ISA documents lose no promise by accident, and the RTL does what they say,
+  as long as the host keeps their rules.
+- **The review.** Another session of Claude found that the first form asked
+  nothing about new tests or about a change to the ISA documents. Both are in
+  now.
+- **It is no check.** No job depends on it, and a pull request without a finding
+  from it is not proved by that. It is also no outside reader for fpga/arty.xdc
+  and fpga/build.tcl, whose lines came from ChatGPT.
+- **Tests.** Nothing that a test reads changes. All suites pass as before: 2,918
+  Python, 63 engine and FIFO, 130 chip and 89 long tests, and the benches
+  against outside models.
+- **Still open.** When this was written, no review had run with these rules. The
+  first ones will show how many findings are real, and whether the rules have to
+  change.
+
 ## 12-28-2026 (the chip on an Arty A7-100T: wrapper, serial bridge, bench)
 
 - **The chip runs inside a wrapper for a Digilent Arty A7-100T, and nothing
@@ -3246,6 +3312,70 @@
   read-back and the fallback, and the setting: the hardening run of the
   push is the first. The three counts and the
   macros' pins are read in its final timing report.
+
+## 12-30-2026 (the proofs on the chip with memory macros)
+
+- **The proofs are redone on my RTL of the memory change** (977b68f, with
+  read-back and the fallback): the four formal proofs, the proof that the
+  model and the RTL are the same machine, and the proof of the netlist. The
+  formal job was red on this branch because they still described the chip
+  with flip-flop memory. Claude changed nothing in src/. The entry after
+  this one was written before them and lists them as owed.
+- **Each proof had to say what a macro is,** because src/ only declares it.
+  The chip proof leaves its output free, any 16 bits in every clock, and
+  states what the chip does at its pins: a macro is written only by a PROG
+  frame to a stopped engine, at PTR; in every other clock it reads at the PC
+  of the next clock, or at PTR for a PEEK; it is never written while its
+  engine runs. The model proof takes IHP's simulation model, proves that it
+  is a memory of 256 words with one port, and follows a program word from
+  the frame to the instruction. The netlist proof takes the macros out of
+  both sides and proves that each of their pins gets the same value.
+- **Two statements for the additions of 12-30, proven for every content of
+  the chip.** A PEEK to a running engine changes nothing: no register and
+  no input of an engine, a FIFO or a macro differs from a clock without a
+  command. With FALLBACK set, what engine 0's macro puts out reaches the
+  read-back register after a PEEK of engine 0 and nothing else. From
+  there it reaches the reply of a PEEK frame and MISO, and no more: two
+  further statements say so, the second added after the review.
+- **The engine and host port proofs follow the spec as it is now:** a PC of
+  8 bits, the last word, the far jump, a CRC of 32 bits, the address the
+  engine gives its memory, and the reply of a PEEK frame.
+- **No fault in the RTL.** The proofs also confirm one sentence of the
+  spec that is easy to miss: a PROG frame whose command comes in a reset
+  clock still writes its word ("Program memory is not reset"). The chip
+  before did the same.
+- **Are the proofs awake.** Broken designs: 87 of 87 engines, 63 of 63
+  chips and 25 of 25 host ports are caught, and the 4 edits that change
+  nothing pass. The model proof notices 126 of 126 faults planted in the
+  model and all 167 in the RTL. The engine proof passes with the second
+  proof engine too.
+- **Two holes in the model proof, both closed.** The program that changes
+  one register at a time, in every kind of clock, found them: no part said
+  that the host port is given the read-back register, and none could have
+  seen a CLR write engine 0's copy. Now 1,173 such changes are noticed and
+  70 are listed as harmless, each with its reason.
+- **The netlist proof passes on a scratch netlist,** which Claude's layout
+  session made of 977b68f with the same flow: 2,459 flip-flops. All 68
+  faults planted in that netlist are noticed, 16 of them at the macros'
+  pins. Its first run failed, and not for a difference: eight flip-flops
+  of LAST have another name in the netlist, and the proof paired six of
+  them with the wrong registers. It now tries random contents until one
+  register is left.
+- **Checks that changed.** Statements of the engine, chip and host port
+  proofs, their lists of broken designs, the parts and fault lists of the
+  model proof, and how the netlist proof pairs flip-flops. All for the
+  chip as docs/isa-v1.md describes it on this branch. And one job: the
+  scope check compared every pull request with main, so on a pull request
+  of Claude's into this branch it reported my own RTL commits. It now
+  compares with the branch the pull request goes into. Nothing changes
+  for a pull request into main.
+- **On GitHub, after the push of the proofs.** The netlist job proved the
+  netlist of my hardening run of 977b68f, which Claude's session cannot
+  fetch: the same 2,459 flip-flops and the same gate counts as the scratch
+  netlist. The changed proof passed again on the netlist of 576908e, which
+  has no macro. The formal job passed, and all 146 suites.
+- **Still not checked.** That a macro on the chip does what IHP's model
+  says. The wrong edits on this RTL.
 
 ## 12-30-2026 (the memory change after its second push: layout, what is owed)
 
