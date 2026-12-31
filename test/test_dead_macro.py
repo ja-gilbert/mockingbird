@@ -1,10 +1,12 @@
 """The chip with memory macros that do not work: docs/isa-v1.md, "Engine 0
 without its macro". Written by Claude; see docs/ai-use.md.
 
-test/dead_macro/dead_macro.v stands in the place of all four macros. It
-stores nothing: its output is a new random word after every clock edge, or
-x in every clock once a test sets give_x. Engines 1 to 3 are left stopped,
-as the spec tells the host to leave an engine whose macro reads back wrong.
+test/dead_macro/dead_macro.v stands in the place of all five macros, the
+four program memories and the frame memory. Each stores nothing: its output
+is a new random word after every clock edge, or x in every clock once a
+test sets give_x. Engines 1 to 3 are left stopped, as the spec tells the
+host to leave an engine whose macro reads back wrong, and the frame memory
+is left alone: no test here sends a MEM frame.
 
 What each test leans on that is not the chip: the host gets its own bytes
 back through a wire from MOSI to MISO, a decoder that knows nothing of the
@@ -88,7 +90,7 @@ def as_the_model(trace, prog, what):
 
 
 def macros(dut):
-    return [dut.user_project.g[i].sram for i in range(4)]
+    return [dut.user_project.g[i].sram for i in range(4)] + [dut.user_project.fmem]
 
 
 @cocotb.test(timeout_time=2, timeout_unit="ms")

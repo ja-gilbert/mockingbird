@@ -104,8 +104,11 @@ async def every_word_of_every_engine_reads_back(dut):
 async def a_peek_frame_returns_the_register_and_other_frames_the_status(dut):
     """After reset the register is 0. The word a PEEK reads is in the reply
     of the next command 5 frame and of no other frame: a STATUS frame, a CFG
-    frame, a PUSH, a POP, a frame with command 7 and a CFG2 frame in between
-    still return the status, and do not disturb the register. A PEEK frame cut off after 16 bits returns the register's
+    frame, a PUSH, a POP, a MEM frame (command 7) and a CFG2 frame in between
+    do not return it and do not disturb the register. The MEM frame is an END
+    frame, whose reply after a reset is MSTAT = 0 and a head byte of 0
+    (docs/isa-v1.md, "Frame memory"); until the frame memory command 7 was
+    reserved and this frame returned the status. A PEEK frame cut off after 16 bits returns the register's
     upper byte and reads nothing. There is one register for the chip: a PEEK
     to engine 2 returns the word read from engine 1."""
     host, _ = await up(dut)
@@ -119,7 +122,9 @@ async def a_peek_frame_returns_the_register_and_other_frames_the_status(dut):
     await host.cfg("CLKDIV", 0x8001, 1)
     await reply(host, "a PUSH frame after a PEEK", 3, TX_EMPTY, cmd=isa.CMD_PUSH, data=0x80, spec=SPEC_PEEK)
     await reply(host, "a POP frame after a PEEK", 2, TX_EMPTY, cmd=isa.CMD_POP, spec=SPEC_PEEK)
-    await reply(host, "a frame with command 7 after a PEEK", 2, TX_EMPTY, cmd=7, reg=5, data=0xFFFF, spec=SPEC_PEEK)
+    got = await host.xfer(isa.CMD_MEM, 2, isa.MEM["END"], 0xFFFF)
+    same(list(got), [isa.HOST_ID, 0, 0], "the three bytes of a MEM frame (END) after a PEEK, which are the ID, MSTAT and the head byte",
+         'docs/isa-v1.md, "Frame memory" and "Reading the program memory back".')
     await reply(host, "a CFG2 frame after a PEEK", 2, TX_EMPTY, cmd=isa.CMD_CFG2, reg=3, data=0xFFFF, spec=SPEC_PEEK)
     got = await peek(host, 2, "a PEEK to engine 2 after one to engine 1")    # reads word 0 of engine 2
     same([got], [0x8001], "the PEEK after engine 1's word 0 was read, with six other frames in between, sent to engine 2")

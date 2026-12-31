@@ -963,11 +963,12 @@ def every_kind():
             add("STATUS", isa.CMD_STATUS, eng)
 
     status()
-    # What the chip with memory macros leaves reserved: command 7, and register 5 of the second bank, which
-    # command 6 writes. Command 5 reads the memory back (isa.CMD_PEEK): it comes further down, where words are
-    # loaded.
+    # What the chip with memory macros leaves reserved: register 5 of the second bank, which command 6 writes.
+    # Command 5 reads the memory back (isa.CMD_PEEK): it comes further down, where words are loaded. Command 7
+    # with register 5 was reserved too, until the frame memory: it is a MEM frame now, which writes END and
+    # returns the memory's state, 00 00 while the memory is empty (docs/isa-v1.md, "Frame memory").
     for cmd, eng in ((7, 1), (6, 1), (7, 2), (7, 3), (6, 3), (7, 0)):
-        add("reserved: command %d, register 5" % cmd, cmd, eng, 5, 0xA55A)
+        add("MEM END" if cmd == isa.CMD_MEM else "reserved: command 6, register 5", cmd, eng, 5, 0xA55A)
     add("PUSH", isa.CMD_PUSH, 0, 0, 0xA5)
     for byte in (0x3C, 0xC3):
         add("PUSH", isa.CMD_PUSH, 2, 0, byte)
@@ -1134,8 +1135,8 @@ async def g2_nothing_is_sent_that_is_not_a_reply(b):
 @arty(1)
 async def g3_every_command_is_one_frame_and_the_eight_rules_hold(b):
     await b.start()
-    alone, row = [0xAAAAAA], [0x155555, 0xFFFFFF, 0x000000, 0xE00001, 0x1FFFFE]     # STATUS, or commands 5 to 7:
-    await b.frames(alone, req=5)                                                    # the chip ignores those
+    alone, row = [0xAAAAAA], [0x155555, 0xFFFFFF, 0x000000, 0xE00001, 0x1FFFFE]     # STATUS, a PEEK, and two MEM
+    await b.frames(alone, req=5)                                                    # frames: a PC frame and a PUT
     b.carried(alone)
     await b.frames(row, req=5)
     b.carried(alone + row)
