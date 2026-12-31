@@ -48,6 +48,7 @@ module engine (
     wire [2:0] cond = (op == JMPF) ? instr[11:9] : arg[7:5]; // JMP, JMPF 
     wire [4:0] target  = arg[4:0];     // JMP
     wire       pol     = arg[7];       // WAIT: level to wait for
+    wire       limit   = arg[6];       // WAIT: 1 = limit wait using X
     wire       blk     = arg[7];       // PUSH, PULL: 1 = blocking
     wire       dir     = arg[7];       // OUT, SETP: 1 = write oe instead of out
     wire       in_null = arg[7];       // IN: 1 = shift in zeros
@@ -62,8 +63,8 @@ module engine (
     wire [6:0] imm     = arg[6:0];     // SET
     wire       sval    = arg[6];       // SETP: value to write
 
-    // ---- stall: a pure function of this instruction and the current inputs
-    wire stall = (op == WAIT && in_pins[pidx] != pol)
+    // ---- stall: a function of the instruction, current inputs and X
+    wire stall = (op == WAIT && in_pins[pidx] != pol && (!limit || x != 8'd0))
               || (op == PULL && blk && tx_empty)
               || (op == PUSH && blk && rx_full);
     wire exec  = tick && (delay == 4'd0);   // this tick decodes instr
@@ -178,9 +179,11 @@ module engine (
         end else if (tick) begin
             if (delay != 4'd0)
                 delay <= delay - 4'd1;          // still paying for the last instruction
-            else if (stall)
-                stalled <= 1'b1;                // hold everything, try again next tick
-            else begin
+            else if (stall) begin
+                stalled <= 1'b1;                // hold state except X during a limited WAIT
+                if (op == WAIT && limit)
+                    x <= x - 8'd1;
+            end else begin
                 stalled <= 1'b0;
                 pc      <= pc_next;
                 delay   <= (op == JMPF) ? 4'd0 : dly;
