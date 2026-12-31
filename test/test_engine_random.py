@@ -1,18 +1,22 @@
 """Random engine test: random programs on src/engine.v with the reference model
 as the oracle on every clock. The bench plays the program memory, the two
 FIFOs, the divider and the pin file, as test_engine.py does, and steps a model
-Engine beside the RTL.
+Engine beside the RTL. The memory is played as the macro is: it reads at the
+engine's fetch address at every clock edge and the engine gets that word in
+the clock after; in the first clock of every reset it gets sixteen x.
 
-Random, from random.Random(seed) and nothing else: the 64 program words (some
-are 16 random bits, the others are built so that programs stay alive), the 16
-inputs, the clocks that tick, the bytes pushed to TX and popped from RX and
-their odds, a queue filled or emptied outright, CLR with a new START, SHIFT,
-JMPPIN and a few new words, and SHIFT, JMPPIN and POLY changed without a CLR.
-Each program starts from a reset, with a POLY of every width.
+Random, from random.Random(seed) and nothing else: the 256 program words
+(some are 16 random bits, the others are built so that programs stay alive),
+the 16 inputs, the clocks that tick, the bytes pushed to TX and popped from RX
+and their odds, a queue filled or emptied outright, CLR with a new START,
+LAST, SHIFT, JMPPIN and a few new words, and LAST, SHIFT, JMPPIN and POLY
+changed without a CLR. Each program starts from a reset, with a POLY of every
+width up to 32.
 
 Compared after every clock: pc, STALLED, X, Y, ISR, OSR, CRC and the delay
 counter (read inside the RTL), the pin levels and directions that the write strobes
-give, both queues byte for byte, and rx_drop against the model's RX_OVF. In a
+give, both queues byte for byte, rx_drop against the model's RX_OVF, and
+the fetch address of the clock against pc after it. In a
 clock that completes no instruction every strobe is zero. An X or a Z on
 anything read is a failure that names the signal.
 
@@ -39,6 +43,7 @@ from collections import Counter, deque
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge, Timer
+from cocotb.types import LogicArray
 
 from test_engine import val             # reads a signal, fails on X or Z; test_engine.py also puts the repo root on sys.path
 from mockingbird import isa, model
@@ -51,49 +56,65 @@ PERIOD_NS = 20
 TIMEOUT_MS = math.ceil(3 * len(SEEDS) * PROGRAMS * (CLOCKS + RESET) * PERIOD_NS / 1e6)  # 3 x the passing time
 FULL = isa.FIFO_DEPTH
 RERUN = "make UNIT=engine COCOTB_TEST_MODULES=test_engine_random RANDOM_SEEDS="
-INPUTS = ("rst_n", "tick", "clr", "start_pc", "out_right", "in_right", "jmppin", "poly", "instr", "in_pins",
+INPUTS = ("rst_n", "tick", "clr", "start_pc", "last", "out_right", "in_right", "jmppin", "poly", "instr", "in_pins",
           "tx_empty", "tx_rdata", "rx_full")
-READ = ("pc", "stalled", "x", "y", "isr", "osr", "delay", "crc", "out_we", "out_wdata", "oe_we", "oe_wdata",
+READ = ("fetch", "pc", "stalled", "x", "y", "isr", "osr", "delay", "crc", "out_we", "out_wdata", "oe_we", "oe_wdata",
         "tx_pop", "rx_push", "rx_wdata", "rx_drop")
-POLYS = (0xA001, 0x8408, 0x4CD1, 0x008C, 0x0048, 0x0014)   # CRC-16, CCITT, CAN, 1-Wire, MMC, USB CRC5
+POLYS = (0xA001, 0x8408, 0x4CD1, 0x008C, 0x0048, 0x0014,   # CRC-16, CCITT, CAN, 1-Wire, MMC, USB CRC5
+         0xEDB88320, 0x82F63B78, 0x1B42D, 0x132281, 0xDF3261)   # Ethernet, CRC-32C, CAN FD 17 and 21, LTE 24
+WIDTHS = ("1-8", "9-16", "17-24", "25-32")
+
+
+def width_class(poly):
+    return WIDTHS[(poly.bit_length() - 1) // 8]
 
 # ---- the minimum for every count: about a fifth of what FIXED_SEEDS give (for a family, of its rarest member)
 MIN = {}
 for _fam, _members, _n in (
-        ("op", range(16), 16), ("word", range(64), 58), ("delay", range(16), 30),
-        ("jmp_taken", range(8), 29), ("jmp_not", range(1, 8), 18),        # condition 0 is always taken
+        ("op", range(16), 21), ("word", range(256), 12), ("delay", range(16), 30),
+        ("jmp_taken", range(8), 30), ("jmp_not", range(1, 8), 19),        # condition 0 is always taken
+        ("jmpf_taken", range(8), 15), ("jmpf_not", range(1, 8), 16),      # the same for the far jump
+        ("jmpf_bits", range(1, 8), 35),                                   # bits 11:9, a delay if read as one
+        ("jmp_page", range(8), 69), ("jmpf_to_page", range(8), 12),       # a taken JMP in, a taken JMPF into the page
+        ("page_end", range(8), 12),                                       # pc + 1 from the last word of the page
         ("in", [(n, r) for n in range(1, 9) for r in (0, 1)], 34),        # (count, IN_RIGHT)
-        ("out", [(n, r) for n in range(1, 9) for r in (0, 1)], 21),       # (count, OUT_RIGHT)
-        ("mov_dst", range(8), 26), ("mov_src", range(8), 30), ("mov_op", range(4), 81),
+        ("out", [(n, r) for n in range(1, 9) for r in (0, 1)], 27),       # (count, OUT_RIGHT)
+        ("mov_dst", range(8), 25), ("mov_src", range(8), 36), ("mov_op", range(4), 63),
         ("mov_crc", [(s, o) for s in (6, 7) for o in range(3)], 1),       # (CRCL or CRCH, operation)
-        ("wait_bit", (4, 5, 6), 263), ("setp_bit", (4, 5), 70),           # an ignored argument bit was set
-        ("push_bit", range(7), 4), ("pull_bit", range(7), 14),            # the same, NOBLOCK on a full or empty queue
-        ("crc_bit", range(2, 7), 19), ("crc_load_bit", range(1, 7), 5),   # the same, and the CRC register changed
-        ("crc_src", [(s, b) for s in range(4) for b in (0, 1)], 11),      # (source, the bit it gave)
+        ("wait_bit", (4, 5, 6), 228), ("setp_bit", (4, 5), 77),           # an ignored argument bit was set
+        ("push_bit", range(7), 5), ("pull_bit", range(7), 19),            # the same, NOBLOCK on a full or empty queue
+        ("crc_bit", range(2, 7), 23), ("crc_load_bit", range(2, 7), 7),   # the same, and the CRC register changed
+        ("crc_xor_width", WIDTHS, 13), ("crc_ones_width", WIDTHS, 5),     # by the width that POLY gives
+        ("crc_src", [(s, b) for s in range(4) for b in (0, 1)], 7),       # (source, the bit it gave)
         ("crc_load", [(k, w) for k in ("ones", "zeros") for w in ("narrow", "wide")], 1)):
     MIN.update(((_fam, _k), _n) for _k in _members)
 MIN.update({
-    ("case", "in_null"): 207, ("case", "jmp_page1"): 471, ("case", "jmp_y_not_x"): 114, ("case", "out7"): 150,
-    ("case", "release_delay"): 16, ("case", "tick_delay"): 4871,
-    ("clr", "crc"): 54, ("clr", "crc_exec"): 6, ("clr", "delay"): 122, ("clr", "isr"): 64, ("clr", "osr"): 92,
-    ("clr", "stalled"): 56, ("clr", "strobe"): 18, ("clr", "tick"): 173, ("clr", "x"): 82, ("clr", "y"): 82,
-    ("crc", "delay"): 74, ("crc", "new_poly"): 24, ("crc", "no_xor"): 68, ("crc", "ones_above_width"): 3,
-    ("crc", "ones_poly_0"): 1, ("crc", "pin_hi"): 18, ("crc", "xor"): 90, ("crc", "xor_narrow"): 29,
-    ("crc_end", "isr_left"): 4, ("crc_end", "isr_right"): 7, ("crc_end", "osr_left"): 5, ("crc_end", "osr_right"): 9,
-    ("dir_lo", "out"): 66, ("dir_lo", "setp"): 72,
-    ("hi_pin", "jmp"): 30, ("hi_pin", "wait"): 338,
-    ("mov_nop", "dst_crc"): 31, ("mov_nop", "op"): 14, ("mov_nop", "src"): 4,
-    ("past15", "in"): 118, ("past15", "out"): 70, ("past15", "out_wrap"): 12,
-    ("pull", "blk_release"): 12, ("pull", "blk_wait"): 499, ("pull", "bytes"): 383, ("pull", "nb_empty"): 137,
-    ("pull", "nb_empty_x"): 38,
-    ("push", "after_drop"): 3, ("push", "blk_release"): 5, ("push", "blk_wait"): 30, ("push", "drop_isr"): 12,
-    ("push", "nb_full"): 61, ("push", "room"): 601,
-    ("rst", "crc"): 9, ("rst", "delay"): 13, ("rst", "isr"): 12, ("rst", "osr"): 14, ("rst", "pc"): 35,
-    ("rst", "stalled"): 4, ("rst", "x"): 14, ("rst", "y"): 14,
-    ("set", "x"): 185, ("set", "y"): 237,
-    ("wait_release", "hi"): 29, ("wait_release", "lo"): 18,
-    ("wait_stall", "hi"): 685, ("wait_stall", "lo"): 527,
-    ("wrap", "31>32"): 79, ("wrap", "63>0"): 72,
+    ("case", "in_null"): 178, ("case", "jmp_y_not_x"): 79, ("case", "out7"): 153, ("case", "release_delay"): 18,
+    ("case", "tick_delay"): 5004,
+    ("clr", "crc"): 55, ("clr", "crc_exec"): 7, ("clr", "delay"): 120, ("clr", "fetch"): 100, ("clr", "isr"): 62,
+    ("clr", "last"): 3, ("clr", "osr"): 87, ("clr", "stalled"): 55, ("clr", "strobe"): 12, ("clr", "tick"): 189,
+    ("clr", "x"): 84, ("clr", "y"): 80,
+    ("crc", "crch_under_more"): 6, ("crc", "delay"): 91, ("crc", "new_poly"): 43, ("crc", "no_xor"): 69,
+    ("crc", "ones_above_width"): 6, ("crc", "ones_poly_0"): 1, ("crc", "pin_hi"): 29, ("crc", "swap"): 28,
+    ("crc", "swap_back"): 14, ("crc", "swap_bit0"): 18, ("crc", "xor"): 86, ("crc", "xor_narrow"): 14,
+    ("crc_end", "isr_left"): 4, ("crc_end", "isr_right"): 6, ("crc_end", "osr_left"): 6, ("crc_end", "osr_right"): 7,
+    ("dir_lo", "out"): 79, ("dir_lo", "setp"): 50,
+    ("hi_pin", "jmp"): 33, ("hi_pin", "wait"): 186,
+    ("jmpf", "bit8"): 91, ("jmpf", "pin_hi"): 21, ("jmpf", "x_down"): 102, ("jmpf", "y_down"): 86,
+    ("last", "255>0"): 14, ("last", "delay"): 5, ("last", "jmp_not"): 2, ("last", "jmp_taken"): 25,
+    ("last", "jmpf_not"): 3, ("last", "jmpf_taken"): 5, ("last", "new"): 5, ("last", "pc_above"): 1912,
+    ("last", "stall"): 8, ("last", "then_0"): 29,
+    ("mov_nop", "dst_crc"): 9, ("mov_nop", "op"): 15, ("mov_nop", "src"): 7,
+    ("past15", "in"): 105, ("past15", "out"): 115, ("past15", "out_wrap"): 24,
+    ("pull", "blk_release"): 11, ("pull", "blk_wait"): 569, ("pull", "bytes"): 330, ("pull", "nb_empty"): 152,
+    ("pull", "nb_empty_x"): 63,
+    ("push", "after_drop"): 2, ("push", "blk_release"): 13, ("push", "blk_wait"): 62, ("push", "drop_isr"): 7,
+    ("push", "nb_full"): 59, ("push", "room"): 649,
+    ("rst", "crc"): 10, ("rst", "delay"): 13, ("rst", "isr"): 12, ("rst", "osr"): 12, ("rst", "pc"): 36,
+    ("rst", "stalled"): 4, ("rst", "x"): 13, ("rst", "y"): 11,
+    ("set", "x"): 300, ("set", "y"): 225,
+    ("wait_release", "hi"): 21, ("wait_release", "lo"): 17,
+    ("wait_stall", "hi"): 486, ("wait_stall", "lo"): 535,
 })
 MIN_SHARE = 0.25                        # instructions completed for each tick
 
@@ -109,8 +130,18 @@ def gen_word(r, pc, raw):
     k = r.random()
     dly = 0 if k < 0.85 else r.randrange(1, 4) if k < 0.95 else r.randrange(16)
     junk = r.getrandbits(7) if r.random() < 0.3 else 0      # for the bits the spec calls ignored
-    op = r.choices(range(10), (12, 4, 15, 12, 14, 11, 12, 8, 10, 12))[0]
+    op = r.choices(range(11), (12, 4, 15, 12, 14, 11, 12, 8, 10, 12, 8))[0]
     lo = pc & 31
+    if op == isa.JMPF:                                      # no delay field: its place holds the condition
+        cond = r.randrange(8)
+        k = r.random()
+        if cond in (2, 4):                                  # X--, Y--: a loop a few words back, also over a page's edge
+            target = (pc - r.randrange(1, 6)) % isa.DEPTH
+        elif k < 0.6:                                       # mostly forward, into this page or the next ones
+            target = (pc + r.randrange(1, 80)) % isa.DEPTH
+        else:
+            target = r.randrange(isa.DEPTH)
+        return isa.encode_jmpf(cond, target) | (junk & 1) << 8
     if op == isa.JMP:
         cond = r.randrange(8)
         if cond in (2, 4):                                  # X--, Y--: a loop a few words back
@@ -132,10 +163,26 @@ def gen_word(r, pc, raw):
     elif op == isa.SET:
         arg = r.getrandbits(1) << 7 | (r.randrange(128) if r.random() < 0.3 else r.randrange(8))
     elif op == isa.CRC:                                     # a load one time in eight, or the register is mostly 0
-        arg = 0x80 | junk & 0x7E | (r.random() < 0.7) if r.random() < 0.125 else junk & 0x7C | r.randrange(4)
+        # ONES six times in ten, ZEROS two, SWAP with either bit 0 two
+        arg = (0x80 | junk & 0x7C | r.choices((1, 0, 2, 3), (6, 2, 1, 1))[0] if r.random() < 0.15
+               else junk & 0x7C | r.randrange(4))
     else:                                                   # SETP
         arg = (r.random() < 0.25) << 7 | r.getrandbits(1) << 6 | junk & 0x30 | r.randrange(16)
     return isa.encode(op, dly, arg)
+
+
+def plant(r, mem, last):
+    """Aimed words in a new program, which random words seldom give: a jump
+    at the last word, and two SWAPs in a row, or with one word between."""
+    if r.random() < 0.5:
+        op = r.choice((isa.JMP, isa.JMPF))
+        cond = r.randrange(8)
+        mem[last] = (isa.encode(op, r.choice((0, 0, 1)), cond << 5 | r.randrange(32)) if op == isa.JMP
+                     else isa.encode_jmpf(cond, (last + r.randrange(2, 40)) % isa.DEPTH))
+    for _ in range(r.randrange(4)):
+        a = r.randrange(isa.DEPTH - 3)
+        mem[a] = isa.encode(isa.CRC, 0, 0x82 | r.getrandbits(1))
+        mem[a + r.randrange(1, 3)] = isa.encode(isa.CRC, 0, 0x82 | r.getrandbits(1))
 
 
 class Bench:
@@ -151,6 +198,8 @@ class Bench:
         self.clock = self.ticks = self.done = 0
         self.last = deque(maxlen=6)     # the last completed instructions, pc:word
         self.new_poly = False           # POLY changed under the running engine and no CRC has used it yet
+        self.new_last = False           # the same for LAST and an instruction at the new last word
+        self.swapped = None             # the CRC register before a SWAP, while nothing else has changed it
         self.m = None
 
     def drive(self, **levels):
@@ -189,6 +238,9 @@ class Bench:
         self.raw = r.choice((0.03, 0.08, 0.2))
         m.mem = [gen_word(r, pc, self.raw) for pc in range(isa.DEPTH)]
         m.start, m.jmppin = r.randrange(isa.DEPTH), r.randrange(16)     # START waits for a CLR: pc is 0 after reset
+        m.last = self.new_last_value(0)
+        plant(r, m.mem, m.last)
+        self.new_last, self.swapped = False, None
         m.out_right, m.in_right = bool(r.getrandbits(1)), bool(r.getrandbits(1))
         m.poly = self.new_poly_value()
         self.new_poly = False
@@ -197,12 +249,20 @@ class Bench:
         self.t_tick = self.t_inp = self.t_q = self.t_room = self.div = self.inp = 0
         if self.dump:
             self.dump.write(f"seed {self.seed} program {p} at clock {self.clock}, raw {self.raw}, START {m.start}\n"
-                            + "".join(f"  {a:2d}: {w:04x}\n" for a, w in enumerate(m.mem)))
-        self.drive(rst_n=0, tick=0, clr=0, start_pc=m.start, out_right=int(m.out_right), in_right=int(m.in_right),
-                   jmppin=m.jmppin, poly=m.poly, instr=0, in_pins=0, tx_empty=1, tx_rdata=0, rx_full=0)
-        for _ in range(RESET):
+                            + "".join(f"  {a:3d}: {w:04x}\n" for a, w in enumerate(m.mem)))
+        self.drive(rst_n=0, tick=0, clr=0, start_pc=m.start, last=m.last, out_right=int(m.out_right),
+                   in_right=int(m.in_right), jmppin=m.jmppin, poly=m.poly, in_pins=0, tx_empty=1, tx_rdata=0,
+                   rx_full=0)
+        self.sig["instr"].value = LogicArray("X" * 16)      # the memory's output before it has read
+        self.driven.pop("instr", None)
+        for _ in range(RESET):          # the memory reads word 0 at every edge of the reset
+            await Timer(1, "ns")
+            fetch = val(self.sig["fetch"])
+            assert fetch == 0, f"fetch is {fetch} while rst_n is low"
             await RisingEdge(self.dut.clk)
-        await Timer(1, "ns")
+            await Timer(1, "ns")
+            self.word = m.mem[fetch]
+            self.drive(instr=self.word)
         self.clock += RESET
         self.compare()
 
@@ -265,16 +325,21 @@ class Bench:
             m.jmppin = r.randrange(16)
         if r.random() < 1 / 400:
             m.start = r.randrange(isa.DEPTH)
+        if r.random() < 1 / 250:
+            m.last, self.new_last = self.new_last_value(m.pc), True
         if r.random() < 1 / 150:
             m.poly, self.new_poly = self.new_poly_value(), True
         crc_now = tick and not m.delay and m.mem[m.pc] >> 12 == isa.CRC     # one executes in this clock
         if crc_now and m.mem[m.pc] & 0x81 == 0x81 and m.crc and r.random() < 0.3:
             # aimed: CRC ONES meets a POLY that is narrower than what the register holds, or 0
             m.poly, self.new_poly = r.getrandbits(r.randrange(m.crc.bit_length())), True
-        clr = r.random() < (1 / 20 if crc_now and m.crc else 1 / 40 if m.stalled else 1 / 60 if m.delay else 1 / 150)
+        clr = r.random() < (1 / 20 if crc_now and m.crc else 1 / 40 if m.stalled or m.pc == m.last
+                            else 1 / 60 if m.delay else 1 / 150)
         if clr:                         # a renewal: most of the time a new START, often new words
             if r.random() < 0.8:
                 m.start = r.randrange(isa.DEPTH)
+            if r.random() < 0.5:
+                m.last, self.new_last = self.new_last_value(m.start), False
             if r.random() < 0.5:
                 m.out_right, m.in_right = bool(r.getrandbits(1)), bool(r.getrandbits(1))
             if r.random() < 0.5:
@@ -283,8 +348,10 @@ class Bench:
                 for _ in range(r.randrange(1, 9)):
                     a = r.randrange(isa.DEPTH)
                     m.mem[a] = gen_word(r, a, self.raw)
-        pc0, word = m.pc, m.mem[self.pc]
-        self.drive(rst_n=1, tick=int(tick), clr=int(clr), start_pc=m.start, out_right=int(m.out_right),
+                plant(r, m.mem, m.last)
+        pc0, word = m.pc, self.word     # the word the memory read at the last edge; new words are for the next read
+        self.drive(rst_n=1, tick=int(tick), clr=int(clr), start_pc=m.start, last=m.last,
+                   out_right=int(m.out_right),
                    in_right=int(m.in_right), jmppin=m.jmppin, poly=m.poly, instr=word, in_pins=inp,
                    tx_empty=int(not self.tx), tx_rdata=self.tx[0] if self.tx else self.junk,
                    rx_full=int(len(self.rx) >= FULL))
@@ -292,6 +359,7 @@ class Bench:
         await Timer(1, "ns")
         out_we, oe_we = val(s["out_we"]), val(s["oe_we"])
         tx_pop, rx_push, rx_drop = val(s["tx_pop"]), val(s["rx_push"]), val(s["rx_drop"])
+        fetch = val(s["fetch"])
         for we, to_dir, data in ((out_we, 0, "out_wdata"), (oe_we, 1, "oe_wdata")):
             if we:
                 wd = val(s[data])
@@ -306,6 +374,7 @@ class Bench:
             self.rx.append(val(s["rx_wdata"]))
         await RisingEdge(self.dut.clk)
         await Timer(1, "ns")            # let this edge's register updates land before comparing
+        self.word = m.mem[fetch]        # what the memory read at this edge
         # ---- the model's clock
         before = (m.x, m.y, m.isr, m.osr, m.delay, m.stalled, len(m.tx), len(m.rx), self.mpins.out, m.crc)
         m.rx_ovf = False                # cleared before every clock, so that it shows this clock's drop
@@ -324,10 +393,11 @@ class Bench:
             (f"strobes in a clock that completes no instruction: out_we {out_we:#x} oe_we {oe_we:#x} "
              f"tx_pop {tx_pop} rx_push {rx_push} rx_drop {rx_drop}")
         assert rx_drop == m.rx_ovf, f"rx_drop rtl {rx_drop} model {int(m.rx_ovf)}"
+        assert fetch == m.pc, f"fetch was {fetch} before the clock edge and the model's pc after it is {m.pc}"
         if self.dump:
             self.dump.write(f"{self.clock} tick {int(tick)} clr {int(clr)} in {inp:04x} pc {pc0} {word:04x} -> "
-                            f"pc {m.pc} x {m.x} y {m.y} isr {m.isr} osr {m.osr} crc {m.crc:04x} poly {m.poly:04x} "
-                            f"delay {m.delay} "
+                            f"pc {m.pc} x {m.x} y {m.y} isr {m.isr} osr {m.osr} crc {m.crc:08x} poly {m.poly:08x} "
+                            f"delay {m.delay} last {m.last} "
                             f"stalled {int(m.stalled)} tx {len(m.tx)} rx {len(m.rx)} out {self.mpins.out:04x} "
                             f"oe {self.mpins.oe:02x}\n")
         self.compare()
@@ -349,12 +419,24 @@ class Bench:
                                            for n, a, b in zip(names, got, want) if a != b))
 
     def new_poly_value(self):
-        """A POLY: a standard one, 16 random bits, a random one of a random
-        width, one bit alone, or 0."""
+        """A POLY of 32 bits: a standard one, 16 or 32 random bits, a random
+        one of a random width, one bit alone, all ones, or 0."""
         r = self.r
-        return r.choice((r.choice(POLYS), r.choice(POLYS), r.getrandbits(16), r.getrandbits(16),
-                         r.getrandbits(r.randrange(1, 17)), r.getrandbits(r.randrange(1, 17)),
-                         r.getrandbits(r.randrange(1, 17)), 1 << r.randrange(16), 0xFFFF, 0))
+        return r.choice((r.choice(POLYS), r.choice(POLYS), r.getrandbits(16), r.getrandbits(32),
+                         r.getrandbits(r.randrange(1, 17)), r.getrandbits(r.randrange(1, 33)),
+                         r.getrandbits(r.randrange(17, 33)), 1 << r.randrange(32), 0xFFFF, 0xFFFFFFFF, 0))
+
+    def new_last_value(self, near):
+        """A last word, as the engine's port carries it, so never 0: a few
+        words past `near` half of the time, so that pc comes by; 63 or 255;
+        or any word."""
+        r = self.r
+        k = r.random()
+        if k < 0.5:
+            return (near + r.randrange(2, 48)) % isa.DEPTH or isa.LAST_DEFAULT
+        if k < 0.75:
+            return r.choice((isa.LAST_DEFAULT, isa.DEPTH - 1))
+        return r.randrange(1, isa.DEPTH)
 
     def tally(self, tick, clr, pc0, word, inp, completed, x0, y0, isr0, osr0, delay0, stalled0, ntx, nrx, out0,
               crc0):
@@ -368,8 +450,10 @@ class Bench:
             did.update({("clr", "stalled"): stalled0, ("clr", "delay"): delay0 > 0, ("clr", "tick"): tick,
                         ("clr", "strobe"): bool(strobe), ("clr", "x"): x0 > 0, ("clr", "y"): y0 > 0,
                         ("clr", "isr"): isr0 > 0, ("clr", "osr"): osr0 > 0, ("clr", "crc"): crc0 > 0,
-                        ("clr", "crc_exec"): tick and not delay0 and op == isa.CRC and crc0 > 0})
-            self.stale = None
+                        ("clr", "crc_exec"): tick and not delay0 and op == isa.CRC and crc0 > 0,
+                        ("clr", "fetch"): tick and not delay0 and m.pc not in (pc0, (pc0 + 1) % isa.DEPTH, 0),
+                        ("clr", "last"): pc0 == m.last and m.pc != 0})
+            self.stale = self.swapped = None
             return
         if not tick:
             return
@@ -381,26 +465,53 @@ class Bench:
             for b in (4, 5, 6):
                 did["wait_bit", b] += arg >> b & 1
             did["hi_pin", "wait"] += pin >= 8 and (inp >> pin ^ inp >> (pin - 8)) & 1
+        did["last", "stall"] += not completed and pc0 == m.last
         if not completed:               # only three things stall
             did[("wait_stall", "hi" if pin >= 8 else "lo") if op == isa.WAIT
                 else ("push", "blk_wait") if op == isa.PUSH else ("pull", "blk_wait")] += 1
             return
         self.done += 1
         self.last.append(f"{pc0}:{word:04x}")
+        before_swap = self.swapped
+        if m.crc != crc0:               # for "a second SWAP puts them back"
+            self.swapped = crc0 if op == isa.CRC and arg & 0x82 == 0x82 else None
         did["op", op] += 1
         did["word", pc0] += 1
+        dly = isa.delay_of(word)        # 0 for a JMPF, whatever its bits 11:8 are
         did["delay", dly] += 1
         did["case", "release_delay"] += stalled0 and dly > 0
-        did["wrap", "31>32"] += (pc0, m.pc) == (31, 32)     # a JMP stays in its page, so this is pc + 1
-        did["wrap", "63>0"] += (pc0, m.pc) == (63, 0)
         n, idx = isa.cnt_value(arg & 7), arg >> 3 & 15      # IN and OUT
-        if op == isa.JMP:
-            cond, jpin = arg >> 5, inp >> m.jmppin & 1
+        jump = op in (isa.JMP, isa.JMPF)
+        taken = False
+        if jump:
+            cond, jpin = arg >> 5 if op == isa.JMP else isa.jmpf_cond(word), inp >> m.jmppin & 1
             taken = (True, x0 == 0, x0 != 0, y0 == 0, y0 != 0, x0 != y0, jpin == 1, jpin == 0)[cond]
+        # ---- the last word and pc + 1. A count is made only where another rule would have shown.
+        at_last, plus1 = pc0 == m.last, (pc0 + 1) % isa.DEPTH
+        if not taken:
+            did["page_end", pc0 >> 5] += pc0 & 31 == 31 and m.pc == plus1
+            did["last", "then_0"] += at_last and plus1 != 0
+            did["last", "255>0"] += pc0 == isa.DEPTH - 1 and not at_last
+            did["last", "pc_above"] += pc0 > m.last and plus1 != 0
+            did["last", "delay"] += at_last and dly > 0 and plus1 != 0
+            did["last", "new"] += at_last and self.new_last and plus1 != 0
+            did["last", "jmp_not" if op == isa.JMP else "jmpf_not"] += at_last and jump and plus1 != 0
+        else:
+            did["last", "jmp_taken" if op == isa.JMP else "jmpf_taken"] += at_last and m.pc != 0
+        self.new_last = self.new_last and not at_last
+        if op == isa.JMP:
             did["jmp_taken" if taken else "jmp_not", cond] += 1
-            did["case", "jmp_page1"] += taken and pc0 >= 32
+            did["jmp_page", pc0 >> 5] += taken and m.pc != plus1
             did["case", "jmp_y_not_x"] += cond == 4 and (x0 == 0) != (y0 == 0)
             did["hi_pin", "jmp"] += cond >= 6 and m.jmppin >= 8 and jpin != inp >> (m.jmppin - 8) & 1
+        elif op == isa.JMPF:
+            did["jmpf_taken" if taken else "jmpf_not", cond] += 1
+            did["jmpf_bits", word >> 9 & 7] += word >> 9 & 7 > 0
+            did["jmpf_to_page", m.pc >> 5] += taken and m.pc >> 5 != pc0 >> 5
+            did["jmpf", "bit8"] += word >> 8 & 1 and taken and m.pc != plus1
+            did["jmpf", "x_down"] += cond == 2 and taken and x0 != y0
+            did["jmpf", "y_down"] += cond == 4 and taken and x0 != y0
+            did["jmpf", "pin_hi"] += cond >= 6 and m.jmppin >= 8 and jpin != inp >> (m.jmppin - 8) & 1
         elif op == isa.WAIT:
             did["wait_release", "hi" if pin >= 8 else "lo"] += stalled0
         elif op == isa.IN:
@@ -445,11 +556,12 @@ class Bench:
             did["mov_dst", dst] += 1
             did["mov_src", src] += 1
             did["mov_op", mop] += 1
-            regs = (x0, y0, isr0, osr0, 0, None, crc0 & 0xFF, crc0 >> 8)
+            regs = (x0, y0, isr0, osr0, 0, None, crc0 & 0xFF, crc0 >> 8 & 0xFF)
             did["mov_nop", "op"] += mop == 3 and dst <= 3 and src != 5 and regs[src] != regs[dst]
             did["mov_nop", "src"] += src == 5 and dst <= 3 and mop <= 2 and regs[dst] != (255 if mop == 1 else 0)
             if src >= 6 and dst <= 3 and mop <= 2:          # a byte of the CRC register that is not the other one
-                did["mov_crc", (src, mop)] += crc0 & 0xFF != crc0 >> 8
+                did["mov_crc", (src, mop)] += crc0 & 0xFF != crc0 >> 8 & 0xFF
+                did["crc", "crch_under_more"] += src == 7 and crc0 >> 16 > 0 and regs[dst] != regs[src]
             did["mov_nop", "dst_crc"] += dst >= 6 and mop <= 2 and src != 5 and regs[src] != regs[dst]
             if dst == 2 and src != 5 and mop <= 2:
                 self.stale = None
@@ -460,11 +572,20 @@ class Bench:
             did["crc", "delay"] += dly > 0
             did["crc", "new_poly"] += self.new_poly and (m.crc != (crc0 >> 1) or arg >> 7) and m.poly > 0
             self.new_poly = False
-            if arg >> 7:
+            if arg >> 7 and arg & 2:        # SWAP: counted when the halves differ and ONES would not give the same
+                differ = m.crc != crc0 and m.crc != isa.crc_ones(m.poly)
+                did["crc", "swap"] += differ
+                did["crc", "swap_bit0"] += differ and arg & 1
+                did["crc", "swap_back"] += differ and before_swap == m.crc
+                for b in range(2, 7):
+                    did["crc_load_bit", b] += arg >> b & 1 and differ
+            elif arg >> 7:
                 did["crc_load", ("ones" if arg & 1 else "zeros", "narrow" if top < 16 else "wide")] += m.crc != crc0
                 did["crc", "ones_poly_0"] += arg & 1 and top == 0 and crc0 > 0
                 did["crc", "ones_above_width"] += arg & 1 and crc0 >> top > 0
-                for b in range(1, 7):
+                if arg & 1 and top:
+                    did["crc_ones_width", width_class(m.poly)] += m.crc != crc0
+                for b in range(2, 7):
                     did["crc_load_bit", b] += arg >> b & 1 and m.crc != crc0
             else:
                 src = arg & 3
@@ -480,6 +601,8 @@ class Bench:
                 did["crc", "xor"] += xor and m.poly > 0
                 did["crc", "no_xor"] += not xor and crc0 > 1
                 did["crc", "xor_narrow"] += xor and 0 < top < 16 and crc0 > 0
+                if xor and top:
+                    did["crc_xor_width", width_class(m.poly)] += 1
                 for b in range(2, 7):
                     did["crc_bit", b] += arg >> b & 1 and m.crc != crc0
         elif op == isa.SETP:

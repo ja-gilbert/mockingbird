@@ -4,10 +4,15 @@ Yosys reads the Verilog, and for one clock edge writes each output and the
 next value of each register as a formula of the inputs and the registers (a
 BTOR2 file). load() turns that file into formulas of the solver z3.
 
-Three designs are made: the engine alone, the FIFO alone, and the chip with
-its four engines and eight FIFOs taken out. In the last one an output of a
-FIFO or an engine is a free input, and each of their inputs is an output that
-prove.py can look at, such as "g[2].core.tick".
+Four designs are made: the engine alone, the FIFO alone, the memory macro
+alone, and the chip with its four engines, eight FIFOs and four macros taken
+out. In the last one an output of a FIFO, an engine or a macro is a free
+input, and each of their inputs is an output that prove.py can look at, such
+as "g[2].core.tick" or "g[2].sram.A_ADDR".
+
+The macro is IHP's own behavioural model, the two files in test/sram_model,
+unchanged. It is read with the self-test pins at 0 and A_DLY at 1, which is
+how the chip ties them (prove.py, part `wiring`).
 
 A BTOR2 file does not say which clock edge a register takes. Yosys writes that
 into a second file, and build() stops unless every register takes the rising
@@ -20,6 +25,8 @@ from pathlib import Path
 import z3
 
 TOP = "tt_um_ja_gilbert_mockingbird"
+MACRO = "RM_IHPSG13_1P_256x16_c2_bm_bist"
+IHP = Path(__file__).resolve().parents[2] / "test" / "sram_model"
 MODULE = """read_verilog {src}/{name}.v
 hierarchy -check -top {name}
 proc
@@ -27,11 +34,29 @@ opt_clean
 expose {name}
 write_btor -i {work}/{name}.info {work}/{name}.btor
 """
-CHIP = f"""read_verilog {{src}}/engine.v {{src}}/fifo8.v {{src}}/host_port.v
+# the macro between plain pins: the self-test off, as the chip has it
+MACRO_PINS = f"""module macro (input wire clk, men, wen, ren, input wire [7:0] addr, input wire [15:0] din, bm,
+              output wire [15:0] dout);
+    {MACRO} m (.A_CLK(clk), .A_MEN(men), .A_WEN(wen), .A_REN(ren), .A_ADDR(addr), .A_DIN(din), .A_DLY(1'b1),
+        .A_DOUT(dout), .A_BM(bm), .A_BIST_CLK(1'b0), .A_BIST_EN(1'b0), .A_BIST_MEN(1'b0), .A_BIST_WEN(1'b0),
+        .A_BIST_REN(1'b0), .A_BIST_ADDR(8'd0), .A_BIST_DIN(16'd0), .A_BIST_BM(16'd0));
+endmodule
+"""
+MACRO_ALONE = f"""read_verilog -DFUNCTIONAL -mem2reg {IHP}/RM_IHPSG13_1P_core_behavioral_bm_bist.v {IHP}/{MACRO}.v
+read_verilog {{work}}/macro_pins.v
+hierarchy -check -top macro
+proc
+flatten
+opt_expr
+opt_clean
+expose macro
+write_btor -i {{work}}/macro.info {{work}}/macro.btor
+"""
+CHIP = f"""read_verilog {{src}}/engine.v {{src}}/fifo8.v {{src}}/host_port.v {{src}}/sram_bb.v
 read_verilog -mem2reg {{src}}/project.v
 hierarchy -check -top {TOP}
 proc
-setattr -mod -set keep_hierarchy 1 engine fifo8
+setattr -mod -set keep_hierarchy 1 engine fifo8 {MACRO}
 flatten
 opt_clean
 expose -evert {TOP}
@@ -50,10 +75,11 @@ class Design:
 
 
 def build(src, work):
-    """-> (engine, fifo8, chip)"""
+    """-> (engine, fifo8, chip, macro)"""
     src, work = Path(src).resolve(), Path(work).resolve()
     designs = []
-    for name, script in (("engine", MODULE), ("fifo8", MODULE), ("chip", CHIP)):
+    (work / "macro_pins.v").write_text(MACRO_PINS)
+    for name, script in (("engine", MODULE), ("fifo8", MODULE), ("chip", CHIP), ("macro", MACRO_ALONE)):
         ys = work / f"{name}.ys"
         ys.write_text(script.format(src=src, work=work, name=name))
         p = subprocess.run(["yosys", "-q", str(ys)], capture_output=True, text=True)

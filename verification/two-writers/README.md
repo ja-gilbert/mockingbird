@@ -105,10 +105,10 @@ that were tried show no difference, and not more.
   the second program tells the host that every byte failed although the
   device took them. The first is right.
 
-The second `i2c_target` handles all of number 1 in the same 64 words. Its
-price is in the next list: it holds SCL low at every ACK, and at 400 kHz it
-moves SDA 300 ns after SCL falls, which is the limit with no margin, where
-the first keeps 360 ns.
+The second `i2c_target` handles all of number 1 and is as long as the
+first (`programs/i2c_target.s`, 64 words). Its price is in the next list:
+it holds SCL low at every ACK, and at 400 kHz it moves SDA 300 ns after SCL
+falls, which is the limit with no margin, where the first keeps 360 ns.
 
 ### The definition leaves it open, and both are inside its limits
 

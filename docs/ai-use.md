@@ -1858,3 +1858,193 @@ added them to the two files.
 Totals: 61 new Python tests for the driver and 31 new tests on the wrapper. 2069
 Python, 26 engine, 6 FIFO and 114 chip tests pass, and so do the long runs and
 the benches against outside models.
+
+## 12-29-2026
+
+The memory change: what Claude wrote before the RTL. On 12-28 I asked whether
+program memory in IHP's macros was still in reach. A cloud session of Claude
+made trial layouts in a scratch copy, with a stand-in of its own for src/, and
+reported that four macros of 256 words fit and close timing. I decided on that
+to do it. The figures are in docs/decisions.md under this date.
+
+A second cloud session then wrote what the change needs around the RTL: the
+four new sections of docs/isa-v1.md, the changes to the model and the
+assembler, the engine and chip tests, a script that puts the macro settings
+into src/config.json and info.yaml, a brief that says what the RTL has to do
+and not how, and the prompts for a review. It tested all of this against a
+second stand-in of its own. The session of the layout trial wrote
+verification/layout and its job. The four files that feed the macros with
+power and IHP's model of the macro in test/sram_model are Tiny Tapeout's and
+IHP's, unchanged.
+
+I have seen neither stand-in, and no RTL of Claude's for this change.
+
+The RTL is not written as this entry goes in. The next entry says how it was
+written and what help I had with it. I ran the settings script myself.
+
+Claude drafted this entry and the one in docs/decisions.md, and its script
+added them to the two files.
+
+Before the RTL the tests of the model and the assembler pass. The engine
+tests and the new chip tests fail until the RTL is in.
+
+The RTL of the memory change, part 1: how it was written. For the RTL I gave
+another AI tool the brief that Claude wrote for this change. It walked me
+through the implementation and showed most of the code. It explained it to
+me, and I went through the changes. I typed everything in by hand, except the
+instance of the memory macro in src/project.v
+(RM_IHPSG13_1P_256x16_c2_bm_bist sram, with its list of ports), which is
+pasted from that tool. I used it more for explanation than for copying and
+pasting code, and that is all it was used for in these changes.
+
+This part went into the log after the entries of 12-30 below it. Until then
+my account stood only in the text of pull request 46. It is that account,
+with the tool's name left out; Claude's script added it here.
+
+## 12-30-2026
+
+The proofs on the chip with memory macros. After my second push of the memory
+change the formal job was red, as expected: the proofs were written for the
+chip with flip-flop memory. In one cloud session Claude redid them on my RTL
+and changed nothing in src/. It wrote the new statements of the engine, chip
+and host port proofs in verification/formal/, the module that stands in for a
+macro there (macro_any.v), the 73 new broken designs, the parts `macro` and
+`apart` of the model proof and the changes to its other parts, the new planted
+faults, the handling of macros in the netlist proof, the changes to the
+three READMEs, and one change to the scope job, which docs/decisions.md
+explains. Another cloud session of Claude, the one of the layout trials,
+made the scratch netlist that the netlist proof was tried on.
+
+The entries of 12-29 and 12-30 in docs/decisions.md had listed the proofs
+as not redone. The two statements about read-back and the fallback come from
+Claude's own notes on that part. What they say exactly, how they are proven
+and what each proof takes a macro to be is Claude's choice.
+
+A second Claude session, which had not written the proofs, reviewed the
+pull request once. It tried 12 wrong edits of the RTL and 2 wrong netlists
+against the proofs, which caught all of them, and ran the netlist proof and
+two parts of the model proof itself. The engine proof and the other parts it
+only read. It found no loosened statement. It found that the changed scope
+job would not have run again when a pull request is pointed at another
+branch, one sentence in docs/decisions.md that was wrong (the spec does say
+what a PROG frame in a reset clock does), and an argument in the model
+proof's README that claimed too much. Claude repaired the three and added a
+fourth statement to the part `apart` for the last.
+
+Claude drafted this entry and the one in docs/decisions.md.
+
+Totals: no test was added or changed. All 146 suites pass on the branch, with
+3,628 tests, none failed.
+
+## 12-30-2026
+
+Part 2 of the memory change: what Claude wrote before the RTL. The cloud
+session that wrote the spec and the tests of the memory change wrote the same
+for reading the memory back and for engine 0's fallback: two more sections of
+docs/isa-v1.md, the model, three new calls of the host driver, 75 tests of
+the model, 14 chip tests, a build of the chip with dead memories and its 3
+tests, the changes to the random chip test and to the Arty bench, a brief
+that says what the RTL has to do and not how, and a review prompt. It tested
+them against a scratch version of its own on top of my RTL of the memory
+change. The layout figures in docs/decisions.md under this date come from the
+layout trial's session and its design, and from my own hardening run.
+
+I have seen no scratch version and no RTL of Claude's for this part.
+
+The RTL of this part is not written as this entry goes in. The next entry
+says how it was written and what help I had with it.
+
+Taking main into this branch, 12-29 and 12-30. Three scripts of Claude's
+merged main into this branch, after the Arty wrapper, after the number check
+and after the two writers, and settled the places where both sides had
+changed a file. They added four commits of Claude's, each with Claude in its
+message: one fits the Arty bench and the host driver's tests to the chip
+with memory macros, and three correct five sentences of the docs, four that
+still gave the memory 64 words and one that the number check misread. I ran
+every suite on the merged branch before the first push. For the second merge
+Claude had run them on the same files. The third is the first step of this
+part's start script, so the full run before the second push covers it.
+
+Claude drafted this entry and the one in docs/decisions.md, and its script
+added them to the two files.
+
+Before the RTL the tests of the model pass. The new chip tests fail until
+the RTL is in.
+
+Claude's chip tests from the spec alone (12-28) came into this branch with the
+merge of main, and they are tests of the chip before this one. Claude changed
+them for this chip from docs/isa-v1.md as it is here, without opening the RTL,
+the model or the other tests of this branch: 10 tests rewritten, 6 new, the
+bench test/spec_bench.py, the second model test/spec_chip.py, 30 more rows in
+docs/promises.md, the hashes in tests/test_spec_only_frozen.py. One of its
+tests failed because docs/info.md still showed replies with the old ID byte;
+Claude corrected that page in six places. It had read the RTL of the chip
+before this one by then, which the files and docs/promises.md say.
+
+For read-back (host command 5) and engine 0's fallback Claude wrote 12 more
+tests, test/test_spec_only_readback.py, from the two sections of the spec
+and before the RTL of that part was written, and added both to its second
+model. No chip had run them when they were frozen.
+
+A fourth script of Claude's merged main into this branch, after the RTL of
+part 2 was committed. Main held these tests by then, and three later pull
+requests of Claude's: tests with late input edges, a host tool that names
+an unknown line, and PS/2 receivers that keep their place when the clock
+is held. Both sides had changed three files, and the script settled them:
+docs/isa-v1.md has main's section "Sentences made exact" first and the
+sections of the memory change after it, docs/info.md has main's list of
+blocks with 256 words of program memory, and test/run_all.py has both
+sides' entries in its list of slow suites. Nothing of the three later pull
+requests collided with this branch.
+
+I read this part and the entry in docs/decisions.md before they went in.
+
+Claude drafted this part and the entry in docs/decisions.md, and its script
+added them to the two files.
+
+The layout setting DESIGN_REPAIR_MAX_WIRE_LENGTH. Claude found it with trial
+layouts of a scratch chip of its own, wrote the line and its comment in
+src/config.json and the entry in docs/decisions.md under this date, and its
+script added them and this part. The figures in that entry are Claude's, from
+its layouts; I did not run those.
+
+I read the new lines in src/config.json and both entries before they went in.
+
+The RTL of part 2 of the memory change: how it was written. I wrote the RTL
+of read-back and of engine 0's fallback on 12-30 with another AI tool beside
+me. It walked me through the implementation. It wrote the declarations of
+the registers and wires, among them wires that are set to a constant, and
+the comments that changed, and it told me how the conditional expressions
+are built. I wrote those expressions and every other line of the Verilog
+myself, and I typed all of it in by hand, the tool's declarations and
+comments too. Two comments have wording of Claude's: the one on the host
+commands that change nothing in src/project.v and the one on the engine's
+instruction input in src/engine.v. One lint warning, a name declared twice,
+I repaired myself. I have not yet gone over the whole implementation again,
+and I will, so that I can explain every line of it.
+
+A Claude Code session then read my RTL from Claude's review prompt and ran the checks. It changed no file.
+
+The order of that day, because the entry of part 2 above says that the RTL
+"is not written as this entry goes in": Claude's script showed me that
+entry before I began, and it was true then. I confirmed it at 1:09 PM, when
+the RTL was written and not yet committed, so the entry is a commit before
+the RTL and was confirmed after it. I committed the RTL at 2:00 PM, after
+every suite had passed on it.
+
+A fifth script of Claude's merged main into this branch after the second
+push. Main had one more pull request of Claude's by then: its repair of the
+I2C target after a STOP and of the Qi reader, two faults that recordings of
+real devices had shown. Nothing of it collided with this branch. Before it
+committed the merge the script compared every file with the one Claude had
+tested, and ran the number check, the tests of the two programs and the
+recordings on the chip with my RTL.
+
+Claude read the jobs of the second push on GitHub. The figures in
+docs/decisions.md under this date, in the entry on the layout after the
+second push, are from their logs.
+
+I read this part and the entry in docs/decisions.md before they went in.
+
+Claude drafted this part and the entry in docs/decisions.md, and its script
+added them to the two files.

@@ -1,4 +1,5 @@
-"""Run the tests of test_spec_only_chip.py on the second model (spec_chip.py) in plain Python, without a simulator.
+"""Run the tests of test_spec_only_chip.py and test_spec_only_readback.py on the second model (spec_chip.py) in plain
+Python, without a simulator.
 
     python spec_dry_run.py [part of a test's name ...]
 """
@@ -11,6 +12,7 @@ import time
 import spec_bench
 import spec_chip
 import test_spec_only_chip  # noqa: F401  registers the tests
+import test_spec_only_readback  # noqa: F401  and those of read-back and the fallback
 
 
 def power_up(seed=1, chip=None):
@@ -18,10 +20,13 @@ def power_up(seed=1, chip=None):
     chip, rng = chip or spec_chip.Chip(), random.Random(seed)
     for e in chip.engines:
         e.mem = [rng.getrandbits(16) for _ in e.mem]
-        e.pc, e.x, e.y, e.isr, e.osr, e.delay = (rng.getrandbits(k) for k in (6, 8, 8, 8, 8, 4))
-        e.crc, e.clkdiv, e.shift, e.poly, e.start, e.ptr = (rng.getrandbits(k) for k in (16, 4, 2, 16, 6, 6))
+        e.pc, e.x, e.y, e.isr, e.osr, e.delay = (rng.getrandbits(k) for k in (8, 8, 8, 8, 8, 4))
+        e.crc, e.clkdiv, e.shift, e.poly, e.start, e.ptr = (rng.getrandbits(k) for k in (32, 4, 2, 32, 8, 8))
+        e.last = rng.getrandbits(8)
         e.jmppin, e.link, e.stalled, e.overflow = rng.getrandbits(4), rng.getrandbits(3), True, True
     chip.level, chip.dir = 0xFF7F, 0xFF00
+    chip.engines[0].copy = [rng.getrandbits(16) for _ in chip.engines[0].copy]
+    chip.engines[0].fallback, chip.readback = bool(rng.getrandbits(1)), rng.getrandbits(16)
     return chip
 
 

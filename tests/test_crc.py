@@ -307,12 +307,12 @@ def test_the_bits_of_arg_the_spec_does_not_name_are_ignored():
             a.osr = b.osr = 0x80
             a.clock(0), b.clock(0)
             assert a.crc == b.crc, f"word {0x9000 | spare << 2 | src:#06x}"
-    for spare in range(64):
+    for spare in range(32):                         # bit 1 of a load is SWAP since 2026-12-29: tests/test_crc32.py
         for ones in (0, 1):
-            e = engine([0x9080 | spare << 1 | ones], POLY=0x0014)
+            e = engine([0x9080 | spare << 2 | ones], POLY=0x0014)
             e.crc = 0xFFFF
             e.clock(0)
-            assert e.crc == (0x1F if ones else 0), f"word {0x9080 | spare << 1 | ones:#06x}"
+            assert e.crc == (0x1F if ones else 0), f"word {0x9080 | spare << 2 | ones:#06x}"
 
 
 def test_mov_reads_the_two_bytes():
@@ -330,7 +330,8 @@ def test_mov_reads_the_two_bytes():
 
 
 def test_opcodes_10_to_15_are_still_nops():
-    words = [isa.encode(op, 0, arg) for op in range(10, 16) for arg in (0x00, 0x80, 0x81, 0x03, 0xFF)]
+    """11 to 15 since 2026-12-29: opcode 10 is JMPF, tests/test_far_jump.py."""
+    words = [isa.encode(op, 0, arg) for op in range(11, 16) for arg in (0x00, 0x80, 0x81, 0x03, 0xFF)]
     e = engine(words, POLY=0xA001)
     e.crc, e.x, e.y, e.isr, e.osr = 0x1234, 1, 2, 3, 4
     for _ in words:

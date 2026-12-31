@@ -28,29 +28,40 @@ divider stays in its period as long as nobody lowers CLKDIV while the engine
 runs (part `always`).
 
 "Contents" is every register of every engine (PC, X, Y, ISR, OSR, CRC, the
-delay counter, STALLED), RX_OVF, the divider, all config registers, the
-four program memories, the bytes in all eight FIFOs, the pin levels and
-directions, and the input synchronizer.
+delay counter, STALLED), RX_OVF, the divider, all config registers of both
+banks, the four program memories with what each macro puts out, engine 0's
+copy of its first page, the read-back register, the bytes in all eight
+FIFOs, the pin levels and directions, and the input synchronizer.
+
+The program memories are macros, and src/ has no Verilog of a macro. The
+proof takes IHP's simulation model of it (test/sram_model, the file the
+chip's tests run with) and proves that it is a memory of 256 words with one
+port (part `macro`). Everything here about a program word is therefore
+true of a chip whose macros do what IHP's model does.
 
 | Part | What it shows | Cases |
 |---|---|---|
 | `numbers` | the unknown numbers used here calculate as Python does (a test on random values, not a proof) | 6,000 |
 | `fifo` | src/fifo8.v does to its bytes what a Python deque of at most 16 does | 9 |
-| `wiring` | src/project.v connects each engine, each FIFO, the host port and the pins to the registers it should | 4 |
-| `reset` | one clock with rst_n low gives a new `Chip`, whatever was there; only the program memories stay | 5 |
-| `always` | what the other parts take for granted is true after a reset and stays true | 2 |
-| `clear` | CLR leaves the same engine | 4 |
-| `ticks` | the divider, the delay counter and STALLED: an engine executes the same word on the same clocks | 36 |
-| `instructions` | each instruction does the same, for all 4,096 pairs of opcode and arg, any delay field and any registers, pins and FIFOs | 13,512 |
-| `commands` | each of the eight host commands does the same, for every engine, config register and value | 156 |
+| `macro` | IHP's model of the memory macro, with its self-test pins at 0, is a list of 256 words: a write stores the bits that the mask lets through at the address, a read puts the word at the address out after the edge, and the output stays until the next read | 1 |
+| `wiring` | src/project.v connects each engine, each FIFO, each macro, the host port and the pins to the registers it should; engine 0 gets its copy's word at PC bits 4:0 when FALLBACK is set | 4 |
+| `reset` | one clock with rst_n low gives a new `Chip`, whatever was there; only the program memories and engine 0's copy stay | 5 |
+| `always` | what the other parts take for granted is true after a reset and stays true. With the macros: while an engine runs, its macro puts out the word at PC; and in the one clock in which a word read back is on its way, the host port neither gives a command nor loads a reply | 2 |
+| `clear` | CLR leaves the same engine, and the address an engine gives its memory is the PC of the next clock | 5 |
+| `ticks` | the divider, the delay counter and STALLED: an engine executes the same word on the same clocks, from the macro or from the copy | 50 |
+| `instructions` | each instruction does the same, for all 4,096 pairs of opcode and arg, any delay field, any LAST and any registers, pins and FIFOs | 34,192 |
+| `commands` | each of the eight host commands does the same, PEEK and the second register bank among them, for every engine, config register and value | 195 |
 | `links` | the links between engines move the same bytes, for every setting of LINK and every fill of the FIFOs | 11,305 |
 | `clock` | one clock of the whole chip: pins, synchronizer, FIFOs and links together | 1,313 |
-| `status` | the status byte, and the reply and accept flags that the host port loads | 6,464 |
+| `status` | the status byte, and the reply and accept flags that the host port loads; the reply of a PEEK frame is the model's read-back register | 6,464 |
+| `apart` | four statements about the RTL alone, see "Two chips side by side" below: a PEEK to a running engine changes nothing; in fallback nothing depends on what engine 0's macro puts out but the read-back register; the read-back register reaches nothing but the reply of a PEEK frame; the reply register reaches nothing but MISO | 7 |
 | `host` | the model's class `Host`, which most Python tests use: in every frame, of any length from the fastest that the spec allows to 2^24 clocks, it asks for the status byte and gives its command at the clocks at which the chip does. Its bytes go in and come out in order, however many wait | 16 |
 | `chips` | a `Chip` with one, two or three engines, which most Python tests use, is one with four of which the others are never started; and `clock(n)` is n clocks | 4,280 |
 
-All parts pass on isa/crc at 576908e (2026-12-28). No difference between the
-model and src/ was found. A run takes about 12 minutes of processor time.
+All parts pass on isa/sram at 977b68f (2026-12-30), the RTL with the memory
+macros, as they did on isa/crc at 576908e (2026-12-28). No difference
+between the model and src/ was found. A run takes about 8 minutes on four
+cores.
 
 A case is one path through the model's Python code with everything else
 unknown, so one case stands for a very large number of runs. The case "a
@@ -95,7 +106,7 @@ a side effect is a difference too. A field that should play no part, such as
 CLKDIV in an instruction, holds an object that stops the proof when the code
 touches it.
 
-**Taking the chip apart.** Four engines with 64 words each, eight FIFOs and
+**Taking the chip apart.** Four engines with 256 words each, eight FIFOs and
 every instruction in one question would be too much for any solver. So the
 chip is proven in parts. The part `clock`, for example, does not run
 instructions. It lets each engine do anything an engine can do to the pins
@@ -109,9 +120,52 @@ and words in their place, and the part `fifo` proves that these do what a
 deque and a list do. A 17th byte is an error, so the proof also shows that
 the model never holds one.
 
+**The macro.** Yosys reads IHP's model as a fourth design (rtl.py), and
+`macro` proves what it does at a clock edge. In every other part a macro is
+that: a list of 256 unknown words and the word it puts out. One thing is
+left open on purpose. After a write IHP's data sheet does not say what the
+output is, and its model keeps the old word. The parts about the chip take
+the output after a write as unknown, so nothing proven here leans on it.
+What they need instead is in `always`: an engine that runs has the word at
+its PC in front of it, because the macro read at `fetch` at the last edge
+and nothing wrote since.
+
+**Two chips side by side** (`apart`). Three sentences of the spec say that
+something has no effect, and a fourth statement closes the argument. Each
+is proven on the RTL alone, for one clock and
+every content of the chip: two copies of the chip differ in one thing, and
+the proof compares every register after the edge, every input of every
+engine, FIFO and macro in that clock, and every output pin. The list of
+what to compare comes from Yosys, so no register is left out by hand.
+
+1. A PEEK command to an engine that runs, against no command at all:
+   nothing differs. Its macro still reads at `fetch`, nothing is written,
+   PTR and the read-back register stay as they are. So a PEEK never changes
+   what a running engine executes.
+2. FALLBACK is set and engine 0's macro puts out one word or another:
+   nothing differs but the read-back register after the edge, and that only
+   in the clock in which the chip takes a word of engine 0's macro into it.
+   That is the clock after a PEEK of engine 0 (`commands`). So in fallback
+   nothing of engine 0, and nothing of the rest of the chip, depends on
+   what its macro puts out. A dead macro can show only in a word the host
+   reads back.
+3. The read-back register holds one word or another: nothing differs but
+   the register itself and the reply that the host port loads in a frame of
+   command 5.
+4. The host port's reply register holds one value or another: nothing
+   differs but that register after the edge and MISO in that clock.
+
+One clock is enough for "for ever". After statement 1 the two copies are
+the same again in every register. After statements 2 and 3 they are not:
+they can differ in the read-back register and in the reply register. But
+3 and 4 say what a difference in these two can change in the next clock:
+the same two registers and MISO, nothing else. So from then on the copies
+differ at most there, in every later clock, and nothing outside the chip
+shows it but MISO.
+
 ## What one clock means
 
-The model has no SPI pins: a host command is a method call. These four
+The model has no SPI pins: a host command is a method call. These five
 rules say which calls stand for one clock edge of the chip. They are the
 rules by which test/test_random.py keeps the two in step.
 
@@ -124,9 +178,13 @@ rules by which test/test_random.py keeps the two in step.
    later: that engine does not run in that step, and `clr()` follows. The
    model's `start()`, with which most tests begin, does both at once. For an
    engine that was stopped, that is the chip one clock after the command.
-4. An edge with rst_n low gives a new `Chip` with the old program memories.
-   A PROG command whose edge this is still writes its word into them, and
-   nothing else of it stays.
+4. An edge with rst_n low gives a new `Chip` with the old program memories
+   and the old copy of engine 0. A PROG command whose edge this is still
+   writes its word into them, and nothing else of it stays.
+5. `Chip.peek()` has the word in the model's read-back register at once.
+   The chip has it there one clock later, and in that clock it is what the
+   macro puts out. No command comes and no reply is loaded in that clock
+   (`always`), so no host can tell the two apart.
 
 From the pins to such a command is the subject of another proof:
 verification/formal/host.sby shows that a frame the host clocks in, at any
@@ -144,18 +202,18 @@ model or of the RTL, and the parts that look at it run. One has to fail.
 
 | Set | Real faults | Noticed | Edits that change nothing | Pass, as they must |
 |---|---|---|---|---|
-| in model.py and isa.py | 94 | 94 | 1 | 1 |
-| in src/engine.v | 53 | 53 | 3 | 3 |
-| in src/project.v | 24 | 24 | 0 | 0 |
+| in model.py and isa.py | 126 | 126 | 1 | 1 |
+| in src/engine.v | 87 | 87 | 3 | 3 |
+| in src/project.v | 63 | 63 | 0 | 0 |
 | in src/fifo8.v | 17 | 17 | 1 | 1 |
 
 The faults of the RTL are the broken designs of verification/formal and
-three more. Those of src/host_port.v belong to host.sby and are not in this
-table. Its reset is in this proof, though: twelve wrong edits delete or swap
-one of its reset values. `make` in test/ catches the four that a host can see.
-The other eight show only when test_random runs on its own
-(verification/wrong-edits). The part `reset` notices all twelve, in a second
-each.
+ten more. Those of src/host_port.v belong to host.sby and are not in this
+table. Its reset is in this proof, though. On the RTL of 576908e, before
+the macros, twelve wrong edits delete or swap one of its reset values.
+`make` in test/ catches the four that a host can see. The other eight show
+only when test_random runs on its own (verification/wrong-edits). The part
+`reset` noticed all twelve, in a second each.
 
 **Every register, every case** (gaps.py). A fault that nobody thinks of is
 not in that list. So this program goes through both sides without choosing.
@@ -163,10 +221,11 @@ In the RTL it flips one bit of a register's next value, or of a signal
 between two modules, in one case only (reset, CLR, a command, no tick, a
 delay, an instruction, and so on). In the model it sets one field to 0 or to
 all ones after a method has done its work. A part has to fail each time.
-902 of these changes are noticed. 67 are not and need not be, such as the
+1,173 of these changes are noticed. 70 are not and need not be, such as the
 bytes of a FIFO that is empty; the program lists them with the reason. It
 draws one bit for each register and case, takes one engine for each register,
-and four of the 64 program words. The registers of the host port outside
+four of the 256 program words of IHP's model and four words of engine 0's
+copy. The registers of the host port outside
 reset belong to host.sby and are left out.
 
 These checks and a review by a second Claude session found holes in earlier
@@ -176,8 +235,10 @@ part compared an engine's registers after a host command, an instruction
 always began with RX_OVF = 0, PUSH, POP and PROG came only with 0 in the bits
 that name a config register, and a FIFO was taken to wake up with at most 16
 bytes. In the last, an instruction could have changed the bytes in a FIFO
-without a push or a pop. Each of them is closed, and a planted fault or a
-change of gaps.py stands for it now.
+without a push or a pop. On the chip with macros gaps.py found two more: no
+part said that the host port is given the read-back register, and the part
+`clear` could not have seen a CLR write engine 0's copy. Each of them is
+closed, and a planted fault or a change of gaps.py stands for it now.
 
 ## What it does not say
 
@@ -194,6 +255,11 @@ change of gaps.py stands for it now.
   the netlist does the same is proven in ../netlist, and the hardening run
   and the gate-level tests cover the timing.
 - **More than four engines.** It is for the four of src/project.v and fewer.
+- **That the macro on the chip is IHP's model.** `macro` is about the
+  Verilog that IHP gives for simulation. That the silicon does the same is
+  IHP's word. If engine 0's macro does not, the copy and FALLBACK are there
+  for that, and statement 2 of `apart` says what a broken macro can still
+  reach then.
 - **That its tools are right.** It trusts Yosys's reading of the Verilog, z3's
   "there are none", and two files of this folder that no proof covers: rtl.py,
   which turns Yosys's output into formulas, and symbolic.py, which lets Python

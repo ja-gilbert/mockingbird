@@ -1,6 +1,8 @@
 """Engine unit tests: drive src/engine.v directly with the reference model as
 the oracle, comparing pc, stall, pins, FIFO traffic and the CRC register after
-every clock.
+every clock. The bench plays the program memory as the macro is: it reads at
+the engine's fetch address at every clock edge, and the engine gets that word
+in the clock after (docs/isa-v1.md, "Program memory of 256 words").
 
 Run from test/:   make UNIT=engine
 """
@@ -11,6 +13,7 @@ from pathlib import Path
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge, RisingEdge, Timer
+from cocotb.types import LogicArray
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mockingbird import asm, isa, model  # noqa: E402
@@ -25,11 +28,18 @@ def val(sig):
 class Harness:
     """Plays the top level around the engine: program memory, FIFOs, divider
     and pin file. Steps a model Engine alongside and compares every clock.
-    polys maps a clock to a new value of the poly port from that clock on. The
+    polys maps a clock to a new value of the poly port from that clock on, and
+    lasts does the same for the last port. cfg takes the names of both
+    register banks; the second bank is written after the first. The
     CRC register is compared by its name in src/engine.v, crc: it is the one
-    register here that a program cannot show on a pin in the same clock."""
+    register here that a program cannot show on a pin in the same clock.
+    The memory: self.word is what it read at the last edge, at the address
+    the engine had on fetch then. Before the first edge it is unknown, as
+    the macro's output is, and the engine gets sixteen x. After every edge pc
+    has to be what fetch was before it. self.fetches lists what fetch was
+    in every clock since reset ended, the clock of a clr at START included."""
 
-    def __init__(self, dut, words, tx=(), rx=(), cfg=None, inputs=None, tick_every=1, polys=None):
+    def __init__(self, dut, words, tx=(), rx=(), cfg=None, inputs=None, tick_every=1, polys=None, lasts=None):
         self.dut = dut
         self.mem = (list(words) + [0] * isa.DEPTH)[:isa.DEPTH]
         self.tx, self.rx = deque(tx), deque(rx)
@@ -37,7 +47,10 @@ class Harness:
         self.inputs = inputs or (lambda cycle: 0)
         self.tick_every = tick_every
         self.polys = polys or {}
+        self.lasts = lasts or {}
+        self.fetches = []
         self.divcnt = 0
+        self.word = None                  # the memory's output: unknown until it has read once
         self.trace = []
         self.drops = 0
         self.cycle = 0
@@ -45,7 +58,11 @@ class Harness:
         self.m = model.Engine(self.mpins)
         self.m.mem = list(self.mem)
         for name, v in (cfg or {}).items():
-            self.m.host_cfg(isa.CFG[name], v)
+            if name in isa.CFG:
+                self.m.host_cfg(isa.CFG[name], v)
+        for name, v in (cfg or {}).items():
+            if name not in isa.CFG:
+                self.m.host_cfg2(isa.CFG2[name], v)
         self.m.clr()                      # picks up START
         self.m.clkdiv = tick_every
         self.m.run = True
@@ -57,22 +74,38 @@ class Harness:
         d.tick.value = 0
         d.clr.value = 0
         d.start_pc.value = self.m.start
+        d.last.value = self.m.last
         d.out_right.value = int(self.m.out_right)
         d.in_right.value = int(self.m.in_right)
         d.jmppin.value = self.m.jmppin
         d.poly.value = self.m.poly
-        d.instr.value = 0
         d.in_pins.value = 0
         d.tx_empty.value = 1
         d.tx_rdata.value = 0
         d.rx_full.value = 0
         d.rst_n.value = 0
-        await RisingEdge(d.clk)
-        await RisingEdge(d.clk)
-        d.rst_n.value = 1
-        await RisingEdge(d.clk)
+        self.word = None
+        for rst_n in (0, 0, 1):           # two clocks of reset, one after it without a tick
+            await FallingEdge(d.clk)
+            d.rst_n.value = rst_n
+            await self.memory_reads("reset")
+        self.fetches.clear()
         if self.m.start:                  # reset leaves pc = 0; clr loads start_pc
             await self.step(clr=True)
+
+    async def memory_reads(self, when):
+        """The rest of one clock: the engine gets the word the memory read at
+        the last edge, the memory reads at fetch at the coming edge, and pc
+        after that edge is what fetch was."""
+        d = self.dut
+        d.instr.value = LogicArray("X" * 16) if self.word is None else self.word
+        await Timer(1, "ns")
+        fetch = val(d.fetch)
+        self.fetches.append(fetch)
+        await RisingEdge(d.clk)
+        await Timer(1, "ns")              # let this edge's register updates land before comparing
+        self.word = self.mem[fetch]
+        assert val(d.pc) == fetch, f"{when}: fetch was {fetch} before the clock edge and pc is {val(d.pc)} after it"
 
     async def step(self, clr=False):
         d, m = self.dut, self.m
@@ -81,10 +114,13 @@ class Harness:
         if self.cycle in self.polys:
             m.poly = self.polys[self.cycle]
             d.poly.value = m.poly
+        if self.cycle in self.lasts:
+            m.last = self.lasts[self.cycle]
+            d.last.value = m.last
         tick = self.divcnt == self.tick_every - 1
         d.tick.value = int(tick)
         d.clr.value = int(clr)
-        d.instr.value = self.mem[val(d.pc)]
+        d.instr.value = self.word
         d.in_pins.value = inp
         d.tx_empty.value = int(not self.tx)
         d.tx_rdata.value = self.tx[0] if self.tx else 0
@@ -108,8 +144,7 @@ class Harness:
             assert len(self.rx) < isa.FIFO_DEPTH, f"cycle {self.cycle}: rx_push into a full FIFO"
             self.rx.append(val(d.rx_wdata))
         self.drops += rx_drop
-        await RisingEdge(d.clk)
-        await Timer(1, "ns")              # let this edge's register updates land before comparing
+        await self.memory_reads(f"cycle {self.cycle}")
         if clr:
             m.clr()
             self.tx.clear()
@@ -132,11 +167,18 @@ class Harness:
         assert list(self.tx) == list(m.tx), f"cycle {c}: tx {list(self.tx)} != model {list(m.tx)}"
         assert list(self.rx) == list(m.rx), f"cycle {c}: rx {list(self.rx)} != model {list(m.rx)}"
         assert bool(self.drops) == m.rx_ovf, f"cycle {c}: drops {self.drops}, model ovf {m.rx_ovf}"
-        assert val(d.crc) == m.crc, f"cycle {c}: crc {val(d.crc):#06x} != model {m.crc:#06x}"
+        assert val(d.crc) == m.crc, f"cycle {c}: crc {val(d.crc):#010x} != model {m.crc:#010x}"
 
 
 async def run(dut, src, cycles, **kw):
-    words = asm.assemble(src).words if isinstance(src, str) else src
+    """src is a source text or a list of words. A source's own .cfg lines
+    count, and a cfg given here wins over them."""
+    words = src
+    if isinstance(src, str):
+        prog = asm.assemble(src)
+        words = prog.words
+        if prog.cfg or prog.cfg2:
+            kw["cfg"] = {**prog.cfg, **prog.cfg2, **kw.get("cfg", {})}
     h = Harness(dut, words, **kw)
     cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
     await h.reset()
@@ -348,7 +390,7 @@ async def reserved_encodings_are_nops(dut):
     src = """
     CRC ONES            ; a reserved word that moved the CRC register would show
     SET X, 0x55
-    .word 0xA200        ; opcode 10, delay 2
+    .word 0xB200        ; opcode 11, delay 2. Opcode 10 is JMPF since 2026-12-29
     .word 0xB080        ; opcodes 11 to 15, with the arguments of CRC ZEROS,
     .word 0xC081        ; CRC ONES, CRC OSR, CRC SHIFT and all ones
     .word 0xD000
@@ -399,7 +441,7 @@ async def pc_runs_through_two_pages(dut):
     word w runs at clock w up to the JMP at word 34, the loop takes clocks 35
     to 44, and from word 38 on word w runs at clock w + 7."""
     prog = asm.assemble(TWO_PAGES)
-    assert len(prog.words) == isa.DEPTH == 64 and prog.labels == {"body": 35, "test": 37}
+    assert len(prog.words) == 64 and prog.labels == {"body": 35, "test": 37}        # LAST is 63 after reset
     h = await run(dut, prog.words, 72)                # clocks 0 to 71: every word, then word 0 again
 
     def rises(pin):                                   # the outputs are 0 before clock 0
@@ -567,16 +609,17 @@ done: JMP done
 
 @cocotb.test()
 async def crc_ignores_the_spare_bits_of_arg(dut):
-    """Bits 6 to 2 of arg with a source and bits 6 to 1 with a load are not
-    read: every word here does what its plain form does. OSR and ISR are 0
+    """Bits 6 to 2 of arg are not read, with a source and with a load (bit 1
+    of a load is SWAP since 2026-12-29): every word here does what its plain
+    form does. OSR and ISR are 0
     after reset, the pin is always the opposite of bit 0 of the register, so
     that PIN never looks like SHIFT, and the register is checked after every
     word against the next value worked out here."""
     poly, plan = 0x8408, []
-    for spare in (1, 2, 4, 8, 16, 32, 63):
-        plan += [(0x9080, 0), (0x9081 | spare << 1, 0xFFFF)]        # CRC ZEROS, then CRC ONES with spare bits
-    for spare in (1, 2, 4, 8, 16, 32, 63):
-        plan += [(0x9081, 0xFFFF), (0x9080 | spare << 1, 0)]        # CRC ONES, then CRC ZEROS with spare bits
+    for spare in (1, 2, 4, 8, 16, 31):
+        plan += [(0x9080, 0), (0x9081 | spare << 2, 0xFFFF)]        # CRC ZEROS, then CRC ONES with spare bits
+    for spare in (1, 2, 4, 8, 16, 31):
+        plan += [(0x9081, 0xFFFF), (0x9080 | spare << 2, 0)]        # CRC ONES, then CRC ZEROS with spare bits
     plan += [(0x9081, 0xFFFF)]
     crc, pins = 0xFFFF, [0] * len(plan)
     for spare in (1, 2, 4, 8, 16, 31):
@@ -648,3 +691,626 @@ l:  CRC SHIFT
     await h.step(clr=True)                # in the clock CRC ONES... the next word, CRC SHIFT
     await h.step(clr=True)                # and a second clr in a row
     assert val(dut.crc) == 0
+
+
+# ---- 256 words, the last word, the far jump and the fetch address
+# (docs/isa-v1.md, the sections of 2026-12-29). The harness holds pc to the
+# model and to the fetch address at every clock; each test also checks pins
+# or addresses at clocks counted by hand from its listing.
+
+NOP = asm.assemble("NOP").words[0]
+
+
+def nops(n):
+    return "\n".join(["    NOP"] * n) + "\n"
+
+
+def memory(parts):
+    """256 words, NOP except where parts puts a source: {address: source}.
+    Each source is assembled on its own, so a JMP label in it is right only
+    when the source starts a page; JMPF takes numbers here."""
+    mem = [NOP] * isa.DEPTH
+    for addr, src in parts.items():
+        words = asm.assemble(src).words
+        assert all(w == NOP for w in mem[addr:addr + len(words)]), f"parts overlap at word {addr}"
+        mem[addr:addr + len(words)] = words
+    return mem
+
+
+def mark(n):
+    """Output n for a mark, but not output 7: that one is the host's MISO
+    and no program can write it."""
+    return n if n < 7 else 8
+
+
+def rises(h, pin):
+    """The clocks at which an output rose; the outputs are 0 before clock 0."""
+    return [c for c, o in enumerate(h.trace) if bit(o, pin) and not (c and bit(h.trace[c - 1], pin))]
+
+
+@cocotb.test()
+async def far_jump_reaches_every_page(dut):
+    """Word 0 jumps to page 1, and so on through the eight pages and back to
+    word 5. One word a clock: the pin of page k rises at clock 2k - 1 and
+    pin 0, back in page 0, at clock 15."""
+    targets = {1: 40, 2: 70, 3: 126, 4: 128, 5: 190, 6: 200, 7: 254}
+    parts = {0: f"JMPF {targets[1]}", 5: "SETP PIN 0, 1\nJMPF 6"}
+    for page, addr in targets.items():
+        assert addr // isa.PAGE == page
+        parts[addr] = f"SETP PIN {mark(page)}, 1\nJMPF {targets.get(page + 1, 5)}"
+    h = await run(dut, memory(parts), 20)
+    got = {page: rises(h, mark(page)) for page in range(8)}
+    assert got == {0: [15], **{k: [2 * k - 1] for k in range(1, 8)}}, f"pins rose at clocks {got}"
+    assert val(dut.pc) == 6
+
+
+FAR_CONDITIONS = """
+    .cfg LAST 255
+    SET X, 2
+    SET Y, 2
+    JMPF X!=Y, bad      ; equal: not taken
+    JMPF !X, bad        ; X = 2: not taken
+    JMPF !Y, bad        ; Y = 2: not taken
+    SETP PIN 0, 1
+    JMPF a              ; always
+    SETP PIN 15, 1
+""" + nops(40) + """
+a:  SET X, 0
+    JMPF !X, b          ; taken
+    SETP PIN 15, 1
+bad: SETP PIN 15, 1
+""" + nops(40) + """
+b:  JMPF X--, bad       ; X = 0: not taken, and X stays 0
+    JMPF !X, c          ; so this one is taken
+    SETP PIN 15, 1
+""" + nops(40) + """
+c:  JMPF !PIN, d        ; taken with the input low
+    SETP PIN 3, 1
+d:  JMPF PIN, e         ; taken with the input high
+    SETP PIN 4, 1
+    JMPF e
+""" + nops(40) + """
+e:  SET Y, 2
+f:  SETP PIN 6, 1
+    SETP PIN 6, 0
+    JMPF Y--, f         ; taken twice, Y = 2, 1; not taken at 0
+    JMPF !Y, g          ; taken
+    SETP PIN 15, 1
+""" + nops(40) + """
+g:  SET X, 1
+    JMPF X!=Y, h        ; 1 and 0: taken
+    SETP PIN 15, 1
+h:  SETP PIN 1, 1
+i:  JMPF i
+"""
+
+
+async def far_conditions(dut, level, want):
+    prog = asm.assemble(FAR_CONDITIONS)
+    pages = {prog.labels[name] // isa.PAGE for name in "abcefghi"}
+    assert len(prog.words) > 220 and len(pages) >= 5, "the labels are to lie in five pages or more"
+    h = await run(dut, FAR_CONDITIONS, 60, inputs=lambda c: level << 4, cfg={"JMPPIN": 4})
+    assert val(dut.pc) == prog.labels["i"], f"pc {val(dut.pc)}: the program did not come to its end"
+    assert h.pins.out == want, f"{h.pins.out:#06x}"
+    assert len(rises(h, 6)) == 3, f"pin 6 rose at clocks {rises(h, 6)}"
+
+
+@cocotb.test()
+async def far_jump_conditions_with_the_pin_high(dut):
+    """Each of the eight conditions, taken or not as the comments in the
+    listing say, with every target in another page. Pin 15 is set by every
+    word that must be jumped over. With the input high !PIN falls through
+    and sets pin 3, and PIN is taken."""
+    await far_conditions(dut, 1, 0b0000_1011)
+
+
+@cocotb.test()
+async def far_jump_conditions_with_the_pin_low(dut):
+    """The same with the input low: !PIN is taken, PIN falls through and
+    sets pin 4."""
+    await far_conditions(dut, 0, 0b0001_0011)
+
+
+FAR_NO_DELAY = """
+    SETP PIN 0, 1
+    JMPF !PIN, t        ; taken: bits 11:9 are 7
+t:  SETP PIN 1, 1
+    JMPF X!=Y, u        ; not taken: bits 11:9 are 5
+    SETP PIN 2, 1
+    JMPF Y--, u         ; not taken, Y = 0: bits 11:9 are 4
+    SETP PIN 3, 1
+u:  JMP u
+"""
+
+
+async def far_no_delay(dut, tick_every, bit8):
+    words = [w | (bit8 << 8 if w >> 12 == isa.JMPF else 0) for w in asm.assemble(FAR_NO_DELAY).words]
+    assert sum(1 for w in words if w >> 12 == isa.JMPF and (w >> 8) & 15 >= 8) == 3
+    h = await run(dut, words, 8 * tick_every, tick_every=tick_every)
+    got = [rises(h, pin) for pin in range(4)]
+    want = [[(n + 1) * tick_every - 1] for n in (0, 2, 4, 6)]
+    assert got == want, f"pins rose at clocks {got}, not {want}: a JMPF has no delay"
+
+
+@cocotb.test()
+async def far_jump_has_no_delay(dut):
+    """Bits 11:9 of a JMPF are its condition. Read as a delay they would be 8
+    to 15 ticks in this listing; the word after each JMPF executes at the
+    very next tick, taken or not."""
+    await far_no_delay(dut, 1, 0)
+
+
+@cocotb.test()
+async def far_jump_has_no_delay_at_a_slow_tick(dut):
+    """The same with one tick in three clocks."""
+    await far_no_delay(dut, 3, 0)
+
+
+@cocotb.test()
+async def far_jump_ignores_bit_8(dut):
+    """Bit 8 of a JMPF is not read: with it set in every JMPF the pins rise
+    at the same clocks."""
+    await far_no_delay(dut, 1, 1)
+
+
+@cocotb.test()
+async def far_jump_counts_x_down_only_when_taken(dut):
+    """A loop closed by JMPF X-- from page 2 back to page 0 runs X + 1 times,
+    and X is 0, not 255, after the jump that was not taken."""
+    parts = {0: "SET X, 3\nSETP PIN 0, 1\nSETP PIN 0, 0\nJMPF 80",
+             80: "JMPF X--, 1\nJMPF !X, 200",
+             82: "SETP PIN 15, 1",
+             200: "SETP PIN 1, 1\nJMPF 201"}
+    h = await run(dut, memory(parts), 30)
+    assert len(rises(h, 0)) == 4 and h.pins.out == 0b10, f"pin 0 rose at {rises(h, 0)}, outputs {h.pins.out:#06x}"
+
+
+@cocotb.test()
+async def jmp_stays_in_its_page_in_all_eight(dut):
+    """The same JMP word, target 2, at word 4 of every page goes to word 2
+    of its own page. The mark of page p rises at clock 2 + 3p."""
+    jmp2 = isa.encode(isa.JMP, 0, 2)
+    parts = {0: "JMPF 4"}
+    for page in range(8):
+        base = page * isa.PAGE
+        nxt = f"JMPF {base + isa.PAGE + 4}" if page < 7 else f"JMPF {base + 3}"
+        parts[base + 2] = f"SETP PIN {mark(page)}, 1\n{nxt}\n.word {jmp2}"
+    mem = memory({a: s for a, s in parts.items() if a})
+    mem[0] = asm.assemble(parts[0]).words[0]
+    h = await run(dut, mem, 26)
+    got = [rises(h, mark(page)) for page in range(8)]
+    assert got == [[2 + 3 * p] for p in range(8)], f"pins rose at clocks {got}"
+
+
+@cocotb.test()
+async def pc_runs_through_all_256_words(dut):
+    """LAST = 255 and one word a clock: word w executes at clock w, word 0
+    follows word 255. Marks at both ends of several pages."""
+    marks = {0: 0, 63: 1, 64: 2, 127: 3, 128: 4, 191: 5, 192: 6, 255: 7}
+    mem = [NOP] * isa.DEPTH
+    for addr, pin in marks.items():
+        mem[addr] = asm.assemble(f"SETP PIN {mark(pin)}, 1").words[0]
+    mem[1] = asm.assemble("SETP PIN 0, 0").words[0]
+    h = await run(dut, mem, 258, cfg={"START": isa.start_value(0, 255)})
+    got = {pin: rises(h, mark(pin)) for pin in range(8)}
+    assert got == {0: [0, 256], **{pin: [addr] for addr, pin in marks.items() if pin}}, f"pins rose at {got}"
+    assert h.fetches[:258] == [(c + 1) % 256 for c in range(258)]
+
+
+LAST_LOOP = """
+    SETP PIN 0, 1
+    SETP PIN 0, 0
+    NOP
+    NOP
+    SETP PIN 1, 1
+    SETP PIN 1, 0
+    NOP
+    SETP PIN 15, 1       ; word 7: after the last word, never executed
+"""
+
+
+@cocotb.test()
+async def word_0_follows_the_last_word(dut):
+    """LAST = 6: the seven words run round and round, and word 7 behind
+    them never executes. Pin 0 rises every seven clocks."""
+    h = await run(dut, LAST_LOOP, 30, cfg={"START": isa.start_value(0, 6)})
+    assert rises(h, 0) == [0, 7, 14, 21, 28] and rises(h, 1) == [4, 11, 18, 25], (rises(h, 0), rises(h, 1))
+    assert not bit(h.pins.out, 15)
+    assert h.fetches[:8] == [1, 2, 3, 4, 5, 6, 0, 1]
+
+
+@cocotb.test()
+async def last_is_read_in_the_clock_of_the_instruction(dut):
+    """The last port changes while the program runs, as a host's write to
+    START changes it. From clock 9 on it is 4, and the instruction at word 4
+    that executes in clock 11 is followed by word 0. From clock 13 on it is
+    1 while pc is 1: word 0 follows in that same clock."""
+    h = await run(dut, LAST_LOOP, 16, cfg={"START": isa.start_value(0, 6)}, lasts={9: 4, 13: 1})
+    #        clock  0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15
+    #        word   0  1  2  3  4  5  6  0  1  2  3  4  0  1  0  1
+    assert h.fetches == [1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 4, 0, 1, 0, 1, 0], h.fetches
+    assert not bit(h.pins.out, 15)
+
+
+@cocotb.test()
+async def a_taken_jump_at_the_last_word_goes_to_its_target(dut):
+    """LAST = 4, and word 4 is JMP X--, 2 with X = 2: twice to word 2, then,
+    not taken, on to word 0 and not to word 5. Then the same with a JMPF at
+    the last word whose target is in page 3."""
+    src = """
+    SET X, 2
+    SETP PIN 0, 1
+    SETP PIN 0, 0
+    NOP
+    JMP X--, 2
+    SETP PIN 15, 1
+"""
+    h = await run(dut, src, 12, cfg={"START": isa.start_value(0, 4)})
+    #  clock 0 1 2 3 4 5 6 7 8 9 10 11
+    #  word  0 1 2 3 4 2 3 4 2 3  4  0
+    assert h.fetches == [1, 2, 3, 4, 2, 3, 4, 2, 3, 4, 0, 1], h.fetches
+    assert not bit(h.pins.out, 15)
+
+
+@cocotb.test()
+async def a_taken_far_jump_at_the_last_word_goes_to_its_target(dut):
+    mem = memory({0: "SET X, 1\nNOP\nJMPF X--, 100\nSETP PIN 15, 1", 100: "SETP PIN 1, 1\nJMPF 1"})
+    h = await run(dut, mem, 9, cfg={"START": isa.start_value(0, 2)})
+    #  clock 0 1 2   3   4 5 6 7 8
+    #  word  0 1 2 100 101 1 2 0 1
+    assert h.fetches == [1, 2, 100, 101, 1, 2, 0, 1, 2], h.fetches
+    assert h.pins.out == 0b10
+
+
+@cocotb.test()
+async def pc_above_the_last_word_runs_on_to_word_255(dut):
+    """LAST = 5 and START = 250: PC above LAST is no error. Words 250 to 255,
+    then word 0, and from there the six words 0 to 5 round and round."""
+    mem = [NOP] * isa.DEPTH
+    mem[5] = asm.assemble("SETP PIN 0, 1").words[0]
+    mem[0] = asm.assemble("SETP PIN 0, 0").words[0]
+    mem[6] = mem[249] = asm.assemble("SETP PIN 15, 1").words[0]
+    h = await run(dut, mem, 20, cfg={"START": isa.start_value(250, 5)})
+    assert h.fetches[0] == 250, "the clr clock fetches START"
+    assert h.fetches[1:] == [251, 252, 253, 254, 255, 0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5, 0, 1, 2], h.fetches
+    assert not bit(h.pins.out, 15)
+
+
+@cocotb.test()
+async def the_last_word_with_a_delay_and_a_stall(dut):
+    """LAST = 2. Word 2 is a PULL with a delay of 2 ticks: it stalls on the
+    empty FIFO and the fetch address stays at 2; it completes in the clock
+    after the byte is there, the address goes to 0 in that clock, and word 0
+    executes when the delay is over."""
+    src = """
+    SETP PIN 0, 1
+    SETP PIN 0, 0
+    PULL [2]
+    SETP PIN 15, 1
+"""
+    h = Harness(dut, asm.assemble(src).words, cfg={"START": isa.start_value(0, 2)})
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    await h.reset()
+    for _ in range(6):                    # clocks 0 to 5: words 0, 1, then PULL stalls from clock 2 on
+        await h.step()
+    assert h.fetches == [1, 2, 2, 2, 2, 2] and val(dut.stalled) == 1, h.fetches
+    h.tx.append(0x5A)
+    h.m.tx.append(0x5A)
+    for _ in range(5):                    # clock 6: PULL completes. 7, 8: its delay. 9: word 0. 10: word 1
+        await h.step()
+    assert h.fetches[6:] == [0, 0, 0, 1, 2], h.fetches
+    assert rises(h, 0) == [0, 9] and not bit(h.pins.out, 15)
+
+
+FETCH_PROGRAM = """
+    SETP PIN 0, 1 [2]
+    WAIT PIN 3, 1
+    SET X, 1
+l:  JMP X--, l [1]
+    PULL
+    JMPF 40
+"""
+
+
+@cocotb.test()
+async def fetch_is_where_pc_will_be(dut):
+    """One tick in two clocks; the fetch address of every clock, counted by
+    hand. It moves in the clock an instruction completes, to the next word or
+    to the target of a taken jump, and stays through a delay, a stall and
+    the clocks between ticks."""
+    mem = memory({0: FETCH_PROGRAM, 40: "SETP PIN 1, 1\nJMPF 41"})
+    h = Harness(dut, mem, tick_every=2, inputs=lambda cycle: 0x0008 if cycle >= 12 else 0)
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    await h.reset()
+    for _ in range(26):
+        await h.step()
+    h.tx.append(1)
+    h.m.tx.append(1)
+    for _ in range(8):
+        await h.step()
+    want = [
+        0, 1,       # clock 1, the first tick: SETP completes, pc will be 1
+        1, 1, 1, 1,                 # ticks at 3 and 5 are its delay
+        1, 1, 1, 1, 1, 1,           # WAIT stalls at ticks 7, 9, 11: the input is low
+        1, 2,       # 13: the input is high since clock 12, WAIT completes
+        2, 3,       # 15: SET
+        3, 3,       # 17: JMP X-- taken, to word 3 itself
+        3, 3,       # 19: its delay
+        3, 4,       # 21: JMP X-- not taken, X is 0
+        4, 4,       # 23: its delay
+        4, 4,       # 25: PULL stalls on the empty FIFO
+        4, 5,       # 27: the byte is there, PULL completes
+        5, 40,      # 29: JMPF taken
+        40, 41,     # 31: SETP
+        41, 41,     # 33: JMPF to itself
+    ]
+    assert h.fetches == want, f"fetch by clock: {h.fetches}"
+
+
+@cocotb.test()
+async def a_clr_fetches_start_whatever_the_instruction_does(dut):
+    """clr in the clock a taken far jump would have executed, in the clock a
+    stalled PULL waits, and in a clock between ticks: the fetch address is
+    start_pc each time, pc follows, and no strobe is given (the harness)."""
+    mem = memory({0: "JMPF 50", 50: "JMPF 90", 90: "PULL\nJMPF 90", 200: "SETP PIN 2, 1\nJMPF 90"})
+    h = Harness(dut, mem, tick_every=2)
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    await h.reset()
+    for _ in range(3):                    # ticks at clocks 1, 3: JMPF at word 0 has executed, pc is 50
+        await h.step()
+    assert h.fetches == [0, 50, 50]
+    dut.start_pc.value = 200
+    h.m.start = 200
+    await h.step(clr=True)                # clock 3, a tick: the JMPF at word 50 would execute
+    assert h.fetches[-1] == 200 and val(dut.pc) == 200
+    for _ in range(4):                    # the divider starts again: ticks at clocks 5 and 7
+        await h.step()
+    assert h.fetches[-4:] == [200, 201, 201, 90] and h.pins.out == 0b100, h.fetches
+    for _ in range(4):
+        await h.step()
+    assert val(dut.stalled) == 1 and val(dut.pc) == 90
+    dut.start_pc.value = 0
+    h.m.start = 0
+    await h.step(clr=True)                # while the PULL is stalled
+    assert h.fetches[-1] == 0 and val(dut.pc) == 0 and val(dut.stalled) == 0
+    await h.step()                        # the clock after a clr has no tick
+    await h.step(clr=True)                # and a clr in a clock with a tick again
+    await h.step(clr=True)
+    assert h.fetches[-3:] == [0, 0, 0]
+    for _ in range(2):
+        await h.step()
+    assert val(dut.pc) == 50
+
+
+@cocotb.test()
+async def nothing_is_unknown_while_the_engine_is_stopped_on_an_unknown_word(dut):
+    """Reset with unknown memory: the macro has no reset and its output is
+    x until a written word has been read. With sixteen x on instr, in reset
+    and after it, with no tick: fetch, pc, stalled and every strobe are
+    known, fetch is 0 in reset even with clr and tick high, start_pc in a
+    clr clock and pc in every other clock. Then the word arrives, the
+    engine gets its first tick, and executes it."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    unknown = LogicArray("X" * 16)
+    for name, v in (("tick", 1), ("clr", 1), ("start_pc", 77), ("last", 63), ("out_right", 0), ("in_right", 0),
+                    ("jmppin", 0), ("poly", 0), ("in_pins", 0), ("tx_empty", 1), ("tx_rdata", 0), ("rx_full", 0),
+                    ("rst_n", 0)):
+        getattr(dut, name).value = v
+    dut.instr.value = unknown
+
+    async def clock(what, fetch):
+        await FallingEdge(dut.clk)
+        await Timer(1, "ns")
+        assert val(dut.fetch) == fetch, f"{what}: fetch {val(dut.fetch)}, not {fetch}"
+        strobes = [val(getattr(dut, s)) for s in ("out_we", "oe_we", "tx_pop", "rx_push", "rx_drop")]
+        assert not any(strobes), f"{what}: strobes {strobes}"
+        await RisingEdge(dut.clk)
+        await Timer(1, "ns")
+        assert val(dut.pc) == fetch and val(dut.stalled) == 0 and val(dut.crc) == 0, what
+
+    for _ in range(3):
+        await clock("in reset, clr and tick high", 0)
+    await FallingEdge(dut.clk)
+    dut.tick.value = 0
+    dut.clr.value = 0
+    await clock("in reset", 0)
+    dut.rst_n.value = 1
+    for _ in range(3):
+        await clock("stopped after reset", 0)
+    dut.clr.value = 1
+    await clock("clr while stopped", 77)
+    dut.clr.value = 0
+    for _ in range(3):
+        await clock("stopped after clr", 77)
+    dut.instr.value = asm.assemble("SETP PIN 5, 1").words[0]      # the memory has read word 77
+    await FallingEdge(dut.clk)
+    dut.tick.value = 1
+    await Timer(1, "ns")
+    assert val(dut.fetch) == 78 and val(dut.out_we) == 1 << 5 and val(dut.out_wdata) & (1 << 5)
+    await RisingEdge(dut.clk)
+    await Timer(1, "ns")
+    assert val(dut.pc) == 78
+    dut.tick.value = 0
+
+
+# ---- CRC of 32 bits (docs/isa-v1.md, "CRC of 32 bits"). The published
+# values are the "check" entries of the CRC catalogue (reveng) for the
+# message "123456789"; zlib works the Ethernet one out again.
+
+import zlib  # noqa: E402
+
+PUSH_CRC32 = """
+    MOV ISR, CRCL
+    PUSH
+    MOV ISR, CRCH
+    PUSH
+    CRC SWAP
+    MOV ISR, CRCL
+    PUSH
+    MOV ISR, CRCH
+    PUSH
+done: JMP done
+"""
+
+CRC32_OF_BYTES = CRC_OF_BYTES.replace(PUSH_CRC, PUSH_CRC32)
+
+
+def pushed(h):
+    return int.from_bytes(bytes(h.rx), "little")
+
+
+def halves(poly):
+    return {"POLY": poly & 0xFFFF, "POLYH": poly >> 16}
+
+
+@cocotb.test()
+async def crc32_lsb_first_is_ethernets(dut):
+    """CRC-32/ISO-HDLC, the one of Ethernet and zlib: polynomial 0x04C11DB7,
+    start all ones, least significant bit first, result inverted. Its check
+    value is 0xCBF43926, so the register holds the inverse, 0x340BC6D9. The
+    four bytes come out through CRCL, CRCH, CRC SWAP, CRCL, CRCH."""
+    assert zlib.crc32(MESSAGE) == 0xCBF43926 and isa.crc_poly(0x04C11DB7, 32) == 0xEDB88320
+    h = await run(dut, CRC32_OF_BYTES.format(load="ONES"), 270, tx=MESSAGE,
+                  cfg={**halves(0xEDB88320), "SHIFT": isa.SHIFT_OUT_RIGHT})
+    assert pushed(h) == 0xCBF43926 ^ 0xFFFFFFFF, f"{pushed(h):#010x}"
+
+
+@cocotb.test()
+async def crc32_msb_first(dut):
+    """CRC-32/MPEG-2: the same polynomial, start all ones, most significant
+    bit first, nothing inverted: 0x0376E6E7. The register holds it with its
+    32 bits in reverse order."""
+    h = await run(dut, CRC32_OF_BYTES.format(load="ONES"), 270, tx=MESSAGE,
+                  cfg={**halves(0xEDB88320), "SHIFT": 0})
+    assert pushed(h) == rev(0x0376E6E7, 32), f"{pushed(h):#010x}"
+
+
+@cocotb.test()
+async def crc32c_lsb_first(dut):
+    """CRC-32/ISCSI (Castagnoli): polynomial 0x1EDC6F41, start all ones,
+    least significant bit first, result inverted: 0xE3069283."""
+    poly = isa.crc_poly(0x1EDC6F41, 32)
+    assert poly == 0x82F63B78
+    h = await run(dut, CRC32_OF_BYTES.format(load="ONES"), 270, tx=MESSAGE,
+                  cfg={**halves(poly), "SHIFT": isa.SHIFT_OUT_RIGHT})
+    assert pushed(h) == 0xE3069283 ^ 0xFFFFFFFF, f"{pushed(h):#010x}"
+
+
+async def crc_can_fd(dut, width, poly, check):
+    h = await run(dut, CRC32_OF_BYTES.format(load="ZEROS"), 270, tx=MESSAGE,
+                  cfg={**halves(isa.crc_poly(poly, width)), "SHIFT": 0})
+    assert pushed(h) == rev(check, width), f"{pushed(h):#010x}, not {rev(check, width):#010x}"
+
+
+@cocotb.test()
+async def crc17_of_can_fd(dut):
+    """CRC-17/CAN-FD: polynomial 0x1685B, start 0, most significant bit
+    first: 0x04F03. The first width that needs POLYH."""
+    await crc_can_fd(dut, 17, 0x1685B, 0x04F03)
+
+
+@cocotb.test()
+async def crc21_of_can_fd(dut):
+    """CRC-21/CAN-FD: polynomial 0x102899, start 0, most significant bit
+    first: 0x0ED841."""
+    await crc_can_fd(dut, 21, 0x102899, 0x0ED841)
+
+
+@cocotb.test()
+async def crc24_of_lte(dut):
+    """CRC-24/LTE-A: polynomial 0x864CFB, start 0, most significant bit
+    first: 0xCDE703."""
+    await crc_can_fd(dut, 24, 0x864CFB, 0xCDE703)
+
+
+@cocotb.test()
+async def crc32_check_of_a_received_frame(dut):
+    """The receiver's side of Ethernet's check: the message and after it the
+    four bytes of its check sequence, least significant byte first, all
+    through the register, leave 0xDEBB20E3 whatever the message was."""
+    fcs = zlib.crc32(MESSAGE).to_bytes(4, "little")
+    src = CRC32_OF_BYTES.format(load="ONES").replace("SET Y, 8", "SET Y, 12")
+    h = await run(dut, src, 380, tx=MESSAGE + fcs, cfg={**halves(0xEDB88320), "SHIFT": isa.SHIFT_OUT_RIGHT})
+    assert pushed(h) == 0xDEBB20E3, f"{pushed(h):#010x}"
+
+
+@cocotb.test()
+async def crc_ones_fills_the_width_up_to_32(dut):
+    """ONES stops at the top bit of the 32-bit polynomial: 17, 21, 24, 31
+    and 32 ones, 16 when only the lower half is set, none for 0. poly
+    changes between the loads, as a host's writes would change it. The
+    register is read by its name after every load."""
+    polys = [1 << 16, 1 << 20 | 0x8000, 1 << 23 | 1, 1 << 30, 1 << 31, 0xFFFFFFFF, 0x8000, 0x00010000, 0]
+    words = asm.assemble("CRC ONES\nCRC ZEROS\n" * len(polys)).words
+    h = Harness(dut, words, cfg=halves(polys[0]), polys={2 * k: p for k, p in enumerate(polys) if k})
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    await h.reset()
+    for p in polys:
+        await h.step()
+        want = (1 << p.bit_length()) - 1
+        assert val(dut.crc) == want, f"ONES with poly {p:#010x}: crc {val(dut.crc):#010x}, not {want:#010x}"
+        await h.step()
+        assert val(dut.crc) == 0
+
+
+@cocotb.test()
+async def crc_swap_changes_the_halves(dut):
+    """A step, so that the halves differ, then SWAP: the halves change
+    places and nothing else, a second SWAP puts them back, and bit 0 and the
+    spare bits 6 to 2 of the word are not read when bit 1 is set. A step
+    after a SWAP works on the swapped register. Each value is worked out
+    here, not by the model."""
+    poly = 0xEDB88320
+    plan, crc = [(0x9081, 0xFFFFFFFF)], 0xFFFFFFFF          # CRC ONES
+    for word in (0x9003, 0x9003, 0x9003, 0x9082, 0x9082, 0x9083, 0x9003, 0x9086, 0x90FE, 0x90FF, 0x9003, 0x9082):
+        if word & 0x80:
+            crc = (crc >> 16) | (crc & 0xFFFF) << 16
+        else:                                               # CRC SHIFT: one place, a 0 into bit 31, no xor
+            crc >>= 1
+        plan.append((word, crc))
+    assert len({c for _, c in plan}) >= 8
+    h = Harness(dut, [w for w, _ in plan], cfg=halves(poly))
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    await h.reset()
+    for w, want in plan:
+        await h.step()
+        assert val(dut.crc) == want, f"after word {w:#06x}: crc {val(dut.crc):#010x}, not {want:#010x}"
+
+
+@cocotb.test()
+async def crc_step_of_32_bits_by_hand(dut):
+    """Six steps on the 32-bit register with the bit from the pin, each
+    value worked out here: one place to the right, a 0 into bit 31, and the
+    polynomial xored in when the bit out of bit 0 differs from the pin."""
+    poly, crc, levels, want = 0xEDB88320, 0xFFFFFFFF, [0, 1, 1, 0, 1, 0], []
+    for level in levels:
+        f = (crc ^ level) & 1
+        crc = (crc >> 1) ^ (poly if f else 0)
+        want.append(crc)
+    assert want[0] == 0x7FFFFFFF ^ poly and len(set(want)) == 6
+    h = Harness(dut, asm.assemble("CRC ONES\n" + "CRC PIN\n" * 6).words, cfg={**halves(poly), "JMPPIN": 9},
+                inputs=lambda cycle: levels[cycle - 1] << 9 if 1 <= cycle <= 6 else 0)
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    await h.reset()
+    await h.step()
+    for k, value in enumerate(want):
+        await h.step()
+        assert val(dut.crc) == value, f"step {k}: crc {val(dut.crc):#010x}, not {value:#010x}"
+
+
+@cocotb.test()
+async def clr_and_reset_clear_all_32_bits_of_the_crc(dut):
+    """ONES with Ethernet's polynomial sets all 32 bits. A clr clears every
+    one of them, also in the clock of a CRC instruction, and so does a
+    reset. The register is read by its name."""
+    h = Harness(dut, asm.assemble("CRC ONES\nl: CRC SHIFT\nJMP l").words, cfg=halves(0xEDB88320))
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    await h.reset()
+    await h.step()
+    assert val(dut.crc) == 0xFFFFFFFF, f"crc {val(dut.crc):#010x} after ONES"
+    await h.step(clr=True)                # in the clock CRC SHIFT would have executed
+    assert val(dut.crc) == 0, f"crc {val(dut.crc):#010x} after a clr: all 32 bits are cleared"
+    await h.step()
+    assert val(dut.crc) == 0xFFFFFFFF
+    await h.reset()
+    assert val(dut.crc) == 0, f"crc {val(dut.crc):#010x} after a reset: all 32 bits are cleared"

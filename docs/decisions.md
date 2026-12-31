@@ -3132,3 +3132,278 @@
   the brief says, so Vivado times nothing at the pins, and its figures are for
   this FPGA and not for the ASIC. Hold is met by 0.024 ns in Vivado's model and
   no more. Only the board can confirm L16. The FPGA's pull-ups are weak.
+
+## 12-29-2026 (program memory in four macros, far jump, 32-bit CRC)
+
+- **The freeze is opened a second time, for the program memory.** Each engine
+  gets one of IHP's memory macros, RM_IHPSG13_1P_256x16_c2_bm_bist, in place of
+  64 words in flip-flops. With it come a far jump and a CRC of 32 bits. It
+  closes again when this branch is merged. Main keeps the chip of the tag
+  chip-v1 until then.
+- **Why.** The four flip-flop memories take about 486,000 um2, two fifths of
+  the core, for 64 words each. One macro is 28,127 um2 and holds 256. The
+  competition page says that SRAM can be more area-efficient for instruction
+  memory and allows IHP's macros. Programs that did not fit can now be
+  written: a CAN or USB sender with its CRC inside needs about 70 words.
+- **Nothing moves in time.** The macro reads at a clock edge, a clock later
+  than flip-flops read. So the engine gives the address one clock ahead, as a
+  new output, fetch: the value pc has after the coming edge. Every instruction
+  executes in the clock it did before, and a host and a program written for 64
+  words work unchanged. The full text is in four new sections at the end of
+  docs/isa-v1.md.
+- **256 words, eight pages.** PC, START and PTR are 8 bits. JMP stays in its
+  page of 32 words. JMPF, opcode 10, reaches every word. It has the eight
+  conditions of JMP and no delay, because the condition takes the delay's bits.
+- **The last word.** The upper byte of START is LAST: word 0 follows word LAST.
+  A 0 there means 63, so a host of today gets today's wrap. Five shipped
+  programs fill 64 words and run on into word 0, and they must not change.
+- **CRC of 32 bits.** The register and the polynomial are 32 bits wide. The
+  upper half of the polynomial is POLYH, register 0 of a second bank of config
+  registers behind host command 6. A write to POLY clears it, so a host that
+  knows only POLY still gets a CRC of 16 bits or less. CRC SWAP changes the two
+  halves, for reading the upper one. The Ethernet check sequence is the test.
+- **Room is left for what may follow.** Opcodes 11 and 12, registers 1 and 2 of
+  the second bank and one argument bit of the CRC step stay free for a
+  full-speed USB line unit and CAN FD, which are still trials.
+- **The ID byte is 0x6D,** where it was 0x4D, so that a host can tell this chip
+  and its Arty build from the one before.
+- **What a trial showed, on Claude's design and not on mine.** A layout of a
+  stand-in with these three changes: 34.7 % fill where main has 64.1, 5.80 ns of
+  slack at the slow corner at 20 ns, precheck 10 of 10, no routing violation,
+  LVS clean. My RTL has to show its own figures in the hardening run.
+- **Four checks of the flow are switched off,** each with its reason beside it
+  in src/config.json. Three have one cause: the macro's view blocks strips of
+  Metal4 that are empty in its layout, and the power stripes cross them on
+  purpose. One of the four is the power report that the competition page tells
+  entrants with macros to read. verification/layout makes that check on the
+  finished layout after every hardening run, and counts in addition that every
+  supply pin of every macro lies under a wire of its net.
+- **The risk.** No chip has carried this macro yet. Tiny Tapeout says so in its
+  example, whose settings and four files this branch uses. If the macros fail,
+  no engine runs. A second piece follows for that: a way to read the memories
+  back, and 64 flip-flop words that engine 0 can fall back on.
+- **Tests before the RTL.** Spec, model, assembler and tests are on the branch
+  first. On main's RTL all 54 engine tests fail and so do the new chip tests
+  that need more than 64 words. All 61 shipped programs assemble to the same
+  words as before.
+- **The random chip test has a new fixed seed,** 23 in place of 12, new minimum
+  counts and a default run of 199,000 clocks where it had 149,000: one engine
+  in four gets all 256 words, and loading them takes time. The gate-level
+  job's run of it grows by a third.
+- **Still not checked.** Everything about my own RTL: it is not written as this
+  entry goes in. The proofs are for the flip-flop memory and fail on this
+  branch until they are redone. No simulation here shows a macro that fails.
+
+## 12-30-2026 (reading the memory back, engine 0 without its macro)
+
+- **Two additions against a macro that does not work,** on the branch of the
+  memory change, before it is merged. No chip has carried this macro yet, and
+  without them a chip whose macros fail runs nothing and cannot say so. I said
+  yes to both on 12-28 and chose the size of the copy on 12-29.
+- **Read-back.** Host command 5, PEEK, reads a stopped engine's macro at PTR
+  into one 16-bit register for the chip, and PTR steps as for a PROG. Every
+  frame with command 5 returns that register in place of status and rx_head,
+  so N words take N + 1 frames. A PEEK to a running engine reads nothing. A
+  host can now compare what it loaded with what the macro holds.
+- **Fallback.** Engine 0 keeps its words 0 to 31, the first page, a second
+  time in flip-flops, written by the same PROG frames. With FALLBACK set, bit
+  0 of register 7 of engine 0's second config bank, it executes that copy at
+  PC bits 4:0 and uses nothing of its macro. The bit is taken only while
+  engine 0 is stopped. PEEK reads the macro in fallback too. The assembler
+  has no word for it: it is the host's decision after a read-back.
+- **Why 32 words and not 64.** Claude's layout trial laid out both. A copy of
+  64 words left no room to route the 8 KB frame memory that may come later;
+  with 32 words it routed. 55 of the 61 programs fit in 32 words. The six
+  that do not are can_tx, usb_tx, i2c_target, swd, dali_query and eth_tx.
+- **What it buys, and what not.** One engine with one page if its macro gives
+  wrong words. Not the other three engines, not a program above 32 words,
+  and not a macro that fails electrically: no simulation here shows that.
+- **What it costs, on Claude's trial design and not on mine.** Fill is 39.4 %
+  where the memory change alone had 34.7. Slack at the slow corner is 3.56 ns
+  at 20 ns where it was 5.80, and 0.23 ns at 16.67 ns where it was 2.47: the
+  choice of one word in 32 is now the longest path. My own layout of the
+  memory change alone, on 12-29, has 34.4 %, 5.60 ns and 2.27 ns.
+- **The ID byte stays 0x6D.** One chip change, one new byte.
+- **Tests before the RTL.** 75 tests of the model, 14 chip tests that use the
+  pins alone, and a build of the chip with dead memories in the macros'
+  place: random words in one test, x in another. On the RTL of the memory
+  change alone 11 of the 14 fail, 2 of the 3 tests with dead memories, and
+  the random chip test and the Arty bench each at a PEEK frame.
+- **Checks that changed.** The promise test for reserved host commands no
+  longer sends command 5 and sends the still ignored registers of the second
+  bank instead. The random chip test has PEEK and FALLBACK in its traffic,
+  a new fixed seed, 9 in place of 23, because the new frames shift every
+  draw, and new minimum counts. The Arty bench sends five PEEK frames and its
+  simulated bridge answers them.
+- **Still not checked.** My RTL of this part: it is not written as this entry
+  goes in. The dead memories are tested on the RTL only, not at gate level.
+  The proofs know neither the memory change nor these two additions yet.
+
+## 12-30-2026 (the tests from the spec alone, on the chip with 256 words)
+
+- **The 81 tests of 12-28 are the tests of the chip before this one.** Each
+  checks the ID byte, so here all 81 fail as they stand. With only the ID
+  changed, 73 pass: none of those that hold pins, clock edges, FIFOs, links or
+  the host port had to change, which is what "Nothing moves in time" promises.
+- **Of the 8 that fail, 7 hold a sentence that this change rewrote:** PTR wraps
+  at 256, bits 15:8 of START are LAST, opcode 10 is JMPF, a CRC load with bit 1
+  set is SWAP, and their second model had the old memory.
+- **The eighth was right.** docs/info.md still printed `4D 10 00` and
+  `4D 1C 00` as the replies of its example, and spoke of a 6-bit program
+  counter, a 16-bit CRC and a delay field in every instruction. The page is
+  corrected.
+- **Three more passed although their sentence had changed** (host commands 5 to
+  7, jumps and pages, START). Claude rewrote these 10 and wrote 6 new tests:
+  the last word, the far jump, a word loaded where PC stands, PROG frames to
+  a running engine, a CRC of 32 bits against its published values. They have
+  30 more rows in docs/promises.md.
+- **All 87 passed on the RTL of this branch's first push (9f5ae62), the
+  rewritten and new ones at their first run.** They were written from
+  docs/isa-v1.md and tried on the second model first. Claude did not open
+  src/, mockingbird/ or the other tests of this branch for them.
+- **Not what the tests of 12-28 were.** By now the session had read the RTL of
+  the chip before, so this is the reading of someone who knows the
+  predecessor's RTL. The files as frozen stay in the history of main as the
+  tests of chip-v1. tests/test_spec_only_frozen.py holds the new hashes.
+- **Read-back and the fallback got tests before their RTL existed.** From
+  the two sections of docs/isa-v1.md alone Claude wrote
+  test/test_spec_only_readback.py, 12 tests for 22 new rows (Q and Z), put
+  both into the second model, and froze the files with their sha256. No
+  chip had run them: they passed on the second model, and noticed each of
+  50 places in which that model was then broken, one at a time. Claude had
+  not opened the stand-in chip, the tests or the brief that came with that
+  change; it had seen short notes with the design in outline. The 87 tests
+  send no whole frame of host command 5 and never write FALLBACK.
+- **Two sentences of those sections are unclear,** and the tests take a
+  reading: what a write to FALLBACK leaves alone in a stopped engine, and
+  "a word loaded where PC stands" above the first page (docs/promises.md,
+  readings 16 and 17).
+- **Still not checked.** What the entry of 12-28 lists, and three sentences
+  of the two sections that no pin can show.
+
+## 12-30-2026 (layout: buffers in long wires, for the pins of the memory macros)
+
+- **One setting added to src/config.json:** DESIGN_REPAIR_MAX_WIRE_LENGTH
+  200. The flow's design repair after placement then puts a buffer into
+  every wire longer than 200 um. The default is 0, which adds none.
+- **Why.** My hardening run of the memory change on 12-29 passed, with
+  warnings at the slow corner: 18 pins over their slew limit, 8 of them
+  inputs of the memory macros (0.72 to 0.80 ns against 0.595), and 6
+  outputs of the macros with more load than their timing table goes to (up
+  to 0.107 pF against 0.064). Beyond the table the macro's delay is a
+  guess of the tool, so the timing report is worth less there.
+- **Where the number comes from.** Claude laid out a scratch chip of its
+  own with read-back and the fallback, one layout for each setting it
+  tried. With this one no slew and no load warning was left at any of the
+  three corners, where the same chip without it had 8 and 12. Fill went
+  from 38.98 % to 40.29 %. Slack at the slow corner was 5.22 ns at 20 ns
+  and 1.89 ns at 16.67 ns, where it was 5.18 and 1.85 without. Hold was
+  met with 0.61 ns, LVS was clean, and Tiny Tapeout's precheck passed 10
+  of 10. A design repair after routing and wider repair margins changed
+  nothing and are not in.
+- **The same line on the memory change as I pushed it** (9f5ae62: the RTL
+  and the settings of 12-29, plus the line), again a layout by Claude: no
+  slew and no load warning at any corner, where my run on GitHub had 18
+  and 6. Fill 35.48 %, where it was 34.4. Slack at the slow corner 6.13 ns
+  at 20 ns and 2.80 ns at 16.67 ns, where my run had 5.60 and 2.27; two
+  layouts of one chip differ by about 0.25 ns, so that is no gain to count
+  on. Hold met with 0.62 ns, routing and LVS clean, no antenna violation.
+- **Not checked.** A layout of the RTL of this branch as it is now, with
+  read-back and the fallback, and the setting: the hardening run of the
+  push is the first. The three counts and the
+  macros' pins are read in its final timing report.
+
+## 12-30-2026 (the proofs on the chip with memory macros)
+
+- **The proofs are redone on my RTL of the memory change** (977b68f, with
+  read-back and the fallback): the four formal proofs, the proof that the
+  model and the RTL are the same machine, and the proof of the netlist. The
+  formal job was red on this branch because they still described the chip
+  with flip-flop memory. Claude changed nothing in src/. The entry after
+  this one was written before them and lists them as owed.
+- **Each proof had to say what a macro is,** because src/ only declares it.
+  The chip proof leaves its output free, any 16 bits in every clock, and
+  states what the chip does at its pins: a macro is written only by a PROG
+  frame to a stopped engine, at PTR; in every other clock it reads at the PC
+  of the next clock, or at PTR for a PEEK; it is never written while its
+  engine runs. The model proof takes IHP's simulation model, proves that it
+  is a memory of 256 words with one port, and follows a program word from
+  the frame to the instruction. The netlist proof takes the macros out of
+  both sides and proves that each of their pins gets the same value.
+- **Two statements for the additions of 12-30, proven for every content of
+  the chip.** A PEEK to a running engine changes nothing: no register and
+  no input of an engine, a FIFO or a macro differs from a clock without a
+  command. With FALLBACK set, what engine 0's macro puts out reaches the
+  read-back register after a PEEK of engine 0 and nothing else. From
+  there it reaches the reply of a PEEK frame and MISO, and no more: two
+  further statements say so, the second added after the review.
+- **The engine and host port proofs follow the spec as it is now:** a PC of
+  8 bits, the last word, the far jump, a CRC of 32 bits, the address the
+  engine gives its memory, and the reply of a PEEK frame.
+- **No fault in the RTL.** The proofs also confirm one sentence of the
+  spec that is easy to miss: a PROG frame whose command comes in a reset
+  clock still writes its word ("Program memory is not reset"). The chip
+  before did the same.
+- **Are the proofs awake.** Broken designs: 87 of 87 engines, 63 of 63
+  chips and 25 of 25 host ports are caught, and the 4 edits that change
+  nothing pass. The model proof notices 126 of 126 faults planted in the
+  model and all 167 in the RTL. The engine proof passes with the second
+  proof engine too.
+- **Two holes in the model proof, both closed.** The program that changes
+  one register at a time, in every kind of clock, found them: no part said
+  that the host port is given the read-back register, and none could have
+  seen a CLR write engine 0's copy. Now 1,173 such changes are noticed and
+  70 are listed as harmless, each with its reason.
+- **The netlist proof passes on a scratch netlist,** which Claude's layout
+  session made of 977b68f with the same flow: 2,459 flip-flops. All 68
+  faults planted in that netlist are noticed, 16 of them at the macros'
+  pins. Its first run failed, and not for a difference: eight flip-flops
+  of LAST have another name in the netlist, and the proof paired six of
+  them with the wrong registers. It now tries random contents until one
+  register is left.
+- **Checks that changed.** Statements of the engine, chip and host port
+  proofs, their lists of broken designs, the parts and fault lists of the
+  model proof, and how the netlist proof pairs flip-flops. All for the
+  chip as docs/isa-v1.md describes it on this branch. And one job: the
+  scope check compared every pull request with main, so on a pull request
+  of Claude's into this branch it reported my own RTL commits. It now
+  compares with the branch the pull request goes into. Nothing changes
+  for a pull request into main.
+- **On GitHub, after the push of the proofs.** The netlist job proved the
+  netlist of my hardening run of 977b68f, which Claude's session cannot
+  fetch: the same 2,459 flip-flops and the same gate counts as the scratch
+  netlist. The changed proof passed again on the netlist of 576908e, which
+  has no macro. The formal job passed, and all 146 suites.
+- **Still not checked.** That a macro on the chip does what IHP's model
+  says. The wrong edits on this RTL.
+
+## 12-30-2026 (the memory change after its second push: layout, what is owed)
+
+- **The hardening run of the second push passed** (977b68f: read-back, the
+  fallback and the buffer setting). Slow corner 61.64 MHz, which is 3.78 ns
+  of slack at 20 ns and 0.44 ns at 16.67 ns. Typical corner 99.44 MHz. No
+  setup and no hold violation. Fill 40.8 % of the core, 2,459 flip-flops,
+  the four macros 112,508 um2. Routing, LVS and the antenna check are
+  clean, and Tiny Tapeout's precheck passed.
+- **The buffer setting did on my RTL what the trial said.** No pin over its
+  slew limit and no output over its load limit at any corner, where the run
+  of part 1 had 18 and 6.
+- **60 MHz closes by 0.44 ns, and I do not count on it.** Two layouts of
+  one chip differ by about 0.25 ns. 50 MHz stays the clock (12-07) and has
+  3.78 ns. The changes that follow are read against this run.
+- **Tests on the pushed commit:** 146 suites, 3,573 tests passed, none
+  failed. Among them the 14 chip tests and the 3 dead-macro tests of this
+  part, and the 12 that Claude wrote from the spec alone before the RTL
+  existed. Gate level, the same 150 chip tests on the netlist of this
+  layout: 138 passed, none failed, 12 skipped (11 need sigrok, which that
+  job does not have, and one test of host timing).
+- **The power grid on this layout:** the repository's check, run on this
+  layout, finds the grid connected and every supply pin of the four macros
+  under a wire of its own net, and no LVS error.
+- **Main came in once more,** with pull request 52 (the I2C target after a
+  STOP, the Qi reader). It touches no file of the chip.
+- **Owed, and red until then.** The proofs do not know the memory change:
+  the formal job fails on this branch, and the proof that the netlist
+  equals the RTL cannot take the macro yet. The wrong edits are not run
+  again on this RTL. docs/host-driver.md and docs/arty-brief.md still
+  describe the chip before the change.

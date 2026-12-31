@@ -23,10 +23,11 @@ receiver, an SPI master and an I2C master with clock stretching.
   in every frame.
 - **Engines.** Four, all alike, which run at the same time. Each executes one
   16-bit instruction per tick. A tick is the clock divided by a 16-bit CLKDIV.
-  State: a 6-bit program counter, two 8-bit scratch registers X and Y, an
-  output shift register OSR, an input shift register ISR and a 16-bit CRC
+  State: an 8-bit program counter, two 8-bit scratch registers X and Y, an
+  output shift register OSR, an input shift register ISR and a 32-bit CRC
   register.
-- **Program memory.** 64 words of 16 bits for each engine, written by the host.
+- **Program memory.** 256 words of 16 bits for each engine, written by the
+  host.
 - **FIFOs.** Sixteen bytes each way between the host and each engine.
 - **Links.** An engine's transmit FIFO can be fed from the receive FIFO of any
   engine, so programs on two engines work on one stream without the host.
@@ -36,13 +37,14 @@ receiver, an SPI master and an I2C master with clock stretching.
   in the same clock, the higher-numbered engine wins. Open-drain signalling, as
   I2C needs, is level 0 with the direction bit toggled.
 
-**Instructions.** Every instruction is `op[4] delay[4] arg[8]`. The delay
-field adds 0 to 15 idle ticks after the instruction, which is how a program
-sets bit times without spending extra words.
+**Instructions.** Every instruction but the far jump is `op[4] delay[4]
+arg[8]`. The delay field adds 0 to 15 idle ticks after the instruction, which
+is how a program sets bit times without spending extra words.
 
 | Instruction | What it does |
 |---|---|
-| `JMP cond, label` | Jump always, on X or Y zero, on X or Y nonzero with decrement, on X != Y, or on an input pin |
+| `JMP cond, label` | Jump always, on X or Y zero, on X or Y nonzero with decrement, on X != Y, or on an input pin, to a word of the same page of 32 |
+| `JMPF cond, label` | The same jump to any word of the memory, with no delay field |
 | `WAIT PIN p, level` | Stall until an input pin has that level |
 | `IN PIN p, n` | Shift n pins into ISR |
 | `OUT PIN/DIR p, n` | Shift n bits of OSR onto pin levels or pin directions |
@@ -51,7 +53,7 @@ sets bit times without spending extra words.
 | `MOV dst, src` | Copy between X, Y, ISR and OSR, optionally inverted or bit-reversed; a byte of the CRC register can be the source |
 | `SET X/Y, n` | Load a constant |
 | `SETP PIN/DIR p, v` | Set one pin level or direction |
-| `CRC src` | Take one bit into the CRC register: the next bit to send, the last bit received or an input pin. `CRC ZEROS` and `CRC ONES` load it. The polynomial, of up to 16 bits, is a config register |
+| `CRC src` | Take one bit into the CRC register: the next bit to send, the last bit received or an input pin. `CRC ZEROS` and `CRC ONES` load it, `CRC SWAP` exchanges its halves. The polynomial, of up to 32 bits, is in two config registers |
 
 Only three things stall the engine: a WAIT whose pin is not there yet, a
 PULL with nothing to send, and a PUSH with the RX FIFO full. Everything else
@@ -71,9 +73,9 @@ time the project is selected: program memory is not kept while the project
 is deselected, and reset does not clear it.
 
 Each frame is 24 bits: `cmd[3] engine[2] reg[3] data[16]`. The reply is the
-ID byte `0x4D`, a status byte and the byte at the head of the RX FIFO.
+ID byte `0x6D`, a status byte and the byte at the head of the RX FIFO.
 
-**Check the link.** Send `000000`. The reply is `4D 10 00`: the ID, a status
+**Check the link.** Send `000000`. The reply is `6D 10 00`: the ID, a status
 of "TX FIFO empty", and no received data.
 
 **Send a UART byte.** These frames load `programs/uart_tx.s`, queue the byte
@@ -90,7 +92,7 @@ baud.
 | `600055` | push the byte `0x55` |
 | `410001` | run |
 
-A later `000000` frame replies `4D 1C 00`: running, waiting for the next
+A later `000000` frame replies `6D 1C 00`: running, waiting for the next
 byte, TX FIFO empty. Push more bytes at any time. A push is accepted when
 the status byte in its own reply has bit 1 (TX full) clear.
 

@@ -1,0 +1,52 @@
+name: layout
+
+# Does the power grid of a hardening run reach the memory macros? See verification/layout/README.md.
+# src/config.json switches OpenROAD's own power report off, because it fails on the macros'
+# views; this does that check on the finished layout. It runs by itself after each run of
+# gds.yaml that ends well. It is not a job of gds.yaml, so that it cannot turn a hardening run
+# red. By hand, for any run that is less than 90 days old: Actions, layout, Run workflow.
+on:
+  workflow_run:
+    workflows: [gds]
+    types: [completed]
+  pull_request:
+    paths:
+      - 'verification/layout/**'
+      - '.github/workflows/layout.yaml'
+  workflow_dispatch:
+    inputs:
+      run:
+        description: 'The run of gds.yaml, the last number in its address (empty: the newest that ended well)'
+        required: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  layout:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+
+      - name: Check the power grid of the layout
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id || inputs.run }}
+        run: |
+          runs=repos/$GITHUB_REPOSITORY/actions
+          RUN=${RUN:-$(gh api "$runs/workflows/gds.yaml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')}
+          python3 verification/layout/power.py --run "$RUN" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Planted faults, when this folder changed
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs=repos/$GITHUB_REPOSITORY/actions
+          RUN=$(gh api "$runs/workflows/gds.yaml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')
+          python3 verification/layout/faults.py --run "$RUN"

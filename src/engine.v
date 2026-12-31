@@ -3,12 +3,14 @@ module engine (
     input  wire        rst_n,
     input  wire        tick,        // one-clock pulse per engine tick (divider, mine)
     input  wire        clr,         // one-clock pulse: restart (host CTRL.CLR)
-    input  wire [5:0]  start_pc,    // loaded into pc by clr
+    input  wire [7:0]  start_pc,    // loaded into pc by clr
+    input wire  [7:0]  last,        // last program address before sequential wrap
     input  wire        out_right,   // SHIFT bit 0
     input  wire        in_right,    // SHIFT bit 1
     input  wire [3:0]  jmppin,      // JMPPIN
-    output reg [5:0]   pc,          // fetch address; instr = mem[pc] arrives same cycle
-    input  wire [15:0] instr,
+    output reg  [7:0]  pc,          // address of the current instruction
+    output wire [7:0]  fetch,       // address to read at upcoming clock edge
+    input  wire [15:0] instr,       // word at pc: SRAM output or engine 0's fallback copy
     input  wire [15:0] in_pins,     // synchronized input space
     output wire [15:0] out_we,      // per-pin write strobes, only during an executing tick
     output wire [15:0] out_wdata,
@@ -21,13 +23,13 @@ module engine (
     output wire        rx_push,     // pulse: FIFO stores rx_wdata at this edge
     output wire [7:0]  rx_wdata,
     output wire        rx_drop,     // pulse: non-blocking PUSH hit a full FIFO
-    input wire  [15:0] poly,        // CRC polynomial
+    input wire  [31:0] poly,        // CRC polynomial
     output reg         stalled      // status bit 3
 );
     // ---- state (docs/isa-v0.md "Engine state", with the version 1 changes
     //      in docs/isa-v1.md)
     reg [7:0] x, y, isr, osr;
-    reg [15:0] crc;
+    reg [31:0] crc;
     reg [3:0] delay;
 
     // ---- decode (docs/isa-v0.md, "Instruction format")
@@ -35,14 +37,15 @@ module engine (
     wire [3:0] dly = instr[11:8];
     wire [7:0] arg = instr[7:0];
     
-    // ---- opcodes (docs/isa-v0.md, instruction table, and docs/isa-v1.md, "CRC register"; same numbers as isa.py)
+    // ---- opcodes (docs/isa-v0.md, instruction table, and docs/isa-v1.md, "CRC register" and "Far jump"; same numbers as isa.py)
     localparam [3:0] JMP = 4'd0, WAIT = 4'd1, IN = 4'd2, OUT = 4'd3, PUSH = 4'd4,
-                     PULL = 4'd5, MOV = 4'd6, SET = 4'd7, SETP = 4'd8, OP_CRC = 4'd9;
+                     PULL = 4'd5, MOV = 4'd6, SET = 4'd7, SETP = 4'd8, OP_CRC = 4'd9,
+                     JMPF = 4'd10;
     
     // ---- argument fields . Bit 7 means something different per opcode, 
     //      so it gets one name per meaning, they are all the same wire.
-    //      CRC reads arg[7], arg[1:0] and arg[0] directly, at crc_data and crc_next.
-    wire [2:0] cond    = arg[7:5];     // JMP
+    //      CRC reads arg[7], arg[1:0], arg[1] and arg[0] directly, at crc_data and crc_next.
+    wire [2:0] cond = (op == JMPF) ? instr[11:9] : arg[7:5]; // JMP, JMPF 
     wire [4:0] target  = arg[4:0];     // JMP
     wire       pol     = arg[7];       // WAIT: level to wait for
     wire       blk     = arg[7];       // PUSH, PULL: 1 = blocking
@@ -63,7 +66,7 @@ module engine (
     wire stall = (op == WAIT && in_pins[pidx] != pol)
               || (op == PULL && blk && tx_empty)
               || (op == PUSH && blk && rx_full);
-    wire exec  = tick && (delay == 4'd0);   // this tick decodes mem[pc]
+    wire exec  = tick && (delay == 4'd0);   // this tick decodes instr
     wire fire  = exec && !stall && !clr;    // ...and applies it at this edge
 
     
@@ -107,16 +110,21 @@ module engine (
                   : crc[0];
 
     // ---- CRC step: shift right, XOR with poly when the data bit differs from crc[0].
-    wire [15:0] crc_step = (crc >> 1) ^ ((crc[0] != crc_data) ? poly : 16'd0);
+    wire [31:0] crc_step = (crc >> 1) ^ ((crc[0] != crc_data) ? poly : 32'd0);
 
     // ---- CRC ONES: propagate the highest set bit of poly down to bit 0.
-    wire [15:0] mask1 = poly | (poly >> 1);
-    wire [15:0] mask2 = mask1 | (mask1 >> 2);
-    wire [15:0] mask4 = mask2 | (mask2 >> 4);
-    wire [15:0] mask8 = mask4 | (mask4 >> 8);
+    wire [31:0] mask1 = poly | (poly >> 1);
+    wire [31:0] mask2 = mask1 | (mask1 >> 2);
+    wire [31:0] mask4 = mask2 | (mask2 >> 4);
+    wire [31:0] mask8 = mask4 | (mask4 >> 8);
+    wire [31:0] mask16 = mask8 | (mask8 >> 16);
 
-    // ---- CRC: bit 7 selects initialization, otherwise perform one CRC step.
-    wire [15:0] crc_next = arg[7] ? (arg[0] ? mask8 : 16'd0) : crc_step;
+    // ---- CRC: bit 7 selects a load (ZEROS, ONES or SWAP), otherwise one CRC step.
+    // For loads, bit 1 selects SWAP, else bit 0 selects ONES or ZERO.
+    wire [31:0] crc_next = !arg[7] ? crc_step 
+                        : arg[1] ? {crc[15:0], crc[31:16]}
+                        : arg[0] ? mask16 
+                        : 32'd0;
 
     // ---- MOV: pick the source, then apply the op
     wire [7:0] msrc = (src == 3'd0) ? x
@@ -129,7 +137,7 @@ module engine (
     wire [7:0]  mrev = {msrc[0], msrc[1], msrc[2], msrc[3], msrc[4], msrc[5], msrc[6], msrc[7]};
     wire [7:0]  mval = (mop == 2'd1) ? ~msrc : (mop == 2'd2) ? mrev : msrc;
 
-    // ---- JMP: the condition table, then the next pc for every instruction
+    // ---- JMP and JMPF: the condition table, then the next pc for every instruction.
     wire        jpin  = in_pins[jmppin];
     wire        taken = (cond == 3'd0) ? 1'b1
                       : (cond == 3'd1) ? (x == 8'd0)
@@ -138,19 +146,24 @@ module engine (
                       : (cond == 3'd4) ? (y != 8'd0)      // Y--
                       : (cond == 3'd5) ? (x != y)
                       : (cond == 3'd6) ? jpin : !jpin;
-    // JMP preserves the current 32-word page; sequential PC wraps at 64.
-    wire [5:0]  pc_next = (op == JMP && taken) ? {pc[5], target} : pc + 6'd1;
-
+    // Taken jumps override LAST; JMP stays within its current page.
+    wire [7:0]  pc_next = (op == JMP && taken)  ? {pc[7:5], target} 
+                        : (op == JMPF && taken) ? arg
+                        : (pc == last)          ? 8'd0 
+                        : pc + 8'd1;
+                        
+    // Fetch the instruction at the address PC will hold after this edge.
+    assign fetch = !rst_n ? 8'd0 : clr ? start_pc : fire ? pc_next : pc;
     
     // ---- the one clocked block. Priority: reset, then clr, then a tick.
     always @(posedge clk) begin
         if (!rst_n) begin
-            pc      <= 6'd0;
+            pc      <= 8'd0;
             x       <= 8'd0;
             y       <= 8'd0;
             isr     <= 8'd0;
             osr     <= 8'd0;
-            crc     <= 16'd0;
+            crc     <= 32'd0;
             delay   <= 4'd0;
             stalled <= 1'b0;
         end else if (clr) begin
@@ -159,7 +172,7 @@ module engine (
             y       <= 8'd0;
             isr     <= 8'd0;
             osr     <= 8'd0;
-            crc     <= 16'd0;
+            crc     <= 32'd0;
             delay   <= 4'd0;
             stalled <= 1'b0;
         end else if (tick) begin
@@ -170,10 +183,10 @@ module engine (
             else begin
                 stalled <= 1'b0;
                 pc      <= pc_next;
-                delay   <= dly;
+                delay   <= (op == JMPF) ? 4'd0 : dly;
                 case (op)
-                    JMP:  if (taken && cond == 3'd2)      x <= x - 8'd1;
-                          else if (taken && cond == 3'd4) y <= y - 8'd1;
+                    JMP, JMPF: if (taken && cond == 3'd2)      x <= x - 8'd1;
+                               else if (taken && cond == 3'd4) y <= y - 8'd1;
                     IN:   isr <= isr_in;
                     OUT:  osr <= osr_out;
                     PUSH: isr <= 8'd0;          // pushed or dropped, ISR clears either way

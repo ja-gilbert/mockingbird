@@ -88,7 +88,7 @@ SETTLE_S = 0.00012          # and its wait afterwards: the bridge answers from 1
 CLOCK_IMPL = os.environ.get("ARTY_CLOCK_IMPL", "gpi")
 RECOVER_MS = 2              # added to every timeout: the break that a test starts with after one that failed
 STATUS0, STATUS1 = (isa.host_frame(isa.CMD_STATUS, eng, 0, 0) for eng in (0, 1))
-IDLE = (isa.HOST_ID, isa.ST_TX_EMPTY, 0)        # what an engine answers after a reset: 4D 10 00
+IDLE = (isa.HOST_ID, isa.ST_TX_EMPTY, 0)        # what an engine answers after a reset: ID 10 00
 
 # The board at rest: every input that a test drives, and the bench's own drivers off. A test that failed may have left
 # any of them elsewhere, so each test starts with them.
@@ -944,9 +944,9 @@ async def g2_the_id_comes_back_through_the_bridge(b):
     await b.start()
     got = await b.frames([STATUS0])
     if got != [IDLE]:
-        fail(4, "sent 00 00 00 (STATUS, engine 0) after a reset. The chip answers 4D 10 00, and the PC received "
-             "%s. %s" % (hx(got[0]), b.watch.frame_text(0)))
-    await b.run(Host(b.button_link).reset)      # the driver's own start: all four engines answer 4D 10 00
+        fail(4, "sent 00 00 00 (STATUS, engine 0) after a reset. The chip answers %s, and the PC received "
+             "%s. %s" % (hx(IDLE), hx(got[0]), b.watch.frame_text(0)))
+    await b.run(Host(b.button_link).reset)      # the driver's own start: all four engines answer ID 10 00
 
 
 def every_kind():
@@ -963,8 +963,11 @@ def every_kind():
             add("STATUS", isa.CMD_STATUS, eng)
 
     status()
-    for cmd, eng in ((5, 0), (6, 1), (7, 2), (5, 3), (6, 3), (7, 0)):
-        add("reserved command %d" % cmd, cmd, eng, 5, 0xA55A)
+    # What the chip with memory macros leaves reserved: command 7, and register 5 of the second bank, which
+    # command 6 writes. Command 5 reads the memory back (isa.CMD_PEEK): it comes further down, where words are
+    # loaded.
+    for cmd, eng in ((7, 1), (6, 1), (7, 2), (7, 3), (6, 3), (7, 0)):
+        add("reserved: command %d, register 5" % cmd, cmd, eng, 5, 0xA55A)
     add("PUSH", isa.CMD_PUSH, 0, 0, 0xA5)
     for byte in (0x3C, 0xC3):
         add("PUSH", isa.CMD_PUSH, 2, 0, byte)
@@ -990,7 +993,15 @@ def every_kind():
     add("STATUS", isa.CMD_STATUS, 3)
     add("PROG to a running engine", isa.CMD_PROG, 3, 0, 0xFFFF)
     add("STATUS", isa.CMD_STATUS, 3)
+    add("PEEK to a running engine", isa.CMD_PEEK, 3)        # reads nothing: the reply is the register, still 0
     add("CFG CTRL = 0", isa.CMD_CFG, 3, isa.CFG["CTRL"], 0)
+    add("STATUS", isa.CMD_STATUS, 3)
+    # The memory read back through the bridge: each PEEK's reply is the word the PEEK before it read, in the
+    # place of the status and the head. The last one reads one word more, which is loaded too.
+    assert len(prog.words) >= 4, "test_arty's own list: the read-back below wants four loaded words"
+    add("CFG PTR = 0", isa.CMD_CFG, 3, isa.CFG["PTR"], 0)
+    for i in range(4):
+        add("PEEK that reads word %d" % i, isa.CMD_PEEK, 3, 5, 0xA55A)
     add("STATUS", isa.CMD_STATUS, 3)
     add("CFG CTRL = CLR", isa.CMD_CFG, 3, isa.CFG["CTRL"], isa.CTRL_CLR)
     add("CFG CTRL = CLR", isa.CMD_CFG, 1, isa.CFG["CTRL"], isa.CTRL_CLR)
@@ -1030,8 +1041,9 @@ async def g2_one_frame_of_every_kind_gets_the_reply_the_model_gives(b):
     words = [w for w, _ in kinds]
     want = model_answers(tuple(words))
     ones = zeros = 0
-    for _, status, _ in want:                               # the list's own check: status bit 7 is always 0
-        ones, zeros = ones | status, zeros | ~status
+    for word, (_, status, _) in zip(words, want):           # the list's own check: status bit 7 is always 0
+        if word >> 21 != isa.CMD_PEEK:                      # (a PEEK's reply has a memory word in that place)
+            ones, zeros = ones | status, zeros | ~status
     assert ones & zeros & 0x7F == 0x7F, ("test_arty's own list of frames, not the wrapper: a status bit is never 1 "
                                          "or never 0 in the model's replies (ever 1: 0x%02X)" % ones)
     got = await b.frames(words)
@@ -1110,7 +1122,7 @@ async def g2_nothing_is_sent_that_is_not_a_reply(b):
     got = await pc.recv(3)
     if tuple(got) != IDLE:
         fail(4, "a command is three bytes, however long the PC waits between them. Sent 00 00, 3,000 clocks "
-             "later 00: the chip answers 4D 10 00, and the PC received %s." % hx(got))
+             "later 00: the chip answers %s, and the PC received %s." % (hx(IDLE), hx(got)))
     pc.edges.clear()
     await Timer(wait, "ns")
     quiet("After the reply to one command")
@@ -1206,7 +1218,7 @@ async def g4_one_command_from_a_pc_2_percent_slow(b):
 
 def waiting():
     """The commands that start a program which waits for a byte that never comes: RUNNING, bit 2 of the status byte,
-    is set from there on (4D 1C 00) until something resets the chip (4D 10 00)."""
+    is set from there on (ID 1C 00) until something resets the chip (ID 10 00)."""
     return loading(asm.assemble("PULL\n")) + [RUN0]
 
 
@@ -1625,7 +1637,7 @@ async def g7_sw3_up_the_host_is_on_pmod_jb_and_the_serial_line_changes_nothing(b
                "sent none")
 
     await b.switch(3)
-    await b.run(host.reset, req="3 and 9")              # host_rst_n, and all four engines answer 4D 10 00
+    await b.run(host.reset, req="3 and 9")              # host_rst_n, and all four engines answer ID 10 00
     since = now()
     line_low = cocotb.start_soon(pc.brk(LONG_BREAK_S))
     try:
@@ -1650,7 +1662,7 @@ async def g7_sw3_up_the_host_is_on_pmod_jb_and_the_serial_line_changes_nothing(b
     got = await b.frames([STATUS0], req=9)
     if got != [IDLE]:
         fail(9, "with sw[3] down again the bridge is the host. Sent 00 00 00 (STATUS, engine 0): the chip answers "
-             "4D 10 00, and the PC received %s." % hx(got[0]))
+             "%s, and the PC received %s." % (hx(IDLE), hx(got[0])))
 
 
 # ---- group 8: one session as a user will run it

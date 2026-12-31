@@ -159,6 +159,8 @@ class BridgePort:
             st = reply[1] = e.status()
             reply[2] = e.rx[0] if st & isa.ST_RX_VALID else 0   # the documents give no head for an empty FIFO
             ok = not st & isa.ST_TX_FULL if cmd == isa.CMD_PUSH else bool(st & isa.ST_RX_VALID)
+            if cmd == isa.CMD_PEEK:                             # the read-back register in place of both bytes,
+                reply[1:] = self.chip.peeked >> 8, self.chip.peeked & 0xFF      # as it is before this frame's read
 
         def apply():
             e = self.chip.engines[eng]
@@ -166,6 +168,10 @@ class BridgePort:
                 e.host_prog(data)
             elif cmd == isa.CMD_CFG:
                 e.host_cfg(reg, data)
+            elif cmd == isa.CMD_CFG2:
+                e.host_cfg2(reg, data)
+            elif cmd == isa.CMD_PEEK:
+                self.chip.peek(eng)
             elif cmd == isa.CMD_PUSH and ok:
                 e.push(data)
             elif cmd == isa.CMD_PUSH:

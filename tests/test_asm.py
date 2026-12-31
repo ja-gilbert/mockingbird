@@ -63,9 +63,10 @@ def test_errors(src):
 
 def test_jmp_in_the_second_page_and_a_full_memory():
     """A JMP in the second page to a label in that page holds the label's low
-    five bits, and a program of exactly isa.DEPTH words assembles."""
-    p = asm.assemble("NOP\n" * 40 + "here: NOP\n" + "NOP\n" * (isa.DEPTH - 42) + "JMP here\n")
-    assert len(p.words) == isa.DEPTH == 64 and p.labels == {"here": 40}
+    five bits, and a program of exactly 64 words assembles with no LAST line:
+    64 words were the whole memory until 2026-12-29."""
+    p = asm.assemble("NOP\n" * 40 + "here: NOP\n" + "NOP\n" * (64 - 42) + "JMP here\n")
+    assert len(p.words) == 64 and p.labels == {"here": 40} and p.cfg == {}
     assert p.words[63] == isa.encode(isa.JMP, 0, 40 & 31), f"word 63 is {p.words[63]:#06x}"
 
 
@@ -127,7 +128,7 @@ def test_right_forms_assemble_to_their_word(src, word):
 
 # Largest value of each config register: docs/isa-v0.md "Config registers",
 # with CTRL, START, PTR, LINK and POLY as docs/isa-v1.md has them.
-CFG_MAX = {"CLKDIV": 0xFFFF, "CTRL": 7, "START": 63, "SHIFT": 3, "JMPPIN": 15, "PTR": 63, "LINK": 7,
+CFG_MAX = {"CLKDIV": 0xFFFF, "CTRL": 7, "START": 255, "SHIFT": 3, "JMPPIN": 15, "PTR": 255, "LINK": 7,
            "POLY": 0xFFFF}
 
 
@@ -167,10 +168,10 @@ NOT_A_NUMBER = ": a number is decimal digits, or 0x and hex digits"
     (".cfg SHIFT 9", "line 1: SHIFT 9 is not in 0..3"),
     (".cfg POLY 0x10000", "line 1: POLY 65536 is not in 0..65535"),
     # CRC takes one operand, a load or a source
-    ("CRC", "line 1: CRC takes ZEROS|ONES|OSR|ISR|PIN|SHIFT"),
-    ("NOP\nCRC OSR, ISR", "line 2: CRC takes ZEROS|ONES|OSR|ISR|PIN|SHIFT"),
-    ("CRC X", "line 1: bad CRC operand 'X': ZEROS|ONES|OSR|ISR|PIN|SHIFT"),
-    ("CRC 1", "line 1: bad CRC operand '1': ZEROS|ONES|OSR|ISR|PIN|SHIFT"),
+    ("CRC", "line 1: CRC takes ZEROS|ONES|SWAP|OSR|ISR|PIN|SHIFT"),
+    ("NOP\nCRC OSR, ISR", "line 2: CRC takes ZEROS|ONES|SWAP|OSR|ISR|PIN|SHIFT"),
+    ("CRC X", "line 1: bad CRC operand 'X': ZEROS|ONES|SWAP|OSR|ISR|PIN|SHIFT"),
+    ("CRC 1", "line 1: bad CRC operand '1': ZEROS|ONES|SWAP|OSR|ISR|PIN|SHIFT"),
     # the CRC register is written by CRC alone
     ("MOV CRCL, X", "line 1: CRCL and CRCH are sources only"),
     ("MOV CRCH, ~CRCL", "line 1: CRCL and CRCH are sources only"),
