@@ -24,21 +24,27 @@ For a change in programs/, first write down from the protocol's published
 specification what the pins should do: levels, bit order, edges, time limits.
 Then compare the program and its header with that. The specification to name is
 the protocol's, or docs/isa-v1.md where an instruction does something else than
-the program needs.
-Not a fault: a limit that the program's header states.
+the program needs. A program for no published protocol, such as pwm.s, has its
+header as the specification.
+Not a fault: a limit that the header or docs/flexibility-probe.md states, unless
+the pull request adds it for a case that worked before.
 
-### A changed test still catches what it caught
+### A test catches a wrong program and wrong RTL
 
-For a change to an existing file in tests/, test/, mockingbird/, verification/
-or .github/, report a check that is gone, looser or skipped, and an expected
-value taken from the program's output where the specification gives another. The
-failing input here is a wrong program or wrong RTL that now passes.
+For a new or changed file in tests/, test/, mockingbird/, verification/ or
+.github/, report a check that is gone, looser or skipped, a new check that a
+wrong program or wrong RTL would pass, and an expected value taken from the
+program's output where the specification gives another. The failing input here
+is the wrong program or RTL that passes.
 Not a fault: a change whose reason, on the line "Changes a check:" of its commit
-message, holds up, or a test that says it pins what a program does today.
+message, holds up, or a test that already said on main that it pins what a
+program does today.
 
-### The RTL does what the ISA documents say, clock for clock
+### The ISA documents hold, and the RTL does what they say
 
-For a change in src/, compare it with docs/isa-v1.md and docs/isa-v0.md, and
-give the case as a list of core clocks.
+For a change in docs/isa-v0.md or docs/isa-v1.md, report a promise that got
+looser and a sentence that now contradicts another; quoting both is enough. For
+a change in src/, compare it with these documents as they are on main and as the
+pull request leaves them, and give the case as a list of core clocks.
 Not a fault: what follows only when the host breaks a rule of those documents,
-or what they call undefined.
+what they call undefined, or a new behaviour that docs/decisions.md decides.
