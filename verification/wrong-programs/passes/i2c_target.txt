@@ -1,0 +1,63 @@
+# Wrong versions of programs/i2c_target.s that no test catches: what is wrong | why it may pass
+word 0, JMP PIN, st2: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 1, SETP DIR SCL, 1: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 2, SETP DIR SDA, 1: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 3, PUSH: changes places with word 4 | PUSH does not use OSR
+word 3, PUSH: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 4, MOV OSR, NULL: changes places with word 5 | SCL is let go a tick sooner, after the wait for the host; SDA has been low since before it
+word 4, MOV OSR, NULL: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 5, SETP DIR SCL, 0: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 6, WAIT PIN SCL, 1: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 7, WAIT PIN SCL, 0: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 8, SETP DIR SDA, 0: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 9, JMP byte: changes places with word 10 | the word that was not used runs first: a tick more
+word 9, JMP byte: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 11, SET Y, 3: changes places with word 12 | neither uses what the other sets
+word 11, SET Y, 3: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 12, MOV OSR, ~NULL: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 13, JMP X!=Y, last: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 14, WAIT PIN SCL, 0: changes places with word 15 | nothing writes ISR while the program waits
+word 14, WAIT PIN SCL, 0: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 15, MOV ISR, NULL: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 16, WAIT PIN SCL, 1: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 17, IN PIN SDA, 2: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 18, MOV X, ISR: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 19, MOV ISR, NULL: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 20, IN PIN SDA, 2: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 21, MOV Y, ISR: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 22, JMP X!=Y, moved: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 23, JMP poll: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 24, JMP PIN, cond: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 25, MOV ISR, X: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 26, SET X, 6: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 27, WAIT PIN SCL, 1: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 28, IN PIN SDA, 1: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 29, WAIT PIN SCL, 0: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 30, JMP X--, bit: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 31, MOV X, OSR: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 32, JMP !X, tail: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 35, JMP X!=Y, nw: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 36, JMP tail: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 38, JMP X!=Y, idle: one tick less | measured, SDA still moves no sooner than 360 ns after SCL falls
+word 38, JMP X!=Y, idle: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 39, SETP DIR SDA, 1: changes places with word 40 | the ACK comes a tick later; measured, still within 480 ns
+word 39, SETP DIR SDA, 1: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 40, PUSH NOBLOCK: changes places with word 41 | the host sees the address byte when SCL rises and not just before
+word 40, PUSH NOBLOCK: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 41, WAIT PIN SCL, 1: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 42, WAIT PIN SCL, 0: one tick less | measured, SDA is valid 460 ns after SCL falls and moves no sooner than 360, as the header says
+word 43, SETP DIR SCL, 1: changes places with word 44 | SDA is let go a tick before SCL is held, both while the controller holds SCL low; measured, no sooner than 360 ns after SCL falls
+word 46, MOV OSR, ~OSR: changes places with word 47 | neither uses what the other sets
+word 49, WAIT PIN SCL, 0: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 51, NOP: one tick more | measured, SDA is set 620 ns before the target lets SCL go, and the header says at least 600
+word 52, SETP DIR SCL, 0: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 53, WAIT PIN SCL, 1: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 54, JMP X--, rbit: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 55, IN PIN SDA, 1: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 56, MOV X, ISR: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 57, JMP !X, rbyte: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 58, OUT PIN SDA, 2: changes places with word 59 | both write zeros, one tick apart
+word 59, OUT DIR SDA, 2: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 60, WAIT PIN SDA, 1: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 62, JMP !PIN, idle: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header
+word 63, MOV OSR, ~NULL: one tick more | a tick is 20 ns, on a way that has room for it at 400 kHz; a test holds the three times of the header

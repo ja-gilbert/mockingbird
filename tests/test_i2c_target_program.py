@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+from bench import Run
 from mockingbird import asm, i2c, isa, model
 from test_i2c_read import bus_times
 from test_probe import I2C_MARGIN_NS, I2C_RISE_NS
@@ -359,6 +360,105 @@ def test_clr_in_the_middle_of_traffic(seed):
     assert b.decoded()[-1] == [(W, True), (0x5A, True), (0xC3, True)]
 
 
+def writes(text, *transfers, pulses=0, half=65, void=False):
+    """The program hears these transfers, each a START, bytes and a STOP, from
+    a controller that lets SDA go in the ninth clock. Before the second START
+    SCL pulses that often, and with void a START and a STOP with SCL high all
+    the time come before those pulses. half: clocks SCL is low and high. The
+    other six pads are driven high, as another engine may have them. -> the
+    Run"""
+    sda, scl = [], []
+
+    def put(data, clock):
+        sda.extend([data] * half)
+        scl.extend([clock] * half)
+
+    for k, transfer in enumerate(transfers):
+        if void and k == 1:
+            put(1, 1)
+            put(0, 1)
+            put(1, 1)
+        for _ in range(pulses if k == 1 else 0):
+            put(1, 0)
+            put(1, 1)
+        put(1, 1)
+        put(0, 1)
+        for bit in [bit for byte in transfer for bit in [byte >> n & 1 for n in range(7, -1, -1)] + [1]]:
+            put(bit, 0)
+            put(bit, 1)
+        put(0, 0)
+        put(0, 1)
+        put(1, 1)
+    r = Run(text, pop=True, idle=dict.fromkeys(range(8, 16), 1))
+    r.chip.pins.oe |= 0xFC
+    r.chip.pins.out |= 0xFC00
+    return r.clock(levels={8: sda, 9: scl}).clock(2000)
+
+
+@pytest.mark.parametrize("half", [65, 250])
+@pytest.mark.parametrize("pulses", [0, 1, 2, 9])
+def test_clock_pulses_between_a_stop_and_a_start(pulses, half):
+    """After a STOP that ends a transfer to it, the target waits for the
+    next START, whatever SCL does until then. A recorded controller gives one
+    pulse there
+    (tests/recordings/ad5258_read_once_bug_stop.sr), and with nine UM10204,
+    3.1.16, has a controller free a bus that a device holds."""
+    r = writes(SOURCE, [W, 0x11], [W, 0x22], pulses=pulses, half=half)
+    assert r.rx == [W, 0x11, W, 0x22] and not r.chip.pins.oe & 3
+
+
+def test_the_other_pads_are_left_alone():
+    """The six pads beside SDA and SCL keep their level and direction, and a 1
+    on the pad after SCL is not taken for a level of the bus."""
+    r = writes(SOURCE, [W, 0x11], [W, 0x22])
+    assert r.rx == [W, 0x11, W, 0x22] and r.chip.pins.oe == 0xFC and r.chip.pins.out >> 8 == 0xFC
+
+
+def test_the_times_in_the_header():
+    """SDA moves 360 to 480 ns after SCL falls. Where the target holds SCL low,
+    it sets SDA 600 ns or more before it lets go."""
+    transfers = ["S", W, 0xA5, 0x00, "S", R, "ack", "ack", "nack", "P"]
+    edges = [e for frame in (model.Host.FRAME, 5000) for e in Bench(transfers, [0x96, 0x69, 0x7F], frame=frame).target_edges()]
+    moved = [after * CLOCK_NS for _, _, after, _, held in edges if not held]
+    ahead = [before * CLOCK_NS for _, _, _, before, held in edges if held]
+    assert min(moved) >= 360 and max(moved) <= 480 and min(ahead) >= 600
+
+
+def test_known_limit_address_1_answers_the_stop_of_a_write_to_it():
+    """The way from a STOP to the wait for the next START leads through the
+    address check, with SCL and SDA in ISR, both high: 3, which is what a
+    controller sends to read from address 0x01. The target takes that way from
+    a STOP that it sees in its byte loop, which is one that ends a write to
+    it. So a target set to 0x01 pulls SDA low after such a write and gives its
+    host a byte too many. UM10204, table 4, reserves the address, and no I2C
+    device may answer it. None of the other 127 addresses does this. And after
+    a transfer to another device the target at 0x01 is idle like any other:
+    it sees no STOP and pulls nothing."""
+    runs = {addr: writes(at_address(SOURCE, addr), [addr << 1]) for addr in range(128)}
+    assert [addr for addr, r in runs.items() if r.chip.pins.oe & 3] == [0x01]
+    assert [addr for addr, r in runs.items() if r.rx != [addr << 1]] == [0x01] and runs[0x01].rx == [0x02, 0x03]
+    for other in ([0xA0, 0x10], [0xA1], [0x84, 0x11], [0x00]):
+        r = writes(at_address(SOURCE, 0x01), other, other)
+        assert r.rx == [] and not r.chip.pins.oe & 3, other
+
+
+@pytest.mark.parametrize("pulses", range(12))
+def test_known_limit_a_stop_right_after_a_start_is_not_seen(pulses):
+    """The third limit the header states, measured. After a write to the
+    target a controller sends a START and a STOP with SCL high all the time,
+    which UM10204, 3.1.10, note 5, calls a void message and an illegal
+    format. The target is waiting for SCL to fall and does not see the STOP.
+    With no clock pulse or one before the next START, the next write is
+    taken. Two to eight pulses begin an address byte: the bits of the next
+    address fill it up, it is not the target's, and that write is missed
+    without an ACK. Nine or more are a whole byte of ones, and the write is
+    taken again. The write after it is taken in every case, and the target
+    pulls nothing at the end. The program was the same here before 12-28."""
+    r = writes(SOURCE, [W, 0x11], [W, 0x22], [W, 0x33], pulses=pulses, void=True)
+    missed = 2 <= pulses <= 8
+    assert r.rx == [W, 0x11, *([] if missed else [W, 0x22]), W, 0x33] and not r.chip.pins.oe & 3
+
+
 def test_starts_on_pads_another_program_left_driven():
     """CLR runs init first: both pads end up released at level 0, even from
     enabled at level 1, and the first transfer works."""
@@ -467,6 +567,25 @@ def test_known_limit_a_stop_inside_a_byte_is_not_seen():
     cleared = Bench(ops, clr_at=stop + 1500)
     assert i2c.decode(cleared.bus.sda[stop:], cleared.bus.scl[stop:]) == [[(W, True), (0xFF, True), (0xFF, True)]]
     assert cleared.host.rx == [W, W, 0xFF, 0xFF]                 # the first address byte, popped before the CLR
+
+
+def test_known_limit_a_start_or_stop_inside_an_address_is_not_seen():
+    """The first limit again, in an address byte. A controller breaks one off
+    with a STOP, or with nothing but the next START, and sends two writes to
+    the target. The bits before and after the break count as one byte. Where
+    that is not the target's address, the target misses the first write and
+    takes the second. Where it is the address for a write, the target takes
+    wrong bytes. Where it is the one for a read, the target holds SCL low, as
+    a read does while the host has no byte to send, and a CLR puts it right."""
+    stop, two = ["P", ("idle", 300)], ["S", W, 0x11, "P", "S", W, 0x22, "P"]
+    for bits in ("1", "101", "0110011"):
+        for how in (stop, []):
+            assert Bench(["S", bits, *how, *two]).host.rx == [W, 0x22], (bits, how)
+    rx = Bench(["S", "1000", *stop, *two]).host.rx                 # 1000, a 0 from the STOP, 100: 0x84
+    assert rx[0] == W and 0x11 not in rx and 0x22 not in rx
+    held = Bench(["S", "100001", *stop, *two], stop_at=30_000)     # 100001, a 0 from the STOP, 1: 0x85
+    assert held.host.rx == [R] and not held.ctl.done and held.bus.scl[-20_000:] == [0] * 20_000
+    assert Bench(["S", "100001", *stop, *two], clr_at=20_000).host.rx == [R, W, 0x22]
 
 
 def test_known_limit_a_read_ends_only_with_a_nack():

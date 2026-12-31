@@ -1,0 +1,7 @@
+# Wrong versions of programs/bmc_rx.s that no test catches: what is wrong | why it may pass
+word 1, MOV ISR, ::X: changes places with word 2 | SET Y, 8 leaves X and ISR alone, in the same two ticks
+word 3, JMP PIN, busy: one tick more | the wait for a frame's first edge begins a tick later; a test holds how soon the next frame may come
+word 8, PUSH NOBLOCK: changes places with word 9 | SET X, 1 leaves ISR alone: the same byte goes out one tick later
+word 10, MOV ISR, ::X: changes places with word 11 | SET Y, 7 leaves X and ISR alone, in the same two ticks
+word 13, JMP look: becomes a NOP | look is the next word: the engine gets there after the same 8 ticks
+word 24, PUSH NOBLOCK: changes places with word 25 | SET X, 1 leaves ISR alone: the same byte goes out one tick later
