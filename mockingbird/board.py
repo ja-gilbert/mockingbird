@@ -42,7 +42,7 @@ def program(name):
 
 
 def identify(host):
-    """Reset the chip. All four engines must answer 4D 10 00."""
+    """Reset the chip. All four engines must answer 6D 10 00."""
     idle = bytes([isa.HOST_ID, isa.ST_TX_EMPTY, 0])
     try:
         host.reset()

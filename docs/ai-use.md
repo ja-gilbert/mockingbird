@@ -1338,6 +1338,43 @@ request.
 Totals: no new test. 2,918 Python, 63 engine and FIFO, 130 chip and 89 long
 tests pass, and so do the benches against outside models.
 
+On 12-30, the header of programs/ps2_tx.s. The change to the PS/2 receivers had
+left it with a reason that was no longer true. The session of Claude that made
+that change wrote the header's new lines, took the sentences about the old
+reason out of one test and out of note 10 of the probe, ran the 141 wrong
+versions of the program and wrote a reason for each of the 28 that no test
+catches. The list showed one hole, and it wrote a test for it. A review by
+another session of Claude found one sentence here and in the probe that was
+wrong and two in the header that said too much; the first session measured each,
+corrected them and wrote one more test. No instruction changed.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 2 new Python tests. 3,244 Python, 95 unit, 152 chip and 107 long tests
+pass, and so do the benches against outside models.
+
+On 12-30, a third PS/2 receiver, programs/ps2_rx_timeout.s. I had pasted in a
+review by another AI assistant of the change to the PS/2 receivers, which asked
+whether a recovery by the clock should be looked into. The session of Claude
+that had made that change tried four forms of such a receiver in scratch,
+measured each on made-up lines with a lost clock edge and on the two recordings
+of keyboards, and kept the fourth. It wrote the program and its header, 74 model
+tests, three chip tests, the rows in the table of late edges and in the probe,
+taught the tool for wrong versions the CRC instruction, ran the 155 wrong
+versions and wrote a reason for each of the 8 that no test catches. Another
+session of Claude, which had not written the program, reviewed the pull request
+and found three statements about it that were not true; the first session
+measured each, corrected the header and the texts and added tests for them. I
+had not asked for this program. When I was told of it, I said that it could go
+as a pull request of its own. I wrote none of it.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 91 new Python tests and 3 chip tests. 3,339 Python, 96 unit, 156 chip
+and 107 long tests pass, and so do the benches against outside models.
+
 ## 12-27-2026
 
 On 12-26, after the fast UART pair was merged, I asked Claude what was still
@@ -1935,6 +1972,53 @@ Claude drafted this entry and the one in docs/decisions.md.
 
 Totals: no test was added or changed. All 146 suites pass on the branch, with
 3,628 tests, none failed.
+
+## 12-31-2026
+
+The wrong edits of verification/wrong-edits, for the RTL with the memory
+macros. In one cloud session Claude added the new signals to the rules that
+make the edits, wrote 29 aimed edits for the memories, brought the runner and
+the two proofs that sort out harmless edits up to the macros, and wrote
+collect.py and the workflow that runs all of it on GitHub. It started the
+runs, read the results, wrote the reasons for the 12 edits that nothing
+catches, and tried on each of them the proof or the synthesis that stops it.
+It wrote the two new tests, one in test/test_dead_macro.py and one in
+test/test_sram_chip.py, and brought the README up to date. It changed nothing
+in src/. The reasons and the choice of the aimed edits are Claude's. A second
+session, which did not write any of this, reviewed it. It found that both
+proofs missed a read past the end of an array, and Claude added a check.
+
+Claude drafted this entry and the one in docs/decisions.md.
+
+Totals: two chip tests added, none changed. All 146 suites pass on the branch,
+with 3,638 tests, none failed.
+
+Also on 12-31, the host driver, after the first findings of the second reviewer.
+Late on 12-30 I asked Codex to review pull request 46, the memory change. It
+reported two faults. A cloud session of Claude read them, compared each with
+docs/isa-v1.md and ran each against the model of the bridge. Both are real, and
+both are in mockingbird/host.py, which Claude Code wrote and which the pull
+request did not change. Claude drafted a reply to each finding. I read the two
+and had Claude post them under my account; each ends with a line that says
+Claude Code made it. Then I merged the pull request.
+
+The same session wrote the repair: the change to mockingbird/host.py, four tests
+in tests/test_host.py, the page docs/host-driver.md as it is now, and the new ID
+byte in the examples of docs/arty-brief.md. It ran fourteen wrong versions of
+the repaired driver against the tests. Codex wrote none of this. Its part is the
+two findings, and without them the two faults would have waited for the first
+program with a 32-bit CRC and the first read-back on the board.
+
+Another session of Claude reviewed the pull request once, starting from the
+specification and not from the change. It found a sentence in docs/decisions.md
+that said too much about the brief, and two wrong drivers that the tests let
+pass. The first session repaired both. What the entry in docs/decisions.md says
+now is the state after that.
+
+Claude drafted this entry and the one in docs/decisions.md.
+
+Totals: 4 tests added, none changed. All 146 suites pass: 3,642 tests passed,
+none failed, on main with pull requests 53 and 58 in it.
 
 ## 12-30-2026
 

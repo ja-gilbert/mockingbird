@@ -1,11 +1,11 @@
 # Wrong edits to src/: do the tests notice?
 
 A test suite that passes says little unless it fails when the design is
-wrong. This folder asks that question 2,347 times. A program makes one
-small wrong edit to one file of src/, the suites of
-.github/workflows/test.yaml run on the edited chip, and the edit counts as
-caught when a test fails. Then the edit is thrown away and the next one is
-made. The method is known as mutation testing.
+wrong. This folder asks that question 2,724 times. A program makes one
+small wrong edit to one file of src/, the suites of test/run_all.py run on
+the edited chip, and the edit counts as caught when a test fails. Then the
+edit is thrown away and the next one is made. The method is known as mutation
+testing.
 
 Everything in this folder was written by Claude; docs/ai-use.md has the
 record. src/ itself is never changed: every edit is made in a scratch copy.
@@ -13,99 +13,124 @@ record. src/ itself is never changed: every edit is made in a scratch copy.
 ## Result
 
 The edits made by rule, one at a time (the main set). The last column is the
-chip as it is, with the CRC instruction and the two tests of 2026-12-28. The
-first two are the chip without it, before and after the tests of 2026-12-23:
+chip as it is, with the program memories in macros, the read-back, engine
+0's fallback and the 32-bit CRC. The others are the chip before: 12-22 and
+12-27 without the CRC instruction, before and after the tests of 2026-12-23,
+and 12-28 with it.
 
-| | 2026-12-22, main at d8a697d | 2026-12-27, main at 9e1dfc7 | 2026-12-28, isa/crc at dbcd73d |
-|---|---|---|---|
-| Made | 2,129 | 2,129 | 2,301 |
-| Do not compile (not counted below) | 153 | 153 | 168 |
-| Compile | 1,976 | 1,976 | 2,133 |
-| Caught by a test | 1,751 | 1,759 | 1,904 |
-| Proven to be the same circuit as the original | 122 | 122 | 134 |
-| Proven to make no difference that a host can see | not tried | not tried | 85 |
-| Only widen a declaration by a bit or an entry nothing uses | 58 | 58 | 60 are in the row above, 2 in the row below |
-| Pass every suite, judged by reading | 45 | 37 | 10 |
+| | 2026-12-22, main at d8a697d | 2026-12-27, main at 9e1dfc7 | 2026-12-28, isa/crc at dbcd73d | 2026-12-31, main at 4165e21 |
+|---|---|---|---|---|
+| Made | 2,129 | 2,129 | 2,301 | 2,649 |
+| Do not compile (not counted below) | 153 | 153 | 168 | 201 |
+| Compile | 1,976 | 1,976 | 2,133 | 2,448 |
+| Caught by a test | 1,751 | 1,759 | 1,904 | 2,179 |
+| Proven to be the same circuit as the original | 122 | 122 | 134 | 153 |
+| Proven to make no difference that a host can see | not tried | not tried | 85 | 104 |
+| Only widen a declaration by a bit or an entry nothing uses | 58 | 58 | 60 are in the row above, 2 in the row below | not counted apart |
+| Pass every suite, judged by reading | 45 | 37 | 10 | 12 |
 
-So of the 2,133 edits that compile, 1,904 are caught, 219 are proven to
-do no harm, and 10 are left. Those 10 are listed below, each with what
+So of the 2,448 edits that compile, 2,179 are caught, 257 are proven to
+do no harm, and 12 are left. Those 12 are listed below, each with what
 stops it.
 
-Added 12-29-2026. The chip tests written from the spec alone
-(test/test_spec_only_chip.py, the suite "long spec" of test/run_all.py) came
-after these runs. One of them, test_long_ticks_and_the_wrap_of_the_divider,
-fails on edit P0323, so P0323 no longer passes every suite. The counts and
-the lists in this file are those of the runs, which did not have that suite.
-
 The ids and line numbers in this file, in edits.json and in results.csv
-belong to the Verilog files of dbcd73d, on which the runs were made and which
-are those of main today.
+belong to the Verilog files of 4165e21. The timed WAIT is not on main yet, so
+no edit touches it: the run has to be repeated when it is.
 
-**The CRC instruction.** 223 of these edits are to lines that came with it
-or changed with it. 188 are caught, 16 do not compile, 15 are
-proven to be the same circuit and 4 proven to do no harm. None is left. The
-other 2,078 edits were there on 12-27 too. What was caught then is caught
-now, and the only thing that changed is that most of the others have a proof.
+**Where the numbers of 12-31 come from.** The runs were made on GitHub from a
+scratch branch, claude/wrong-edits-run, that is not merged: GitHub starts a
+workflow by hand only when its file is on main already. All edits:
+https://github.com/ja-gilbert/mockingbird/actions/runs/52908048054. Then the
+117 that had passed or were proven harmless, and three that only a long suite
+had caught, once more with the two new tests and a harmless.py that proves
+three more: https://github.com/ja-gilbert/mockingbird/actions/runs/52925467980.
+In both, the chip without an edit passed every suite. The check for addresses
+outside an array (below, "Sorting what is not caught") came after these runs.
+Both proofs were made again with it, here and not on GitHub: all 153 and all
+104 stand.
 
-No edit showed a fault in the RTL. What the first run showed was gaps in
-the tests. Of the 45 edits that passed every suite on 12-22, 6 changed what
-a legal program does, all of them in the clock divider. Among the caught
-edits, 6 more were caught only by the long random run and 1 only by the
-JTAG bench, neither of which runs at gate level. Tests for those gaps were
-written on 12-23 (test/test_reach_chip.py, test/test_promises_chip.py,
-test/test_host_timing_chip.py, test/test_promises_long.py; docs/decisions.md
-of that date). The second column is the same 2,129 edits against the tests
-with these added.
+**What the run found.** No fault in the RTL, and one gap in the tests. An
+edit that ties A_DLY of the memory macros to 0 passed every suite (P0471).
+IHP's model writes an error into the log then and calls $stop, and the
+simulator goes on, because nobody is there to type. The model proof rejects
+the edit, the tests did not. The test
+test_dead_macro.the_macros_delay_pin_is_high does now. Three edits to the
+rule that LAST 0 means 63 were caught by a long suite alone, which does not
+run at gate level (P0352, P0354, P0355).
+test_sram_chip.last_is_bits_15_to_8_of_start_and_only_0_means_63 catches
+them in `make`.
 
-Where the 1,904 are caught, in the order the suites run:
+**The memory change.** 422 edits of the main set have no counterpart of
+12-28, because their line is new or changed or because a rule for a new
+signal makes them. Of these, 32 do not compile. 2,227 were there on 12-28.
+All of them that a test caught then are caught now, but for two: a condition
+that no longer compiles when it is negated (E0599) and a narrower wire that
+no logic reads any more (P0231, proven harmless).
 
-| First suite that fails | 12-22 | 12-27 | 12-28 |
+Where the 2,179 are caught, in the order the suites run:
+
+| First suite that fails | 12-22 | 12-27 | 12-28 | 12-31 |
+|---|---|---|---|---|
+| Engine bench (edits to engine.v) | 676 | 676 | 801 | 867 |
+| FIFO bench (edits to fifo8.v) | 294 | 294 | 294 | 294 |
+| `make`, the chip tests that also run at gate level | 774 | 777 | 801 | 1,016 |
+| The bench with dead macros | not there | not there | not there | 1 |
+| The long random run | 6 | 12 | 8 | 0 |
+| The tests from the spec alone | not there | not there | not there | 1 |
+| The JTAG bench | 1 | 0 | 0 | 0 |
+
+The one in the row before the last is P0366, a 17th bit in the divider's
+counter. Only a host that lowers CLKDIV on a running engine can see it.
+
+A second, aimed set of 75 edits asks some questions directly (ids starting
+with X). The first two are of 12-22, the others came with the memory change:
+
+| Aimed set | 12-22 | 12-27 and 12-28 | 12-31 |
 |---|---|---|---|
-| Engine bench (edits to engine.v) | 676 | 676 | 801 |
-| FIFO bench (edits to fifo8.v) | 294 | 294 | 294 |
-| `make`, the chip tests that also run at gate level | 774 | 777 | 801 |
-| The long random run | 6 | 12 | 8 |
-| The JTAG bench | 1 | 0 | 0 |
-
-A second, aimed set of 46 edits asks two questions directly (ids starting
-with X): can the tests tell when one pin is dead, and how many of CLKDIV's
-16 bits do they need?
-
-| Aimed set | 12-22 | 12-27 and 12-28 |
-|---|---|---|
-| One pin's output level, direction or input is dead (39 edits) | 39 caught, 4 of them only by the long random run | 39 caught, all by `make` |
-| CLKDIV keeps 14, 13, 12, 11, 10, 9 or 8 bits (7 edits) | 3 caught, the 10-bit chip only by the long random run; the 14, 13, 12 and 11-bit chips pass every suite | 7 caught, all by `make` |
+| One pin's output level, direction or input is dead (39 edits) | 39 caught, 4 of them only by the long random run | 39 caught, all by `make` | 39 caught, all by `make` |
+| CLKDIV keeps 14, 13, 12, 11, 10, 9 or 8 bits (7 edits) | 3 caught, the 10-bit chip only by the long random run; the 14, 13, 12 and 11-bit chips pass every suite | 7 caught, all by `make` | 7 caught, all by `make` |
+| One address bit of the program memories is dead (8 edits) | | | 8 caught, all by `make` |
+| One address bit of engine 0's fallback copy is dead (5 edits) | | | 5 caught, all by `make` |
+| One bit of the read-back word is dead (16 edits) | | | 16 caught, all by `make` |
 
 results.csv has one row per edit: what it changes, the result, the test that
-fails first or the proof, and the id and result of the same edit on 12-27.
-An edit without those two is new.
+fails first or the proof, and in the last two columns the id and result of
+the same edit on 12-28. An edit without those two is new.
 
 ## How it works
 
 **The edits** (make_edits.py, which writes edits.json). The edits are made
 by fixed rules and not picked by hand, so that nobody chooses which faults
-the tests are asked to catch. At every place in the four files of src/
-where a rule fits, one token is changed: a comparison flipped (`==` to
-`!=`, `<` to `<=`), `&&` swapped with `||`, `+` with `-`, a `!` or `~`
+the tests are asked to catch. At every place where a rule fits, in the four
+files of src/ that hold logic, one token is changed: a comparison flipped
+(`==` to `!=`, `<` to `<=`), `&&` swapped with `||`, `+` with `-`, a `!` or `~`
 removed, an `if` condition negated or forced true or false, an assignment
 deleted, a wire stuck at 0 or at all ones, `posedge` turned into `negedge`,
 a signal name replaced by a similar one, a constant or a bit range off by
 one. A second rule drops one operand of an `&&` or `||`, a forgotten guard.
+sram_bb.v gets no edits, because it only declares the memory macro.
 `python make_edits.py --check` shows that edits.json is exactly what the
 rules give for src/ as it is.
 
 **The run** (run_edits.py). For each edit: copy the checkout to a scratch
 folder, make the edit there, check that the chip still compiles, then run
-the simulator commands of the test job in order and stop at the first test
+the commands of test/run_all.py in this order and stop at the first test
 that fails:
 
 1. the engine bench or the FIFO bench, when the edit is in that file
-2. `make`: the chip tests, which are also what runs at gate level
-3. the long random run, three seeds
-4. test_promises_long
-5. the SWD bench against OpenDAP
-6. the JTAG bench against Hazard3
-7. the 1-Wire bench against sockit_owm
+2. five modules of `make`, then its random test alone
+3. with `--sort`, the two proofs below: an edit that one of them proves
+   needs no more suites
+4. the other modules of `make`
+5. every other suite that run_all.py lists and that simulates the chip: the
+   dead macros, the Arty wrapper, the long random run, the long promises, the
+   tests from the spec alone, SWD against OpenDAP, JTAG against Hazard3 and
+   1-Wire against sockit_owm
+
+A suite that joins run_all.py joins here by itself. NONE in the place of an
+id runs the chip without an edit: if that did not pass, "caught" would mean
+nothing. collect.py puts the results into results.csv and refuses when NONE
+did not pass or an edit has no result.
 
 An edit that kills the simulation counts as caught, and so does one that
 hangs it: no test starts or ends for ten minutes (10 edits). `pytest tests`
@@ -120,13 +145,18 @@ kinds of evidence, strongest first.
    the edited circuit, cuts every flip-flop open (its output becomes a free
    input, its input an output), puts the two side by side on the same inputs,
    and a SAT solver shows that no state and no input makes any output or any
-   flip-flop's next value differ. 134 edits, 61 proven on the edited file
-   alone and 73 on the whole chip. An edit that changes a clock edge or
-   makes a combinational loop is never counted as proven. A bit that only the
-   edit leaves undefined, such as a wire that nothing drives, counts as a
-   difference. Until 12-28 this proof took it for 0; its 122 results of 12-27
-   all stand. As a check, harmless.py, which works another way, proves these
-   edits too.
+   flip-flop's next value differ. The memory macros are cut open too: what
+   they put out is an input, their pins are outputs. 153 edits. An edit that
+   changes a clock edge or makes a combinational loop is never counted as
+   proven. A bit that only the edit leaves undefined, such as a wire that
+   nothing drives, counts as a difference. Until 12-28 this proof took it for
+   0; its 122 results of 12-27 all stand. An address past the end of an array
+   needs a check of its own (outside() in run_edits.py, for both proofs): a
+   read there gives x in Verilog, but Yosys drops the address bits that the
+   array has no use for and reads another word. P0652 is such an edit. A test
+   catches it, and without that check both proofs would call it harmless.
+   As a check, harmless.py, which works another way, proves these 153 edits
+   too.
 2. No difference that a host can see (harmless.py). Most of these edits change
    what a register holds after a reset, so the circuit is not the same. The
    proof takes any contents of both chips before the reset, and a host that
@@ -134,15 +164,19 @@ kinds of evidence, strongest first.
    Then both hold the same, their pins have been the same since the first
    clock edge of the reset, and from there on they stay the same whatever the
    host does, through any later reset too. No test whose host keeps that rule
-   can catch such an edit at the pins. 85 edits. 60 of them only widen a
-   declaration by a bit or an entry that nothing uses. As a check on the
-   proof, it was run on 20 caught edits drawn at random. It refused 19, and
-   Yosys did not end on the other.
-3. Reading, for the last 10: one reason for each, in the table below.
+   can catch such an edit at the pins. 104 edits. Most only widen a
+   declaration by a bit or an entry that nothing uses.
+   The memory macros are cut open here as well. The proof counts a pin of a
+   macro only while the macro looks at it, by IHP's model: the self-test pins
+   while A_BIST_EN is 1, the data in a write. As a check on the proof, it was
+   run on 40 caught edits drawn at random. It refused 39. The other, E0025,
+   makes the engine's instruction port a bit wider. The engine bench stops
+   there because the widths differ, and on the chip nothing reads that bit.
+3. Reading, for the last 12: one reason for each, in the table below.
 
 ## What the first run found, and what closed it
 
-The ids are those of the list as it is now.
+The ids are those of the list of 12-28, before the memory change.
 
 | Gap on 12-22 | Evidence | Now |
 |---|---|---|
@@ -155,44 +189,37 @@ The ids are those of the list as it is now.
 
 ## The order of the tests, and one thing `make` does not check
 
-The runner moves four modules of `make` to the front (test_reach_chip,
-test_promises_chip, test_host_timing_chip, test_random), because they catch
-most edits within seconds. That changes which test is named in results.csv.
-`--makefile-order` keeps the Makefile's order.
+The runner moves five modules of `make` to the front, because they catch
+most edits within seconds, and runs test_random next, in a simulator of its
+own. That changes which test is named in results.csv.
 
-For 8 edits the order question had to be settled by a run. They delete or
-swap a reset value in src/host_port.v (lines 43 to 50). In a simulation a
-flip-flop without a reset value starts as unknown, and test_random checks
-for unknown values from its first clock. That check can only fire when
-test_random is the first test of a simulation, because any test before it
-leaves known values behind. So the long random run, which runs test_random
-alone, catches all 8, and `make` passes them, in the runner's order and in
-the Makefile's own order (run with `--makefile-order` on 12-27). They count
-as caught here. The test job has run every module on its own since 12-28, so
-its short run of test_random catches all 8 too, at the fourth clock. On a
-chip a flip-flop wakes up as 0 or 1, and there no host can see any of the 8,
-as harmless.py proves.
+test_random has to be alone. In a simulation a flip-flop without a reset
+value starts as unknown, and test_random checks for unknown values from its
+first clock. That check can only fire when it is the first test of a
+simulation, because any test before it leaves known values behind. It is what
+catches edits that delete or swap a reset value in src/host_port.v. The test
+job runs every module on its own since 12-28, so it catches them too. A plain
+`make`, as at gate level, does not. On a chip a flip-flop wakes up as 0 or 1.
 
-## The 10 edits that are left
+## The 12 edits that are left
 
 | Edit | Line | Change | Why no test catches it | What stops it |
 |---|---|---|---|---|
-| P0232 | project.v:83 | - becomes + | The link loop starts at an engine that does not exist. A simulator reads an unknown value there and skips it, and synthesis may make anything of it | verification/model, part `always` |
-| P0233 | project.v:83 | number 1 becomes 0 | The link loop starts at an engine that does not exist. A simulator reads an unknown value there and skips it, and synthesis may make anything of it | verification/model, part `always` |
-| P0323 | project.v:108 | number 15 becomes 16 | The divider counter gets a 17th bit. Only a host that lowers CLKDIV on a running engine, which docs/isa-v1.md tells it not to do, can see that: the engine may then stand still for up to 131,072 clocks, not 65,536 | verification/model, part `always` |
-| P0378 | project.v:121 | posedge becomes negedge | Program memory takes its word half a clock early, the same word at the same address. The engine is stopped then and does not read it in that clock | verification/model, which allows one clock edge |
-| P0489 | project.v:146 | number 16 becomes 17 | The second driver reaches only direction bit 0 of the next engine, which the pin file ignores | synthesis: one wire gets two drivers |
-| P0494 | project.v:146 | number 16 becomes 17 | The second driver reaches only direction bit 0 of the next engine, which the pin file ignores | synthesis: one wire gets two drivers |
-| H0136 | host_port.v:59 | constant 5'd24 becomes 5'd25 | A 25th SCK clock shifts the frame once more, after its command has been taken. Nothing reads those bits | verification/formal/host.sby |
-| H0189 | host_port.v:75 | number 22 becomes 21 | Bit 22 of the reply keeps its value and does not take status bit 7. Both are 0 at that time | verification/formal/host.sby |
+| P0255 | project.v:89 | - becomes + | The link loop starts at an engine that does not exist. A simulator reads an unknown value there and skips it, and synthesis may make anything of it | verification/model, part `always` |
+| P0256 | project.v:89 | number 1 becomes 0 | The same | verification/model, part `always` |
+| P0434 | project.v:131 | sel replaced by cmd_valid | A PEEK to one engine makes the macro of every stopped engine read at its own PTR for that clock. A stopped engine does not look at its word, the read-back takes the addressed engine's, and in the next clock the macro reads at the engine's fetch address again | verification/formal/chip.sby, M4 |
+| PT17 | project.v:131 | operand of && dropped: sel becomes 1'b1 | The same, in every clock in which the three command bits of the host's shift register read 5, also while a frame comes in. In the clock of the command that sets RUN they read 2, so the macro has read at the fetch address before the first instruction | verification/formal/chip.sby, M4 |
+| P0547 | project.v:171 | number 8 becomes 7 | The engines' PCs overlap on the chip's own bus. All that is read there is bits 4:0 of engine 0, for the fallback copy, and no other engine drives those | synthesis: one wire gets two drivers |
+| P0550 | project.v:171 | number 8 becomes 9 | A second driver on bit 0 of the next engine's PC on that bus, which nothing reads | synthesis: one wire gets two drivers |
+| P0570 | project.v:174 | number 16 becomes 17 | The second driver reaches only direction bit 0 of the next engine, which the pin file ignores | synthesis: one wire gets two drivers |
+| P0575 | project.v:174 | number 16 becomes 17 | The same | synthesis: one wire gets two drivers |
+| P0627 | project.v:190 | posedge becomes negedge | Engine 0's fallback copy takes its word half a clock early, the same word at the same address. The engine is stopped then and does not read it in that clock | verification/model, which allows one clock edge |
+| H0142 | host_port.v:61 | constant 5'd24 becomes 5'd25 | A 25th SCK clock shifts the frame once more, after its command has been taken. Nothing reads those bits | verification/formal/host.sby |
 | F0033 | fifo8.v:17 | number 4 becomes 5 | The FIFO pointers get a sixth bit. Write minus read stays between 0 and 16, so full and empty read the same | verification/model, part `fifo` |
 | FT09 | fifo8.v:50 | operand of && dropped: push becomes 1'b1 | The incoming byte is written into the next free place on every clock. That place is read only after a push has written it again | verification/model, part `fifo` |
 
-**The proofs stop more than the tests do.** The proofs of the formal job
-compare the registers too, also where no pin shows a difference. They reject
-34 of the 37 edits that passed every suite on 12-27. The other three are
-P0082, a comparison that is always true with `<` and with `<=`, and the two
-that synthesis refuses.
+The last column was tried for each of the 12: the proof named fails on the
+edited chip, or Yosys stops on it.
 
 ## How to run it again
 
@@ -201,17 +228,27 @@ Python that has cocotb first on PATH:
 
 ```
 python verification/wrong-edits/make_edits.py --check          # the edit list matches src/
-python verification/wrong-edits/run_edits.py P0101 P0262       # two of the old gaps: both caught, under a minute
-python verification/wrong-edits/run_edits.py --result passes --jobs 4    # the 10 that still pass, about 1 hour
-python verification/wrong-edits/run_edits.py --result caught --jobs 4    # all the caught edits, about 2 hours
-python verification/wrong-edits/run_edits.py --equal --result "proven equal" --jobs 4   # the 134 proofs, needs yosys, about 5 minutes
-python verification/wrong-edits/harmless.py --result "proven harmless" --jobs 4         # the 85 others, needs yosys, about 10 minutes
+python verification/wrong-edits/run_edits.py XD10 XE13         # two of the old gaps: both caught, about a minute
+python verification/wrong-edits/run_edits.py --equal --result "proven equal" --jobs 4   # the 153 proofs, needs yosys
+python verification/wrong-edits/run_edits.py --equal NONE P0652               # src/ is proven, P0652 leaves its array
+python verification/wrong-edits/harmless.py --result "proven harmless" --jobs 4         # the 104 others, needs yosys
 ```
 
-Times are for four cores. An edit that passes everything costs about 20
-minutes of one core, a caught one usually seconds. The run of 12-28 took
-about 16 hours of machine time in all. `--out FILE` keeps one JSON line
-per edit and lets a stopped run go on.
+The whole run is made on GitHub: Actions, wrong-edits, Run workflow. It takes
+ten machines for about two and a half hours, 56 hours of simulation in all.
+An edit that passes everything costs about 40 minutes, a caught one usually
+seconds. After a change to src/:
+
+1. `make_edits.py` writes the list again, and names of new signals go into
+   its table of swaps. Push that on a branch and start the workflow on it.
+2. Its last job prints one JSON line for each edit and makes results.csv.
+   With the lines in a folder, `collect.py FOLDER --before COMMIT` makes the
+   same file and compares with the results of COMMIT, edit by edit.
+3. What passes every suite needs a test or a reason in the table above, and
+   the numbers in this file have to follow (verification/numbers).
+
+The workflow is no check of a pull request. One that changes this folder runs
+only its first job: the list fits src/, and two edits are caught.
 
 ## Limits
 
@@ -221,11 +258,10 @@ per edit and lets a stopped run go on.
   run. What gate level would catch is taken to be what `make` catches.
 - A caught edit shows that some test fails. It does not show that the test
   fails for the right reason.
-- The 85 edits proven to do no harm were not run through every suite this
-  time, because a proof says more than a run. 25 of them passed every suite
-  on 12-27.
-- The reasons in the table of the 10 are an argument, not a proof.
-- No job and no test checks that the edit list fits src/; by hand,
+- The edits proven to do no harm did not run through every suite, because a
+  proof says more than a run.
+- The reasons in the table of the 12 are an argument, not a proof.
+- No job checks after a change to src/ that the edit list still fits; by hand,
   `make_edits.py --check` does. When only comments change, the line numbers
   move: `make_edits.py` has to write the list again, and the ids and results
   stay. After any other change to src/ the ids move too, and results.csv no
