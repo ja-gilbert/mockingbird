@@ -2111,3 +2111,32 @@ I read this part and the entry in docs/decisions.md before they went in.
 
 Claude drafted this part, but for my account, and the entry in
 docs/decisions.md, and its script added them to the two files.
+
+Frame memory: what Claude wrote for it. On 12-30 Claude put four choices to
+me in a design note (the size, a queue beside the engines or a memory the
+program addresses, which host command, where the program counter is read)
+with a recommendation for each, and I took all four. A cloud session then
+wrote the section "Frame memory" of docs/isa-v1.md, the model's part,
+64 tests of the model, 20 chip tests, the frames of the memory in
+the random chip test, a dead model of the macro for the bench of dead
+macros, the layout settings of the macro, a brief that says
+what the RTL has to do and not how, and a review prompt. It tested them
+against a scratch version of its own, and laid that version out once to
+try the settings.
+
+For the frame memory, Claude also changed two places of its chip tests from
+the spec alone, which had sent the host command that is the MEM frame now,
+and wrote 19 more, test/test_spec_only_frame.py, from the section's text and
+before the RTL of the memory was written. It added the memory to its second
+model and 60 rows to docs/promises.md. It asked about two sentences of the
+section that could be read in two ways, and they were reworded before a test
+was written. No chip had run the new tests when they were frozen.
+
+I have seen no scratch version and no RTL of Claude's for this change.
+
+These files were written and committed before the RTL of this change. The
+RTL is a commit of its own after them on this branch, and a later entry
+says how it was written and what help I had with it.
+
+Claude drafted this part and the two entries in docs/decisions.md, and its
+script added them to the two files.

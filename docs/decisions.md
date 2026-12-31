@@ -3519,3 +3519,102 @@
   are. The proof that the netlist equals the RTL is not run on this layout,
   and the wrong edits are not run on this RTL. No program uses the limit yet,
   and the probe still lists gap D.
+
+## 12-31-2026 (tests of the frame memory, written before its RTL)
+
+- **The new command breaks two places of the tests from the spec alone, and
+  has to.** They sent host command 7 to show that it did nothing. It is the
+  MEM frame now. The test of commands 6 and 7 keeps its half on command 6,
+  and the two random runs send command 7 with reg 7, the PC frame, which
+  changes nothing. Row C8 of docs/promises.md quotes the new sentence.
+- **The section got its tests before the RTL existed,** as read-back, the
+  fallback and the WAIT with a limit did. From the section's text alone
+  Claude wrote test/test_spec_only_frame.py, 19 tests for 60 new rows of
+  docs/promises.md (K8 to K65, D6, D7), put the memory into the second
+  model, and froze the files with their sha256. It had not opened the design
+  note, the brief or what came with it.
+- **What they hold, all through the pins:** PUT and GET; that a byte needs
+  three edges and the memory gives one every third clock, to the edge; what
+  a write costs a read that has not started; RECORD and FEED on every
+  engine; pointer writes at the edge of a write or a take; the loop; full,
+  empty and each of the 8,192 bytes; reset; replies taken while a byte
+  moves; the PC frame at every tick of a program; the host refused on the
+  two FIFOs; a link that goes first; CLR; and a random run against the
+  second model.
+- **No chip had run them.** They passed on the second model, and noticed
+  each of 136 places in which that model was then broken, one at a time.
+  Earlier such runs found five breaks that no test noticed; four checks were
+  added before the freeze. On the RTL before the change all 19 fail, as they
+  must.
+- **Two sentences could be read in two ways and were reworded first:** what
+  a byte costs that is written at the edge at which a read ends, and at
+  which clock a PC frame takes the PC. No reading had to be taken.
+- **Still not checked.** What the entry of 12-28 lists. A test that fails on
+  the RTL of the memory can be wrong itself; the sentence it quotes decides.
+
+## 12-31-2026 (frame memory)
+
+- **The chip gets a memory for whole frames.** 8,192 bytes in one macro of
+  the process, beside the four engines: a queue of bytes with a write and a
+  read pointer. The host fills it and one engine's TX FIFO is fed from it,
+  or one engine's RX FIFO is emptied into it and the host reads it later.
+  The text is the section "Frame memory" of docs/isa-v1.md.
+- **Why.** A FIFO holds 16 bytes, and the host moves one byte in a frame of
+  196 clocks. So a frame longer than a FIFO went out or came in only as fast
+  as the host: the Ethernet sender stops at 108 bytes, the receiver at 150.
+  In Claude's survey five other entries have a memory that feeds their
+  engines. It also uses area that stood empty: the die was 40.7 % full.
+- **A queue beside the engines, not a memory that a program addresses.** A
+  program uses PULL and PUSH as before, so no program changes and
+  src/engine.v is not touched; its tests and proofs stay as they are. A
+  memory with an address register in the engine would let a program play a
+  large EEPROM, and would open the engine once more. It is not in.
+- **8 KB in one macro of 4,096 words,** two bytes to a word. It holds five
+  Ethernet frames of the largest size. The 4 KB macro, which holds two, was
+  the fallback and was not needed. In Claude's scratch layouts the macro
+  routed at the right edge of the die and not at the left, under the pins.
+- **A head register, and three clocks for a byte.** The macro reads in about
+  9 ns at the slow corner, so nothing but a register follows its output: the
+  byte at the read pointer is read ahead into the head, and every taker
+  takes the head. The macro has one port, and a write goes first. So the
+  memory takes a byte on every clock and gives one on every third; a program
+  that pulls faster stalls.
+- **Everything through host command 7,** the last free one, with its reg
+  field for eight things. No register that exists got a new bit. A pointer
+  frame reads the pointer; it writes only with bit 15 of its data set, so a
+  host can ask where the write pointer stands, which is the length of what a
+  program received.
+- **RECORD and FEED behave like a link,** by the same sentences: decided on
+  the flags before the edge, the host refused on the FIFO that is in use,
+  and an enabled LINK goes first. REPEAT sends the bytes between two marks
+  again and again with no host.
+- **The program counter is in the reply of one of these frames.** On a
+  STATUS frame it would have broken "fields a command does not use are
+  ignored", on a PEEK two sentences of the read-back section; both are held
+  by frozen tests.
+- **The ID byte stays 0x6D,** and the assembler has no new word. Command 7
+  is not reserved any more: docs/isa-v1.md says so now, and two tests that
+  sent it as a reserved command were changed.
+- **60 MHz.** In Claude's two scratch layouts with the macro at this place,
+  each on a scratch chip of its own, the die was 63.4 % full and the slack
+  at the slow corner +4.53 and +5.14 ns at 20 ns, +1.20 and +1.81 ns at
+  16.67 ns; my hardening run of isa/wait on 12-30, without the memory, had
+  +4.38 and +1.05 ns (64.02 MHz). Layouts of different netlists differ by
+  more than 1 ns, so these say that the place works and not what 60 MHz will
+  be. The chip is stated at 50 MHz, as chosen on 12-07, and I accepted on
+  12-30 that 60 MHz may go with this change.
+- **What the Ethernet programs gain.** In the model, with the words as they
+  are, at 60 MHz: 255 bytes out (the sender's count is one byte), 1,518
+  bytes in, five such frames 9.6 us apart. The memory lifts the length limit
+  and not the clock limit: at 50 MHz the same words make 8.33 Mbit/s.
+- **The tests were there before the RTL.** 64 tests of the model, 20 at the
+  chip's pins, and the random chip test with frames of every kind. Claude
+  ran them on a scratch chip of its own and on 64 versions of it with one
+  fault each: the chip tests fail on 62, and the other two show at no pin in
+  simulation (a read repeated while one is under way, and the macro's delay
+  pin, which the model ignores). On a chip without the memory all 20 chip
+  tests fail. The bench of macros that do not work has a dead model of the
+  new macro too: engine 0 in fallback has to run with all five dead.
+- **Not checked.** The macro itself: IHP's model stands in for it. A byte
+  that was never written. The proofs do not know the memory yet. No program
+  in programs/ needs it, and mockingbird/host.py has no methods for it yet.
