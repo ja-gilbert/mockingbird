@@ -11,8 +11,9 @@ alive and meet on a few favorite pins), the 13 inputs, and the host's traffic
 in rounds: engines stopped, given a few new words and a random subset of the
 config registers and started again, PUSH, POP and STATUS to running engines,
 CFG and PROG frames to running engines, every CTRL value, POLY and POLYH
-(host command 6), LAST, the reserved commands, links that come and go, frames
-cut off
+(host command 6), LAST, the frame memory (host command 7: bytes put and
+taken, pointers read and moved, RECORD, FEED and REPEAT under running engines,
+PC frames), links that come and go, frames cut off
 early, frames of up to 70 clocks, stretched frames, gaps, and resets at any
 moment. Some frames are aimed: the bench reads the model's divider and delay
 counter and starts the frame so that its effect lands on the clock of one
@@ -20,7 +21,8 @@ instruction. Host timing is legal timing only.
 
 Compared on every clock: uo_out[6:0], uio_out and uio_oe. In every frame: each
 bit the host clocks out of MISO (the ID, the status and head byte the model
-had at the latch, zeros after 24 clocks). At RTL only, the state inside the
+had at the latch, for a MEM frame what the model's memory had there, zeros
+after 24 clocks). At RTL only, the state inside the
 design, for each engine on every clock (the table is inside()), and after each
 reset that none of it and no register of the host port is X. An X or a Z on
 anything read is a failure that names the signal. The look inside is off with
@@ -29,7 +31,7 @@ GATES=yes, where the names are a netlist's, and with RANDOM_INSIDE=0.
 Counted, from the model's side: the cases in MIN. A case that never comes up
 catches nothing, so a count under its minimum fails the test. The default run
 is one seed and under 4 ms, because the gate-level job runs it; the long run
-(RANDOM_SEEDS=12,6,9) is for RTL, and its first 199,000 clocks are the default
+(RANDOM_SEEDS=6,14,23) is for RTL, and its first 199,000 clocks are the default
 run. Each has its own minimums, about a fifth of what it reaches, and 0 where
 the default run does not get there.
 
@@ -40,6 +42,12 @@ jumps to words below 64. A word that was never written is x in simulation,
 and loading four whole memories takes 205,000 clocks, more than the default
 run has.
 
+A byte of the frame memory that was never written is x in simulation too, so
+the bench keeps the memory's pointers inside the bytes written since power-up
+(mem_safe()): the memory never runs full here and its pointers never wrap.
+test_frame_memory_chip.py has both. The memory's own registers are not in the
+look inside: the pins and every reply show them.
+
 Not covered: a reading of the spec that the model and the RTL share; host
 timing outside the legal limits, and a host that clocks through a reset; a
 glitch or metastability on an input (inputs move with the clock; edges that are
@@ -49,7 +57,7 @@ divider count that wraps; gate level beyond the default run.
 
 Run from test/:   make                               (the chip bench, this module last)
 alone:            make COCOTB_TEST_MODULES=test_random
-long run:         make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=12,6,9
+long run:         make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=6,14,23
 other seeds:      RANDOM_SEEDS=5,6 (the counts are logged, not checked); RANDOM_CLOCKS=n for another length
 pins only:        add RANDOM_INSIDE=0
 frames, trace:    add RANDOM_DUMP=/some/file (every frame, the last 300 clocks, the counts)
@@ -68,7 +76,7 @@ from cocotb.triggers import FallingEdge
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mockingbird import isa, model  # noqa: E402
 
-DEFAULT_SEEDS, LONG_SEEDS = (12,), (12, 6, 9)  # seed 12 reaches all but five counts in 199,000 clocks
+DEFAULT_SEEDS, LONG_SEEDS = (6,), (6, 14, 23)   # seed 6 reaches all but nine counts in 199,000 clocks
 DEFAULT_CLOCKS, LONG_CLOCKS = 199_000, 300_000         # for each seed, after the power-up reset
 SEEDS = tuple(int(s) for s in os.environ.get("RANDOM_SEEDS", "").split(",") if s) or DEFAULT_SEEDS
 CLOCKS = int(os.environ.get("RANDOM_CLOCKS", 0)) or (LONG_CLOCKS if os.environ.get("RANDOM_SEEDS") else DEFAULT_CLOCKS)
@@ -88,15 +96,20 @@ APPLY_D = model.Host.APPLY - (4 + 23 * 8)       # 4: a command takes effect at e
 C_STATUS, C_PROG, C_CFG, C_PUSH, C_POP = isa.CMD_STATUS, isa.CMD_PROG, isa.CMD_CFG, isa.CMD_PUSH, isa.CMD_POP
 C_CFG2, POLYH = isa.CMD_CFG2, isa.CFG2["POLYH"]
 C_PEEK, FBREG = isa.CMD_PEEK, isa.FALLBACK_REG  # read-back, and engine 0's FALLBACK in the second bank
+C_MEM, MSET, MBYTES = isa.CMD_MEM, isa.MEM_SET, isa.MEM_BYTES       # the frame memory
+M_PUT, M_GET, M_WP, M_RP, M_BEGIN, M_END, M_ROUTE, M_PC = (isa.MEM[n] for n in (
+    "PUT", "GET", "WP", "RP", "BEGIN", "END", "ROUTE", "PC"))
+REC, FEED, REPEAT = isa.ROUTE_RECORD, isa.ROUTE_FEED, isa.ROUTE_REPEAT
 SMALL = 64                              # words of an engine that is not the big one
 CLKDIV, CTRL, START, SHIFT, JMPPIN, PTR, LINK, POLY = (isa.CFG[n] for n in (
     "CLKDIV", "CTRL", "START", "SHIFT", "JMPPIN", "PTR", "LINK", "POLY"))
 POLYS = (0xA001, 0x8408, 0x4CD1, 0x008C, 0x0048, 0x0014)   # CRC-16, CCITT, CAN, 1-Wire, MMC, USB CRC5
 REG = {v: k for k, v in isa.CFG.items()}
-CMD = ("STATUS", "PROG", "CFG", "PUSH", "POP", "PEEK", "CFG2", "cmd7")
+CMD = ("STATUS", "PROG", "CFG", "PUSH", "POP", "PEEK", "CFG2", "MEM")
 FAV = (1, 9, 12)                        # favorite pins of the generated OUT and SETP, so that engines meet on one
 RESET_EVERY = (8_000, 40_000)           # clocks from one reset to the next
 OPK, CMDK, CFGK, CTRLK = ([f"{f}.{i}" for i in range(n)] for f, n in (("op", 16), ("cmd", 8), ("cfg", 8), ("ctrl", 8)))
+MEMK = [f"mem.{n}" for n in ("put", "get", "wp", "rp", "begin", "end", "route", "pc")]
 LOOK = ("pc", "x", "y", "isr", "osr", "crc", "delay", "stalled", "RUN", "CLKDIV", "START", "LAST", "SHIFT",
         "JMPPIN", "LINK", "POLY and POLYH", "PTR", "RX_OVF", "divider", "TX level", "RX level")
 
@@ -104,45 +117,56 @@ LOOK = ("pc", "x", "y", "isr", "osr", "crc", "delay", "stalled", "RUN", "CLKDIV"
 MIN_SHARE = 0.25                        # instructions completed for each attempt, every engine
 # MIN-BEGIN
 MIN = {
-    "aim.clrovf_drop": (1, 2), "aim.pop_drop": (1, 1), "aim.pop_push": (1, 3), "aim.push_pull": (1, 4),
-    "aim.stop_exec": (1, 12), "case.clkdiv_hi": (6, 31), "case.host_pin": (1245, 3666), "case.mov_rop": (171, 249),
-    "case.mov_rsrc": (314, 2277), "cfg.0": (3, 23), "cfg.1": (19, 117), "cfg.2": (3, 22), "cfg.3": (1, 5),
-    "cfg.4": (1, 5), "cfg.5": (5, 38), "cfg.6": (4, 22), "cfg.7": (1, 9), "cfg2.keeps_poly": (0, 3),
-    "cfg2.other": (2, 19), "cfg2.polyh": (1, 6), "cfg2.wider": (1, 5), "clr.crc": (1, 6), "clr.delay": (3, 18),
-    "clr.link_in": (1, 3), "clr.link_out": (1, 3), "clr.running": (2, 16), "clr.stalled": (1, 7), "cmd.0": (1, 7),
-    "cmd.1": (105, 360), "cmd.2": (37, 244), "cmd.3": (10, 47), "cmd.4": (11, 40), "cmd.5": (4, 36),
-    "cmd.6": (3, 25), "cmd.7": (1, 1), "crc.host_pin": (0, 8), "crc.no_xor": (58, 1142), "crc.ones": (36, 908),
-    "crc.ones_above": (16, 340), "crc.ones_narrow": (25, 99), "crc.ones_wide": (10, 315), "crc.src0": (24, 782),
-    "crc.src1": (23, 302), "crc.src2": (10, 73), "crc.src3": (28, 658), "crc.swap": (21, 539), "crc.xor": (27, 675),
-    "crc.xor_narrow": (19, 94), "crc.xor_wide": (8, 210), "crc.zeros": (12, 344), "ctrl.0": (5, 27),
-    "ctrl.1": (4, 23), "ctrl.2": (1, 3), "ctrl.3": (6, 43), "ctrl.4": (1, 10), "ctrl.5": (1, 4), "ctrl.6": (1, 1),
-    "ctrl.7": (1, 2), "fb.exec": (300, 2187), "fb.exec_high": (91, 687), "fb.off": (1, 2), "fb.on": (1, 4),
-    "fb.other": (1, 2), "fb.running": (1, 6), "frame.cut23": (1, 5), "frame.gap": (10, 55), "frame.long56": (2, 10),
-    "frame.short": (4, 21), "frame.slow": (9, 51), "jmpf.bits": (1922, 14154), "jmpf.far": (513, 2271),
-    "jmpf.jumped": (2280, 9083), "jmpf.on": (1304, 7692), "last.above": (1061, 9757), "last.jump": (0, 3),
-    "last.then_0": (1, 76), "latch.head_linked": (1, 4), "limit.count": (562, 10225), "limit.fallback": (4, 213),
-    "limit.keeps_x": (1546, 12019), "limit.out": (3, 402), "limit.out_at_once": (80, 192), "limit.pin": (17, 385),
-    "limit.pin_first": (56, 1122), "link.blocked": (4273, 20882), "link.kept": (339, 4937),
-    "link.kept_full": (339, 4722), "link.move": (45, 681), "link.pull": (1, 17), "link.push": (1, 25),
-    "link.self": (20, 280), "link.src_hi": (9, 163), "mov.crch": (25, 274), "mov.crcl": (18, 300),
-    "op.0": (1597, 20001), "op.1": (348, 3525), "op.2": (2235, 10348), "op.3": (3305, 16351), "op.4": (1920, 13031),
-    "op.5": (1642, 9221), "op.6": (3786, 26297), "op.7": (946, 5206), "op.8": (5546, 43058), "op.9": (1815, 19810),
-    "op.10": (3585, 16776), "op.11": (978, 5629), "op.12": (755, 2423), "op.13": (798, 3796), "op.14": (618, 5178),
-    "op.15": (696, 3595), "page.0": (21311, 131511), "page.1": (7507, 49255), "page.2": (329, 3189),
-    "page.3": (702, 2254), "page.4": (80, 13109), "page.5": (134, 1842), "page.6": (342, 2260),
-    "page.7": (168, 827), "peek.fallback": (1, 7), "peek.high": (0, 10), "peek.kept_off": (0, 0),
-    "peek.reply": (3, 27), "peek.reply_other": (1, 4), "peek.running": (2, 10), "peek.stopped": (2, 26),
-    "peek.then_run": (1, 2), "peek.wrap": (0, 1), "pin.dir_conflict": (35, 388), "pin.out_conflict": (107, 548),
-    "poly.clears_polyh": (1, 1), "pop.empty": (3, 7), "pop.link": (1, 5), "pop.ok": (5, 26),
-    "prog.after_cmd5": (1, 1), "prog.after_ignored": (1, 2), "prog.after_peek": (1, 2), "prog.running": (1, 3),
-    "prog.stopped": (105, 356), "push.full": (1, 2), "push.link": (1, 3), "push.ok": (9, 38),
-    "rdiff.CLKDIV": (20486, 107903), "rdiff.JMPPIN": (75, 829), "rdiff.LINK": (8, 18), "rdiff.POLY": (1209, 10598),
-    "rdiff.PTR": (90, 273), "rdiff.RX_OVF": (103, 307), "rdiff.SHIFT": (2306, 10365), "rdiff.START": (1, 11),
-    "rst.crc": (1, 4), "rst.fallback": (1, 1), "rst.mid_frame": (1, 3), "rst.n": (1, 4), "rst.peeked": (1, 3),
-    "rst.run_alone": (1, 8), "ruse.CLKDIV": (22070, 155677), "ruse.JMPPIN": (123, 1489), "ruse.LINK": (9, 29),
-    "ruse.POLY": (1258, 14647), "ruse.PTR": (90, 274), "ruse.SHIFT": (4818, 22887), "ruse.START": (1, 14),
-    "start.new_last": (1, 1), "wait.pull": (604, 6947), "wait.push": (156, 6482), "wait.wait": (12324, 44783),
-    "wrap.255>0": (11, 36), "wrap.31>32": (660, 1972), "wrap.63>0": (290, 1774), "wrap.63>64": (12, 34),
+    "aim.clrovf_drop": (1, 1), "aim.pop_drop": (1, 2), "aim.pop_push": (1, 2), "aim.push_pull": (1, 2),
+    "aim.stop_exec": (2, 13), "case.clkdiv_hi": (14, 24), "case.host_pin": (814, 5317), "case.mov_rop": (6, 88),
+    "case.mov_rsrc": (720, 2882), "cfg.0": (3, 21), "cfg.1": (16, 97), "cfg.2": (3, 18), "cfg.3": (1, 3),
+    "cfg.4": (1, 5), "cfg.5": (5, 33), "cfg.6": (2, 13), "cfg.7": (2, 11), "cfg2.keeps_poly": (1, 2),
+    "cfg2.other": (3, 12), "cfg2.polyh": (1, 4), "cfg2.wider": (1, 3), "clr.crc": (1, 8), "clr.delay": (2, 17),
+    "clr.link_in": (1, 2), "clr.link_out": (1, 2), "clr.mem_in": (1, 1), "clr.mem_out": (1, 1),
+    "clr.running": (2, 16), "clr.stalled": (1, 4), "cmd.0": (1, 7), "cmd.1": (102, 349), "cmd.2": (34, 203),
+    "cmd.3": (5, 38), "cmd.4": (7, 39), "cmd.5": (4, 19), "cmd.6": (3, 16), "cmd.7": (20, 108),
+    "crc.host_pin": (1, 79), "crc.no_xor": (634, 2926), "crc.ones": (476, 1330), "crc.ones_above": (173, 301),
+    "crc.ones_narrow": (59, 346), "crc.ones_wide": (146, 373), "crc.src0": (308, 2085), "crc.src1": (327, 959),
+    "crc.src2": (7, 839), "crc.src3": (379, 1024), "crc.swap": (439, 828), "crc.xor": (388, 1981),
+    "crc.xor_narrow": (68, 647), "crc.xor_wide": (113, 644), "crc.zeros": (291, 566), "ctrl.0": (4, 24),
+    "ctrl.1": (3, 17), "ctrl.2": (1, 1), "ctrl.3": (6, 39), "ctrl.4": (1, 6), "ctrl.5": (1, 3), "ctrl.6": (1, 2),
+    "ctrl.7": (1, 2), "fb.exec": (757, 2936), "fb.exec_high": (751, 2758), "fb.off": (1, 1), "fb.on": (1, 2),
+    "fb.other": (1, 1), "fb.running": (1, 3), "frame.cut23": (1, 3), "frame.gap": (8, 48), "frame.long56": (1, 4),
+    "frame.short": (5, 18), "frame.slow": (7, 44), "jmpf.bits": (1003, 11962), "jmpf.far": (385, 2527),
+    "jmpf.jumped": (731, 9796), "jmpf.on": (390, 2731), "last.above": (732, 10461), "last.jump": (1, 3),
+    "last.then_0": (10, 29), "latch.head_linked": (1, 4), "limit.count": (2781, 12593),
+    "limit.fallback": (323, 352), "limit.keeps_x": (3725, 8835), "limit.out": (276, 769),
+    "limit.out_at_once": (24, 208), "limit.pin": (188, 425), "limit.pin_first": (984, 1840),
+    "link.blocked": (2117, 10303), "link.kept": (499, 1103), "link.kept_full": (499, 1099), "link.move": (58, 213),
+    "link.pull": (1, 2), "link.push": (7, 9), "link.self": (50, 98), "link.src_hi": (15, 84), "mem.begin": (1, 2),
+    "mem.both": (1, 1), "mem.end": (1, 3), "mem.feed": (23, 102), "mem.feed_link": (0, 242), "mem.feed_on": (1, 3),
+    "mem.feed_pull": (1, 1), "mem.feed_wait": (3414, 7657), "mem.get": (1, 13), "mem.get_closed": (0, 1),
+    "mem.get_empty": (1, 2), "mem.get_loop": (0, 1), "mem.get_ok": (1, 9), "mem.kept_off": (0, 0),
+    "mem.loop": (0, 2), "mem.pc": (1, 4), "mem.put": (9, 54), "mem.put_closed": (1, 1), "mem.put_ok": (9, 53),
+    "mem.put_read": (1, 1), "mem.read_ptr": (1, 6), "mem.rec_link": (0, 457), "mem.rec_on": (1, 3),
+    "mem.rec_push": (7, 14), "mem.record": (55, 139), "mem.repeat_on": (1, 2), "mem.reply_head": (9, 63),
+    "mem.reply_pc": (1, 4), "mem.reply_ptr": (4, 16), "mem.route": (3, 14), "mem.rp": (1, 7), "mem.rp_take": (1, 1),
+    "mem.same_engine": (1, 1), "mem.set_head": (2, 8), "mem.set_rp": (1, 4), "mem.set_wp": (1, 5), "mem.wp": (2, 9),
+    "mem.wp_write": (1, 3), "mov.crch": (248, 431), "mov.crcl": (236, 761), "op.0": (3786, 28301),
+    "op.1": (1876, 5105), "op.2": (2246, 17223), "op.3": (1871, 13986), "op.4": (2951, 12961),
+    "op.5": (2058, 11069), "op.6": (4630, 19873), "op.7": (1947, 8528), "op.8": (2374, 24250),
+    "op.9": (3985, 20427), "op.10": (1121, 12527), "op.11": (313, 2254), "op.12": (921, 4171), "op.13": (911, 8131),
+    "op.14": (942, 4253), "op.15": (804, 4859), "page.0": (13449, 91332), "page.1": (17825, 92097),
+    "page.2": (762, 1460), "page.3": (86, 738), "page.4": (122, 4370), "page.5": (141, 5966), "page.6": (137, 1619),
+    "page.7": (219, 337), "peek.fallback": (1, 3), "peek.high": (1, 4), "peek.kept_off": (0, 0),
+    "peek.reply": (3, 14), "peek.reply_other": (1, 5), "peek.running": (1, 8), "peek.stopped": (2, 11),
+    "peek.then_run": (1, 1), "peek.wrap": (0, 1), "pin.dir_conflict": (29, 173), "pin.out_conflict": (32, 269),
+    "poly.clears_polyh": (1, 1), "pop.empty": (3, 10), "pop.link": (1, 2), "pop.ok": (4, 26),
+    "prog.after_cmd5": (1, 2), "prog.after_ignored": (1, 2), "prog.after_peek": (1, 2), "prog.running": (1, 4),
+    "prog.stopped": (100, 345), "push.fed": (1, 1), "push.full": (1, 3), "push.link": (0, 1), "push.ok": (4, 30),
+    "rdiff.CLKDIV": (24707, 111047), "rdiff.JMPPIN": (850, 1642), "rdiff.LINK": (2, 20), "rdiff.POLY": (1003, 8341),
+    "rdiff.PTR": (89, 271), "rdiff.RX_OVF": (95, 301), "rdiff.SHIFT": (3455, 16187), "rdiff.START": (1, 8),
+    "rst.crc": (1, 3), "rst.fallback": (1, 1), "rst.mem": (1, 2), "rst.mem_write": (0, 1), "rst.mid_frame": (1, 2),
+    "rst.n": (1, 3), "rst.peeked": (1, 1), "rst.route": (1, 1), "rst.run_alone": (1, 6),
+    "ruse.CLKDIV": (25923, 144185), "ruse.JMPPIN": (908, 2470), "ruse.LINK": (2, 23), "ruse.POLY": (1226, 10747),
+    "ruse.PTR": (89, 271), "ruse.SHIFT": (3697, 26336), "ruse.START": (1, 11), "start.new_last": (1, 1),
+    "wait.pull": (486, 6091), "wait.push": (0, 11267), "wait.wait": (6991, 25815), "wrap.255>0": (1, 1),
+    "wrap.31>32": (415, 1476), "wrap.63>0": (769, 3555), "wrap.63>64": (5, 40),
 }
 # MIN-END
 
@@ -267,7 +291,9 @@ class Bench:
         self.traps = [set() for _ in range(N)]      # the JMP of each loop that pump() left in a memory
         self.known = [bytearray(isa.DEPTH) for _ in range(N)]   # the words written since power-up: a PEEK of another is X
         self.peek_eng = self.after_peek = -1        # the engine whose word the read-back register holds; of the last frame
-        self.turn = self.lturn = 0      # chat rounds and link rounds take turns through their variants
+        self.turn = self.lturn = self.mturn = self.aturn = 0    # chat, link and memory rounds take turns through their variants
+        self.high = 0                   # the frame memory's bytes below this address were written since power-up
+        self.mplan = (False, False)     # what the memory records and feeds at the edge of this clock
         self.host, self.uo, self.other, self.t_inp = CS, 0, 0, 0
         self.d_ui = self.d_uio = self.d_rst = None
         self.wlog = []                  # the pin writes of one clock: ((to direction, pin), value)
@@ -370,6 +396,22 @@ class Bench:
                 if not e.delay:
                     att.append((e, e.pc, e.word_at_pc(), len(e.tx), len(e.rx), e.crc, e.x, e.stalled))
         moves = self.link_tally() if self.links else ()
+        mem = chip.memory
+        if mem.route & (REC | FEED):    # what the memory does at this edge, from the state before it
+            self.mplan = rec, feed = mem.plan()
+            src, dst = mem._src(), mem._dst()
+            did["mem.record"] += rec
+            did["mem.feed"] += feed
+            did["mem.both"] += rec and feed
+            did["mem.loop"] += feed and bool(mem.route & REPEAT) and mem.rp == mem.end
+            did["mem.rec_link"] += src is not None and bool(src.rx) and src.rx_linked()
+            did["mem.feed_link"] += dst is not None and mem.head is not None and dst.tx_linked()
+            did["mem.feed_wait"] += dst is not None and mem.head is not None and len(dst.tx) >= FULL
+            for e, _, word, ntx, nrx, *_ in att:
+                did["mem.feed_pull"] += feed and e is dst and word >> 12 == isa.PULL and ntx > 0
+                did["mem.rec_push"] += rec and e is src and word >> 12 == isa.PUSH and nrx < FULL
+        else:
+            self.mplan = (False, False)
         s2 = pins.s2
         self.wlog.clear()
         chip.clock()
@@ -392,6 +434,8 @@ class Bench:
             for s, d in moves:          # the rest, a byte it took out of the cleared RX FIFO still arrives
                 did["clr.link_in"] += d is ce
                 did["clr.link_out"] += s is ce
+            did["clr.mem_in"] += self.mplan[1] and mem._dst() is ce    # the same for a byte the memory fed
+            did["clr.mem_out"] += self.mplan[0] and mem._src() is ce   # or recorded at this edge
             ce.clr()
             ce.run = run
 
@@ -543,6 +587,16 @@ class Bench:
             if not e.run:
                 self.known[e.index][e.ptr] = 1
             e.host_prog(self.frame[3])
+        if not power_up:                # the frame memory's macro has no reset either: a byte that is due at this
+            m = old.memory              # edge, from an RX FIFO or from a PUT, is still written at the old WP
+            byte = (m._src().rx[0] if m.plan()[0] else self.frame[3] & 0xFF if self.c == self.apply_at
+                    and self.frame[0] == C_MEM and self.frame[2] == M_PUT and self.acc_put else None)
+            if byte is not None:
+                did["rst.mem_write"] += 1
+                m.mem[m.wp] = byte
+                self.high += m.wp == self.high
+            did["rst.mem"] += m.wp != m.rp
+            did["rst.route"] += m.route > 0
         if not power_up:
             did["rst.fallback"] += old.engines[0].fallback
             did["rst.peeked"] += old.peeked > 0
@@ -565,6 +619,14 @@ class Bench:
             self.diff.append({k for k, v in was.items() if v or power_up})
         self.links, self.touched, self.ign = False, [False] * N, [0] * N
         self.peek_eng = self.after_peek = -1
+        mem, self.mplan = chip.memory, (False, False)
+        mem.mem = old.memory.mem        # the bytes stay
+        put = mem._write
+
+        def note(byte):                 # every byte the model writes: the bytes below self.high are known
+            self.high += mem.wp == self.high
+            put(byte)
+        mem._write = note
         write, log = chip.pins.write, self.wlog
 
         def spy(to_dir, idx, v):        # the model's pin writes, noted for the conflict counts
@@ -590,8 +652,10 @@ class Bench:
         if cmd == C_PEEK:               # a word never written reads back X in simulation: such a PEEK is not sent.
             e = self.chip.engines[eng]  # Only the host changes RUN and PTR, so the model of this moment decides.
             if not e.run and not self.known[eng][e.ptr]:
-                cmd = 7
+                cmd, reg = C_MEM, M_PC  # a PC frame goes in its place, which changes nothing
                 self.did["peek.kept_off"] += 1
+        if cmd == C_MEM:
+            data = self.mem_safe(reg, data)
         n, slow = 24, False
         if not fast:
             k = r.random()
@@ -652,8 +716,17 @@ class Bench:
             self.reply = self.chip.peeked
             self.did["peek.reply"] += self.reply > 0
             self.did["peek.reply_other"] += self.reply > 0 and self.peek_eng != i
+        if self.frame[0] == C_MEM:      # a MEM frame returns the memory's state, a pointer, or status and PC
+            m = self.chip.memory
+            self.reply = m.reply(i)[self.frame[2]]
+            ms = m.mstat()
+            self.acc_put, self.acc_get = not ms & isa.MS_FULL, bool(ms & isa.MS_VALID)
+            self.did["mem.reply_head"] += self.frame[2] not in (M_WP, M_RP, M_PC) and self.reply & 0xFF > 0
+            self.did["mem.reply_pc"] += self.frame[2] == M_PC and e.run and e.pc > 0
+            self.did["mem.reply_ptr"] += self.frame[2] in (M_WP, M_RP) and self.reply > 0
         self.acc_push, self.acc_pop = not st & isa.ST_TX_FULL, bool(st & isa.ST_RX_VALID)
         self.push_link, self.pop_link = e.tx_linked() and len(e.tx) < FULL, e.rx_linked() and bool(e.rx)
+        self.push_fed = e.tx_fed() and not e.tx_linked() and len(e.tx) < FULL      # refused by the memory alone
         self.did["latch.head_linked"] += self.pop_link and e.rx[0] > 0
         self.did["rdiff.RX_OVF"] += "RX_OVF" in self.diff[i] and not e.rx_ovf
 
@@ -682,6 +755,8 @@ class Bench:
                 did["aim.push_pull"] += op == isa.PULL and a[3] > 0
                 self.use(i, "LINK")
                 assert e.push(data), "bench: the model refused a PUSH that the latch accepted"
+            elif self.push_fed:
+                did["push.fed"] += 1
             else:
                 did["push.link" if self.push_link else "push.full"] += self.push_link or not e.tx_linked()
         elif cmd == C_POP:
@@ -751,7 +826,64 @@ class Bench:
                 self.ign[i] |= 4
                 self.chip.peek(i)
                 self.peek_eng = i
+        elif cmd == C_MEM:              # the frame memory: the model's memory takes the frame's effect here
+            m = self.chip.memory
+            rec, feed = self.mplan      # what the memory did at this very edge
+            did[MEMK[reg]] += 1
+            if reg == M_PUT:
+                did["mem.put_ok" if self.acc_put else "mem.put_closed"] += 1
+                did["mem.put_read"] += self.acc_put and m._read_now     # the read of this edge gives way
+            elif reg == M_GET:
+                did["mem.get_ok" if self.acc_get else "mem.get_closed" if m.route & FEED else "mem.get_empty"] += 1
+                did["mem.get_loop"] += self.acc_get and bool(m.route & REPEAT) and m.rp == m.end
+            elif reg in (M_WP, M_RP):
+                if data & MSET:
+                    did["mem.set_wp" if reg == M_WP else "mem.set_rp"] += 1
+                    did["mem.set_head"] += m.head is not None or m.reading is not None
+                    did["mem.wp_write"] += reg == M_WP and rec      # a pointer write wins: the byte went to the old WP
+                    did["mem.rp_take"] += reg == M_RP and feed      # and the byte was taken
+                else:
+                    did["mem.read_ptr"] += 1
+            elif reg == M_ROUTE:
+                new = data & isa.ROUTE_BITS
+                did["mem.rec_on"] += bool(new & REC) and not m.route & REC
+                did["mem.feed_on"] += bool(new & FEED) and not m.route & FEED
+                did["mem.repeat_on"] += bool(new & REPEAT) and not m.route & REPEAT
+                did["mem.same_engine"] += new & (REC | FEED) == REC | FEED and new & 3 == new >> 4 & 3
+            m.command(reg, data, self.acc_put if reg == M_PUT else self.acc_get if reg == M_GET else None)
         self.after_peek = i if cmd == C_PEEK and not e.run else -1
+
+    def mem_safe(self, reg, data):
+        """The data of a MEM frame, changed where the frame would let the memory read a byte that was never
+        written, which is x in simulation. The bytes below self.high are written. The rule kept: RP <= WP <=
+        high, and BEGIN <= WP while REPEAT is 1, so the byte at RP, read ahead whenever RP is not WP, is a
+        written one. Only the host lowers a pointer and its frames come one after the other, so the model of
+        this moment decides; an engine in between only moves RP towards WP, or WP up over bytes it writes.
+        With RECORD and FEED both on, both pointers run on while the frame is sent, so a WP write could land
+        behind RP: it is sent as a read."""
+        m, r = self.chip.memory, self.r
+        if self.high >= MBYTES or m.wp < m.rp:              # every byte is written, or WP came round: no rule left
+            return data
+        v, was = data & (MBYTES - 1), data
+        if reg == M_WP and data & MSET and m.route & REC and m.route & FEED:
+            data &= ~MSET               # both move until the command edge, WP ahead and RP behind it: only read
+        elif reg == M_WP and data & MSET:
+            low = max(m.rp, m.begin if m.route & REPEAT else 0)
+            if not (m.wp <= v <= self.high or (low <= v < m.wp and not m.route & FEED)):
+                v = r.randrange(m.wp, self.high + 1) if m.route & FEED or r.random() < 0.5 else r.randrange(low, m.wp + 1)
+        elif reg == M_RP and data & MSET:
+            if v > m.wp:
+                v = r.randrange(m.wp + 1)
+        elif reg == M_BEGIN:
+            if v > m.wp and (m.route & REPEAT or r.random() < 0.7):
+                v = r.randrange(m.wp + 1)
+        elif reg == M_ROUTE:
+            if data & REPEAT and m.begin > m.wp:
+                data &= ~REPEAT
+            v = data & (MBYTES - 1)
+        data = data & ~(MBYTES - 1) | v
+        self.did["mem.kept_off"] += data != was
+        return data
 
     # ---- the traffic: a generator of frames. It reads the model before every frame, so a frame that was
     #      cut off, or lost in a reset, changes what comes next and breaks nothing.
@@ -765,7 +897,7 @@ class Bench:
                 yield from self.first_start(i, n < alone)
         while True:                     # every kind of round, in a new order each time
             deck = [self.renew] * 4 + [self.chat] * 2 + [self.link_round, self.aim_tx, self.aim_rx, self.aim_link,
-                                                         self.aim_pins] + [self.peek_round, self.fb_round] * 2
+                                                         self.aim_pins] + [self.peek_round, self.fb_round] * 2 + [self.mem_round] * 4 + [self.aim_mem] * 2
             r.shuffle(deck)
             for a_round in deck:
                 yield from a_round()
@@ -872,9 +1004,9 @@ class Bench:
                 return frame(C_CFG, e.index, CTRL, self.junk(r.choice((1, 3))), fast=fast)
             if e.index not in skip and e.run and e.stalled:
                 op = e.word_at_pc() >> 12
-                if op == isa.PULL and not e.tx_linked():
+                if op == isa.PULL and not e.tx_linked() and not e.tx_fed():
                     return frame(C_PUSH, e.index, r.randrange(8), r.getrandbits(16), fast=fast)
-                if op == isa.PUSH and not e.rx_linked():
+                if op == isa.PUSH and not e.rx_linked() and not e.rx_recorded():
                     return frame(C_POP, e.index, r.randrange(8), r.getrandbits(16), fast=fast)
                 if op == isa.WAIT and r.random() < 0.3:
                     return frame(C_CFG, e.index, CTRL, self.junk(3), fast=fast)
@@ -920,7 +1052,7 @@ class Bench:
 
     def chat(self):
         """Frames to engines as they run: PUSH, POP, STATUS, CFG, every CTRL value, PROG, POLY under a
-        running CRC, PEEK, which a running engine ignores, and the reserved command 7, which does nothing."""
+        running CRC, PEEK, which a running engine ignores, and MEM frames with any reg and data (mem_safe())."""
         r = self.r
         self.turn += 1
         yield frame(5 + self.turn % 3, r.randrange(N), r.randrange(8), r.getrandbits(16))
@@ -987,6 +1119,131 @@ class Bench:
             yield frame(C_PROG, i, r.randrange(8), gen_word(r, e.ptr, top))
             yield frame(C_PEEK, i, r.randrange(8), r.getrandbits(16))
         yield frame(C_CFG, i, CTRL, self.junk(r.choice((1, 1, 3))))
+
+    def mem_round(self):
+        """The frame memory, four ways in turn. 0: the host alone puts bytes, reads and moves the pointers and
+        takes bytes. 1: RECORD from an engine, with frames the memory then refuses (a POP there, a PUT) and
+        pointer frames that can land on a recorded byte. 2: bytes put, then FEED to an engine, mostly round a
+        loop of REPEAT, with a PUSH there and a GET, both refused, and RP frames that can land on a fed byte.
+        3: RECORD from one engine and FEED to another or the same. PC frames in all four. Most rounds end with
+        ROUTE written to 0, the others leave it for the rounds that follow."""
+        r, m, engs = self.r, self.chip.memory, self.chip.engines
+        kind = self.mturn % 4
+        self.mturn += 1
+
+        def mem(reg, data=None, eng=None, fast=None):
+            return frame(C_MEM, r.randrange(N) if eng is None else eng, reg, r.getrandbits(16) if data is None else data,
+                         fast=r.random() < 0.6 if fast is None else fast)
+
+        def route(value):               # the bits that ROUTE does not have are random
+            return mem(M_ROUTE, r.getrandbits(16) & ~isa.ROUTE_BITS | value)
+
+        def ptr(reg, least=0):          # a pointer written inside the bytes the memory holds, or anywhere: mem_safe()
+            return mem(reg, MSET | r.getrandbits(2) << 13 | (r.randrange(least, m.wp + 1) if r.random() < 0.7 and least <= m.wp
+                                                             else r.getrandbits(13)))
+
+        def busy(want_rx):              # an engine that runs, with bytes in the FIFO asked for if there is one
+            pick = [e.index for e in engs if e.run and (e.rx if want_rx else len(e.tx) < FULL)]
+            return r.choice(pick or [e.index for e in engs if e.run] or range(N))
+
+        def loop(near=False):           # BEGIN and END a few bytes apart, inside the bytes the memory holds
+            a = m.rp if near else r.randrange(m.rp, max(m.rp, m.wp - 1) + 1)
+            yield mem(M_BEGIN, r.getrandbits(3) << 13 | a, fast=True)
+            yield mem(M_END, r.getrandbits(3) << 13 | min(a + r.randrange(0, 3 if near else 6), max(m.wp - 1, 0)), fast=True)
+
+        if kind == 0:
+            again = r.random() < 0.5
+            yield route(REPEAT if again else 0)
+            for _ in range(r.randrange(3, 14)):
+                yield mem(M_PUT)
+            yield mem(r.choice((M_WP, M_RP)), r.getrandbits(15))
+            if again or r.random() < 0.3:
+                yield from loop(near=again)
+            for _ in range(r.randrange(3, 10)):
+                k = r.random()
+                yield (mem(M_GET) if k < 0.5 else ptr(M_RP) if k < 0.65 else ptr(M_WP, m.rp) if k < 0.8
+                       else mem(r.choice((M_WP, M_RP)), r.getrandbits(15)) if k < 0.9 else mem(M_PC, eng=busy(False)))
+        elif kind == 1:
+            i = busy(True)
+            yield route(REC | i)
+            for _ in range(r.randrange(4, 12)):
+                k = r.random()
+                yield (frame(C_POP, i, r.randrange(8), r.getrandbits(16)) if k < 0.2 else mem(M_PUT) if k < 0.3
+                       else ptr(M_WP, m.rp) if k < 0.5 else mem(M_WP, r.getrandbits(15)) if k < 0.6
+                       else frame(C_STATUS, i, r.randrange(8), r.getrandbits(16)) if k < 0.7
+                       else mem(M_PC, eng=i) if k < 0.8 else self.care())
+        elif kind == 2:
+            i = busy(False)
+            for _ in range(r.randrange(4, 20)):
+                yield mem(M_PUT, fast=True)
+            if r.random() < 0.7:
+                yield from loop()
+            yield route(FEED | i << 4 | (REPEAT if r.random() < 0.7 else 0))
+            for _ in range(r.randrange(4, 12)):
+                k = r.random()
+                yield (frame(C_PUSH, i, r.randrange(8), r.getrandbits(16)) if k < 0.15 else mem(M_GET) if k < 0.25
+                       else ptr(M_RP) if k < 0.4 else mem(M_RP, r.getrandbits(15)) if k < 0.5 else mem(M_PUT) if k < 0.65
+                       else frame(C_STATUS, i, r.randrange(8), r.getrandbits(16)) if k < 0.72
+                       else mem(M_PC, eng=i) if k < 0.8 else self.care())
+        else:
+            a = busy(True)
+            b = a if r.random() < 0.25 else busy(False)
+            if r.random() < 0.4:
+                yield from loop()
+            yield route(REC | a | FEED | b << 4 | (REPEAT if r.random() < 0.4 else 0))
+            d = None
+            if r.random() < 0.4:        # a link goes first: on the recorded RX FIFO, or on the fed TX FIFO
+                d, s = (r.choice([j for j in range(N) if j != b]), a) if r.random() < 0.5 else (b, r.randrange(N))
+                yield frame(C_CFG, d, LINK, r.getrandbits(13) << 3 | isa.LINK_EN | s)
+            for _ in range(r.randrange(5, 14)):
+                k = r.random()
+                yield (ptr(M_RP) if k < 0.12 else ptr(M_WP, m.rp) if k < 0.24 else mem(r.randrange(8)) if k < 0.4
+                       else frame(r.choice((C_PUSH, C_POP, C_STATUS)), r.choice((a, b)), r.randrange(8), r.getrandbits(16))
+                       if k < 0.6 else mem(M_PC, eng=r.choice((a, b))) if k < 0.7 else self.care())
+        if kind == 3 and d is not None and r.random() < 0.85:
+            yield frame(C_CFG, d, LINK, r.getrandbits(13) << 3 | r.randrange(4))
+        if r.random() < 0.85:
+            yield route(0)
+            for _ in range(r.randrange(0, 4)):
+                yield mem(M_GET, fast=True)
+
+    def aim_mem(self):
+        """Frames that land on the clock at which the memory records or feeds a byte. Recording: the byte
+        goes into the memory one clock after the engine's PUSH, so a WP write is aimed one clock after the
+        PUSH (the byte goes to the old WP), and a CTRL write with CLR, which works a clock late, at the PUSH
+        itself (the byte is still recorded). Now and then a reset is put near that clock. Feeding: the memory
+        keeps the engine's TX FIFO full, so it feeds one clock after a PULL: an RP write is aimed there (the
+        byte is taken), a CLR at the PULL (the byte is lost with the FIFO), and a PUT one clock later still, at
+        the clock of the read that follows (the write goes first)."""
+        r, i, m = self.r, self.r.randrange(N), self.chip.memory
+        feed = self.aturn % 2
+        self.aturn += 1
+        yield from self.unlink(i)       # a link goes first, and then the memory moves nothing
+        if feed:
+            yield frame(C_MEM, r.randrange(N), M_ROUTE, 0, fast=True)
+            for _ in range(FULL + 6):
+                yield frame(C_MEM, r.randrange(N), M_PUT, r.getrandbits(8), fast=True)
+        yield from self.pump(i, ("push", r.choice(("pull", "wait")))[feed], r.randrange(13, 18))
+        yield frame(C_MEM, r.randrange(N), M_ROUTE, FEED | i << 4 if feed else REC | i, fast=True)
+        for k in range(r.randrange(4, 8)):
+            pre = yield from self.on_exec(i, isa.PULL if feed else isa.PUSH, (i,))
+            if pre is None:
+                break
+            if k == 1 or r.random() < 0.2:
+                yield frame(C_CFG, i, CTRL, self.junk(3), pre=pre, fast=True)
+            elif feed and (k == 2 or r.random() < 0.3):     # a PUT at the clock of the read that follows the fed byte
+                yield frame(C_MEM, r.randrange(N), M_PUT, r.getrandbits(16), pre=pre + 2, fast=True)
+            elif feed:                  # back over bytes that were fed before, so that the memory does not run empty
+                yield frame(C_MEM, r.randrange(N), M_RP, MSET | r.randrange(m.rp + 1), pre=pre + 1, fast=True)
+            else:
+                yield frame(C_MEM, r.randrange(N), M_WP, MSET | r.randrange(m.rp, self.high + 1), pre=pre + 1, fast=True)
+                if r.random() < 0.5 and self.rst_at > self.c + 1500:
+                    again = yield from self.on_exec(i, isa.PUSH, (i,))
+                    if again is not None:   # a reset at the clock of the next recorded byte, or one beside it
+                        self.rst_at = self.c + again + model.Host.APPLY + (0 if r.random() < 0.7 else r.choice((-1, 1)))
+                        yield "idle", again + model.Host.APPLY + 4
+        yield frame(C_MEM, r.randrange(N), M_ROUTE, 0, fast=True)
+        yield from self.renew(i, clkdiv=True)
 
     def fb_round(self):
         """Engine 0 on its flip-flop copy: stopped, FALLBACK set, a START anywhere in the 256 words with any
@@ -1082,9 +1339,10 @@ class Bench:
                 yield "idle", n
         return None
 
-    def unlink(self):
+    def unlink(self, only=None):
+        """Every link off, or with only: the link of that engine and the links that take from it."""
         for e in self.chip.engines:
-            if e.link & isa.LINK_EN:
+            if e.link & isa.LINK_EN and only in (None, e.index, e.link & 3):
                 yield frame(C_CFG, e.index, LINK, 0, fast=True)
 
     def pump(self, i, kind, div, pin=8, go=True):

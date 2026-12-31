@@ -62,7 +62,7 @@ def stages(edit):
             "fifo8.v": [("FIFO bench", ["UNIT=fifo"], "fifo", 200)]}.get(edit["file"], [])
     return unit + [
         ("make", [f"COCOTB_TEST_MODULES={default_modules()}"], "rtl", 2400),
-        ("long random run", ["COCOTB_TEST_MODULES=test_random", "RANDOM_SEEDS=12,6,9"], "rtl", 2400),
+        ("long random run", ["COCOTB_TEST_MODULES=test_random", "RANDOM_SEEDS=6,14,23"], "rtl", 2400),
         ("test_promises_long", ["COCOTB_TEST_MODULES=test_promises_long"], "rtl", 1200),
         ("SWD bench", ["UNIT=swd"], "swd", 900),
         ("JTAG bench", ["UNIT=jtag"], "jtag", 900),
