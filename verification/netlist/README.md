@@ -92,7 +92,11 @@ only, and none may have a reset of its own that is ever active.
 
 **No loose ends.** A net of the netlist that has no driver, or two of them, is
 an error, and so is a loop of gates. A bit that src/ leaves undefined gets a
-free input of its own, so the result holds for any value of it.
+free input of its own, so the result holds for any value of it. One thing is
+left out: a read past the end of an array is undefined too, but Yosys drops the
+address bits that the array has no use for, so this proof would not notice it.
+src/ has no such read: no address that it computes can leave its array, in any
+state (4165e21, `python verification/wrong-edits/run_edits.py --equal NONE`).
 
 ## Planted faults
 

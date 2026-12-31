@@ -17,8 +17,10 @@ are asked to catch. An instruction becomes a NOP, takes one tick more or
 less, or changes places with the next one. A jump loses or turns its
 condition, or goes to the next label. A number is one off, a level is the
 other one, a PUSH or PULL waits or stops waiting, a MOV is inverted or loses
-its inversion. A .cfg or .pin value is one off. A version that does not
-assemble, or gives the same words as the program, is not counted.
+its inversion. A CRC loads ones for zeros or zeros for ones, or takes its bit
+from the other shift register, or from itself for the pin and the other way
+round. A .cfg or .pin value is one off. A version that does not assemble, or
+gives the same words as the program, is not counted.
 
 **Caught** means that pytest has named a test or a file that failed. Tests
 that take ten times as long as on the right program count too, and the report
@@ -46,6 +48,8 @@ good one, only a reader can tell.
 | pdm_rx.s | 54 | 52 | 2 |
 | ps2_rx.s | 66 | 58 | 8 |
 | ps2_rx_parity.s | 149 | 136 | 13 |
+| ps2_rx_timeout.s | 155 | 147 | 8 |
+| ps2_tx.s | 141 | 113 | 28 |
 | pulse_width.s | 76 | 66 | 10 |
 | quadrature.s | 98 | 93 | 5 |
 | rc5_rx.s | 98 | 93 | 5 |

@@ -3,21 +3,25 @@
 Written by Claude Code, as were the files it describes; see docs/ai-use.md.
 This page is about the host software for a PC: `mockingbird/host.py`, the
 driver, and `mockingbird/board.py`, the steps for the Arty A7 board of
-`docs/arty-brief.md`. State on 2026-12-26: both have run against a model of
-the bridge and the chip (`tests/test_host.py`), and not yet on a board.
+`docs/arty-brief.md`. State on 2026-12-31: both have run against a model of
+the bridge and the chip (`tests/test_host.py`), and docs/decisions.md
+records no run on a board yet.
 
 ## What a host does
 
 The chip does nothing until a host programs it, through one SPI port: mode
 0, 24 bits a frame. A frame names a command, one of the four engines, a
 register and 16 bits of data, and the chip answers it with three bytes: its
-ID `0x4D`, the status byte of that engine and the head of its RX FIFO. A
-host resets the chip, writes a program into an engine's 64 words (PROG),
-sets its config registers (CFG) and RUN, then pushes bytes into the engine's
-TX FIFO and pops bytes from its RX FIFO. The status byte of the same frame
-says whether a PUSH was accepted (TX_FULL is 0) and whether a POP gave a
-byte (RX_VALID is 1). The rest is in `docs/isa-v0.md` ("Host port"), with
-the changes of version 1 in `docs/isa-v1.md`.
+ID `0x6D`, the status byte of that engine and the head of its RX FIFO. A
+host resets the chip, writes a program into an engine's 256 words (PROG),
+sets its config registers (CFG, and CFG2 for the second bank) and RUN, then
+pushes bytes into the engine's TX FIFO and pops bytes from its RX FIFO. The
+status byte of the same frame says whether a PUSH was accepted (TX_FULL is
+0) and whether a POP gave a byte (RX_VALID is 1). A PEEK frame reads the
+program memory back, and its reply has a word of the memory where the
+others have status and head. The rest is in `docs/isa-v0.md` ("Host port"),
+with the changes of version 1 in `docs/isa-v1.md`. The chip with 64 words
+that came before this one answers with the ID `0x4D`.
 
 ## The serial bridge
 
@@ -27,7 +31,7 @@ serial port, at 1,000,000 baud 8N1, to the chip's host port
 
 - A command is the three bytes of one frame, most significant first. The
   reply is the three bytes the chip answered. `60 00 55` pushes `0x55` to
-  engine 0 and, after a reset, is answered `4D 10 00`.
+  engine 0 and, after a reset, is answered `6D 10 00`.
 - The PC may send up to 64 commands in a row before it reads the replies.
 - A break, the line low for 1 ms or more, resets the chip and the bridge
   and sends nothing. From 100 us after it a command gets its reply.
@@ -47,7 +51,7 @@ from mockingbird import asm
 from mockingbird.host import Host, SerialLink, open_serial
 
 host = Host(SerialLink(open_serial("/dev/ttyUSB1")))    # or "COM5"
-host.reset()                    # a break; all four engines answer 4D 10 00
+host.reset()                    # a break; all four engines answer 6D 10 00
 tx = asm.assemble(open("programs/uart_tx.s").read())
 host.load(tx, 0)                # engine 0; its .cfg lines give 115200 baud
 host.start(0)
@@ -62,13 +66,20 @@ A link is any object with `frames(words)`, which sends 24-bit frames and
 returns one `(id, status, rx_head)` for each, `reset()` and `wait(seconds)`.
 `SerialLink(port)` is the link for the bridge. `Host(link)` is the chip:
 
-- `reset()`: resets; all four engines must answer `4D 10 00`.
+- `reset()`: resets; all four engines must answer `6D 10 00`.
 - `xfer(cmd, eng, reg, data)`: one frame, returns `(id, status, rx_head)`.
-  `status(eng)`: the status byte alone.
-- `cfg(name, value, eng)`: writes one config register, such as `"CLKDIV"`.
+  For a PEEK frame the last two are the read-back register, bits 15:8 and
+  bits 7:0, and the driver takes no status from them. `status(eng)`: the
+  status byte alone.
+- `cfg(name, value, eng)`: writes one config register by its name, such as
+  `"CLKDIV"`, or `"POLYH"` of the second bank. The chip clears POLYH at a
+  write to POLY, so POLYH is written after it.
 - `load(prog, eng, **cfg)`: PTR = 0, the words, then the program's `.cfg`
   values, which keywords override. `prog` is anything with `.words` and
-  `.cfg`. A running engine ignores PROG, so `load` raises: `stop` first.
+  `.cfg`; a `.cfg2`, as the assembler makes it for `.cfg POLYH`, holds the
+  values of the second bank. Those go last, with CFG2 frames, because a
+  write to POLY clears POLYH. A running engine ignores PROG, so `load`
+  raises: `stop` first.
 - `start(eng)`: RUN with CLR, so the FIFOs are empty. `stop(eng)`: RUN = 0.
 - `link_engines(dst, src)`: `src`'s RX FIFO feeds `dst`'s TX FIFO, with no
   host in between. `unlink(dst)` ends that.
@@ -99,7 +110,7 @@ function that returns `(ok, data, verdict)` and prints nothing.
 
 | STEP | Function | Set | Expected back |
 |---|---|---|---|
-| `identify` | `identify` | all switches down | `4D 10 00`, four times |
+| `identify` | `identify` | all switches down | `6D 10 00`, four times |
 | `wire` | `uart_wire` | a wire from jd[0] to jc[1] | the bytes sent |
 | `echo` | `uart_echo_setup`, `uart_echo` | then sw[0] up | the bytes sent |
 | `flash` | `flash_id` | sw[1] up | `20 BA 18` or `01 20 18` |
@@ -115,6 +126,10 @@ function that returns `(ok, data, verdict)` and prints nothing.
 
 ## Not there yet
 
+- Calls that read the program memory back and set FALLBACK for engine 0
+  (`docs/isa-v1.md`, "Reading the program memory back" and "Engine 0
+  without its macro"). `xfer` sends the frames; the benches in test/ have
+  such calls, the driver has none.
 - A link for a microcontroller on the host pins themselves. `Host` needs
   only the three link methods, but it has not run under MicroPython.
 - A run on the real board.

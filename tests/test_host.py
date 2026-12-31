@@ -190,6 +190,92 @@ def test_load_refuses_a_running_engine_and_changes_nothing():
     assert e.mem[:len(rx.words)] == rx.words and (e.clkdiv, e.jmppin) == (7, 1)
 
 
+def test_load_writes_polyh_after_poly_and_the_chip_has_the_models_polynomial():
+    """`.cfg POLYH` is register 0 of the second bank, host command 6, and a
+    write to POLY clears POLYH (docs/isa-v1.md, "CRC of 32 bits"): a driver
+    that sends the first bank alone, or POLYH first, leaves a 16-bit CRC."""
+    from mockingbird import model
+    port, host = session()
+    wide = asm.assemble(".cfg POLY 0x8320\n.cfg POLYH 0xEDB8\nloop:\n    PULL\n    JMP loop\n")
+    assert (wide.cfg, wide.cfg2) == ({"POLY": 0x8320}, {"POLYH": 0xEDB8})
+    chip = model.Chip(4)
+    chip.load(wide, 1)
+    host.load(wide, 1)
+    e = port.chip.engines[1]
+    assert e.poly == chip.engines[1].poly == 0xEDB88320, "the polynomial of Ethernet"
+    assert port.written[-1][-3:] == isa.host_frame(isa.CMD_CFG2, 1, isa.CFG2["POLYH"], 0xEDB8).to_bytes(3, "big")
+    host.load(wide, 1, POLY=0x8408)             # a keyword of the first bank: POLYH still comes after it
+    assert e.poly == 0xEDB88408
+    host.load(wide, 1, POLYH=0x04C1)            # a keyword of the second bank
+    assert e.poly == 0x04C18320
+    host.load(asm.assemble(".cfg POLY 0xA001\nloop:\n    JMP loop\n"), 1)
+    assert e.poly == 0xA001, "a program that knows only POLY has a CRC of 16 bits again"
+
+
+def test_a_word_read_back_is_not_taken_for_a_status_byte():
+    """The reply of a PEEK frame is the read-back register, not status and
+    rx_head (docs/isa-v1.md, "Reading the program memory back"). The word
+    0x1000 has a 1 where a status byte has TX_EMPTY: a driver that reads it
+    as status counts 16 free places in a full TX FIFO, sends 16 pushes at
+    once when the engine starts, and a refused byte ends up behind a later
+    one."""
+    port, host = session()
+    tx = prog("uart_tx")
+    host.load(SimpleNamespace(words=tx.words + [0x1000], cfg=tx.cfg))       # CLKDIV 54: a byte leaves in 4,320 clocks
+    data = bytes(range(100, 148))
+    host.send(data[:16])                                                    # the engine is stopped: the FIFO is full
+    assert host.room[0] == 0 and host.status() == isa.ST_TX_FULL
+    host.cfg("PTR", len(tx.words))
+    assert host.xfer(isa.CMD_PEEK) == (isa.HOST_ID, 0, 0), "the register as it was before this frame's read"
+    assert host.xfer(isa.CMD_PEEK) == (isa.HOST_ID, 0x10, 0x00), "the word, where other frames have TX_EMPTY alone"
+    assert host.room[0] == 0 and host.status() == isa.ST_TX_FULL
+    host.cfg("CTRL", isa.CTRL_RUN)                                          # RUN without CLR: the 16 bytes stay
+    host.send(data[16:])
+    host.link.wait(0.002)
+    assert port.refused, "the FIFO was never full for a push, so this run did not reach the trap"
+    assert uart.decode(port.chip.pin_trace(0), 8 * 54) == list(data)
+    host.stop()
+    assert host.push(0x55) and host.room[0] == isa.FIFO_DEPTH - 1
+    host._frames([host._word(isa.CMD_PEEK, 0), host._word(isa.CMD_CFG, 0, isa.CFG["CTRL"], isa.CTRL_CLR)])
+    assert host.room[0] == isa.FIFO_DEPTH, "the replies behind a PEEK in the same batch still count"
+
+
+def test_cfg_writes_a_register_of_either_bank_by_its_name():
+    """POLYH is register 0 of the second bank and goes with host command 6;
+    the names of the first bank go with CFG as before."""
+    port, host = session()
+    e = port.chip.engines[2]
+    host.cfg("POLY", 0x8320, 2)
+    host.cfg("POLYH", 0xEDB8, 2)
+    assert e.poly == 0xEDB88320
+    assert port.written[-1] == isa.host_frame(isa.CMD_CFG2, 2, isa.CFG2["POLYH"], 0xEDB8).to_bytes(3, "big")
+    host.cfg("CLKDIV", 7, 2)
+    assert (e.clkdiv, e.poly) == (7, 0xEDB88320)
+    host.cfg("POLY", 0x8408, 2)
+    assert e.poly == 0x8408, "the chip's rule: a write to POLY clears POLYH, so POLYH is written after it"
+
+
+def test_only_the_reply_of_a_peek_is_left_out_of_the_room_count():
+    """A PEEK reply says nothing about the FIFO, so the count stays as it
+    was: not 16 and not 0. Every other frame returns a status (docs/isa-v1.md,
+    "Every frame but a PEEK frame still returns ID, status and rx_head"), and
+    a CFG2 frame's counts like any."""
+    port, host = session()
+    host.load(SimpleNamespace(words=[0x1000], cfg={}))
+    assert [host.push(b) for b in (1, 2, 3)] == [True] * 3 and host.room[0] == isa.FIFO_DEPTH - 3
+    host.cfg("PTR", 0)
+    host.xfer(isa.CMD_PEEK)
+    assert host.xfer(isa.CMD_PEEK) == (isa.HOST_ID, 0x10, 0x00)
+    assert host.room[0] == isa.FIFO_DEPTH - 3
+    host.load(prog("uart_tx"), CLKDIV=4)                # 320 clocks a byte
+    host.cfg("CTRL", isa.CTRL_RUN)                      # without CLR: the three bytes leave
+    host.send(b"\x04\x05")
+    assert host.room[0] < isa.FIFO_DEPTH, "the last reply the driver saw was a push's"
+    host.link.wait(0.001)
+    assert host.xfer(isa.CMD_CFG2, 0, isa.CFG2["POLYH"], 0)[1] & isa.ST_TX_EMPTY
+    assert host.room[0] == isa.FIFO_DEPTH, "the status of a CFG2 frame shows the FIFO empty"
+
+
 def test_start_is_run_and_clr_together_and_stop_clears_run():
     port, host = session()
     assert host.push(0xAA, 3) and not host.status(3) & isa.ST_TX_EMPTY
