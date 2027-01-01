@@ -23,10 +23,11 @@ python -m mockingbird.run programs/uart_tx.s --push 0x55
 ```
 
 This runs the program of the picture (on some systems the command is `python3`
-or `py`) and draws the pin:
+or `py`) and draws the pin. The line starts like this, coarser in a narrow
+window:
 
 ```
-out 0 TX  _/---\_______/-------\_______/-------\_______/--------\_______/---
+out 0 TX  _/---\_______/-------\_______/-------\_______/--------\_____ ...
 ```
 
 `guest-1` is a frozen copy of the chip and its documents. Your copy of this
@@ -60,6 +61,8 @@ If you want more: "WAIT with a limit", "CRC register" and "CRC of 32 bits" in
 
 ## Write and run
 
+Put your program anywhere, for example `my/irda_tx.s`, and run it:
+
 ```
 python -m mockingbird.run my/irda_tx.s --push 0x55,0x0f
 ```
@@ -86,12 +89,13 @@ python -m mockingbird.run my/irda_tx.s --push 0x55,0x0f
   to a gist is fine. An issue here works too, but everybody can read it.
 
 Use an AI assistant if you like, and say so. Note what you opened beside the
-list above. Questions are welcome where you found this.
+list above. Please send yours before you look at another guest's. Questions are
+welcome where you found this.
 
 I publish what comes back, questions included, good or bad, with your name or
-without, and programs under the repository's license (Apache 2.0). You can take
-yours back until January 18. [How a result is recorded](record.md) has the
-details.
+without, and programs under the repository's license (Apache 2.0). By sending a
+program you agree to that. You can take yours back until January 18. [How a
+result is recorded](record.md) has the details.
 
 Thank you! Jamie
 
