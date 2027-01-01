@@ -11,13 +11,19 @@ the 16 inputs, the clocks that tick, the bytes pushed to TX and popped from RX
 and their odds, a queue filled or emptied outright, CLR with a new START,
 LAST, SHIFT, JMPPIN and a few new words, and LAST, SHIFT, JMPPIN and POLY
 changed without a CLR. Each program starts from a reset, with a POLY of every
-width up to 32.
+width up to 32. The line unit of docs/isa-v1.md, "Line unit", is played by
+the bench as random flags: a byte that waits, a packet that has ended and a
+holding byte that is taken come and go by odds that change every hundred
+clocks or so, and one program in five has no unit, as engines 1 to 3 have
+none. In a clock without a tick the word under a CRCB that is under way is
+now and then written anew.
 
 Compared after every clock: pc, STALLED, X, Y, ISR, OSR, CRC and the delay
 counter (read inside the RTL), the pin levels and directions that the write strobes
 give, both queues byte for byte, rx_drop against the model's RX_OVF, and
-the fetch address of the clock against pc after it. In a
-clock that completes no instruction every strobe is zero. An X or a Z on
+the fetch address of the clock against pc after it; ln_take, ln_clear,
+ln_send and, with ln_send, ln_wdata against what the model's engine did to
+the unit. In a clock that completes no instruction every strobe is zero. An X or a Z on
 anything read is a failure that names the signal.
 
 Counted, from the model's side: the cases in MIN, each with a minimum of about
@@ -27,8 +33,9 @@ its low four bits were 0), the limit running out after a stall (out), at
 once with X = 0 (out_at_once), at the last word and with a delay; the input
 coming at the first look, after a stall, and in the look at X = 0; and X
 holding in a WAIT without LIMIT (none_x) and in a PUSH or PULL that stalls
-with bit 6 set (other_stall). A case that never comes up catches
-nothing, so a count under its minimum fails the test.
+with bit 6 set (other_stall). The families "recv", "send", "crcb" and
+"crcb_changed" are the three instructions of the line unit. A case that
+never comes up catches nothing, so a count under its minimum fails the test.
 
 Not covered: the divider, the FIFOs, the config registers and the pin file are
 the bench's, not the RTL's (test_random.py has the whole chip). A write to
@@ -63,9 +70,9 @@ TIMEOUT_MS = math.ceil(3 * len(SEEDS) * PROGRAMS * (CLOCKS + RESET) * PERIOD_NS 
 FULL = isa.FIFO_DEPTH
 RERUN = "make UNIT=engine COCOTB_TEST_MODULES=test_engine_random RANDOM_SEEDS="
 INPUTS = ("rst_n", "tick", "clr", "start_pc", "last", "out_right", "in_right", "jmppin", "poly", "instr", "in_pins",
-          "tx_empty", "tx_rdata", "rx_full")
+          "tx_empty", "tx_rdata", "rx_full", "ln_byte", "ln_waits", "ln_ended", "ln_held")
 READ = ("fetch", "pc", "stalled", "x", "y", "isr", "osr", "delay", "crc", "out_we", "out_wdata", "oe_we", "oe_wdata",
-        "tx_pop", "rx_push", "rx_wdata", "rx_drop")
+        "tx_pop", "rx_push", "rx_wdata", "rx_drop", "ln_take", "ln_clear", "ln_send", "ln_wdata")
 POLYS = (0xA001, 0x8408, 0x4CD1, 0x008C, 0x0048, 0x0014,   # CRC-16, CCITT, CAN, 1-Wire, MMC, USB CRC5
          0xEDB88320, 0x82F63B78, 0x1B42D, 0x132281, 0xDF3261)   # Ethernet, CRC-32C, CAN FD 17 and 21, LTE 24
 WIDTHS = ("1-8", "9-16", "17-24", "25-32")
@@ -77,53 +84,64 @@ def width_class(poly):
 # ---- the minimum for every count: about a fifth of what FIXED_SEEDS give (for a family, of its rarest member)
 MIN = {}
 for _fam, _members, _n in (
-        ("op", range(16), 21), ("word", range(256), 12), ("delay", range(16), 30),
-        ("jmp_taken", range(8), 30), ("jmp_not", range(1, 8), 19),        # condition 0 is always taken
-        ("jmpf_taken", range(8), 15), ("jmpf_not", range(1, 8), 16),      # the same for the far jump
-        ("jmpf_bits", range(1, 8), 35),                                   # bits 11:9, a delay if read as one
-        ("jmp_page", range(8), 69), ("jmpf_to_page", range(8), 12),       # a taken JMP in, a taken JMPF into the page
-        ("page_end", range(8), 12),                                       # pc + 1 from the last word of the page
-        ("in", [(n, r) for n in range(1, 9) for r in (0, 1)], 34),        # (count, IN_RIGHT)
-        ("out", [(n, r) for n in range(1, 9) for r in (0, 1)], 27),       # (count, OUT_RIGHT)
-        ("mov_dst", range(8), 25), ("mov_src", range(8), 36), ("mov_op", range(4), 63),
+        ("op", range(16), 27), ("word", range(256), 9), ("delay", range(16), 29),
+        ("jmp_taken", range(8), 23), ("jmp_not", range(1, 8), 12),        # condition 0 is always taken
+        ("jmpf_taken", range(8), 15), ("jmpf_not", range(1, 8), 6),      # the same for the far jump
+        ("jmpf_bits", range(1, 8), 30),                                   # bits 11:9, a delay if read as one
+        ("jmp_page", range(8), 31), ("jmpf_to_page", range(8), 9),       # a taken JMP in, a taken JMPF into the page
+        ("page_end", range(8), 11),                                       # pc + 1 from the last word of the page
+        ("in", [(n, r) for n in range(1, 9) for r in (0, 1)], 21),        # (count, IN_RIGHT)
+        ("out", [(n, r) for n in range(1, 9) for r in (0, 1)], 17),       # (count, OUT_RIGHT)
+        ("mov_dst", range(8), 13), ("mov_src", range(8), 16), ("mov_op", range(4), 49),
         ("mov_crc", [(s, o) for s in (6, 7) for o in range(3)], 1),       # (CRCL or CRCH, operation)
-        ("wait_bit", (4, 5), 228), ("setp_bit", (4, 5), 77),              # an ignored argument bit was set
-        ("push_bit", range(7), 5), ("pull_bit", range(7), 19),            # the same, NOBLOCK on a full or empty queue
-        ("crc_bit", range(2, 7), 23), ("crc_load_bit", range(2, 7), 7),   # the same, and the CRC register changed
-        ("crc_xor_width", WIDTHS, 13), ("crc_ones_width", WIDTHS, 5),     # by the width that POLY gives
-        ("crc_src", [(s, b) for s in range(4) for b in (0, 1)], 7),       # (source, the bit it gave)
+        ("wait_bit", (4, 5), 96), ("setp_bit", (4, 5), 59),              # an ignored argument bit was set
+        ("push_bit", range(7), 6), ("pull_bit", range(7), 11),            # the same, NOBLOCK on a full or empty queue
+        ("crc_bit", range(2, 7), 14), ("crc_load_bit", range(2, 7), 3),   # the same, and the CRC register changed
+        ("crc_xor_width", WIDTHS, 7), ("crc_ones_width", WIDTHS, 5),     # by the width that POLY gives
+        ("crc_src", [(s, b) for s in range(4) for b in (0, 1)], 8),       # (source, the bit it gave)
         ("crc_load", [(k, w) for k in ("ones", "zeros") for w in ("narrow", "wide")], 1)):
     MIN.update(((_fam, _k), _n) for _k in _members)
 MIN.update({
-    ("case", "in_null"): 178, ("case", "jmp_y_not_x"): 79, ("case", "out7"): 153, ("case", "release_delay"): 18,
-    ("case", "tick_delay"): 5004,
-    ("clr", "crc"): 55, ("clr", "crc_exec"): 7, ("clr", "delay"): 120, ("clr", "fetch"): 100, ("clr", "isr"): 62,
-    ("clr", "last"): 3, ("clr", "osr"): 87, ("clr", "stalled"): 55, ("clr", "strobe"): 12, ("clr", "tick"): 189,
-    ("clr", "x"): 84, ("clr", "y"): 80,
-    ("crc", "crch_under_more"): 6, ("crc", "delay"): 91, ("crc", "new_poly"): 43, ("crc", "no_xor"): 69,
-    ("crc", "ones_above_width"): 6, ("crc", "ones_poly_0"): 1, ("crc", "pin_hi"): 29, ("crc", "swap"): 28,
-    ("crc", "swap_back"): 14, ("crc", "swap_bit0"): 18, ("crc", "xor"): 86, ("crc", "xor_narrow"): 14,
-    ("crc_end", "isr_left"): 4, ("crc_end", "isr_right"): 6, ("crc_end", "osr_left"): 6, ("crc_end", "osr_right"): 7,
-    ("dir_lo", "out"): 79, ("dir_lo", "setp"): 50,
-    ("hi_pin", "jmp"): 33, ("hi_pin", "wait"): 186,
-    ("jmpf", "bit8"): 91, ("jmpf", "pin_hi"): 21, ("jmpf", "x_down"): 102, ("jmpf", "y_down"): 86,
-    ("last", "255>0"): 14, ("last", "delay"): 5, ("last", "jmp_not"): 2, ("last", "jmp_taken"): 25,
-    ("last", "jmpf_not"): 3, ("last", "jmpf_taken"): 5, ("last", "new"): 5, ("last", "pc_above"): 1912,
-    ("last", "stall"): 8, ("last", "then_0"): 29,
-    ("limit", "borrow"): 2, ("limit", "count"): 66, ("limit", "none_x"): 244, ("limit", "other_stall"): 15,
-    ("limit", "out"): 3, ("limit", "out_at_once"): 25, ("limit", "out_delay"): 10, ("limit", "out_last"): 1,
-    ("limit", "pin"): 7, ("limit", "pin_at_0"): 1, ("limit", "pin_first"): 11,
-    ("mov_nop", "dst_crc"): 9, ("mov_nop", "op"): 15, ("mov_nop", "src"): 7,
-    ("past15", "in"): 105, ("past15", "out"): 115, ("past15", "out_wrap"): 24,
-    ("pull", "blk_release"): 11, ("pull", "blk_wait"): 569, ("pull", "bytes"): 330, ("pull", "nb_empty"): 152,
-    ("pull", "nb_empty_x"): 63,
-    ("push", "after_drop"): 2, ("push", "blk_release"): 13, ("push", "blk_wait"): 62, ("push", "drop_isr"): 7,
-    ("push", "nb_full"): 59, ("push", "room"): 649,
-    ("rst", "crc"): 10, ("rst", "delay"): 13, ("rst", "isr"): 12, ("rst", "osr"): 12, ("rst", "pc"): 36,
-    ("rst", "stalled"): 4, ("rst", "x"): 13, ("rst", "y"): 11,
-    ("set", "x"): 300, ("set", "y"): 225,
-    ("wait_release", "hi"): 21, ("wait_release", "lo"): 17,
-    ("wait_stall", "hi"): 486, ("wait_stall", "lo"): 535,
+    ("case", "in_null"): 127, ("case", "jmp_y_not_x"): 75, ("case", "out7"): 92, ("case", "release_delay"): 14,
+    ("case", "tick_delay"): 4007,
+    ("clr", "crc"): 57, ("clr", "crc_exec"): 8, ("clr", "crcb"): 8, ("clr", "delay"): 101, ("clr", "fetch"): 107,
+    ("clr", "isr"): 72, ("clr", "last"): 2, ("clr", "osr"): 75, ("clr", "recv"): 1, ("clr", "send"): 1,
+    ("clr", "stalled"): 69, ("clr", "strobe"): 11, ("clr", "tick"): 178, ("clr", "x"): 64, ("clr", "y"): 65,
+    ("crc", "crch_under_more"): 8, ("crc", "delay"): 70, ("crc", "new_poly"): 39, ("crc", "no_xor"): 50,
+    ("crc", "ones_above_width"): 6, ("crc", "ones_poly_0"): 1, ("crc", "pin_hi"): 21, ("crc", "swap"): 35,
+    ("crc", "swap_back"): 16, ("crc", "swap_bit0"): 14, ("crc", "xor"): 65, ("crc", "xor_narrow"): 16,
+    ("crc_end", "isr_left"): 3, ("crc_end", "isr_right"): 4, ("crc_end", "osr_left"): 4,
+    ("crc_end", "osr_right"): 3,
+    ("crcb", "arg"): 63, ("crcb", "delay"): 42, ("crcb", "isr"): 76, ("crcb", "last"): 1, ("crcb", "osr"): 70,
+    ("crcb", "tick"): 1133, ("crcb", "tick_last"): 9, ("crcb", "tick_was_stalled"): 12,
+    ("crcb_changed", "completes"): 20, ("crcb_changed", "crcb"): 25, ("crcb_changed", "stalls"): 1,
+    ("crcb_end", "isr_left"): 5, ("crcb_end", "isr_right"): 5, ("crcb_end", "osr_left"): 5,
+    ("crcb_end", "osr_right"): 5,
+    ("dir_lo", "out"): 43, ("dir_lo", "setp"): 57,
+    ("hi_pin", "jmp"): 26, ("hi_pin", "wait"): 211,
+    ("jmpf", "bit8"): 22, ("jmpf", "pin_hi"): 23, ("jmpf", "x_down"): 22, ("jmpf", "y_down"): 112,
+    ("last", "255>0"): 11, ("last", "delay"): 3, ("last", "jmp_not"): 1, ("last", "jmp_taken"): 11,
+    ("last", "jmpf_not"): 1, ("last", "jmpf_taken"): 1, ("last", "new"): 4, ("last", "pc_above"): 1616,
+    ("last", "recv_end"): 1, ("last", "stall"): 22, ("last", "then_0"): 22,
+    ("limit", "borrow"): 4, ("limit", "count"): 75, ("limit", "none_x"): 142, ("limit", "other_stall"): 4,
+    ("limit", "out"): 1, ("limit", "out_at_once"): 29, ("limit", "out_delay"): 5, ("limit", "out_last"): 1,
+    ("limit", "pin"): 4, ("limit", "pin_at_0"): 1, ("limit", "pin_first"): 10,
+    ("mov_nop", "dst_crc"): 17, ("mov_nop", "op"): 7, ("mov_nop", "src"): 3,
+    ("past15", "in"): 80, ("past15", "out"): 86, ("past15", "out_wrap"): 7,
+    ("pull", "blk_release"): 5, ("pull", "blk_wait"): 288, ("pull", "bytes"): 263, ("pull", "nb_empty"): 106,
+    ("pull", "nb_empty_x"): 27,
+    ("push", "after_drop"): 2, ("push", "blk_release"): 6, ("push", "blk_wait"): 29, ("push", "drop_isr"): 7,
+    ("push", "nb_full"): 49, ("push", "room"): 435,
+    ("recv", "byte"): 115, ("recv", "byte_before_end"): 71, ("recv", "byte_last"): 1, ("recv", "byte_new"): 115,
+    ("recv", "delay"): 34, ("recv", "end"): 34, ("recv", "end_far"): 26, ("recv", "none"): 659,
+    ("recv", "release"): 14, ("recv", "wait"): 449,
+    ("rst", "crc"): 10, ("rst", "crcb"): 1, ("rst", "delay"): 12, ("rst", "isr"): 13, ("rst", "osr"): 12,
+    ("rst", "pc"): 36, ("rst", "stalled"): 5, ("rst", "x"): 12, ("rst", "y"): 13,
+    ("send", "arg"): 67, ("send", "delay"): 31, ("send", "none"): 27, ("send", "release"): 9, ("send", "sent"): 112,
+    ("send", "wait"): 558,
+    ("set", "x"): 157, ("set", "y"): 154,
+    ("wait_release", "hi"): 10, ("wait_release", "lo"): 9,
+    ("wait_stall", "hi"): 330, ("wait_stall", "lo"): 325,
 })
 MIN_SHARE = 0.25                        # instructions completed for each tick
 
@@ -139,7 +157,7 @@ def gen_word(r, pc, raw):
     k = r.random()
     dly = 0 if k < 0.85 else r.randrange(1, 4) if k < 0.95 else r.randrange(16)
     junk = r.getrandbits(7) if r.random() < 0.3 else 0      # for the bits the spec calls ignored
-    op = r.choices(range(11), (12, 4, 15, 12, 14, 11, 12, 8, 10, 12, 8))[0]
+    op = r.choices(range(14), (12, 4, 15, 12, 14, 11, 12, 8, 10, 12, 8, 5, 5, 5))[0]
     lo = pc & 31
     if op == isa.JMPF:                                      # no delay field: its place holds the condition
         cond = r.randrange(8)
@@ -151,6 +169,13 @@ def gen_word(r, pc, raw):
         else:
             target = r.randrange(isa.DEPTH)
         return isa.encode_jmpf(cond, target) | (junk & 1) << 8
+    if op == isa.RECV:                                      # the word for the end of a packet: as a far jump's
+        target = (pc + r.randrange(1, 80)) % isa.DEPTH if r.random() < 0.7 else r.randrange(isa.DEPTH)
+        return isa.encode(op, dly, target)
+    if op == isa.SEND:                                      # the whole argument is ignored
+        return isa.encode(op, dly, junk | (r.random() < 0.15) << 7)
+    if op == isa.CRCB:                                      # bit 0 is the register, the others are ignored
+        return isa.encode(op, dly, junk & 0x7E | (r.random() < 0.1) << 7 | r.getrandbits(1))
     if op == isa.JMP:
         cond = r.randrange(8)
         if cond in (2, 4):                                  # X--, Y--: a loop a few words back
@@ -181,17 +206,43 @@ def gen_word(r, pc, raw):
 
 
 def plant(r, mem, last):
-    """Aimed words in a new program, which random words seldom give: a jump
-    at the last word, and two SWAPs in a row, or with one word between."""
+    """Aimed words in a new program, which random words seldom give: a jump,
+    a RECV or a CRCB at the last word, and two SWAPs in a row, or with one
+    word between."""
     if r.random() < 0.5:
         op = r.choice((isa.JMP, isa.JMPF))
         cond = r.randrange(8)
         mem[last] = (isa.encode(op, r.choice((0, 0, 1)), cond << 5 | r.randrange(32)) if op == isa.JMP
                      else isa.encode_jmpf(cond, (last + r.randrange(2, 40)) % isa.DEPTH))
+    elif r.random() < 0.5:              # RECV or CRCB at the last word
+        mem[last] = r.choice((isa.encode(isa.RECV, r.choice((0, 0, 1)), (last + r.randrange(2, 40)) % isa.DEPTH),
+                              isa.encode(isa.CRCB, r.choice((0, 0, 1)), r.getrandbits(1))))
     for _ in range(r.randrange(4)):
         a = r.randrange(isa.DEPTH - 3)
         mem[a] = isa.encode(isa.CRC, 0, 0x82 | r.getrandbits(1))
         mem[a + r.randrange(1, 3)] = isa.encode(isa.CRC, 0, 0x82 | r.getrandbits(1))
+
+
+class Unit(model.Line):
+    """The line unit as the engine sees it, with random flags in place of a
+    line: RECV and SEND are the model's, and clock() takes what they did
+    and then lets a byte arrive, a packet end and the holding byte go."""
+
+    def clock(self, r, p_byte, p_end, p_free):
+        if self._take:
+            self.waits = False
+        if self._clear:
+            self.ended = False
+        if self._load is not None:
+            self.hold, self.held = self._load, True
+        elif self.held and r.random() < p_free:
+            self.held = False
+        self._take = self._clear = False
+        self._load = None
+        if r.random() < p_byte:         # also in the clock of a RECV: the flag stays set
+            self.byte, self.waits = r.getrandbits(8), True
+        if r.random() < p_end:
+            self.ended = True
 
 
 class Bench:
@@ -202,6 +253,8 @@ class Bench:
     def __init__(self, dut, seed, did, dump):
         self.dut, self.seed, self.did, self.dump = dut, seed, did, dump
         self.r = random.Random(seed)
+        missing = [n for n in INPUTS + READ if not hasattr(dut, n)]
+        assert not missing, f"src/engine.v has no port {', '.join(missing)}: docs/isa-v1.md, \"Line unit\", names them"
         self.sig = {n: getattr(dut, n) for n in INPUTS + READ}
         self.driven = {}
         self.clock = self.ticks = self.done = 0
@@ -240,10 +293,12 @@ class Bench:
             self.did.update({("rst", "x"): old.x > 0, ("rst", "y"): old.y > 0, ("rst", "isr"): old.isr > 0,
                              ("rst", "osr"): old.osr > 0, ("rst", "delay"): old.delay > 0,
                              ("rst", "stalled"): old.stalled, ("rst", "pc"): old.pc > 0,
-                             ("rst", "crc"): old.crc > 0})
+                             ("rst", "crc"): old.crc > 0, ("rst", "crcb"): old.step > 0})
         self.pins, self.mpins = model.Pins(), model.Pins()
         self.m = m = model.Engine(self.mpins)
         m.run, m.clkdiv = True, 2
+        self.unit = m.line = Unit() if r.random() < 0.8 else None    # none: the four inputs are 0, as on engines 1 to 3
+        self.t_ln, self.changed, self.step0, self.ln0 = 0, False, 0, (False, False, False)
         self.raw = r.choice((0.03, 0.08, 0.2))
         m.mem = [gen_word(r, pc, self.raw) for pc in range(isa.DEPTH)]
         m.start, m.jmppin = r.randrange(isa.DEPTH), r.randrange(16)     # START waits for a CLR: pc is 0 after reset
@@ -257,11 +312,12 @@ class Bench:
         self.stale = None               # the ISR of an engine that kept it over a dropped PUSH
         self.t_tick = self.t_inp = self.t_q = self.t_room = self.div = self.inp = 0
         if self.dump:
-            self.dump.write(f"seed {self.seed} program {p} at clock {self.clock}, raw {self.raw}, START {m.start}\n"
+            self.dump.write(f"seed {self.seed} program {p} at clock {self.clock}, raw {self.raw}, START {m.start}, "
+                            f"{'a' if self.unit else 'no'} line unit\n"
                             + "".join(f"  {a:3d}: {w:04x}\n" for a, w in enumerate(m.mem)))
         self.drive(rst_n=0, tick=0, clr=0, start_pc=m.start, last=m.last, out_right=int(m.out_right),
                    in_right=int(m.in_right), jmppin=m.jmppin, poly=m.poly, in_pins=0, tx_empty=1, tx_rdata=0,
-                   rx_full=0)
+                   rx_full=0, ln_byte=0, ln_waits=0, ln_ended=0, ln_held=0)
         self.sig["instr"].value = LogicArray("X" * 16)      # the memory's output before it has read
         self.driven.pop("instr", None)
         for _ in range(RESET):          # the memory reads word 0 at every edge of the reset
@@ -307,9 +363,14 @@ class Bench:
                 while len(self.rx) < FULL:
                     self.rx.append(r.getrandbits(8))
                     m.rx.append(self.rx[-1])
+        if self.t_ln == 0:              # the line unit: how often a byte arrives, a packet ends, the held byte goes
+            self.t_ln = r.randrange(50, 200)
+            self.p_byte, self.p_end = r.choice((0, 0.02, 0.2, 1)), r.choice((0, 0.01, 0.1))
+            self.p_free, self.ln_junk = r.choice((0, 0.05, 0.5, 1)), r.getrandbits(8)
         self.t_tick -= 1
         self.t_inp -= 1
         self.t_q -= 1
+        self.t_ln -= 1
         if self.every > 1:
             tick = self.div == self.every - 1
             self.div = 0 if tick else self.div + 1
@@ -358,16 +419,30 @@ class Bench:
                     a = r.randrange(isa.DEPTH)
                     m.mem[a] = gen_word(r, a, self.raw)
                 plant(r, m.mem, m.last)
+        if m.step and not tick and not clr and r.random() < 0.1:
+            # aimed: the word under a CRCB that is under way is written, in a clock without a tick, so that the
+            # memory has read it before the engine looks again. A CRCB of the other register half of the time.
+            m.mem[m.pc] = m.mem[m.pc] ^ 1 if r.random() < 0.5 else gen_word(r, m.pc, self.raw)
+            self.changed = True
+        elif m.stalled and not tick and not clr and r.random() < 0.03:
+            # aimed, the same way: a CRCB in place of an instruction that is stalled. Its ticks show no stall.
+            m.mem[m.pc] = isa.encode(isa.CRCB, r.choice((0, 0, 2)), r.getrandbits(1))
         pc0, word = m.pc, self.word     # the word the memory read at the last edge; new words are for the next read
+        u = self.unit
+        self.step0, self.ln0 = m.step, (u.waits, u.ended, u.held) if u else (False, False, False)
         self.drive(rst_n=1, tick=int(tick), clr=int(clr), start_pc=m.start, last=m.last,
                    out_right=int(m.out_right),
                    in_right=int(m.in_right), jmppin=m.jmppin, poly=m.poly, instr=word, in_pins=inp,
                    tx_empty=int(not self.tx), tx_rdata=self.tx[0] if self.tx else self.junk,
-                   rx_full=int(len(self.rx) >= FULL))
+                   rx_full=int(len(self.rx) >= FULL),
+                   ln_byte=u.byte if u and u.waits else self.ln_junk if u else 0,   # junk while no byte waits
+                   ln_waits=int(self.ln0[0]), ln_ended=int(self.ln0[1]), ln_held=int(self.ln0[2]))
         # ---- the strobes of this clock work on the bench's pin file and queues
         await Timer(1, "ns")
         out_we, oe_we = val(s["out_we"]), val(s["oe_we"])
         tx_pop, rx_push, rx_drop = val(s["tx_pop"]), val(s["rx_push"]), val(s["rx_drop"])
+        ln = (val(s["ln_take"]), val(s["ln_clear"]), val(s["ln_send"]))
+        ln_wdata = val(s["ln_wdata"]) if ln[2] else None
         fetch = val(s["fetch"])
         for we, to_dir, data in ((out_we, 0, "out_wdata"), (oe_we, 1, "oe_wdata")):
             if we:
@@ -395,12 +470,19 @@ class Bench:
         else:
             m.cnt = int(tick)
             m.clock(inp)
-            completed = tick and not before[4] and not m.stalled
+            completed = tick and not before[4] and not m.stalled and not m.step     # a CRCB completes at its eighth tick
         if (m.rx_ovf or (m.stalled and word >> 12 == isa.PUSH)) and not self.t_room and r.random() < 0.5:
             self.t_room = r.randrange(2, 14)                # aimed: room soon after a drop or a wait on a full RX
-        assert completed or not (out_we or oe_we or tx_pop or rx_push or rx_drop), \
+        assert completed or not (out_we or oe_we or tx_pop or rx_push or rx_drop or any(ln)), \
             (f"strobes in a clock that completes no instruction: out_we {out_we:#x} oe_we {oe_we:#x} "
-             f"tx_pop {tx_pop} rx_push {rx_push} rx_drop {rx_drop}")
+             f"tx_pop {tx_pop} rx_push {rx_push} rx_drop {rx_drop} ln_take, ln_clear, ln_send {ln}")
+        if u:
+            did_ln = (int(u._take), int(u._clear), int(u._load is not None))
+            assert ln == did_ln, f"ln_take, ln_clear, ln_send rtl {ln} model {did_ln}"
+            assert ln_wdata == u._load, f"ln_wdata with ln_send rtl {ln_wdata} model {u._load}"
+            u.clock(r, self.p_byte, self.p_end, self.p_free)
+        else:                           # without a unit SEND still gives its strobe, to nobody
+            assert ln[:2] == (0, 0), f"ln_take, ln_clear {ln[:2]} with ln_waits and ln_ended at 0"
         assert rx_drop == m.rx_ovf, f"rx_drop rtl {rx_drop} model {int(m.rx_ovf)}"
         assert fetch == m.pc, f"fetch was {fetch} before the clock edge and the model's pc after it is {m.pc}"
         if self.dump:
@@ -408,7 +490,8 @@ class Bench:
                             f"pc {m.pc} x {m.x} y {m.y} isr {m.isr} osr {m.osr} crc {m.crc:08x} poly {m.poly:08x} "
                             f"delay {m.delay} last {m.last} "
                             f"stalled {int(m.stalled)} tx {len(m.tx)} rx {len(m.rx)} out {self.mpins.out:04x} "
-                            f"oe {self.mpins.oe:02x}\n")
+                            f"oe {self.mpins.oe:02x} crcb {m.step} unit before (waits, ended, held) "
+                            f"{tuple(map(int, self.ln0))} ln {ln}\n")
         self.compare()
         self.tally(tick, clr, pc0, word, inp, completed, *before)
         self.clock += 1
@@ -461,12 +544,17 @@ class Bench:
                         ("clr", "isr"): isr0 > 0, ("clr", "osr"): osr0 > 0, ("clr", "crc"): crc0 > 0,
                         ("clr", "crc_exec"): tick and not delay0 and op == isa.CRC and crc0 > 0,
                         ("clr", "fetch"): tick and not delay0 and m.pc not in (pc0, (pc0 + 1) % isa.DEPTH, 0),
-                        ("clr", "last"): pc0 == m.last and m.pc != 0})
+                        ("clr", "last"): pc0 == m.last and m.pc != 0, ("clr", "crcb"): self.step0 > 0,
+                        ("clr", "recv"): tick and not delay0 and op == isa.RECV and (self.ln0[0] or self.ln0[1]),
+                        ("clr", "send"): tick and not delay0 and op == isa.SEND and not self.ln0[2]})
             self.stale = self.swapped = None
+            self.changed = False
             return
         if not tick:
             return
         self.ticks += 1
+        waits0, ended0, held0 = self.ln0
+        changed, self.changed = self.changed and self.step0 > 0, False
         if delay0:
             did["case", "tick_delay"] += 1
             return
@@ -486,8 +574,21 @@ class Bench:
                             ("limit", "pin_first"): completed and there and not stalled0 and x0 > 0})
             else:                       # without LIMIT, X holds
                 did["limit", "none_x"] += not completed and x0 > 0
+        if changed:                     # the word under a CRCB was written: what is there now, and what it did
+            did["crcb_changed", "crcb" if op == isa.CRCB else "stalls" if m.stalled else "completes"] += 1
+        if op == isa.CRCB and not completed:    # one of its first seven ticks: no stall
+            did["crcb", "tick"] += 1
+            did["crcb", "tick_last"] += pc0 == m.last
+            did["crcb", "tick_was_stalled"] += stalled0
+            return
         did["last", "stall"] += not completed and pc0 == m.last
-        if not completed:               # only three things stall
+        if not completed and op == isa.RECV:
+            did["recv", "wait" if self.unit else "none"] += 1
+            return
+        if not completed and op == isa.SEND:
+            did["send", "wait"] += 1
+            return
+        if not completed:               # PUSH, PULL and WAIT are the other three that stall
             did["limit", "other_stall"] += op != isa.WAIT and bool(arg & isa.WAIT_LIMIT) and x0 > 0  # X holds
             did[("wait_stall", "hi" if pin >= 8 else "lo") if op == isa.WAIT
                 else ("push", "blk_wait") if op == isa.PUSH else ("pull", "blk_wait")] += 1
@@ -504,7 +605,7 @@ class Bench:
         did["case", "release_delay"] += stalled0 and dly > 0
         n, idx = isa.cnt_value(arg & 7), arg >> 3 & 15      # IN and OUT
         jump = op in (isa.JMP, isa.JMPF)
-        taken = False
+        taken = op == isa.RECV and not waits0               # at the end of a packet RECV is a jump
         if jump:
             cond, jpin = arg >> 5 if op == isa.JMP else isa.jmpf_cond(word), inp >> m.jmppin & 1
             taken = (True, x0 == 0, x0 != 0, y0 == 0, y0 != 0, x0 != y0, jpin == 1, jpin == 0)[cond]
@@ -519,7 +620,8 @@ class Bench:
             did["last", "new"] += at_last and self.new_last and plus1 != 0
             did["last", "jmp_not" if op == isa.JMP else "jmpf_not"] += at_last and jump and plus1 != 0
         else:
-            did["last", "jmp_taken" if op == isa.JMP else "jmpf_taken"] += at_last and m.pc != 0
+            did["last", "jmp_taken" if op == isa.JMP else "jmpf_taken" if op == isa.JMPF else "recv_end"] += \
+                at_last and m.pc != 0
         self.new_last = self.new_last and not at_last
         if op == isa.JMP:
             did["jmp_taken" if taken else "jmp_not", cond] += 1
@@ -627,6 +729,31 @@ class Bench:
                     did["crc_xor_width", width_class(m.poly)] += 1
                 for b in range(2, 7):
                     did["crc_bit", b] += arg >> b & 1 and m.crc != crc0
+        elif op == isa.RECV:
+            did["recv", "byte" if waits0 else "end"] += 1
+            did["recv", "release"] += stalled0
+            did["recv", "delay"] += dly > 0
+            if waits0:
+                did["recv", "byte_new"] += m.isr != isr0
+                did["recv", "byte_before_end"] += ended0
+                did["recv", "byte_last"] += at_last and plus1 != 0
+                self.stale = None
+            else:
+                did["recv", "end_far"] += m.pc >> 5 != pc0 >> 5 and m.pc != plus1
+        elif op == isa.SEND:
+            did["send", "sent" if self.unit else "none"] += 1
+            did["send", "release"] += stalled0
+            did["send", "arg"] += arg > 0
+            did["send", "delay"] += dly > 0
+        elif op == isa.CRCB:
+            byte, right = (isr0, m.in_right) if arg & 1 else (osr0, m.out_right)
+            did["crcb", "isr" if arg & 1 else "osr"] += 1
+            did["crcb", "delay"] += dly > 0
+            did["crcb", "arg"] += arg & 0xFE > 0
+            did["crcb", "last"] += at_last and plus1 != 0
+            # the other end of the register holds another bit, so the other order would show in the last step
+            did["crcb_end", ("isr" if arg & 1 else "osr") + ("_right" if right else "_left")] += \
+                byte >> 7 != byte & 1 and m.poly > 0
         elif op == isa.SETP:
             did["dir_lo", "setp"] += arg >> 7 and pin < 8
             did["case", "out7"] += not arg >> 7 and pin == 7

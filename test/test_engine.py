@@ -16,7 +16,7 @@ from cocotb.triggers import FallingEdge, RisingEdge, Timer
 from cocotb.types import LogicArray
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mockingbird import asm, isa, model  # noqa: E402
+from mockingbird import asm, isa, model, usb, usbline  # noqa: E402
 
 
 def val(sig):
@@ -37,10 +37,31 @@ class Harness:
     the engine had on fetch then. Before the first edge it is unknown, as
     the macro's output is, and the engine gets sixteen x. After every edge pc
     has to be what fetch was before it. self.fetches lists what fetch was
-    in every clock since reset ended, the clock of a clr at START included."""
+    in every clock since reset ended, the clock of a clr at START included.
+    The line unit (docs/isa-v1.md, "Line unit"): with line=True the bench
+    plays it with the model's, on at four clocks a bit, with pins 8 and 9
+    of inputs as its line. The engine gets the unit's four flags as they
+    stand before the edge, and its three strobes and ln_wdata have to be
+    what the model's engine did to the unit at that edge. Without line
+    the four inputs are 0, as engines 1 to 3 have them."""
 
-    def __init__(self, dut, words, tx=(), rx=(), cfg=None, inputs=None, tick_every=1, polys=None, lasts=None):
+    LN = ("ln_byte", "ln_waits", "ln_ended", "ln_held", "ln_take", "ln_clear", "ln_send", "ln_wdata")
+
+    def __init__(self, dut, words, tx=(), rx=(), cfg=None, inputs=None, tick_every=1, polys=None, lasts=None,
+                 line=False):
         self.dut = dut
+        self.has_ln = [name for name in self.LN if hasattr(dut, name)]
+        assert len(self.has_ln) in (0, len(self.LN)), \
+            f"src/engine.v has the ports {self.has_ln} of the line unit and not the others of {self.LN}"
+        assert self.has_ln or not line, \
+            f"src/engine.v has no ports {', '.join(self.LN)}: docs/isa-v1.md, \"Line unit\", names them"
+        self.line = None
+        if line:
+            self.line = line if isinstance(line, model.Line) else model.Line()
+            if not isinstance(line, model.Line):
+                self.line.div, self.line.cfg = isa.linediv(1, 4), isa.LINE_ON
+        self.sends = []                   # (cycle, byte) of every SEND that completed
+        self.wire = []                    # (D+, D-) after every clock: the unit's levels while it sends, else idle
         self.mem = (list(words) + [0] * isa.DEPTH)[:isa.DEPTH]
         self.tx, self.rx = deque(tx), deque(rx)
         self.pins = model.Pins()
@@ -56,6 +77,7 @@ class Harness:
         self.cycle = 0
         self.mpins = model.Pins()
         self.m = model.Engine(self.mpins)
+        self.m.line = self.line
         self.m.mem = list(self.mem)
         for name, v in (cfg or {}).items():
             if name in isa.CFG:
@@ -83,6 +105,8 @@ class Harness:
         d.tx_empty.value = 1
         d.tx_rdata.value = 0
         d.rx_full.value = 0
+        for name in self.has_ln[:4]:
+            getattr(d, name).value = 0
         d.rst_n.value = 0
         self.word = None
         for rst_n in (0, 0, 1):           # two clocks of reset, one after it without a tick
@@ -125,11 +149,18 @@ class Harness:
         d.tx_empty.value = int(not self.tx)
         d.tx_rdata.value = self.tx[0] if self.tx else 0
         d.rx_full.value = int(len(self.rx) >= isa.FIFO_DEPTH)
+        line = self.line
+        if line:
+            d.ln_byte.value, d.ln_waits.value = line.byte, int(line.waits)
+            d.ln_ended.value, d.ln_held.value = int(line.ended), int(line.held)
         await Timer(1, "ns")
         strobes = (val(d.out_we), val(d.oe_we), val(d.tx_pop), val(d.rx_push), val(d.rx_drop))
+        ln = (val(d.ln_take), val(d.ln_clear), val(d.ln_send)) if self.has_ln else (0, 0, 0)
         if not tick or clr or m.delay:
             assert strobes == (0, 0, 0, 0, 0), \
                 f"cycle {self.cycle}: strobes {strobes} while not executing"
+            assert ln == (0, 0, 0), f"cycle {self.cycle}: ln_take, ln_clear, ln_send are {ln} while not executing"
+        ln_wdata = val(d.ln_wdata) if ln[2] else None
         out_we, oe_we, tx_pop, rx_push, rx_drop = strobes
         out_wdata, oe_wdata = val(d.out_wdata), val(d.oe_wdata)
         for bit in range(16):
@@ -151,6 +182,14 @@ class Harness:
             self.rx.clear()
         else:
             m.clock(inp)
+        if line:
+            did = (int(line._take), int(line._clear), int(line._load is not None))
+            assert ln == did, f"cycle {self.cycle}: ln_take, ln_clear, ln_send are {ln}, the model's engine did {did}"
+            assert ln_wdata == line._load, f"cycle {self.cycle}: ln_wdata is {ln_wdata} with ln_send, the model sent {line._load}"
+            if ln[2]:
+                self.sends.append((self.cycle, ln_wdata))
+            line.clock(inp)
+            self.wire.append((line.dp, line.dn) if line.sending() else (1, 0))
         self.divcnt = 0 if (clr or tick) else self.divcnt + 1
         self.cycle += 1
         self.trace.append(self.pins.out)
@@ -390,10 +429,10 @@ async def reserved_encodings_are_nops(dut):
     src = """
     CRC ONES            ; a reserved word that moved the CRC register would show
     SET X, 0x55
-    .word 0xB200        ; opcode 11, delay 2. Opcode 10 is JMPF since 2026-12-29
-    .word 0xB080        ; opcodes 11 to 15, with the arguments of CRC ZEROS,
-    .word 0xC081        ; CRC ONES, CRC OSR, CRC SHIFT and all ones
-    .word 0xD000
+    .word 0xE200        ; opcode 14, delay 2. Opcodes 11 to 13 are RECV, SEND and CRCB since 2026-12-31
+    .word 0xE080        ; opcodes 14 and 15, with the arguments of CRC ZEROS,
+    .word 0xF081        ; CRC ONES, CRC OSR, CRC SHIFT and all ones
+    .word 0xF000
     .word 0xE003
     .word 0xF0FF
     .word 0x61A0        ; MOV PC, X: reserved destination, delay 1
@@ -1552,3 +1591,293 @@ async def push_and_pull_that_stall_with_bit_6_set_do_not_count(dut):
             await h.step()
         assert val(dut.x) == 33 and rises(h, 0) == [43], f"op {op}: X {val(dut.x)}, pin 0 rose at {rises(h, 0)}"
         assert h.rx[-1] == 33
+
+
+# ---- RECV, SEND and CRCB: docs/isa-v1.md, "Line unit". The bench plays the unit with the model's (Harness, line=True),
+# and what is expected of the engine is counted here from that text. Written by Claude; see docs/ai-use.md.
+
+SETUP_DATA = usb.data("DATA0", [0x80, 0x06, 0x00, 0x01, 0x00, 0x00, 0x12, 0x00])
+LINE_RECORD = """
+.cfg SHIFT 3
+loop: RECV end
+      PUSH NOBLOCK
+      JMP loop
+end:  SETP PIN 0, 1
+      SETP PIN 0, 0
+      JMP loop
+"""
+
+
+def line_inputs(packets, per=4.0):
+    """inputs for a Harness: these packets on pins 8 and 9, idle after them."""
+    dp, dn = usbline.wave(packets, per)
+    return lambda cycle: (dp[cycle] << 8 | dn[cycle] << 9) if cycle < len(dp) else 1 << 8
+
+
+async def lined(dut, words, **kw):
+    """A Harness with the unit, after its reset. The test has started the clock."""
+    h = Harness(dut, asm.assemble(words).words if isinstance(words, str) else words, line=True, **kw)
+    await h.reset()
+    return h
+
+
+async def steps(h, n):
+    for _ in range(n):
+        await h.step()
+
+
+def crc_bits(crc, poly, byte, order):
+    for k in order:
+        crc = isa.crc_step(crc, poly, byte >> k & 1)
+    return crc
+
+
+@cocotb.test()
+async def recv_gives_the_bytes_of_a_packet_and_jumps_at_its_end(dut):
+    """A data packet and an ACK on the line: every byte from the PID on is
+    pushed, and each end is one pulse on pin 0."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    packets = [SETUP_DATA, usb.handshake("ACK")]
+    for tick_every in (1, 2):
+        h = await lined(dut, LINE_RECORD, inputs=line_inputs(packets), tick_every=tick_every,
+                        cfg={"SHIFT": 3})
+        await steps(h, 560)
+        assert list(h.rx) == SETUP_DATA[1:] + usb.handshake("ACK")[1:], bytes(h.rx).hex(" ")
+        assert rising_edges([bit(o, 0) for o in h.trace]) == 2
+        assert not h.line.waits and not h.line.ended
+
+
+@cocotb.test()
+async def recv_stalls_until_a_byte_or_an_end(dut):
+    """Nothing waits: STALLED, PC holds, also over many ticks. Then a byte:
+    ISR, PC + 1, and the delay of the word after that."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for tick_every in (1, 3):
+        h = await lined(dut, "RECV 9 [2]\nPUSH\nSETP PIN 0, 1\nstop: JMP stop", tick_every=tick_every)
+        await steps(h, 40)
+        assert (val(dut.pc), val(dut.stalled)) == (0, 1)
+        h.line.byte, h.line.waits = 0x99, True
+        await steps(h, tick_every)
+        assert (val(dut.pc), val(dut.stalled), h.line.waits) == (1, 0, False)
+        await steps(h, 2 * tick_every)
+        assert val(dut.pc) == 1 and not h.rx, "the PUSH came before RECV's delay of two ticks was over"
+        await steps(h, 2 * tick_every)
+        assert list(h.rx) == [0x99] and bit(h.pins.out, 0) == 1
+
+
+@cocotb.test()
+async def recv_at_the_end_of_a_packet_is_a_jump_to_any_word(dut):
+    """The 8-bit target, not a page's five bits. ISR and X are as they were,
+    and the delay is paid after the jump."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for target in (0, 5, 31, 32, 200, 255):
+        words = [isa.encode(isa.SET, 0, 5), isa.encode(isa.RECV, 3, target)] + [isa.encode(isa.SET, 0, 0x80 | 9)] * 254
+        h = await lined(dut, words, cfg={"START": isa.start_value(0, 255)})
+        h.line.ended = True
+        await steps(h, 2)
+        assert (val(dut.pc), h.line.ended, h.m.x, h.m.isr) == (target, False, 5, 0), f"target {target}: pc {val(dut.pc)}"
+        await steps(h, 3)
+        assert val(dut.pc) == target, f"target {target}: the word there executed inside RECV's delay"
+        await steps(h, 1)
+        assert val(dut.pc) == (target + 1) % 256
+
+
+@cocotb.test()
+async def recv_at_the_last_word(dut):
+    """With a byte PC goes to word 0, by the rule of the last word. At the
+    end of a packet the jump goes first."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for ended, want in ((False, 0), (True, 77)):
+        words = [isa.encode(isa.SET, 0, 1)] * 9 + [isa.encode(isa.RECV, 0, 77)]
+        h = await lined(dut, words, cfg={"START": isa.start_value(9, 9)})
+        h.line.byte, h.line.waits, h.line.ended = 0x31, not ended, ended
+        await steps(h, 1)
+        assert val(dut.pc) == want, f"pc {val(dut.pc)} after a RECV at the last word with {'an end' if ended else 'a byte'}"
+
+
+@cocotb.test()
+async def recv_takes_the_byte_before_the_end(dut):
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    h = await lined(dut, "RECV e\nPUSH\nRECV e\nSETP PIN 1, 1\ne: SETP PIN 0, 1\nstop: JMP stop")
+    h.line.byte, h.line.waits, h.line.ended = 0xD2, True, True
+    await steps(h, 1)
+    assert (h.line.waits, h.line.ended) == (False, True)
+    await steps(h, 4)
+    assert list(h.rx) == [0xD2] and h.pins.out == 1 and not h.line.ended
+
+
+@cocotb.test()
+async def recv_and_send_without_the_unit(dut):
+    """The four inputs at 0, as engines 1 to 3 have them: SEND completes at
+    once, three in a row in three ticks, and RECV stalls for good."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    h = Harness(dut, asm.assemble("PULL\nSEND\nSEND [1]\nSEND\nSETP PIN 0, 1\nRECV 0\nSETP PIN 1, 1").words, tx=[0x5A])
+    await h.reset()
+    await steps(h, 60)
+    assert (val(dut.pc), val(dut.stalled), h.pins.out) == (5, 1, 1)
+    assert bit(h.trace[4], 0) == 0 and bit(h.trace[5], 0) == 1
+
+
+@cocotb.test()
+async def send_gives_osr_to_the_unit_and_stalls_while_a_byte_is_held(dut):
+    """Three bytes at four clocks a bit. The first SEND is at cycle 1 and the
+    unit takes its byte at the next edge, so the second, at cycle 3, does not
+    stall. The third waits for the first byte's eight bits: the unit starts
+    at cycle 2, idles for one bit and sends eight, 36 clocks, and the engine
+    sees the register free in the cycle after. OSR is as it was, the
+    argument is ignored, and the line carries the three bytes as one packet."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    words = asm.assemble("PULL\nSEND\nPULL\nSEND\nPULL\nSEND\nMOV ISR, OSR\nPUSH\nstop: JMP stop").words
+    words[3] |= 0xFF
+    h = await lined(dut, words, tx=[0x80, 0xC3, 0x55], cfg={"SHIFT": 3})
+    await steps(h, 160)
+    assert h.sends == [(1, 0x80), (3, 0xC3), (2 + 36 + 1, 0x55)], h.sends
+    assert list(h.rx) == [0x55]
+    got = usbline.read([w[0] for w in h.wire], [w[1] for w in h.wire], 4.0)
+    assert [g[0] for g in got] == [[0x80, 0xC3, 0x55]], got
+
+
+@cocotb.test()
+async def a_clr_in_the_clock_of_a_recv_or_a_send_leaves_the_unit_alone(dut):
+    """The three strobes are 0 in a clock with clr, as in a clock without a
+    tick or inside a delay (the bench checks that in every clock). The unit
+    keeps what it has."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    h = await lined(dut, "RECV 0\nstop: JMP stop")
+    h.line.byte, h.line.waits, h.line.ended = 0x11, True, True
+    await h.step(clr=True)
+    assert (h.line.waits, h.line.ended, val(dut.pc)) == (True, True, 0)
+    await steps(h, 1)
+    assert (h.line.waits, h.line.ended, val(dut.pc)) == (False, True, 1)
+    h = await lined(dut, "PULL\nSEND\nstop: JMP stop", tx=[0x77], tick_every=2)
+    await steps(h, 3)
+    await h.step(clr=True)                # the tick of the SEND
+    await steps(h, 1)
+    assert not h.sends and not h.line.held and not h.line.sending()
+
+
+@cocotb.test()
+async def crcb_is_eight_steps_of_the_crc_in_the_order_shift_gives(dut):
+    """Against eight steps of the rule of "CRC register" for CRCs of 5, 16
+    and 32 bits: bit 0 first when the SHIFT bit of that register is 1, else
+    bit 7. Bit 0 of the argument picks the register, the other bits are
+    ignored, and OSR and ISR are as they were."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for source, flag in (("OSR", isa.SHIFT_OUT_RIGHT), ("ISR", isa.SHIFT_IN_RIGHT)):
+        for shift in range(4):
+            order = range(8) if shift & flag else range(7, -1, -1)
+            for n, poly in enumerate((0x14, 0xA001, 0xEDB88320)):
+                for byte, junk in ((0x01, 0), (0x80, 0xFE), (0xB7, 0x54), (0x5C + n, 0x02)):
+                    words = asm.assemble(f"CRC ONES\nPULL\nMOV ISR, ~OSR\nCRCB {source}\nMOV X, ISR\nstop: JMP stop").words
+                    words[3] |= junk
+                    h = await lined(dut, words, tx=[byte if source == "OSR" else byte ^ 0xFF], cfg={"SHIFT": shift, **halves(poly)})
+                    await steps(h, 13)
+                    want = crc_bits(isa.crc_ones(poly), poly, byte, order)
+                    assert val(dut.crc) == want, \
+                        f"CRCB {source} of {byte:#04x}, SHIFT {shift}, poly {poly:#x}: crc {val(dut.crc):#x}, by the rule {want:#x}"
+                    assert (h.m.osr, h.m.x) == ((byte, byte ^ 0xFF) if source == "OSR" else (byte ^ 0xFF, byte))
+
+
+@cocotb.test()
+async def crcb_takes_eight_ticks_then_its_delay_and_never_stalls(dut):
+    """Pin 0 goes up in the tick before the CRCB and down in the tick after
+    it: high for 1 + 8 + delay ticks at any divider. STALLED is 0 in every
+    clock, and PC holds for the eight ticks."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for tick_every, delay in ((1, 0), (1, 3), (3, 0), (4, 15)):
+        h = await lined(dut, f"SETP PIN 0, 1\nCRCB OSR [{delay}]\nSETP PIN 0, 0\nstop: JMP stop", tick_every=tick_every)
+        high = 0
+        for _ in range(40 * tick_every):
+            await h.step()
+            high += bit(h.pins.out, 0)
+            assert val(dut.stalled) == 0
+        assert high == (1 + 8 + delay) * tick_every, f"divider {tick_every}, delay {delay}: pin 0 was high for {high} clocks"
+
+
+@cocotb.test()
+async def crcb_after_a_clr_begins_with_the_first_bit(dut):
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    poly, byte = 0xA001, 0xB7
+    for k in range(1, 8):
+        h = await lined(dut, "CRC ONES\nPULL\nCRCB OSR\nstop: JMP stop", tx=[byte], cfg={"SHIFT": 3, "POLY": poly})
+        await steps(h, 2 + k)             # k of the eight bits are in
+        await h.step(clr=True)
+        assert val(dut.crc) == 0
+        h.tx.append(byte)
+        h.m.tx.append(byte)
+        await steps(h, 12)
+        assert (val(dut.pc), val(dut.crc)) == (3, crc_bits(0xFFFF, poly, byte, range(8))), f"clr after {k} bits"
+
+
+@cocotb.test()
+async def a_crcb_at_the_first_word_after_a_clr_takes_eight_ticks_again(dut):
+    """CLR sets the bit number to 0 by itself: the program begins with a
+    CRCB, so no other instruction completes between the CLR and the CRCB
+    after it. CRC and OSR are both 0 after a CLR, so the register shows
+    nothing: the tick at which the CRCB completes is what tells."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    for k in range(1, 8):
+        h = await lined(dut, "CRCB OSR\nstop: JMP stop", cfg={"SHIFT": 3, "POLY": 0xA001})
+        await steps(h, k)                 # k of the eight bits are in
+        assert val(dut.pc) == 0
+        await h.step(clr=True)
+        await steps(h, 7)
+        assert val(dut.pc) == 0, f"clr after {k} bits: the CRCB after it completed before its eighth tick"
+        await h.step()
+        assert val(dut.pc) == 1, f"clr after {k} bits: the CRCB after it did not complete at its eighth tick"
+
+
+@cocotb.test()
+async def the_word_changed_under_a_crcb(dut):
+    """A tick every fourth clock, and the word at PC is written between two
+    ticks, after three bits of OSR. A CRCB of the other register goes on
+    with bit 3 of that one. A PULL that stalls leaves the count, and the
+    CRCB put back goes on with bit 3. Any instruction that completes ends
+    it: the CRCB after it begins with bit 0."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    poly, osr, isr = 0xA001, 0x5C, 0xE1
+    part = crc_bits(0xFFFF, poly, osr, range(3))
+
+    async def begun():
+        h = await lined(dut, "CRC ONES\nPULL\nPULL\nMOV ISR, OSR\nPULL\nCRCB OSR\nCRCB ISR\nstop: JMP stop",
+                        tx=[0, isr, osr], cfg={"SHIFT": 3, "POLY": poly}, tick_every=4)
+        await steps(h, 4 * (5 + 3))
+        assert (val(dut.pc), val(dut.crc)) == (5, part)
+        return h
+
+    def put(h, word):
+        h.mem[5] = h.m.mem[5] = word
+
+    h = await begun()
+    put(h, isa.encode(isa.CRCB, 0, 1))
+    await steps(h, 4 * 5)
+    assert (val(dut.pc), val(dut.crc)) == (6, crc_bits(part, poly, isr, range(3, 8)))
+    h = await begun()
+    put(h, asm.assemble("PULL").words[0])  # it blocks, and the FIFO is empty
+    await steps(h, 4 * 6)
+    assert (val(dut.pc), val(dut.stalled), val(dut.crc)) == (5, 1, part)
+    put(h, isa.encode(isa.CRCB, 0, 0))
+    await steps(h, 4 * 5)
+    assert (val(dut.pc), val(dut.crc)) == (6, crc_bits(part, poly, osr, range(3, 8)))
+    h = await begun()
+    put(h, isa.encode(isa.SET, 0, 9))
+    await steps(h, 4 * 9)
+    assert (val(dut.pc), h.m.x, val(dut.crc)) == (7, 9, crc_bits(part, poly, isr, range(8)))
+
+
+@cocotb.test()
+async def crcb_reads_poly_and_shift_at_every_tick(dut):
+    """SHIFT is written after four bits: the other four come from the other
+    end. POLY is written after four bits: the other four use the new one."""
+    cocotb.start_soon(Clock(dut.clk, 20, "ns").start())
+    byte, poly, other = 0x1D, 0xA001, 0x8408
+    h = await lined(dut, "CRC ONES\nPULL\nCRCB OSR\nstop: JMP stop", tx=[byte], cfg={"SHIFT": 3, "POLY": poly})
+    await steps(h, 2 + 4)
+    dut.out_right.value = 0
+    h.m.out_right = False
+    await steps(h, 5)
+    assert val(dut.crc) == crc_bits(crc_bits(0xFFFF, poly, byte, range(4)), poly, byte, (3, 2, 1, 0))
+    h = await lined(dut, "CRC ONES\nPULL\nCRCB OSR\nstop: JMP stop", tx=[byte], cfg={"SHIFT": 3, "POLY": poly},
+                    polys={6: other})
+    await steps(h, 2 + 4 + 5)
+    assert val(dut.crc) == crc_bits(crc_bits(0xFFFF, poly, byte, range(4)), other, byte, range(4, 8))
