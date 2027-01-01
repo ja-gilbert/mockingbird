@@ -2172,6 +2172,11 @@ the frame memory and of the USB line unit and compared the output. The programs
 are not in the repository. Claude also drafted the message with which I ask
 people.
 
+Another session of Claude reviewed the pull request once. From its report Claude
+gave the results a last day, made the count of the people I ask exact, added a
+question to the form and moved the entry in docs/decisions.md, which stood
+between two that refer to each other.
+
 Claude drafted this entry and the one in docs/decisions.md and put them into the
 two files in its pull request.
 

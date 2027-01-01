@@ -3708,6 +3708,44 @@
   No program in programs/ uses the limit yet, and the probe still lists
   gap D.
 
+## 01-01-2027 (the guest request on the chip as it is on main)
+
+- **Several guests, and now.** The request of 12-29 waited for a later chip. If
+  it waits for the last change of the chip, no days are left for the guests. So
+  they work on the chip as it is on main, with 256 words, the CRC of 32 bits and
+  the WAIT with a limit, from a tag that I make after this is merged. Nobody has
+  been asked yet.
+- **At least three guests write without an AI assistant.** The request of 12-29
+  let a guest use one if they said so. Now it asks them not to if they can, the
+  form asks the question, and every result says "AI assistant: none", "used" or
+  "not stated". The two kinds are counted apart, and
+  docs/guest-program/record.md says what I may claim if fewer than three wrote
+  without one.
+- **What changed on the pages for more than one guest.** A result comes by
+  message and not as a public issue, a guest sends theirs before looking at
+  another's, the results go into the repository together on January 12 at the
+  latest, and each says whether I knew the guest before. The write-up gives how
+  many I asked, how many said yes and how many sent something.
+- **The reading list follows the chip:** "The last word", "Far jump", a part of
+  "Sentences made exact" and, for who wants them, "WAIT with a limit" and "CRC
+  of 32 bits". It is about an hour now, not 45 minutes, which is an estimate.
+- **One fault in the command, mockingbird/run.py.** A run without --time ends
+  when nothing more can happen. It took a WAIT with a limit for an engine that
+  waits for good, so it ended while X was still counting, and the program's next
+  step was never shown. The command also shows LAST and POLYH by their names and
+  takes them with --cfg. Until now a .cfg LAST 2 was shown as START = 512 and a
+  .cfg POLYH was not shown.
+- **The frame memory and the USB line unit change nothing for the five
+  protocols.** The frame memory (pull request 64) is worked by the host and has
+  no instruction. The line unit, which is not on a branch here yet, adds three
+  instructions and can take pads 8 and 9, but only after a host has switched it
+  on. A rough program of Claude's for each of the five gives the same output on
+  the models of all three, in seven runs.
+- **Still not checked.** No person has tried the request, and nobody has tried
+  the new reading list. Where the chip's documents were thin in the trial of
+  12-29 is still held back and not repaired.
+- **Cost.** 7 more tests in tests/test_run.py, 45 in all.
+
 ## 12-31-2026 (the proofs with the limit of a WAIT)
 
 - **The engine proof is redone on my RTL of the limit** (7faeb4d). The formal
@@ -3743,43 +3781,6 @@
   text with the same fault.
 - **Still not checked.** The wrong edits on this RTL and the netlist proof on
   this layout, which the entry after this one lists as owed.
-
-## 01-01-2027 (the guest request on the chip as it is on main)
-
-- **Several guests, and now.** The request of 12-29 waited for a later chip. If
-  it waits for the last change of the chip, no days are left for the guests. So
-  they work on the chip as it is on main, with 256 words, the CRC of 32 bits and
-  the WAIT with a limit, from a tag that I make after this is merged. Nobody has
-  been asked yet.
-- **At least three guests write without an AI assistant.** The request of 12-29
-  let a guest use one if they said so. Now it asks them not to if they can, the
-  form asks the question, and every result says "AI assistant: none", "used" or
-  "not stated". The two kinds are counted apart, and
-  docs/guest-program/record.md says what I may claim if fewer than three wrote
-  without one.
-- **What changed on the pages for more than one guest.** A result comes by
-  message and not as a public issue, a guest sends theirs before looking at
-  another's, the results go into the repository together, and each says whether
-  I knew the guest before.
-- **The reading list follows the chip:** "The last word", "Far jump", a part of
-  "Sentences made exact" and, for who wants them, "WAIT with a limit" and "CRC
-  of 32 bits". It is about an hour now, not 45 minutes, which is an estimate.
-- **One fault in the command, mockingbird/run.py.** A run without --time ends
-  when nothing more can happen. It took a WAIT with a limit for an engine that
-  waits for good, so it ended while X was still counting, and the program's next
-  step was never shown. The command also shows LAST and POLYH by their names and
-  takes them with --cfg. Until now a .cfg LAST 2 was shown as START = 512 and a
-  .cfg POLYH was not shown.
-- **The frame memory and the USB line unit change nothing for the five
-  protocols.** The frame memory (pull request 64) is worked by the host and has
-  no instruction. The line unit, which is not on a branch here yet, adds three
-  instructions and can take pads 8 and 9, but only after a host has switched it
-  on. A rough program of Claude's for each of the five gives the same output on
-  the models of all three, in seven runs.
-- **Still not checked.** No person has tried the request, and nobody has tried
-  the new reading list. Where the chip's documents were thin in the trial of
-  12-29 is still held back and not repaired.
-- **Cost.** 7 more tests in tests/test_run.py, 45 in all.
 
 ## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
 
