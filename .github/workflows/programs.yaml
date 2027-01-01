@@ -4,7 +4,8 @@ name: programs
 #
 # Three jobs. `list` names the programs. `part` runs once for each of them, side
 # by side, each with the three hours that all of them together had before: a
-# pull request with twenty programs did not fit into one job. `programs` is the
+# pull request with twenty programs would not fit into one job, by an estimate
+# from the times of single programs that nobody ran. `programs` is the
 # name that the rule for main asks for, so the last job keeps it. It runs
 # whatever happened before it, because GitHub counts a job that was skipped as
 # passed, and it fails unless the list was made and every part passed. With no
