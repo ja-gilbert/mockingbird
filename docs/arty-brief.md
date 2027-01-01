@@ -68,6 +68,7 @@ where a line says otherwise.
 
 The port names of `arty_top` are fixed, because the bench connects to them
 by name. Where Digilent's pin file has a name, it is that name.
+`docs/arty-memory-brief.md` adds one port later, `btn[3:0]`.
 
 | Port | Direction | FPGA pin | On the board |
 |---|---|---|---|
