@@ -47,6 +47,9 @@ UNITS = {"ns": 1e-9, "us": 1e-6, "ms": 1e-3, "s": 1.0}
 LIMIT = "20ms"          # where a run ends that never comes to rest
 SETTLE = 4              # clocks before time 0, so that the first levels are through the synchronizer
 HOST_PINS = (isa.HOST_CS, isa.HOST_SCK, isa.HOST_MOSI)
+# What --cfg takes, each with its highest value: the names and widths of a .cfg line.
+CFG_TOP = {"CLKDIV": 0xFFFF, "START": 0xFF, "LAST": 0xFF, "SHIFT": 3, "JMPPIN": 15, "LINK": 7,
+           "POLY": 0xFFFF, "POLYH": 0xFFFF}
 
 
 class RunError(Exception):
@@ -118,6 +121,23 @@ def wave(text, hz, clkdiv):
     if not steps:
         raise RunError("an empty waveform")
     return steps
+
+
+def settings(prog, given):
+    """The config registers of a run: the program's .cfg lines, with those of --cfg in
+    their place. START and LAST share a register and are two names here, as in an
+    assembler file. given: {name: value}. -> what Chip.load takes, {name: value to print}"""
+    shown = {**prog.cfg, **prog.cfg2}
+    start = shown.get("START", 0)
+    if start >> 8:
+        shown["START"], shown["LAST"] = start & 0xFF, start >> 8
+        if not shown["START"]:
+            del shown["START"]
+    shown.update(given)
+    load = {name: value for name, value in shown.items() if name not in ("START", "LAST")}
+    if "START" in shown or "LAST" in shown:
+        load["START"] = shown.get("LAST", 0) << 8 | shown.get("START", 0)
+    return load, shown
 
 
 # ---- the run
@@ -214,7 +234,8 @@ def run(prog, push=(), pop=False, time=None, limit=None, drive=None, loop=None, 
                 past.append(pc)
                 res.notes.append(f"at clock {now[0] + 1} the engine executed word {pc}, which this program did not "
                                  "load. The model has zeros there, a jump to the start of the page. On the chip the "
-                                 "word is whatever was loaded before, or undefined after power-up.")
+                                 "word is whatever was loaded before, or undefined after power-up. After word "
+                                 f"{isa.LAST_DEFAULT} comes word 0, or after the word that .cfg LAST names.")
             if len(res.executed) < trace:
                 res.executed.append((now[0] + 1, pc, word, e.x, e.y, e.isr, e.osr))
         return done
@@ -266,7 +287,7 @@ def run(prog, push=(), pop=False, time=None, limit=None, drive=None, loop=None, 
         if pins.out != out or pins.oe != oe:
             out, oe, wire = pins.out, pins.oe, wires()
             note(t, out, oe, wire)
-        quiet = quiet + 1 if e.stalled or not e.run else 0
+        quiet = quiet + 1 if (e.stalled and not counting(e)) or not e.run else 0
         if len(host.tx) != left:
             left = len(host.tx)
             res.pushed.append((t, push[len(push) - left - 1]))
@@ -278,6 +299,12 @@ def run(prog, push=(), pop=False, time=None, limit=None, drive=None, loop=None, 
     res.end = t
     res.refused = host.refused
     return res, e
+
+
+def counting(e):
+    """A stalled engine stands at a WAIT with a limit: X counts down, and it goes on by itself."""
+    op, _, arg = isa.decode(e.mem[e.pc])
+    return op == isa.WAIT and bool(arg & isa.WAIT_LIMIT)
 
 
 # ---- what is shown
@@ -427,7 +454,8 @@ def where(e, prog):
     if not e.run:
         state = "stopped"
     elif e.stalled:
-        why = {isa.WAIT: "its pin does not have the level it waits for",
+        why = {isa.WAIT: "its pin does not have the level it waits for"
+                         + (f", and its limit is {e.x} more ticks" if counting(e) else ""),
                isa.PULL: "the TX FIFO is empty: it waits for a byte from the host",
                isa.PUSH: "the RX FIFO is full: it waits for the host to pop (--pop)"}.get(op, "")
         state = f"waiting ({why})"
@@ -479,10 +507,15 @@ def main(argv=None):
         cfg = {}
         for item in args.cfg:
             name, _, value = item.partition("=")
-            if name.upper() not in isa.CFG or name.upper() in ("CTRL", "PTR"):
-                raise RunError(f"--cfg {item}: the registers are CLKDIV, START, SHIFT, JMPPIN, LINK and POLY")
-            cfg[name.upper()] = number(value)
-        clkdiv = max({**prog.cfg, **cfg}.get("CLKDIV", 0), 1)
+            name, top = name.upper(), CFG_TOP.get(name.upper())
+            if top is None:
+                raise RunError(f"--cfg {item}: the registers are CLKDIV, START, LAST, SHIFT, JMPPIN, LINK, POLY and POLYH")
+            cfg[name] = number(value)
+            low = 1 if name == "LAST" else 0
+            if not low <= cfg[name] <= top:
+                raise RunError(f"--cfg {item}: {name} is {low} to {top}")
+        cfg, shown = settings(prog, cfg)
+        clkdiv = max(shown.get("CLKDIV", 0), 1)
         hz = args.hz
         drive, loop = {}, {}
         for item in args.drive:
@@ -509,7 +542,6 @@ def main(argv=None):
     out.append(f"{args.program}: {len(prog.words)} of {isa.DEPTH} words")
     for addr, word, _ in prog.listing:
         out.append(f"  {addr:2d}: {word:04x}  {source(prog, addr)}")
-    shown = {**prog.cfg, **cfg}
     out.append("config: " + (", ".join(f"{k} = {v}" for k, v in shown.items()) or "nothing set")
                + f". A tick is {clkdiv} clock{'s' if clkdiv > 1 else ''} = {span(clkdiv, hz)} at {hz / 1e6:g} MHz.")
     out.append("")
