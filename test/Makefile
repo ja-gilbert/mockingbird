@@ -6,7 +6,7 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = project.v host_port.v fifo8.v engine.v sram_bb.v
+PROJECT_SOURCES = project.v host_port.v fifo8.v engine.v sram_bb.v $(notdir $(wildcard $(SRC_DIR)/usb_line.v))
 
 # Program memory is a macro of the process, and so is the frame memory, a larger one. IHP's behavioural models
 # stand in for the macros in every build that holds the chip, RTL and gate level: see test/sram_model/README.md.
@@ -138,6 +138,7 @@ COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_sram_chip
 COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_readback_chip
 COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_wait_limit_chip
 COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_frame_memory_chip
+COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_usb_line_chip
 endif
 
 # include cocotb's make rules to take care of the simulator setup
