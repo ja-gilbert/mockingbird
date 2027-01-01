@@ -3842,21 +3842,28 @@
 
 - **Why this comes first.** On 01-01 I agreed to a round of twenty programs by
   Claude, in five pull requests of four and one for the docs, which I merge one
-  after the other without a rebase in between. Three things would have stopped
-  the first of them, and this puts them right before any program is written. It
-  adds no program and changes nothing in src/.
+  after the other without a rebase in between. One thing would have stopped the
+  first of them, the tool for wrong versions, and two more would have got in the
+  way later in the round. This puts the three right before any program is
+  written. It adds no program and changes nothing in src/.
 - **The tool for wrong versions reads five more forms.**
   verification/wrong-programs/run.py refused a program with a JMPF, a WAIT with
   LIMIT, .cfg LAST, .cfg POLYH or CRC SWAP. No program on main has one; a trial
   program with all five, which is not in the repository, turned two tests red:
-  the one that asks for a version of every word of every program, and the one
-  in tests/test_far_jump.py that excuses a program with a LAST line, which
-  looked for it only before the file's first semicolon. The faults are made by
-  rule as before: a JMPF gets what a JMP gets, a WAIT with a limit also loses
-  the limit, a SWAP becomes a load of zeros, LAST and POLYH are one off. For the
-  62 programs on main the tool makes the same 6,924 versions as before.
+  the one that asks for a version of every word of every program, and the one in
+  tests/test_far_jump.py that excuses a program with a LAST line, which looked
+  for it only before the file's first semicolon. The faults are made by rule as
+  before: a JMPF gets what a JMP gets, a WAIT with a limit also loses the limit,
+  a SWAP becomes a load of zeros, LAST and POLYH are one off. For the 62
+  programs on main the tool makes the same 6,924 versions as before. The one
+  review found a way past the tool that main does not have. LAST is kept in
+  START's register, so a LAST line that the rules cannot read, in hex or not at
+  the start of its line, was accepted when the program also had a START line,
+  and got no wrong version. The tool now counts the lines that are settings as
+  well, and refuses such a program.
 - **The job programs runs in parts.** One job had three hours for all programs
-  of a pull request, and the last pull request of a round holds twenty. Now a
+  of a pull request, and the last pull request of a round holds twenty. By the
+  times of single programs that would not fit; nobody ran it to see. Now a
   first job lists the programs, each gets a job of its own, and a last job with
   the old name, which is the name the rule for main asks for, fails unless the
   list was made and every part passed. tests/test_programs_job.py runs that
@@ -3867,7 +3874,9 @@
   test plays them yet. The folder is 1,011 kB now, 276 before. The test that
   compares every recording with sigrok-cli's export got a second export: of the
   two CEC files, which name channel 4 alone, sigrok-cli 0.7.2 writes a VCD in
-  which the wire never changes, while its decoder reads the messages.
+  which the wire never changes, while its decoder reads the messages. That
+  second export has no times, so since the review the sample rate that
+  sigrok-cli prints with it is compared with the reader's too.
 - **Four headers said WAIT has no time limit,** which is not true since 12-31:
   dht22.s, ir_nec_rx.s, pulse_width.s and manchester_rx.s. They say now that
   these programs do not use the limit. No instruction changes. Three of them

@@ -2256,10 +2256,20 @@ in src/.
 Which faults the new rules make of the new forms is Claude's choice, and so
 is which recordings are here. I chose neither.
 
+A second Claude session, which had not written any of this, reviewed the pull
+request once. It found one fault in the tool: a program with a START line and a
+LAST line was accepted when one of the two was written in a way the rules cannot
+read, and that one got no wrong version. Claude wrote the cases as tests, saw
+four of them fail, and repaired the tool. From the same report the second export
+of a recording compares the sample rate, two sentences say what is an estimate
+and what was found, and two commit messages give their reason for changing a
+check on the one line that the scope check prints. Claude wrote those two
+messages again when it put the branch on main once more.
+
 Claude drafted this part and the entry in docs/decisions.md.
 
-Totals: 50 new Python tests, 33 for the recordings, 9 for the tool and 8 for
-the job. All 153 suites pass on the branch, with 3,920 tests, none failed.
+Totals: 56 new Python tests, 33 for the recordings, 15 for the tool and 8 for
+the job. All 153 suites pass on the branch, with 3,926 tests, none failed.
 
 ## 12-31-2026
 
