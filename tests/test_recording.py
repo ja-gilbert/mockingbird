@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import zipfile
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -88,26 +89,31 @@ def as_vcd(path, out):
 
 
 def as_bits(path, out):
-    """({channel: [(sample, level)]}, None) of sigrok-cli's output "bits": lines like "CEC:11110000 00001111", 64
-    samples of one channel on each."""
-    levels = {}
-    for name, line in re.findall(r"^(.+):([01 ]+)$", sigrok(path, out, "bits"), re.M):
+    """({channel: [(sample, level)]}, the samples in a second) of sigrok-cli's output "bits": a line like
+    "Acquisition with 1/8 channels at 1 MHz", then lines like "CEC:11110000 00001111", 64 samples of one channel on
+    each."""
+    text, levels = sigrok(path, out, "bits"), {}
+    number, unit = re.search(r"^Acquisition with \S+ channels at (\S+) (\w+)$", text, re.M).groups()
+    rate = Fraction(number) * {"Hz": 1, "kHz": 10**3, "MHz": 10**6, "GHz": 10**9}[unit]
+    assert rate.denominator == 1
+    for name, line in re.findall(r"^(.+):([01 ]+)$", text, re.M):
         levels.setdefault(name, []).append(line.replace(" ", ""))
     seen = {}
     for name, parts in levels.items():
         line = "".join(parts)
         seen[name] = [(run.start(), int(run[0][0])) for run in re.finditer(r"0+|1+", line)]
-    return seen, None
+    return seen, int(rate)
 
 
 @pytest.mark.skipif(SIGROK is None, reason="sigrok-cli is not installed")
 def test_the_second_export_is_read_like_the_first(tmp_path):
     """On a recording that names all eight channels, which sigrok-cli writes out right both ways, both give the same
-    changes: some thousand on two of its lines and none on the other six."""
+    levels and the same sample rate. The two lines with the most have 5,864 levels and 606, one after the other."""
     path = FOLDER / "ftdi_openocd_init.sr"
     vcd, second = as_vcd(path, tmp_path / "out.vcd")
-    bits, _ = as_bits(path, tmp_path / "out.txt")
+    bits, said = as_bits(path, tmp_path / "out.txt")
     rate = recording.read(path).rate
+    assert said == rate == 4_000_000
     assert second % rate == 0 and len(bits) == 8 and sorted(len(line) for line in bits.values())[-2:] == [606, 5864]
     assert {name: [(time * rate // second, level) for time, level in line] for name, line in vcd.items()} == bits
 
@@ -118,13 +124,15 @@ def test_sigrok_exports_the_same_changes(path, tmp_path):
     """sigrok-cli writes the file out, and every change on every line is where read() has it. A file that names
     channels 1 to N is written out as VCD. One that names others, as the recordings of the CEC wire do with
     channel 4 alone, is written out as bits: in the VCD that sigrok-cli 0.7.2 with libsigrok 0.5.2 makes of such
-    a file the wire never changes, while its own decoder reads the messages on it."""
+    a file the wire never changes, while its own decoder reads the messages on it. Bits have no times, only a
+    place in the row, so there the sample rate that sigrok-cli prints above them is compared with read()'s."""
     with zipfile.ZipFile(path) as file:
         named = sorted(int(n) for n in re.findall(r"^probe(\d+)\s*=", file.read("metadata").decode(), re.M))
     in_order = named == list(range(1, len(named) + 1))
     seen, second = as_vcd(path, tmp_path / "out.vcd") if in_order else as_bits(path, tmp_path / "out.txt")
     r = recording.read(path, *seen)
-    ours = {name: [(round(sample * second / r.rate) if second else sample, first ^ (k & 1)) for k, sample in enumerate([0, *samples])]
+    assert in_order or second == r.rate, f"sigrok says {second} samples a second and read() {r.rate}"
+    ours = {name: [(round(sample * second / r.rate), first ^ (k & 1)) for k, sample in enumerate([0, *samples])]
             for name, (first, samples) in r.lines.items()}
     assert max(len(line) for line in ours.values()) > 1, "nothing changes in this file"
     for name in ours:
