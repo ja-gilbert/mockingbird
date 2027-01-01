@@ -3816,53 +3816,42 @@
 - **The proofs know the frame memory, and no statement fails on my RTL of
   it** (f646e0c). The formal job was red on that commit, and four proofs had
   fallen behind the RTL. The engine's lacked the statements about the limit,
-  which are in now through a merge of isa/wait. The one of the host port did
-  not connect its new pins. The one of the chip had no stand-in for the new
-  macro and did not know FEED and RECORD. And the proof that the model and the
-  RTL are the same machine stopped at registers it did not know. All four know
-  the memory or the limit now. Claude changed nothing in src/.
-- **One sentence of the spec was not true.** "Nothing is ever written to a
-  full memory" fails in one corner, in which the RTL and the model agree.
-  With REPEAT on and BEGIN at WP + 1, the take of the byte at END puts RP at
-  WP + 1, and the memory is full. A byte that RECORD or a PUT writes at that
-  very edge is written all the same, and so is a PUT whose reply said
-  FULL = 0 before it. WP can then equal RP: the memory counts as empty with
-  the bytes still in it. docs/isa-v1.md now says that RECORD never writes to
-  a full memory and that a PUT can, and has a new last point, "A write while
-  a loop plays", with what a host does to stay clear of it.
-- **That wording is Claude's proposal.** It is mine to accept, or to strike
-  and change the RTL instead. Until I change the RTL the text describes what
-  the chip does.
-- **What is proven now.** In the chip proof a section of its own, F1 to F14,
-  for any output of the macro: what is written and where, when the next byte
-  is read ahead, that a GET takes the byte its reply showed, and how the
-  pointers, BEGIN, END and ROUTE move; K10 to K13 for RECORD and FEED at the
-  FIFOs; T1 for the status byte. In the proof of the host port the reply of
-  a MEM frame. In the model proof every MEM frame, and RECORD, FEED and
-  reading ahead for every pair of engines.
+  which are in now through a merge of isa/wait. Those of the host port, of
+  the chip and of the model against the RTL did not know the memory. Claude
+  changed nothing in src/.
+- **The spec was not true in two corners.** In both the RTL and the model
+  agree, and WP ends equal to RP: the memory counts as empty with bytes still
+  in it. The first came out of the proofs: with REPEAT on and BEGIN at WP + 1,
+  the take of the byte at END fills the memory. A byte written at that very
+  edge, and a PUT whose reply said FULL = 0 before it, are written all the
+  same. The second was found by a second Claude session that reviewed the
+  proofs after they had passed: RECORD writes a byte at the edge at which the
+  host writes RP = WP + 1, with or without REPEAT. The statement had left out
+  edges with a pointer write and did not say so. It looks at them now.
+- **The new wording is Claude's proposal:** "RECORD never writes to a full
+  memory; a PUT can", and the point "A write while a loop plays" in
+  docs/isa-v1.md. It is mine to accept, or to strike and change the RTL
+  instead. Until then the text describes what the chip does.
+- **What is proven now.** In the chip proof F1 to F14, for any output of the
+  macro: what is written and where, reading ahead, GET and PUT, and how the
+  registers move; K10 to K13 and T1 for RECORD, FEED and the status byte. In
+  the host port's proof the reply of a MEM frame. In the model proof every MEM
+  frame, and RECORD, FEED and reading ahead for every pair of engines.
 - **Are the proofs awake.** 95 new broken chips and 21 new broken host ports:
   all are caught but one that changes nothing. Of 75 new faults in the model
-  73 are noticed, and the other two change nothing that the proof claims.
-  The model proof does not see the clock in which the macro reads, so one
-  broken chip of 286 passes it for that reason; the chip proof catches it.
-  Two holes turned up and are closed: no statement tied the acceptance of a
-  PUT to the FULL bit that the host had read, and the model proof took the
-  place of a ROUTE bit from mockingbird/isa.py, which is what it checks.
-- **The new point has a test from the spec alone,** the 20th of the memory,
-  and rows K66 to K72 of docs/promises.md; row K15 quotes the sentence as it
-  reads now. It was written after the RTL but without reading it, and passed
-  at its first run.
-- **Checks that changed.** S1, S4, I2, I3 and the statement about the status
-  byte, now T1, know FEED and RECORD; without them they read as before. Rules
-  2 and 4 at the top of verification/model/prove.py say more: what the model
-  is told about a PUT and a GET, and what a reset does with the bytes. Broken
-  designs and planted faults that quote lines the memory changed are written
-  again for the same fault. None is taken out.
-- **The list of programs/eth_tx.s is seven lines shorter.** These versions
-  begin a frame a clock later, and its own tests let that pass. The test that
-  sends its frames out of the memory counts the clocks between two frames and
-  catches them, so 222 of the 234 are caught now and not 215. The tool showed
-  it on the pull request, where it ran on this branch for the first time.
+  73 are noticed, and the other two change nothing that the proof claims. The
+  model proof does not see the clock in which the macro reads, so one broken
+  chip of 286 passes it for that reason; the chip proof catches it.
+- **Each corner has a test from the spec alone,** the 20th and 21st of the
+  memory, with rows K66 to K74 of docs/promises.md. Both were written after
+  the RTL but without reading it, and passed at their first run. None of the
+  tests before them had noticed the false sentences.
+- **Checks that changed.** S1, S4, I2, I3 and T1 know FEED and RECORD, and
+  rules 2 and 4 of verification/model/prove.py say what the model is told
+  about a PUT, a GET and a reset. Broken designs and planted faults that quote
+  changed lines are written again; none is taken out. Seven wrong versions of
+  programs/eth_tx.s come off the list of those that may pass: a test that
+  came with the memory catches them, so 222 of 234 are caught and not 215.
 - **Still not checked.** The wrong edits on this RTL. That FEED names an
   engine which a smaller Chip of the model lacks is left out of the model
   proof.

@@ -2257,13 +2257,18 @@ how they are cut up and the helpers are Claude's choice.
 
 One sentence of that section did not hold, and Claude rewrote it and added a
 point, "A write while a loop plays". The entry in docs/decisions.md says what
-it is about. The text is Claude's proposal for me to accept or to strike.
+it is about. A review by another session of Claude then found that the new
+point ended in a sentence that was not true either, and that the proof had left
+that case out without saying so. Claude corrected both. The text is Claude's
+proposal for me to accept or to strike.
 
 Claude then moved the quotation in its tests from the spec alone and wrote one
 more test and seven rows of docs/promises.md for the new point, from the
-point's text. Unlike the first 19 tests of the memory, this one was written
-after the RTL; Claude had not read the RTL and had been told that it does
-what the point says.
+point's text. When the review found its last sentence false, Claude moved the
+quotation again and wrote a second test and two rows for the case that the
+point now names. Unlike the first 19 tests of the memory, these two were
+written after the RTL; Claude had not read the RTL and had been told that it
+does what the point says.
 
 A second cloud session took main in, ran the proofs and every suite again,
 brought the two READMEs of the proofs up to date and drafted this part and the
@@ -2271,8 +2276,8 @@ entry in docs/decisions.md. It changed no statement, no broken design and no
 planted fault. It took seven lines out of the list of wrong versions of
 programs/eth_tx.s that may pass, because a test catches them now.
 
-Totals: one test was added. All 155 suites pass on the branch with main in it,
-3,941 tests, none failed, 14 skipped.
+Totals: two tests were added. All 155 suites pass on the branch with main in it,
+3,942 tests, none failed, 14 skipped.
 
 Frame memory: what Claude wrote for it. On 12-30 Claude put four choices to
 me in a design note (the size, a queue beside the engines or a memory the
