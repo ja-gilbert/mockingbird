@@ -516,7 +516,7 @@ in flip-flops, up to the tag chip-v1.
 
 - **A host tells the two chips apart by it,** and their FPGA builds too.
   With 0x4D it has 64 words, a 16-bit CRC and no host command 6. With 0x6D
-  it has what the sections of 2026-12-29 and 2026-12-30 describe.
+  it has what the sections of 2026-12-29, 2026-12-30 and 2026-12-31 describe.
 - **Only bit 5 differs.** Bit 7 stays 0, so MISO is low in the first bit of
   a frame, and the byte has as many changes of level as before, which the
   test of MISO's timing counts on. A host that reads the byte one bit early
@@ -597,3 +597,49 @@ stays in one page.
   back wrong is left stopped.
 - **The assembler** has no word for FALLBACK: it says something about one
   chip, not about a program. `isa.FALLBACK_REG` is the register's number.
+
+## WAIT with a limit
+
+Added 2026-12-31 (docs/decisions.md). Bit 6 of a WAIT word is LIMIT. It was
+one of the three bits that docs/isa-v0.md line 90 calls ignored; bits 5:4
+stay ignored.
+
+| op | Mnemonic | arg bits | Semantics |
+|---|---|---|---|
+| 1 | WAIT | `[7] pol, [6] limit, [5:4] ignored, [3:0] idx` | limit = 0: stall until `in[idx] == pol`, as before. limit = 1: stall until `in[idx] == pol` or X == 0, and `X <= X - 1` on every tick it stalls. |
+
+- **One tick of a WAIT with LIMIT.** The instruction looks at the input
+  first. If `in[idx] == pol`, it completes and X is left alone. If not, and
+  X is 0, it completes too: the limit has run out. If not, and X is not 0,
+  it stalls and X goes down by one.
+- **X is the most ticks it stalls.** With X = n when the instruction is
+  reached, it looks at the input on at most n + 1 ticks in a row and
+  completes on the last of them whatever the input shows. With X = 0 it
+  never stalls: it looks once and the program goes on.
+- **What X holds afterwards.** If the input came, the ticks that were
+  left: n less the ticks it stalled. So the same instruction measures how
+  long an input took. If the limit ran out, 0. An input that comes at the
+  last look leaves 0 as well. X alone does not tell these two apart; a
+  program that has to know looks at the input again, with JMP PIN, or
+  loads X one higher than the longest time it accepts.
+- **It completes like any instruction.** PC goes on by the rule of "The
+  last word", and the delay field is paid after it, whichever way it ended.
+  STALLED is 1 while it stalls. The input is the synchronized one. Y, ISR,
+  OSR, the CRC register, the FIFOs and the pins are not touched.
+- **Two sentences of the Timing model, amended.** "Only three things
+  stall: WAIT with its condition false" is still the list, but a WAIT with
+  LIMIT whose condition is false stalls only while X is not 0. "If it
+  stalls, PC and all state hold" holds for every stall but this one, in
+  which X counts. Everything but X holds here too.
+- **RUN = 0 and CLR.** A stopped engine has no ticks, so X holds in the
+  middle of a wait and counts on when RUN is 1 again. CLR sets X to 0, as
+  always.
+- **A WAIT with bit 6 = 0 is unchanged** and never writes X.
+- **Longer limits** are a loop around it: Y counts rounds of a WAIT with
+  X = 255, which `MOV X, ~NULL` loads.
+- **Engine 0 in fallback** does the same: the engine does not know where
+  its word came from.
+- **The ID byte stays 0x6D.** No chip with that byte has left the
+  repository's branches.
+- **Assembler.** `WAIT PIN name, pol, LIMIT`. Without the third word it
+  assembles as before, with bit 6 = 0. `isa.WAIT_LIMIT` is the bit.

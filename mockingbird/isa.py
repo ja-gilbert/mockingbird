@@ -27,6 +27,10 @@ MOVOP = {"": 0, "~": 1, "::": 2}
 # arg[0] = 1, else with zeros; arg[7] = 0 takes in one bit from the source in
 # arg[1:0]
 CRC_LOAD, CRC_ONES, CRC_SWAP = 0x80, 0x01, 0x02
+# WAIT: arg[6] = 1 gives it a limit. X goes down by one on every tick it
+# stalls, and at X = 0 it completes whatever the input shows:
+# docs/isa-v1.md, "WAIT with a limit"
+WAIT_LIMIT = 0x40
 CRCSRC = {"OSR": 0, "ISR": 1, "PIN": 2, "SHIFT": 3}
 CRC_WIDTH = 32
 

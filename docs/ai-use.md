@@ -2132,3 +2132,95 @@ I read this part and the entry in docs/decisions.md before they went in.
 
 Claude drafted this part and the entry in docs/decisions.md, and its script
 added them to the two files.
+
+## 12-31-2026
+
+The proofs for the WAIT with a limit, the change that the two parts after this
+one are about. After my push of the RTL of the limit the formal job was red,
+as expected: the engine proof still said that a stalled engine keeps all its
+state. In one cloud session Claude redid that proof on my RTL and changed
+nothing in src/. It rewrote the statement E5 and what the proof calls blocked,
+and wrote the new statement E13, two searches, 24 broken designs for the limit
+and 7 planted faults for the model proof. It wrote two older broken designs
+again for the lines that the limit changed, and updated the two READMEs. The
+program of the model proof did not change.
+
+The sentences that the statements follow are in the section "WAIT with a
+limit" of docs/isa-v1.md. What E13 says exactly, and the two counts it is
+proven with, are Claude's choice.
+
+A second Claude session, which had not written the proofs, reviewed the pull
+request once. It reported that it tried 19 wrong engines of its own against
+the proofs, which caught all of them, and that no statement is looser than the
+section allows. It found that this part stood between the two parts after it,
+where the words "the part before this one" in the second of them pointed at
+it; Claude moved it here and changed nothing in those two. It also found a
+sentence in docs/decisions.md that named only one of the two statements at
+which the formal job had failed, and a comment in the proof that said more
+than is true. Claude repaired both.
+
+Claude drafted this part and the entry in docs/decisions.md.
+
+Totals: no test was added or changed. All 149 suites pass on the branch, with
+3,727 tests, none failed.
+
+WAIT with a limit: what Claude wrote for it. The cloud session that wrote the
+spec and the tests of the memory change wrote the same for a WAIT that gives
+up: the section "WAIT with a limit" of docs/isa-v1.md, the model's and the
+assembler's part, 62 tests of the model and the assembler, 12 engine tests, 7
+chip tests, new counts in the two random tests, a brief that says what the RTL
+has to do and not how, and a review prompt. It tested them against a scratch
+version of its own on top of my engine.
+
+On 12-30, for the WAIT with a limit, Claude also changed one of its chip tests
+from the spec alone, which had set the bit that is LIMIT now, and wrote 11
+more, test/test_spec_only_wait.py, from the section's text and before the RTL
+of the limit was written. It added the limit to its second model and 21 rows
+to docs/promises.md. It pointed out one sentence of the Timing model that the
+section had to amend. No chip had run the new tests when they were frozen.
+
+I have seen no scratch version and no RTL of Claude's for this change.
+
+These files were written and committed before the RTL of this change. The
+RTL is a commit of its own after them on this branch, and a later entry
+says how it was written and what help I had with it.
+
+Claude drafted this part and the two entries in docs/decisions.md, and its
+script added them to the two files.
+
+The RTL of WAIT with a limit: how it was written. I read the brief in full
+first. Then I gave the brief to another AI tool and talked the change through
+with it before writing anything. I wrote all of the RTL for the limit in
+src/engine.v myself. When I had the tool check my code, it found one syntax
+error and suggested some extra comments. I typed the fix and the comments in
+myself. The tool wrote nothing into the file.
+
+That is my account as I wrote it down for Claude's script on 12-30, after I
+committed the RTL, word for word.
+
+A Claude session that worked in my checkout that evening ran the checks of the
+pack on my RTL and reviewed it. It changed no file under src/ and found no
+fault.
+
+The order of that evening, because the part before this one says that the RTL
+is a commit after Claude's files: Claude's script showed me that part and the
+two entries in docs/decisions.md before I began the RTL, and I confirmed them
+at 8:10 PM. I committed the RTL at 9:28 PM, after every suite had passed on
+it, and pushed the branch at 9:59 PM.
+
+A script of Claude's then merged main into this branch. Main had four more
+pull requests by then: Claude's further tests of the PS/2 receivers, its
+proofs on the chip with memory macros, its AGENTS.md, and my memory change.
+Nothing of them collided with this branch. Before it committed the merge the
+script compared the merged files with the ones Claude had tested, and ran the
+number check.
+
+Claude read the jobs of the push on GitHub, and started the power check of the
+layout after I said yes to it. The figures in docs/decisions.md under this
+date, in the entry on the RTL and its layout, are from their logs. The figures
+of the runs on my laptop are the ones the session there reported.
+
+I read this part and the entry in docs/decisions.md before they went in.
+
+Claude drafted this part, but for my account, and the entry in
+docs/decisions.md, and its script added them to the two files.

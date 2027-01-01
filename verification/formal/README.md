@@ -18,16 +18,22 @@ src/ byte for byte.
 | Proof | What is proven | Time |
 |---|---|---|
 | `fifo.sby prove` | src/fifo8.v behaves exactly like a 16-byte queue for every input sequence: nothing lost, nothing duplicated, order kept | 82 s |
-| `engine.sby prove` | src/engine.v does what docs/isa-v0.md and docs/isa-v1.md say for every instruction word, every state and every input; it can only wait for the three documented reasons; a delay always runs out; clr recovers it from any state; the address it gives the program memory is always the PC of the next clock | 2 s |
+| `engine.sby prove` | src/engine.v does what docs/isa-v0.md and docs/isa-v1.md say for every instruction word, every state and every input; it can only wait for the three documented reasons, and a WAIT with LIMIT for X ticks at most; a delay always runs out; clr recovers it from any state; the address it gives the program memory is always the PC of the next clock | 2 s |
 | `chip.sby prove` | the whole chip with 4 engines: no FIFO is ever pushed while full or popped while empty; the host's accept flags are always right; a link never copies or loses a byte; a dropped byte always sets RX_OVF; the tick divider always ticks; each memory macro is asked for the word at PC in every clock in which its engine runs and is written only by a PROG frame to a stopped engine; PTR, the read-back register and FALLBACK change only as the spec says | 11 s |
 | `host.sby prove` | src/host_port.v from the pins: for a host that keeps the timing rules, at any phase to the core clock, every frame of 24 bits gives its command once with the bits the host sent, and the host reads the right reply on MISO, which in a PEEK frame is the read-back register | 2 s |
 
-All four pass on isa/sram at 977b68f (2026-12-30), the RTL with the program
-memory in four macros of 256 words each, the far jump, the last word, the
-CRC of 32 bits, the read-back and engine 0's copy of its first page.
+All four pass on isa/wait at 7faeb4d (2026-12-31), the RTL with the limit
+of a WAIT (docs/isa-v1.md, "WAIT with a limit"). That change is in
+src/engine.v alone, and of the four only the engine proof had to follow it:
+E5 says what a stall leaves alone, and E13 is new. On the RTL before it, at
+977b68f, the engine proof as it stood passed, and on this one it fails. The
+other three are as they were.
 They passed on the RTL before it too: the first three on 2026-12-22, all
-four with the CRC instruction on 2026-12-28. Times are from a 4-core cloud
-machine with Yosys 0.33, SymbiYosys at tag yosys-0.33 and Yices 2.6.5.
+four with the CRC instruction on 2026-12-28, and on 2026-12-30 with the
+program memory in four macros of 256 words each, the far jump, the last
+word, the CRC of 32 bits, the read-back and engine 0's copy of its first
+page. Times are from a 4-core cloud machine with Yosys 0.33, SymbiYosys at
+tag yosys-0.33 and Yices 2.6.5.
 
 No fault was found in the RTL. What the proofs did turn up is in "What the
 proofs turned up" below.
@@ -44,7 +50,7 @@ make reach       # the FIFO, engine and host port situations below are reachable
 make rules       # the host port with one timing rule relaxed: a wrong frame has to turn up, 40 s
 make cover       # reach, and the same for the chip, about 12 minutes
 make broken      # the proofs on designs broken on purpose, about 12 minutes
-make pdr         # FIFO and engine again with a second proof engine, about 15 minutes
+make pdr         # FIFO and engine again with a second proof engine, about 20 minutes
 ```
 
 A failing proof and every reached situation write a waveform to
@@ -151,20 +157,23 @@ decode wires.
 | E2 | the clock after a clr, from any state: PC is START, the registers (CRC among them) and delay are 0, STALLED is 0 |
 | E3 | with no tick nothing changes |
 | E4 | on a tick with delay not 0: delay goes down by one and nothing else changes |
-| E5 | on a tick with delay 0 where the instruction is blocked: STALLED is 1 and nothing else changes. "Blocked" is exactly the three documented cases: WAIT with the pin at the wrong level, blocking PULL with TX empty, blocking PUSH with RX full |
-| E6 | on a tick with delay 0 where it is not blocked: the instruction completes at that edge. STALLED is 0, delay is the instruction's delay field, PC is the documented next PC (the target of a taken jump, which is in the same 32-word page for JMP and anywhere in the 256 words for the far jump JMPF; else word 0 after word LAST; else PC + 1, with word 0 after word 255), and X, Y, ISR, OSR and CRC are what the instruction table says, for every opcode including the reserved ones (no change). JMPF takes its condition from bits 11:9 and has no delay. For the CRC instruction that is the load, the swap of the two halves or the one-bit step of docs/isa-v1.md, "CRC register" and "CRC of 32 bits", with any 32 bits on poly; MOV reads either of the two low bytes of the register |
+| E5 | on a tick with delay 0 where the instruction is blocked: STALLED is 1 and nothing else changes, but for X when the instruction is a WAIT with LIMIT (bit 6 of its word): X was not 0 and is one less after the edge. In every other stall X holds too. "Blocked" is exactly the three documented cases: WAIT with the pin at the wrong level, and if it has LIMIT with X not 0 as well; blocking PULL with TX empty; blocking PUSH with RX full. Bits 5:4 of a WAIT, and bit 6 of a PULL or PUSH, change nothing |
+| E6 | on a tick with delay 0 where it is not blocked: the instruction completes at that edge. STALLED is 0, delay is the instruction's delay field, PC is the documented next PC (the target of a taken jump, which is in the same 32-word page for JMP and anywhere in the 256 words for the far jump JMPF; else word 0 after word LAST; else PC + 1, with word 0 after word 255), and X, Y, ISR, OSR and CRC are what the instruction table says, for every opcode including the reserved ones (no change). A WAIT that completes changes none of them, whether its input came or its limit ran out. JMPF takes its condition from bits 11:9 and has no delay. For the CRC instruction that is the load, the swap of the two halves or the one-bit step of docs/isa-v1.md, "CRC register" and "CRC of 32 bits", with any 32 bits on poly; MOV reads either of the two low bytes of the register |
 | E7 | the engine is never more than 15 ticks away from trying an instruction (with a helper: ticks spent in delay plus delay left is at most 15) |
 | E8 | tx_pop, rx_push and rx_drop are given exactly when a PULL or PUSH completes; never a pop of an empty FIFO, never a push into a full one, never push and drop together, never a drop from a blocking PUSH; the byte pushed is ISR |
 | E9 | the pin write strobes and data of OUT and SETP are exactly the documented ones, for out and oe |
 | E10 | no strobe of any kind unless an instruction completes in that clock (none in the clock of a clr, none while stalled, none in a delay) |
 | E11 | a byte popped from the TX FIFO is the byte that lands in OSR |
 | E12 | `fetch`, the address the engine gives the program memory for the coming edge, is the value PC has after that edge: 0 in a reset clock, START in the clock of a clr, the next PC when an instruction completes, PC in every other clock |
+| E13 | "X is the most ticks it stalls". The proof keeps two counts of its own: what X was when the last instruction completed (0 after a reset or a clr), and the ticks since then on which a WAIT with LIMIT stalled. X is always the first less the second (the helper), so there are never more such ticks than X was; and a WAIT with LIMIT that is tried after that many completes at that edge, whatever its input shows |
 
 Why this is "never stuck". An engine that has a tick can be in only three
 situations: paying a delay (E4, at most 15 ticks, E7), completing an
 instruction (E6), or blocked (E5). Blocked means one of three named outside
 conditions and nothing else; the moment the condition is gone at a tick, E6
-applies and the instruction completes at that very edge. There is no
+applies and the instruction completes at that very edge. A WAIT with LIMIT
+does not even need its condition to go: it is blocked on X ticks at most
+(E13), 255 if X holds all it can. There is no
 instruction word and no register state from which the engine cannot move,
 because E5 and E6 are proven for every state, reachable or not. And E2 says
 one clr brings it back from anywhere.
@@ -342,7 +351,8 @@ spec asks for 4 in all of these, so there is a margin of a clock or two.
 - "A byte crosses a link once": L1 to L5 with K2, K3 and the FIFO proof.
 - "An engine never gets stuck": D1 to D4 (a running engine gets ticks), E3
   to E7 (every tick makes progress or waits for one of three outside
-  conditions), R2 with E2 (the host can always stop it or restart it).
+  conditions), E13 (a WAIT with LIMIT stops waiting by itself), R2 with E2
+  (the host can always stop it or restart it).
 - "An engine executes the word the host loaded at its PC": P1 to P4 (PTR is
   where the host put it), M2 (the word of the frame is written there, and
   nothing else ever writes), M5 (not while the engine runs), E12, M4 and M6
@@ -372,18 +382,23 @@ deliberate fault each. "Caught" means the proof no longer passes.
 | Set | Real faults | Caught | Edits that change nothing | Pass, as they must |
 |---|---|---|---|---|
 | fifo8 | 16 | 16 | 1 (the same full flag written another way) | 1 |
-| engine | 87 | 87 | 3 (see the MOV note below) | 3 |
+| engine | 111 | 111 | 3 (see the MOV note below) | 3 |
 | chip | 63 | 63 | 0 | 0 |
 | host port | 25 | 25 | 1 (an edge that cannot come in that clock) | 1 |
 
-Of the engine's 87, 36 are faults of the CRC instruction, 16 of the far
-jump and the last word and 8 of `fetch`. Of the chip's 63, 32 are faults at
-the macros' pins, in PTR, in the read-back register and in FALLBACK. Most
-broken host ports already fail at a helper. For the 18 host ports of the
-chip before the read-back, a search from reset (not kept here) also gave a
-run for each in which one of P1 to P7 is false, so the claims themselves
-notice every one of those. The 7 that came with the read-back were not
-searched in that way.
+Of the engine's 111, 36 are faults of the CRC instruction, 16 of the far
+jump and the last word, 8 of `fetch` and 24 of the limit of a WAIT: the bit
+it is read from, when it runs out, what X does in the stall, in the delay
+in front of it and at the look that completes, and a limit on a PULL or a
+PUSH. With E13 taken out, E3 to E6, E8, E10 and E12 still catch each of the
+24. Two older entries edit lines that the limit changed, and were written
+again for the new text with the same fault. Of the chip's 63, 32 are faults
+at the macros' pins, in PTR, in the read-back register and in FALLBACK.
+Most broken host ports already fail at a helper. For the 18 host ports of
+the chip before the read-back, a search from reset (not kept here) also
+gave a run for each in which one of P1 to P7 is false, so the claims
+themselves notice every one of those. The 7 that came with the read-back
+were not searched in that way.
 
 This check found one weakness, in the proofs and not in the RTL: the first
 set of chip properties passed a host port that took `eng` from the wrong
@@ -391,20 +406,23 @@ frame bits. The accept flags stayed consistent, only for the wrong engine.
 Properties G1 to G4 were added for that and catch it.
 
 **Reachability** (`make cover`). The tool searches from reset for an input
-sequence that reaches each situation the properties talk about. All 36 are
+sequence that reaches each situation the properties talk about. All 38 are
 reached:
 
 - fifo8, 5: full; full again after 20 pops (the pointers have wrapped);
   push and pop in one clock on a full FIFO; the same in mid-fill after 18
   pops; empty after 33 pops (two laps).
-- engine, 13: a stall that resolves; 15 ticks of delay; a taken `X--` jump;
+- engine, 15: a stall that resolves; 15 ticks of delay; a taken `X--` jump;
   a drop; an 8-bit OUT of 0xA5 to pins 12 and up; PC going from word 63 to
   word 0 with LAST 63; a CRC step that xors CAN's polynomial into a register
   of 0x7FFF; a MOV that reads the second byte of a CRC register of 0xB001; a
   far jump taken on `X--` from word 3 to word 200; PC running on above LAST
   from word 255 to word 0; a CRC step with Ethernet's polynomial from a
   register of all ones; a SWAP of the halves of 0xDEBB20E3; a JMP not taken
-  at word LAST 40 that is followed by word 0.
+  at word LAST 40 that is followed by word 0; a WAIT with LIMIT that stalls
+  3 ticks from X = 3 and completes at the fourth look with its input still
+  at the wrong level, X at 0 and its delay of 2 loaded; one that stalls 2
+  ticks from X = 7 and completes when its input comes, with 5 left in X.
 - chip, 13: a host PUSH accepted; a host PUSH refused; a host POP accepted
   with the byte 0xA5 in the reply; a host POP refused; a byte crossing a
   link; a dropped byte; a tick with CLKDIV 7; a PULL that pops a byte; a
@@ -430,7 +448,8 @@ allow it.
 
 **Second proof engine** (`make pdr`). The FIFO and engine proofs pass again
 with ABC's PDR algorithm, which shares nothing with Yices (about 14 minutes
-and 10 s). The same for the chip did not finish in 40 minutes and was
+for the FIFO; the engine took 10 s before E13 and takes about 4 minutes
+with it). The same for the chip did not finish in 40 minutes and was
 stopped: no result either way. That was the chip before the macros, and
 it was not tried again. The chip proof stands on the Yices run and the 63
 broken chips.

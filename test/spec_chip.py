@@ -15,6 +15,10 @@ someone who has seen no RTL of the project at all. The file as it was for chip-v
 Read-back (host command 5, PEEK) and engine 0's second copy with FALLBACK came on 2026-12-30, from the sections
 "Reading the program memory back" and "Engine 0 without its macro" of docs/isa-v1.md, written when no RTL for
 them existed. No chip had run them when this was written; test_spec_only_readback.py is their test.
+
+The WAIT with a limit (bit 6 of a WAIT word) came on 2026-12-30 too, from the section "WAIT with a limit" that
+docs/isa-v1.md gets on 2026-12-31, written when no RTL for it existed. No chip had run it when this was written;
+test_spec_only_wait.py is its test.
 """
 
 ENGINES, DEPTH, FIFO = 4, 256, 16
@@ -26,6 +30,7 @@ CLKDIV, CTRL, START, SHIFT, JMPPIN, PTR, LINK, POLY = range(8)
 POLYH = 0                                  # register 0 of the second bank
 FALLBACK = 7                               # register 7 of engine 0's second bank, bit 0
 COPY = 32                                  # engine 0's second copy: "its words 0 to 31, the first page"
+LIMIT = 0x40                               # "Bit 6 of a WAIT word is LIMIT."
 ID = 0x6D
 
 
@@ -101,7 +106,13 @@ class Engine:
             if far:
                 delay = 0                                           # "The delay counter is 0 after it, taken or not"
         elif op == 1:
-            stall = pins >> (arg & 15) & 1 != arg >> 7
+            stall = pins >> (arg & 15) & 1 != arg >> 7              # "The instruction looks at the input first."
+            if stall and arg & LIMIT:
+                # "If not, and X is 0, it completes too: the limit has run out. If not, and X is not 0, it stalls
+                # and X goes down by one."
+                stall = self.x != 0
+                if stall:
+                    self.x -= 1
         elif op == 2:
             data = 0 if arg & 0x80 else pins >> idx & (1 << n) - 1      # reading 2(a): no pin, a 0 comes in
             self.isr = (self.isr >> n | data << 8 - n) if in_right else (self.isr << n | data) & 255

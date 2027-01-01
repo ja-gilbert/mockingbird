@@ -178,7 +178,8 @@ class Engine:
             self.delay = isa.delay_of(word)
 
     def _exec(self, word, inp):
-        """Apply one instruction. False = stalled, nothing changed."""
+        """Apply one instruction. False = stalled, and nothing changed but X in
+        a WAIT with LIMIT."""
         op, _, arg = isa.decode(word)
         nxt = 0 if self.pc == self.last else (self.pc + 1) % isa.DEPTH
         if op in (isa.JMP, isa.JMPF):
@@ -202,7 +203,11 @@ class Engine:
                 nxt = target
         elif op == isa.WAIT:
             if (inp >> (arg & 15)) & 1 != arg >> 7:
-                return False
+                if not arg & isa.WAIT_LIMIT:
+                    return False
+                if self.x:                  # LIMIT: X counts the ticks it stalls,
+                    self.x -= 1             # and at 0 the wait is over
+                    return False
         elif op == isa.IN:
             n, idx = isa.cnt_value(arg & 7), (arg >> 3) & 15
             data = 0 if arg & 0x80 else (inp >> idx) & ((1 << n) - 1)

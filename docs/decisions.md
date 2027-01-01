@@ -3584,3 +3584,151 @@
   equals the RTL cannot take the macro yet. The wrong edits are not run
   again on this RTL. docs/host-driver.md and docs/arty-brief.md still
   describe the chip before the change.
+
+## 12-30-2026 (tests of the WAIT with a limit, written before its RTL)
+
+- **The new bit breaks one of the tests from the spec alone, and has to.**
+  test_wait_for_every_input set bits 6:4 of its WAIT words, the three that
+  docs/isa-v0.md calls ignored. Bit 6 is LIMIT now, so the test sets bits 5:4.
+  The other 86 have no WAIT word with one of the three bits set.
+- **The section got its tests before the RTL existed,** as read-back and the
+  fallback did. From the section's text alone Claude wrote
+  test/test_spec_only_wait.py, 11 tests for 21 new rows of docs/promises.md
+  (F18 to F38), put the limit into the second model, and froze the files with
+  their sha256. It had not opened the brief or what came with it.
+- **What they hold:** every X from 0 to 255 runs out after exactly X ticks;
+  an input at any look ends the wait and leaves the ticks that were left;
+  all 16 inputs at both levels; bits 5:4; a WAIT without the bit; STALLED;
+  that nothing but X moves; the delay and the last word behind it; a stop
+  and a CLR in the middle; rounds counted by Y; engine 0 in fallback; and a
+  random run against the second model.
+- **No chip had run them.** They passed on the second model, and noticed each
+  of 52 places in which that model was then broken, one at a time. On the
+  RTL before the change 10 of the 11 fail, as they must.
+- **One sentence was left open and is closed in the section:** "Only three
+  things stall: WAIT with its condition false" is no longer true as it
+  stands for a WAIT with LIMIT and X = 0. The section says so now. No
+  sentence had to be read in two ways.
+- **The 12 tests of read-back and the fallback,** frozen before their RTL,
+  pass on it: 12 of 12 on 977b68f.
+- **Still not checked.** What the entry of 12-28 lists. A test that fails on
+  the RTL of the limit can be wrong itself; the sentence it quotes decides.
+
+## 12-31-2026 (WAIT with a limit)
+
+- **A WAIT can give up.** Bit 6 of a WAIT word is LIMIT. With it the wait
+  ends when the input has its level or when X is 0, and X goes down by one
+  on every tick it stalls. A WAIT without the bit is as it was. The text is
+  the section "WAIT with a limit" of docs/isa-v1.md.
+- **Why.** A program at a WAIT stayed there for ever if its input never
+  came: a sensor that does not answer, a bus with no device, a frame that
+  breaks off. Only a CLR from the host got it out. The probe lists this as
+  gap D for several programs. In Claude's survey of 12-29, 13 of the 17
+  leading entries have a wait with a time limit.
+- **X is the counter, and there is no new register.** A counter of its own
+  would be 8 flip-flops for each engine and a way to load it, and a WAIT
+  word has three free bits, not room for a count. X is loaded by SET or
+  MOV as always. The price: a program cannot keep a loop count in X across
+  such a wait. Y is free, and a loop on Y around a WAIT with X = 255 makes
+  longer limits.
+- **It goes on to the next word; it does not jump.** A target does not fit
+  in the word either. A program that has to know which way the wait ended
+  looks at the input again with JMP PIN.
+- **X afterwards is the ticks that were left,** so the same instruction
+  measures how long an input took. A limit that ran out and an input at the
+  last look both leave 0; the section says so.
+- **Bits 5:4 stay ignored, and the ID byte stays 0x6D.** No chip with that
+  byte has left this repository's branches. Two more engine changes that
+  the survey named (the jump pin set by the program, inputs that read
+  output bits) are not in.
+- **One sentence of the timing model gets an exception.** "If it stalls,
+  PC and all state hold" is true for every stall but this one, in which X
+  counts.
+- **Cost.** In Claude's scratch layout of 12-30 with this change, on a
+  scratch chip of its own, the slack at the slow corner was 5.13 ns at 20
+  ns against 5.18 without, and the fill 39.28 % against 38.98 %; two
+  layouts of one chip differ by about 0.25 ns. My hardening run of 12-30
+  on the memory change ended at 61.64 MHz in the slow corner, 0.44 ns of
+  slack at 16.67 ns. X = 0 is now part of what decides the fetch address,
+  so the run of this change is the one to read for 60 MHz.
+- **The tests were there before the RTL.** 62 tests of the model and the
+  assembler, 12 of the engine alone, 7 at the chip's pins, and the two
+  random tests with the bit; the entry before this one has the 11 written
+  from the section alone. Claude ran them on a scratch chip of its own and
+  on 26 versions of it with one fault each: the engine tests fail on every
+  one. On my engine before the change 10 of the 12 engine tests, the random
+  engine test and 5 of the 7 chip tests fail.
+- **Not checked.** The proofs of the engine do not know the exception yet.
+  No program in programs/ uses the limit yet, and the probe still lists
+  gap D.
+
+## 12-31-2026 (the proofs with the limit of a WAIT)
+
+- **The engine proof is redone on my RTL of the limit** (7faeb4d). The formal
+  job was red on this branch: on the commit of the RTL at E5_stall, as the
+  entry after this one says, and after main came in at E12_fetch_cases, which
+  the tool happened to name first. Both failed for one reason. The proof still
+  held that a WAIT is blocked whenever its input is at the wrong level, and
+  that a stalled engine keeps all its state. Claude changed nothing in src/,
+  and no statement fails on the RTL.
+- **E5 now says what the section says.** A WAIT with bit 6 set is blocked only
+  while X is not 0. In its stall X was not 0 and goes down by one; everything
+  else holds, and in every other stall X holds too. E6 is as it was: a WAIT
+  that completes leaves X alone, whichever way it ended.
+- **E13 is new: X is the most ticks it stalls.** The proof counts the ticks on
+  which a WAIT with LIMIT stalled since an instruction last completed. X is
+  always what it was then less that count, and a WAIT with LIMIT that is tried
+  after that many completes whatever its input shows. So no engine is blocked
+  at such a word for more than 255 ticks.
+- **The other proofs did not have to change.** The chip, FIFO and host port
+  proofs pass as they are. The proof that the model and the RTL are the same
+  machine passes with its program untouched: it always compared X after a
+  stall, and now finds it one less on both sides, in 256 cases more.
+- **Are the proofs awake.** 24 broken engines for the limit are all caught,
+  which makes 111 of 111, and the 3 edits that change nothing pass. With E13
+  taken out the older statements still catch each of the 24. The model proof
+  notices 7 of 7 faults of the limit planted in the model, 133 of 133 in all,
+  and all 111 broken engines. Two new searches reach a limit that runs out and
+  an input that comes with ticks left. The engine proof passes with the second
+  proof engine too.
+- **Checks that changed.** E5 and what the proof calls blocked, for the two
+  sentences of the Timing model that the section amends. Two older broken
+  designs edit lines that the limit rewrote, and are written again for the new
+  text with the same fault.
+- **Still not checked.** The wrong edits on this RTL and the netlist proof on
+  this layout, which the entry after this one lists as owed.
+
+## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
+
+- **The RTL is in, and only src/engine.v changed** (7faeb4d, 12-30): 8 lines
+  in and 5 out by git's count. No flip-flop is new: the layout has 2,459, as
+  the one before it had.
+- **Every test that was written before the RTL passes on it.** On my laptop:
+  the engine tests 66 of 66, the 7 at the chip's pins, the 11 that Claude
+  wrote from the section alone, and every suite: 149 suites, 3,729 tests
+  passed, none failed, 6 skipped. On GitHub, on the pushed commit: 3,721
+  passed, none failed, 14 skipped. GitHub skips the 8 tests against
+  Microchip's EEPROM model, which it does not have.
+- **The hardening run of this commit passed** (run 52890339136). Slow corner
+  64.02 MHz, which is 4.38 ns of slack at 20 ns and 1.05 ns at 16.67 ns.
+  Typical corner 102.94 MHz. No setup and no hold violation, no pin over its
+  slew limit and no output over its load limit. Fill 40.7 % of the core.
+  Routing, LVS and the antenna check are clean, and Tiny Tapeout's precheck
+  passed.
+- **The limit cost no slack that this run shows.** The run of the memory
+  change had 61.64 MHz and 40.8 %. A new layout places every cell anew, so I
+  do not count the 0.60 ns more as a gain. 50 MHz stays the clock (12-07).
+- **Gate level,** the same 157 chip tests on the netlist of this layout: 145
+  passed, none failed, 12 skipped (11 need sigrok, which that job does not
+  have, and one test of host timing). The repository's power check (run
+  52909896741) finds the grid connected and every supply pin of the four
+  macros under a wire of its own net.
+- **Main came in,** as it stood after pull requests 54, 55, 56 and 46
+  (4165e21). Nothing collided. Claude had run every suite on the merged files
+  with my RTL: 149 suites, 3,727 tests passed, none failed, 14 skipped.
+- **Owed, and red until then.** The proofs of the engine are not redone for
+  the limit: the formal job failed on the pushed commit at E5_stall, the
+  property that a stalled engine holds all its state, and stays red until they
+  are. The proof that the netlist equals the RTL is not run on this layout,
+  and the wrong edits are not run on this RTL. No program uses the limit yet,
+  and the probe still lists gap D.

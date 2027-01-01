@@ -29,7 +29,7 @@ GATES=yes, where the names are a netlist's, and with RANDOM_INSIDE=0.
 Counted, from the model's side: the cases in MIN. A case that never comes up
 catches nothing, so a count under its minimum fails the test. The default run
 is one seed and under 4 ms, because the gate-level job runs it; the long run
-(RANDOM_SEEDS=9,16,43) is for RTL, and its first 199,000 clocks are the default
+(RANDOM_SEEDS=12,6,9) is for RTL, and its first 199,000 clocks are the default
 run. Each has its own minimums, about a fifth of what it reaches, and 0 where
 the default run does not get there.
 
@@ -49,7 +49,7 @@ divider count that wraps; gate level beyond the default run.
 
 Run from test/:   make                               (the chip bench, this module last)
 alone:            make COCOTB_TEST_MODULES=test_random
-long run:         make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=9,16,43
+long run:         make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=12,6,9
 other seeds:      RANDOM_SEEDS=5,6 (the counts are logged, not checked); RANDOM_CLOCKS=n for another length
 pins only:        add RANDOM_INSIDE=0
 frames, trace:    add RANDOM_DUMP=/some/file (every frame, the last 300 clocks, the counts)
@@ -68,7 +68,7 @@ from cocotb.triggers import FallingEdge
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mockingbird import isa, model  # noqa: E402
 
-DEFAULT_SEEDS, LONG_SEEDS = (9,), (9, 16, 43)   # seed 9 reaches all but three counts in 199,000 clocks
+DEFAULT_SEEDS, LONG_SEEDS = (12,), (12, 6, 9)  # seed 12 reaches all but five counts in 199,000 clocks
 DEFAULT_CLOCKS, LONG_CLOCKS = 199_000, 300_000         # for each seed, after the power-up reset
 SEEDS = tuple(int(s) for s in os.environ.get("RANDOM_SEEDS", "").split(",") if s) or DEFAULT_SEEDS
 CLOCKS = int(os.environ.get("RANDOM_CLOCKS", 0)) or (LONG_CLOCKS if os.environ.get("RANDOM_SEEDS") else DEFAULT_CLOCKS)
@@ -104,44 +104,45 @@ LOOK = ("pc", "x", "y", "isr", "osr", "crc", "delay", "stalled", "RUN", "CLKDIV"
 MIN_SHARE = 0.25                        # instructions completed for each attempt, every engine
 # MIN-BEGIN
 MIN = {
-    "aim.clrovf_drop": (1, 2), "aim.pop_drop": (1, 2), "aim.pop_push": (1, 2), "aim.push_pull": (1, 5),
-    "aim.stop_exec": (2, 12), "case.clkdiv_hi": (1, 9), "case.host_pin": (525, 3290), "case.mov_rop": (0, 515),
-    "case.mov_rsrc": (268, 2978), "cfg.0": (4, 27), "cfg.1": (18, 119), "cfg.2": (2, 23), "cfg.3": (1, 4),
-    "cfg.4": (2, 6), "cfg.5": (6, 42), "cfg.6": (3, 16), "cfg.7": (2, 12), "cfg2.keeps_poly": (1, 2),
-    "cfg2.other": (2, 14), "cfg2.polyh": (1, 5), "cfg2.wider": (1, 4), "clr.crc": (1, 9), "clr.delay": (2, 16),
-    "clr.link_in": (1, 2), "clr.link_out": (1, 3), "clr.running": (3, 19), "clr.stalled": (2, 12), "cmd.0": (1, 6),
-    "cmd.1": (106, 374), "cmd.2": (41, 253), "cmd.3": (11, 48), "cmd.4": (8, 37), "cmd.5": (4, 33),
-    "cmd.6": (3, 19), "cmd.7": (1, 2), "crc.host_pin": (52, 66), "crc.no_xor": (216, 602), "crc.ones": (208, 810),
-    "crc.ones_above": (16, 120), "crc.ones_narrow": (67, 169), "crc.ones_wide": (140, 309), "crc.src0": (24, 83),
-    "crc.src1": (49, 295), "crc.src2": (263, 542), "crc.src3": (52, 261), "crc.swap": (20, 226),
-    "crc.xor": (172, 580), "crc.xor_narrow": (61, 182), "crc.xor_wide": (78, 197), "crc.zeros": (18, 343),
-    "ctrl.0": (3, 27), "ctrl.1": (3, 25), "ctrl.2": (1, 3), "ctrl.3": (6, 41), "ctrl.4": (2, 8), "ctrl.5": (1, 5),
-    "ctrl.6": (1, 4), "ctrl.7": (1, 2), "fb.exec": (158, 2280), "fb.exec_high": (1, 1615), "fb.off": (1, 2),
-    "fb.on": (1, 3), "fb.other": (1, 1), "fb.running": (1, 4), "frame.cut23": (1, 2), "frame.gap": (10, 50),
-    "frame.long56": (1, 7), "frame.short": (3, 16), "frame.slow": (11, 50), "jmpf.bits": (6253, 26551),
-    "jmpf.far": (176, 1842), "jmpf.jumped": (3793, 21175), "jmpf.on": (2523, 5530), "last.above": (1123, 6918),
-    "last.jump": (1, 15), "last.then_0": (2, 16), "latch.head_linked": (2, 4), "link.blocked": (1455, 7246),
-    "link.kept": (10, 623), "link.kept_full": (0, 598), "link.move": (113, 289), "link.pull": (4, 10),
-    "link.push": (1, 4), "link.self": (14, 50), "link.src_hi": (29, 153), "mov.crch": (19, 122),
-    "mov.crcl": (34, 126), "op.0": (5206, 17097), "op.1": (373, 2548), "op.2": (2209, 12629), "op.3": (4405, 14156),
-    "op.4": (3614, 11023), "op.5": (2004, 9929), "op.6": (7854, 23133), "op.7": (530, 3684), "op.8": (6926, 36458),
-    "op.9": (6082, 17030), "op.10": (6316, 26705), "op.11": (1559, 4436), "op.12": (114, 1734),
-    "op.13": (1022, 4140), "op.14": (2491, 5132), "op.15": (1045, 3274), "page.0": (40716, 111386),
-    "page.1": (4138, 64321), "page.2": (418, 1662), "page.3": (420, 1419), "page.4": (631, 1931),
-    "page.5": (353, 2163), "page.6": (3446, 5808), "page.7": (1631, 4423), "peek.fallback": (1, 7),
-    "peek.high": (1, 8), "peek.kept_off": (0, 0), "peek.reply": (4, 27), "peek.reply_other": (1, 6),
-    "peek.running": (1, 10), "peek.stopped": (3, 23), "peek.then_run": (1, 3), "peek.wrap": (1, 1),
-    "pin.dir_conflict": (47, 320), "pin.out_conflict": (120, 562), "poly.clears_polyh": (1, 2), "pop.empty": (1, 7),
-    "pop.link": (1, 2), "pop.ok": (6, 25), "prog.after_cmd5": (1, 3), "prog.after_ignored": (1, 1),
-    "prog.after_peek": (1, 3), "prog.running": (1, 3), "prog.stopped": (105, 371), "push.full": (1, 1),
-    "push.link": (1, 3), "push.ok": (10, 42), "rdiff.CLKDIV": (33940, 105876), "rdiff.JMPPIN": (14, 956),
-    "rdiff.LINK": (5, 16), "rdiff.POLY": (4264, 9009), "rdiff.PTR": (89, 271), "rdiff.RX_OVF": (96, 312),
-    "rdiff.SHIFT": (5492, 15807), "rdiff.START": (2, 10), "rst.crc": (1, 4), "rst.fallback": (1, 1),
-    "rst.mid_frame": (1, 2), "rst.n": (1, 4), "rst.peeked": (1, 3), "rst.run_alone": (1, 9),
-    "ruse.CLKDIV": (37815, 140315), "ruse.JMPPIN": (19, 1398), "ruse.LINK": (6, 31), "ruse.POLY": (4878, 12748),
-    "ruse.PTR": (89, 271), "ruse.SHIFT": (6600, 25631), "ruse.START": (3, 12), "start.new_last": (1, 1),
-    "wait.pull": (1245, 32618), "wait.push": (0, 11453), "wait.wait": (11315, 57146), "wrap.255>0": (8, 49),
-    "wrap.31>32": (63, 1076), "wrap.63>0": (66, 2042), "wrap.63>64": (9, 40),
+    "aim.clrovf_drop": (1, 2), "aim.pop_drop": (1, 1), "aim.pop_push": (1, 3), "aim.push_pull": (1, 4),
+    "aim.stop_exec": (1, 12), "case.clkdiv_hi": (6, 31), "case.host_pin": (1245, 3666), "case.mov_rop": (171, 249),
+    "case.mov_rsrc": (314, 2277), "cfg.0": (3, 23), "cfg.1": (19, 117), "cfg.2": (3, 22), "cfg.3": (1, 5),
+    "cfg.4": (1, 5), "cfg.5": (5, 38), "cfg.6": (4, 22), "cfg.7": (1, 9), "cfg2.keeps_poly": (0, 3),
+    "cfg2.other": (2, 19), "cfg2.polyh": (1, 6), "cfg2.wider": (1, 5), "clr.crc": (1, 6), "clr.delay": (3, 18),
+    "clr.link_in": (1, 3), "clr.link_out": (1, 3), "clr.running": (2, 16), "clr.stalled": (1, 7), "cmd.0": (1, 7),
+    "cmd.1": (105, 360), "cmd.2": (37, 244), "cmd.3": (10, 47), "cmd.4": (11, 40), "cmd.5": (4, 36),
+    "cmd.6": (3, 25), "cmd.7": (1, 1), "crc.host_pin": (0, 8), "crc.no_xor": (58, 1142), "crc.ones": (36, 908),
+    "crc.ones_above": (16, 340), "crc.ones_narrow": (25, 99), "crc.ones_wide": (10, 315), "crc.src0": (24, 782),
+    "crc.src1": (23, 302), "crc.src2": (10, 73), "crc.src3": (28, 658), "crc.swap": (21, 539), "crc.xor": (27, 675),
+    "crc.xor_narrow": (19, 94), "crc.xor_wide": (8, 210), "crc.zeros": (12, 344), "ctrl.0": (5, 27),
+    "ctrl.1": (4, 23), "ctrl.2": (1, 3), "ctrl.3": (6, 43), "ctrl.4": (1, 10), "ctrl.5": (1, 4), "ctrl.6": (1, 1),
+    "ctrl.7": (1, 2), "fb.exec": (300, 2187), "fb.exec_high": (91, 687), "fb.off": (1, 2), "fb.on": (1, 4),
+    "fb.other": (1, 2), "fb.running": (1, 6), "frame.cut23": (1, 5), "frame.gap": (10, 55), "frame.long56": (2, 10),
+    "frame.short": (4, 21), "frame.slow": (9, 51), "jmpf.bits": (1922, 14154), "jmpf.far": (513, 2271),
+    "jmpf.jumped": (2280, 9083), "jmpf.on": (1304, 7692), "last.above": (1061, 9757), "last.jump": (0, 3),
+    "last.then_0": (1, 76), "latch.head_linked": (1, 4), "limit.count": (562, 10225), "limit.fallback": (4, 213),
+    "limit.keeps_x": (1546, 12019), "limit.out": (3, 402), "limit.out_at_once": (80, 192), "limit.pin": (17, 385),
+    "limit.pin_first": (56, 1122), "link.blocked": (4273, 20882), "link.kept": (339, 4937),
+    "link.kept_full": (339, 4722), "link.move": (45, 681), "link.pull": (1, 17), "link.push": (1, 25),
+    "link.self": (20, 280), "link.src_hi": (9, 163), "mov.crch": (25, 274), "mov.crcl": (18, 300),
+    "op.0": (1597, 20001), "op.1": (348, 3525), "op.2": (2235, 10348), "op.3": (3305, 16351), "op.4": (1920, 13031),
+    "op.5": (1642, 9221), "op.6": (3786, 26297), "op.7": (946, 5206), "op.8": (5546, 43058), "op.9": (1815, 19810),
+    "op.10": (3585, 16776), "op.11": (978, 5629), "op.12": (755, 2423), "op.13": (798, 3796), "op.14": (618, 5178),
+    "op.15": (696, 3595), "page.0": (21311, 131511), "page.1": (7507, 49255), "page.2": (329, 3189),
+    "page.3": (702, 2254), "page.4": (80, 13109), "page.5": (134, 1842), "page.6": (342, 2260),
+    "page.7": (168, 827), "peek.fallback": (1, 7), "peek.high": (0, 10), "peek.kept_off": (0, 0),
+    "peek.reply": (3, 27), "peek.reply_other": (1, 4), "peek.running": (2, 10), "peek.stopped": (2, 26),
+    "peek.then_run": (1, 2), "peek.wrap": (0, 1), "pin.dir_conflict": (35, 388), "pin.out_conflict": (107, 548),
+    "poly.clears_polyh": (1, 1), "pop.empty": (3, 7), "pop.link": (1, 5), "pop.ok": (5, 26),
+    "prog.after_cmd5": (1, 1), "prog.after_ignored": (1, 2), "prog.after_peek": (1, 2), "prog.running": (1, 3),
+    "prog.stopped": (105, 356), "push.full": (1, 2), "push.link": (1, 3), "push.ok": (9, 38),
+    "rdiff.CLKDIV": (20486, 107903), "rdiff.JMPPIN": (75, 829), "rdiff.LINK": (8, 18), "rdiff.POLY": (1209, 10598),
+    "rdiff.PTR": (90, 273), "rdiff.RX_OVF": (103, 307), "rdiff.SHIFT": (2306, 10365), "rdiff.START": (1, 11),
+    "rst.crc": (1, 4), "rst.fallback": (1, 1), "rst.mid_frame": (1, 3), "rst.n": (1, 4), "rst.peeked": (1, 3),
+    "rst.run_alone": (1, 8), "ruse.CLKDIV": (22070, 155677), "ruse.JMPPIN": (123, 1489), "ruse.LINK": (9, 29),
+    "ruse.POLY": (1258, 14647), "ruse.PTR": (90, 274), "ruse.SHIFT": (4818, 22887), "ruse.START": (1, 14),
+    "start.new_last": (1, 1), "wait.pull": (604, 6947), "wait.push": (156, 6482), "wait.wait": (12324, 44783),
+    "wrap.255>0": (11, 36), "wrap.31>32": (660, 1972), "wrap.63>0": (290, 1774), "wrap.63>64": (12, 34),
 }
 # MIN-END
 
@@ -199,7 +200,7 @@ def gen_word(r, pc, top):
         cond = r.randrange(8)                               # goes back, so pc runs on through both pages for good
         arg = cond << 5 | (lo if cond in (2, 4) and r.random() < 0.6 else r.randrange(lo + 1, 32))
     elif op == isa.WAIT:
-        arg = r.getrandbits(1) << 7 | junk & 0x70 | (r.choice((5, 6, 6, 7)) if r.random() < 0.5 else r.randrange(16))
+        arg = r.getrandbits(2) << 6 | junk & 0x30 | (r.choice((5, 6, 6, 7)) if r.random() < 0.5 else r.randrange(16))    # LIMIT for half
     elif op == isa.IN:
         arg = ((r.random() < 0.2) << 7 | (r.randrange(3, 8) if r.random() < 0.4 else r.randrange(16)) << 3
                | r.randrange(8))
@@ -367,7 +368,7 @@ class Bench:
             if e.run and e.cnt == (e.clkdiv or 1) - 1:
                 self.ticks[e.index] += 1
                 if not e.delay:
-                    att.append((e, e.pc, e.word_at_pc(), len(e.tx), len(e.rx), e.crc))
+                    att.append((e, e.pc, e.word_at_pc(), len(e.tx), len(e.rx), e.crc, e.x, e.stalled))
         moves = self.link_tally() if self.links else ()
         s2 = pins.s2
         self.wlog.clear()
@@ -375,7 +376,7 @@ class Bench:
         for a in att:
             self.tally(s2, *a)
         for s, d in moves:              # a link and an engine on one FIFO in one clock
-            for e, _, word, ntx, nrx, _ in att:
+            for e, _, word, ntx, nrx, *_ in att:
                 if not e.stalled:
                     did["link.pull"] += e is d and word >> 12 == isa.PULL and ntx > 0
                     did["link.push"] += e is s and word >> 12 == isa.PUSH and nrx < FULL
@@ -413,15 +414,23 @@ class Bench:
                     did["link.blocked"] += s.index not in busy
         return moves
 
-    def tally(self, s2, e, pc0, word, ntx, nrx, crc0):
-        """Count one execution attempt, from the model's side. s2 is the input vector the engine saw and crc0
-        the CRC register before it."""
+    def tally(self, s2, e, pc0, word, ntx, nrx, crc0, x0, stalled0):
+        """Count one execution attempt, from the model's side. s2 is the input vector the engine saw, and crc0,
+        x0 and stalled0 are the CRC register, X and STALLED before it."""
         i, did = e.index, self.did
         op, arg = word >> 12, word & 0xFF
+        limit = op == isa.WAIT and bool(arg & isa.WAIT_LIMIT)       # docs/isa-v1.md, "WAIT with a limit"
+        if limit:
+            did["limit.fallback"] += e.fallback
         if e.stalled:                   # only three things stall
             self.waits[i] += 1
             did["wait.wait" if op == isa.WAIT else "wait.pull" if op == isa.PULL else "wait.push"] += 1
+            did["limit.count"] += limit                             # a tick on which X counted
+            did["limit.keeps_x"] += op == isa.WAIT and not limit and x0 > 0     # and without LIMIT X holds
             return
+        if limit:                       # how it ended: the limit after a stall or at once with X = 0, or the input
+            there = s2 >> (arg & 15) & 1 == arg >> 7
+            did["limit.pin" if there and stalled0 else "limit.pin_first" if there else "limit.out" if stalled0 else "limit.out_at_once"] += 1
         self.done[i] += 1
         did[OPK[op]] += 1
         if e.fallback:                  # engine 0 on its flip-flop copy

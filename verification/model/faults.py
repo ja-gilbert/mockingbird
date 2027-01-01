@@ -92,6 +92,16 @@ MODEL = {
         ("isa", "return (crc >> 1) ^", "return ((crc >> 1) & 0xFFFF7FFF) ^", "a CRC step does not carry bit 16 into bit 15"),
         ("isa", "(poly_reg if (crc ^ bit) & 1 else 0)", "(poly_reg & 0xFFFF if (crc ^ bit) & 1 else 0)",
          "a CRC step applies only the lower half of the polynomial"),
+        # WAIT with a limit (2026-12-31)
+        ("isa", "WAIT_LIMIT = 0x40", "WAIT_LIMIT = 0x20", "LIMIT decoded from bit 5"),
+        ("model", "if not arg & isa.WAIT_LIMIT:", "if arg & isa.WAIT_LIMIT:", "the WAITs without LIMIT get the limit, those with it none"),
+        ("model", "self.x -= 1             # and at 0", "pass                    # and at 0", "X does not count while a WAIT with LIMIT stalls"),
+        ("model", "self.x -= 1             # and at 0", "self.x -= 2             # and at 0", "X goes down by two on a tick of the stall"),
+        ("model", "if self.x:                  # LIMIT", "if self.x > 1:              # LIMIT", "the limit runs out one tick early"),
+        ("model", "if self.x:                  # LIMIT", "if True:                    # LIMIT", "the limit never runs out"),
+        ("model", "        elif op == isa.WAIT:\n            if (inp",
+         "        elif op == isa.WAIT:\n            if arg & isa.WAIT_LIMIT and (inp >> (arg & 15)) & 1 == arg >> 7:\n"
+         "                self.x = 0\n            if (inp", "a WAIT with LIMIT whose input came clears X"),
     ],
     "ticks": [
         ("model", "self.delay -= 1", "self.delay = 0", "a delay takes one tick"),

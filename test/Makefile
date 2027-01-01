@@ -135,6 +135,7 @@ endif
 ifeq ($(UNIT),)
 COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_sram_chip
 COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_readback_chip
+COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_wait_limit_chip
 endif
 
 # include cocotb's make rules to take care of the simulator setup

@@ -155,11 +155,12 @@ def _encode(mnem, ops, addr, labels, pins):
         _need(target >> 5 == addr >> 5, f"target {tgt!r} is outside this 32-word page: JMPF reaches any word")
         return isa.JMP, (isa.COND[cond] << 5) | (target & 31)
     if mnem == "WAIT":
-        _need(n == 2, "WAIT takes PIN name, polarity")
+        _need(n in (2, 3), "WAIT takes PIN name, polarity and, to end it at X = 0, LIMIT")
         _, idx = _pin(ops[0], pins, allow_dir=False)
         pol = _num(ops[1])
         _need(pol in (0, 1), "polarity must be 0 or 1")
-        return isa.WAIT, (pol << 7) | idx
+        _need(n == 2 or ops[2].upper() == "LIMIT", f"the third word of WAIT is LIMIT, not {ops[-1]!r}")
+        return isa.WAIT, (pol << 7) | (isa.WAIT_LIMIT if n == 3 else 0) | idx
     if mnem == "IN":
         _need(n == 2, "IN takes PIN name|NULL, count")
         if ops[0].upper() == "NULL":

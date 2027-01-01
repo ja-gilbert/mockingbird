@@ -63,6 +63,23 @@ FALLBACK = 1 nothing of engine 0 "depends on what its macro puts out": both
 memories always hold the same words 0 to 31, so the pins cannot tell which
 one was used there.
 
+Changed on 2026-12-30 for the section "WAIT with a limit", which
+docs/isa-v1.md gets on 2026-12-31. Bit 6 of a WAIT word, one of the bits that
+the sentence of row F15 calls ignored, is LIMIT from then on.
+test_wait_for_every_input set bits 6:4 of its WAIT words and now sets bits
+5:4. The section has the rows F18 to F38, and their tests are in
+test/test_spec_only_wait.py. Rows, tests and the limit in the second model
+were written that day from the section's text, when no RTL for it existed,
+and were frozen then: the sha256 are in tests/test_spec_only_frozen.py. No
+chip had run them. They were tried on the second model, and that model was
+then broken in 52 places, one at a time (a limit in bit 5, an X that counts
+in the delay in front of the WAIT or while the engine is stopped, a limit
+that is one look late, and so on); the tests noticed each. The session had
+not opened the brief for the change, what comes with it or a scratch chip.
+No sentence of the section had to be read in more than one way. Two have no
+row because they say nothing about the pins: the one on the assembler, and
+"No chip with that byte has left the repository's branches".
+
 Two sentences of "Sentences made exact" had no test among the 81: what MISO
 shows on clocks beyond 24 (reading 11 below, "Not tested") and the 9th bit of a
 reply when SCK is high for 1 clock (reading 7; the test leaves that bit out).
@@ -146,7 +163,7 @@ the bit in question (v1:113), and edges are counted from there.
 | F12 | v0:86 | "reg 0: X <= imm. reg 1: Y <= imm. Range 0..127." | X and Y shown |
 | F13 | v0:87 | "dir = 0: `out[idx] <= val`. dir = 1: `oe[idx] <= val`." | all 256 arguments |
 | F14 | v0:88 | "NOP in v0: no state change, pc + 1, delay applied." | registers and pins unchanged |
-| F15 | v0:90 | "(WAIT [6:4], PUSH and PULL [6:0], SETP [5:4]) are ignored when set" | same behaviour with the bits set |
+| F15 | v0:90 | "(WAIT [6:4], PUSH and PULL [6:0], SETP [5:4]) are ignored when set" | same behaviour with the bits set; of a WAIT, bits 5:4 only since 2026-12-31 (F18) |
 | F16 | v0:114 | "`NOP` is the assembler alias for `MOV Y, Y`." | 0x6021 changes nothing |
 | F17 | v1:254 | "Opcodes 11 to 15 stay reserved and execute as NOPs." | registers and pins unchanged, the delay follows |
 | J0 | v0:97 | cond 0 "always" | taken |
@@ -418,6 +435,35 @@ test/test_spec_only_readback.py holds the rows of both.
 | Z8 | v1:585 | "from the macro it goes on to word 32, from the copy it is at the copy's first word again. LAST = 31 makes both go back to word 0." | a pad that word 0 raises, one that word 32 raises |
 | Z9? | v1:590 | "A word loaded where PC stands is the one executed, as with the macro." | PC in the first page and above it |
 | Z10 | v1:592 | "PEEK reads the macro, whatever FALLBACK is." | words 0 to 255 read back with FALLBACK = 1 |
+
+## WAIT with a limit
+
+The rows go on with the numbers of "Instructions", because every letter is in
+use.
+
+| Id | Line | Sentence | Seen as |
+|---|---|---|---|
+| F18 | v1:603 | "Bit 6 of a WAIT word is LIMIT." ... "bits 5:4 stay ignored" | a WAIT with bit 6 = 0 stalls for each of the 16 inputs with bits 5:4 set; a WAIT with bit 6 = 1 keeps its limit with them set |
+| F19 | v1:609 | "limit = 0: stall until `in[idx] == pol`, as before. limit = 1: stall until `in[idx] == pol` or X == 0, and `X <= X - 1` on every tick it stalls." | the pad behind the WAIT and X on the bus, for all 16 inputs and both levels |
+| F20 | v1:611 | "The instruction looks at the input first. If `in[idx] == pol`, it completes and X is left alone." | an input seen at the first look leaves X as it was; seen at the k-th, X is k - 1 less |
+| F21 | v1:612 | "If not, and X is 0, it completes too: the limit has run out." | the next word executes one tick after that look |
+| F22 | v1:613 | "If not, and X is not 0, it stalls and X goes down by one." | X on the bus after the wait |
+| F23 | v1:615 | "With X = n when the instruction is reached, it looks at the input on at most n + 1 ticks in a row and completes on the last of them whatever the input shows." | every n from 0 to 255; ticks of a delay in front of the WAIT do not count |
+| F24 | v1:617 | "With X = 0 it never stalls: it looks once and the program goes on." | the next word one tick later with the input at the wrong level |
+| F25 | v1:619 | "If the input came, the ticks that were left: n less the ticks it stalled. So the same instruction measures how long an input took." | X on the bus for an input at the first look, in the middle, at the last but one |
+| F26 | v1:621 | "If the limit ran out, 0. An input that comes at the last look leaves 0 as well." | X on the bus; the next word at the same tick in both cases |
+| F27 | v1:622 | "a program that has to know looks at the input again, with JMP PIN, or loads X one higher than the longest time it accepts" | a JMP PIN behind the WAIT is taken when the input came at the last look; X is not 0 exactly when the input came before the last look |
+| F28 | v1:625 | "It completes like any instruction." ... "the delay field is paid after it, whichever way it ended" | word 0 behind a WAIT in word LAST, for four delays and both endings |
+| F29 | v1:627 | "STALLED is 1 while it stalls." | status bit 3 after each look: 1 after the look that leaves X at 0, 0 after the one that completes |
+| F30 | v1:627 | "The input is the synchronized one." | a level set two edges before a look ends the wait at that look and not at the one before |
+| F31 | v1:627 | "Y, ISR, OSR, the CRC register, the FIFOs and the pins are not touched." | the registers shown, the FIFO bytes, every pad in every clock of the stall |
+| F32 | v1:630 | "a WAIT with LIMIT whose condition is false stalls only while X is not 0" ... "Everything but X holds here too." | F24, F31 |
+| F33 | v1:634 | "A stopped engine has no ticks, so X holds in the middle of a wait and counts on when RUN is 1 again." | a stop after 10 of 40 ticks, the input coming and going meanwhile: 30 ticks are left |
+| F34 | v1:635 | "CLR sets X to 0, as always." | X shown by the program at START after a CLR in the middle of a wait |
+| F35 | v1:637 | "A WAIT with bit 6 = 0 is unchanged and never writes X." | it stalls far beyond X ticks and X is what it was |
+| F36 | v1:638 | "Y counts rounds of a WAIT with X = 255, which `MOV X, ~NULL` loads." | three rounds of 255 ticks, to the tick |
+| F37 | v1:640 | "Engine 0 in fallback does the same: the engine does not know where its word came from." | the same waits with FALLBACK = 1 |
+| F38 | v1:642 | "The ID byte stays 0x6D." | every reply of every test |
 
 ## The data sheet page
 
