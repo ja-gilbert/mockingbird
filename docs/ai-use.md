@@ -2176,7 +2176,10 @@ are not in the repository. Claude also drafted the posts with which I ask.
 Another session of Claude reviewed the pull request before the change to a
 public post. From its report Claude gave the results a last day, added a
 question to the form and moved the entry in docs/decisions.md, which stood
-between two that refer to each other.
+between two that refer to each other. A second one read the change to a public
+post. From its report Claude put a limit on the check of late results, gave the
+short answers a place and a number of their own, and said on the page that
+Claude wrote most of the documents.
 
 Claude drafted this entry and the one in docs/decisions.md and put them into the
 two files in its pull request.

@@ -3711,42 +3711,33 @@
 ## 01-01-2027 (the guest request on the chip as it is on main)
 
 - **Now, and in public.** The request of 12-29 waited for a later chip. If it
-  waits for the last change of the chip, no days are left for the guests. So
-  they work on the chip as it is on main, with 256 words, the CRC of 32 bits and
-  the WAIT with a limit, from a tag that I make after this is merged. I ask on
-  public boards, because I do not know enough people who could do it. Nobody has
-  been asked yet.
-- **An AI assistant is allowed, and the form asks.** I had first planned to want
-  at least three guests without one. Strangers who give an evening should use
-  what they normally use, and I could not check it anyway. The price is a weaker
-  claim. So every result says "AI assistant: none", "used" or "not stated", the
-  kinds are counted apart, and a sentence about what people did on their own
-  counts only the first (docs/guest-program/record.md).
-- **What changed on the pages for strangers.** A result comes by direct message
-  or as an issue, under the repository's license. A guest sends theirs before
-  looking at another's, and half an hour with the first place where they were
-  lost is a result too. The results go into the repository together on January
-  12. The write-up gives where and when I asked, how many said they would try
-  and how many sent something, also if that is nobody.
+  waits for the last change, no days are left for the guests. So they work on
+  the chip as it is on main, from a tag that I make after this is merged. I ask
+  on public boards, because I do not know enough people to ask. Nobody has been
+  asked yet.
+- **An AI assistant is allowed.** Claude had proposed at least three guests
+  without one, and I had said yes. Now I do not mind if they use one. The price
+  is a weaker claim: every result says "AI assistant: none", "used" or "not
+  stated", the kinds are counted apart, and a sentence about what people did on
+  their own counts only the first (docs/guest-program/record.md).
+- **The pages are for strangers.** A result comes by direct message or as an
+  issue, under the repository's license. The results go in together on January
+  12. A program that comes by January 10 gets the whole check, a later one what
+  time allows. The write-up says how many said they would try, how many sent a
+  program and how many only a place where they were lost, also if all are 0.
 - **The reading list follows the chip:** "The last word", "Far jump", a part of
   "Sentences made exact" and, for who wants them, "WAIT with a limit" and "CRC
-  of 32 bits". It is about an hour now, not 45 minutes, which is an estimate.
-- **One fault in the command, mockingbird/run.py.** A run without --time ends
-  when nothing more can happen. It took a WAIT with a limit for an engine that
-  waits for good, so it ended while X was still counting, and the program's next
-  step was never shown. The command also shows LAST and POLYH by their names and
-  takes them with --cfg. Until now a .cfg LAST 2 was shown as START = 512 and a
-  .cfg POLYH was not shown.
-- **The frame memory and the USB line unit change nothing for the five
-  protocols.** The frame memory (pull request 64) is worked by the host and has
-  no instruction. The line unit, which is not on a branch here yet, adds three
-  instructions and can take pads 8 and 9, but only after a host has switched it
-  on. A rough program of Claude's for each of the five gives the same output on
-  the models of all three, in seven runs.
-- **Still not checked.** No person has tried the request, and nobody has tried
-  the new reading list. Where the chip's documents were thin in the trial of
-  12-29 is still held back and not repaired.
-- **Cost.** 7 more tests in tests/test_run.py, 45 in all.
+  of 32 bits". Claude puts it at about an hour.
+- **One fault in mockingbird/run.py.** A run without --time took a WAIT with a
+  LIMIT for an engine that waits for good and ended while X was still counting.
+  The command also shows LAST and POLYH by their names and takes them with
+  --cfg. 7 more tests, 45 in all.
+- **The frame memory (pull request 64) and the USB line unit change nothing for
+  the five protocols.** A rough program of Claude's for each gives the same
+  output on the models of all three, in seven runs.
+- **Still not checked.** No person has tried the request or the new reading
+  list. Where the documents were thin in the trial of 12-29 is still held back
+  and not repaired.
 
 ## 12-31-2026 (the proofs with the limit of a WAIT)
 
