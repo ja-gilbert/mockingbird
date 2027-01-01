@@ -9,13 +9,18 @@ new protocol is meant to be a new program and not new hardware.
 The repository has 62 programs. Every one was written by somebody who knows
 the chip: by me, or by Claude, the AI model I work with (docs/ai-use.md says
 who did what). So one thing has never been tested: whether the documents are
-enough for a person who has never seen the chip. I cannot test that myself.
+enough for somebody who has never seen the chip. I cannot test that myself.
 
 **The request.** Pick one protocol from a short list, write the program for
-it yourself from the documents, without an AI assistant if you can, run it on
-the chip's Python model, and tell me where the documents let you down. It
-should take about an evening. You need git and Python 3.8 or later, and
-nothing else: no Verilog, no simulator, no hardware, no package to install.
+it from the documents, run it on the chip's Python model, and tell me where
+the documents let you down. Use the tools you normally use, an AI assistant
+too if you like, and say which. It should take about an evening. You need git
+and Python 3.8 or later, and nothing else: no Verilog, no simulator, no
+hardware, no package to install.
+
+**If you have half an hour and not an evening:** do the set-up, start on the
+reading list, and tell me the first place where you were lost. That is a
+result too.
 
 **What happens with the result.** It goes into this repository and into my
 competition write-up, whatever it is. A program that works, one that half
@@ -35,23 +40,22 @@ withdrawal cannot undo.
    may read anything in the repository. If you had to open the Python model,
    the tests or the Verilog to find something out, that is a finding: the
    documents should have said it.
-3. **Ask me anything,** by message, the way I asked you. Other guests could
-   read an issue and its answer. Every question and every answer of mine is
-   written down and published with the result. A question is not a failure, it
-   is data.
-4. **Write it without an AI assistant if you can.** The question is what a
-   person can do with these documents, and I need at least three guests who
-   did it without one. That means no ChatGPT, Claude, Copilot or the like, for
-   the program or to explain the documents. A search engine, your editor and
-   everything else you normally use are fine. If you would rather use an
-   assistant, or end up using one, that is a result too: say so in the form,
-   with what it did and what you did. It is published like the others and
-   counted apart from them.
+3. **Ask me anything,** where you found this request or in an issue on this
+   repository. Every question and every answer of mine is written down and
+   published with the result. A question is not a failure, it is data.
+4. **An AI assistant is allowed. Say whether you used one,** for the program
+   or to explain a document, and what it did. Both kinds of result are
+   published, and they are counted apart, because what a person can do with
+   these documents alone and what a person can do with an assistant are two
+   questions. If the assistant works in your copy of the repository, give it
+   rules 1 and 2 as well, and note what it opened: it may read the model and
+   the tests without telling you.
 5. **Stop when it stops being fun.** If you are stuck for twenty minutes on
    something a document should have told you, note it, ask, or stop there.
    Half a program with a clear list of what blocked you is a full result.
-6. **Send yours before you look at another guest's.** I ask several people.
-   Two may pick the same protocol, and both count.
+6. **Send yours before you look at another guest's.** Two people may pick the
+   same protocol, and both count. If you say in the thread where you found
+   this which one you take, the next person can take another.
 
 ## Set-up
 
@@ -155,10 +159,12 @@ you would rather do another one that is simple, publicly defined and not in
   Protocols 2 and 3 ask for a second run without the pull-up;
 - [the form](feedback.md), filled in. It is short.
 
-Send them by message, the way I asked you. An issue on this repository works
-too, but it is public from the first minute: it shows your GitHub handle, and
-guests who are still at work can read it. I would like to have everything by
-January 10, 2027: the competition closes on January 18.
+Send them by direct message where you found this request, or open an issue
+on this repository. An issue is public from the first minute: it shows your
+GitHub handle, and guests who are still at work can read it. By sending a
+program you agree that it is published here under the repository's license,
+Apache 2.0. I would like to have everything by January 10, 2027: the
+competition closes on January 18.
 
 Thank you. Whatever you find, it goes in.
 

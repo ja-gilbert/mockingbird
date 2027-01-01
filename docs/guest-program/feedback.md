@@ -1,12 +1,13 @@
 # Form for the guest program
 
-Copy this into your message and fill it in. Short answers are fine.
-Nothing here is edited before it is published, except that your name is left
-out if you ask for that.
+Copy this into your message or issue and fill it in. Short answers are fine,
+and so is a form with gaps. It is published as you wrote it. I leave out only
+your name, if you ask for that, and private data, insults and advertising.
 
 ```
 Protocol:
 Name or handle to credit, or "anonymous":
+Where you found the request:
 
 1. Time
    Reading, before the first line of the program:
@@ -22,13 +23,14 @@ Name or handle to credit, or "anonymous":
 
 3. What you opened besides the reading list
    (other programs, mockingbird/model.py or asm.py, tests, src/, anything
-   outside the repository about this chip)
+   outside the repository about this chip; if an AI assistant worked in your
+   copy of the repository, also what it opened)
 
 4. Help
    Did you see another guest's program, questions or answers before you sent
    this?
    Did you use an AI assistant for any part of this, also to explain the
-   documents or the protocol? (no / yes)
+   documents or the protocol? Both are fine. (no / yes)
    If yes: which one, what it did, and what you did yourself:
    Questions you asked me, and whether the answer helped:
    Other tools or people that helped:
