@@ -3814,11 +3814,13 @@
 ## 12-31-2026 (the proofs with the frame memory)
 
 - **The proofs know the frame memory, and no statement fails on my RTL of
-  it** (f646e0c). The formal job was red on that commit for two reasons, and
-  both are closed. The branch has the engine's properties with the limit now,
-  through a merge of isa/wait. And the proof that the model and the RTL are
-  the same machine, which stopped at registers it did not know, takes the
-  memory in. Claude changed nothing in src/.
+  it** (f646e0c). The formal job was red on that commit, and four proofs had
+  fallen behind the RTL. The engine's lacked the statements about the limit,
+  which are in now through a merge of isa/wait. The one of the host port did
+  not connect its new pins. The one of the chip had no stand-in for the new
+  macro and did not know FEED and RECORD. And the proof that the model and the
+  RTL are the same machine stopped at registers it did not know. All four know
+  the memory or the limit now. Claude changed nothing in src/.
 - **One sentence of the spec was not true.** "Nothing is ever written to a
   full memory" fails in one corner, in which the RTL and the model agree.
   With REPEAT on and BEGIN at WP + 1, the take of the byte at END puts RP at
@@ -3841,6 +3843,8 @@
 - **Are the proofs awake.** 95 new broken chips and 21 new broken host ports:
   all are caught but one that changes nothing. Of 75 new faults in the model
   73 are noticed, and the other two change nothing that the proof claims.
+  The model proof does not see the clock in which the macro reads, so one
+  broken chip of 286 passes it for that reason; the chip proof catches it.
   Two holes turned up and are closed: no statement tied the acceptance of a
   PUT to the FULL bit that the host had read, and the model proof took the
   place of a ROUTE bit from mockingbird/isa.py, which is what it checks.
@@ -3848,9 +3852,12 @@
   and rows K66 to K72 of docs/promises.md; row K15 quotes the sentence as it
   reads now. It was written after the RTL but without reading it, and passed
   at its first run.
-- **Checks that changed.** S1, S4, I2 and I3 know FEED and RECORD; without
-  them they read as before. Broken designs that quote lines the memory
-  changed are written again for the same fault. None is taken out.
+- **Checks that changed.** S1, S4, I2, I3 and the statement about the status
+  byte, now T1, know FEED and RECORD; without them they read as before. Rules
+  2 and 4 at the top of verification/model/prove.py say more: what the model
+  is told about a PUT and a GET, and what a reset does with the bytes. Broken
+  designs and planted faults that quote lines the memory changed are written
+  again for the same fault. None is taken out.
 - **The list of programs/eth_tx.s is seven lines shorter.** These versions
   begin a frame a clock later, and its own tests let that pass. The test that
   sends its frames out of the memory counts the clocks between two frames and

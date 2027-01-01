@@ -411,9 +411,10 @@ spec asks for 4 in all of these, so there is a margin of a clock or two.
   once, at WP, and WP moves on), F4 and F9 (the byte at RP is read and put
   into the head), F5, F8 and K13 (a taker gets the head byte, once), F11 (RP
   moves on), K10 to K12 (no byte lost or doubled at the FIFOs), P3 (the host
-  reads it on MISO). It holds as long as no byte is written to a full
-  memory, which F3 narrows down to one case. That the macro gives back at an
-  address what was last written there is in ../model.
+  reads it on MISO). It holds as long as the writing of a byte does not make
+  WP equal to RP, which F3 narrows down to the case of "A write while a loop
+  plays". That the macro gives back at an address what was last written there
+  is in ../model.
 - "The host reads back the word that is in the memory": M3 (the macro reads
   at PTR), B1 to B3 (its output reaches the register and stays), B4 and P3
   (the reply of a later PEEK frame is that register).
@@ -516,10 +517,10 @@ allow it.
 
 **Second proof engine** (`make pdr`). The FIFO and engine proofs pass again
 with ABC's PDR algorithm, which shares nothing with Yices (about 10 minutes
-for the FIFO and 2 for the engine). The same for the chip did not finish in 40 minutes and was
-stopped: no result either way. That was the chip before the macros, and
-it was not tried again. The chip proof stands on the Yices run and the 157
-broken chips.
+for the FIFO and 3 for the engine). The same for the chip did not finish in
+40 minutes and was stopped: no result either way. That was the chip before
+the macros, and it was not tried again. The chip proof stands on the Yices
+run and the 157 broken chips.
 
 ## What the proofs turned up
 
