@@ -3710,22 +3710,24 @@
 
 ## 01-01-2027 (the guest request on the chip as it is on main)
 
-- **Several guests, and now.** The request of 12-29 waited for a later chip. If
-  it waits for the last change of the chip, no days are left for the guests. So
+- **Now, and in public.** The request of 12-29 waited for a later chip. If it
+  waits for the last change of the chip, no days are left for the guests. So
   they work on the chip as it is on main, with 256 words, the CRC of 32 bits and
-  the WAIT with a limit, from a tag that I make after this is merged. Nobody has
+  the WAIT with a limit, from a tag that I make after this is merged. I ask on
+  public boards, because I do not know enough people who could do it. Nobody has
   been asked yet.
-- **At least three guests write without an AI assistant.** The request of 12-29
-  let a guest use one if they said so. Now it asks them not to if they can, the
-  form asks the question, and every result says "AI assistant: none", "used" or
-  "not stated". The two kinds are counted apart, and
-  docs/guest-program/record.md says what I may claim if fewer than three wrote
-  without one.
-- **What changed on the pages for more than one guest.** A result comes by
-  message and not as a public issue, a guest sends theirs before looking at
-  another's, the results go into the repository together on January 12 at the
-  latest, and each says whether I knew the guest before. The write-up gives how
-  many I asked, how many said yes and how many sent something.
+- **An AI assistant is allowed, and the form asks.** I had first planned to want
+  at least three guests without one. Strangers who give an evening should use
+  what they normally use, and I could not check it anyway. The price is a weaker
+  claim. So every result says "AI assistant: none", "used" or "not stated", the
+  kinds are counted apart, and a sentence about what people did on their own
+  counts only the first (docs/guest-program/record.md).
+- **What changed on the pages for strangers.** A result comes by direct message
+  or as an issue, under the repository's license. A guest sends theirs before
+  looking at another's, and half an hour with the first place where they were
+  lost is a result too. The results go into the repository together on January
+  12. The write-up gives where and when I asked, how many said they would try
+  and how many sent something, also if that is nobody.
 - **The reading list follows the chip:** "The last word", "Far jump", a part of
   "Sentences made exact" and, for who wants them, "WAIT with a limit" and "CRC
   of 32 bits". It is about an hour now, not 45 minutes, which is an estimate.

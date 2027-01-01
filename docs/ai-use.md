@@ -2156,10 +2156,12 @@ added them to the two files.
 
 ## 01-01-2027
 
-The guest request again, for several guests and for the chip as it is on main. A
+The guest request again, for a public post and for the chip as it is on main. A
 research session of Claude's proposed on 12-31 to ask several people instead of
 one, to do it now, and to have at least three of them write without an AI
-assistant. I said yes to adding it. In a cloud session Claude then changed the
+assistant. I said yes to adding it. On 01-01 I decided to ask strangers on a
+message board and to let them use AI; that results with and without AI are
+counted apart is Claude's proposal. In a cloud session Claude changed the
 request, the form and the page on how a result is recorded, and brought the
 reading list up to date. In mockingbird/run.py it repaired the end of a run that
 stands at a WAIT with a limit and added the names LAST and POLYH, with 7 tests.
@@ -2169,11 +2171,10 @@ other one it added a check.
 
 It ran its rough programs for the five protocols on the models of this chip, of
 the frame memory and of the USB line unit and compared the output. The programs
-are not in the repository. Claude also drafted the message with which I ask
-people.
+are not in the repository. Claude also drafted the posts with which I ask.
 
-Another session of Claude reviewed the pull request once. From its report Claude
-gave the results a last day, made the count of the people I ask exact, added a
+Another session of Claude reviewed the pull request before the change to a
+public post. From its report Claude gave the results a last day, added a
 question to the form and moved the entry in docs/decisions.md, which stood
 between two that refer to each other.
 
