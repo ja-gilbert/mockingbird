@@ -190,9 +190,10 @@ The documents these come from:
 - PS/2: IBM, "Personal System/2 Hardware Interface Technical Reference -
   Common Interfaces", chapter "Keyboard/Auxiliary Device Controller"
   (September 1991), "Signals": open-collector drivers pulled to 5 V through
-  a pull-up resistor, and 5 V for the device on the connector. `ps2_rx.s`
-  and `ps2_rx_parity.s` only read the two lines. `ps2_tx.s` pulls them low
-  through two bidirectional pads and never drives them high.
+  a pull-up resistor, and 5 V for the device on the connector. `ps2_rx.s`,
+  `ps2_rx_parity.s` and `ps2_rx_timeout.s` only read the two lines.
+  `ps2_tx.s` pulls them low through two bidirectional pads and never drives
+  them high.
 - SWD: Arm, "Arm Debug Interface Architecture Specification ADIv5.0 to
   ADIv5.2" (IHI 0031G), section B4.3.2. The specification gives no voltage.
 - WS2812: Worldsemi's first WS2812B data sheet: a supply of 3.5 to 5.3 V,

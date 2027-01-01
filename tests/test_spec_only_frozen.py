@@ -11,8 +11,13 @@ test_spec_only_chip.py was changed, test_spec_only_wait.py was written and the l
 again from the section's text and before any RTL for it existed. On 2026-12-31, for the frame memory (host command
 7 is the MEM frame and no longer ignored), one test of test_spec_only_chip.py and one line each of its random run
 and of that of test_spec_only_readback.py were changed, test_spec_only_frame.py was written and the memory was put
-into the second model, once more from the section's text and before any RTL for it existed. These are the hashes
-since then. Whoever changes the files again says so in them and in docs/promises.md and puts the new hashes here.
+into the second model, once more from the section's text and before any RTL for it existed. On 2027-01-01 the
+proofs of the frame memory amended one sentence of its section and added a point: test_spec_only_frame.py quotes
+the sentence as it reads now and has one more test, written when the RTL existed but without reading it, and one
+comment of the second model changed. Later that day a review of the proofs corrected the last sentence of that
+point: test_spec_only_frame.py quotes what stays of it and has one more test, for a byte that RECORD writes at the
+command edge of an RP write, again written without reading the RTL. These are the hashes since then. Whoever changes the files again says so in
+them and in docs/promises.md and puts the new hashes here.
 """
 import hashlib
 from pathlib import Path
@@ -23,11 +28,11 @@ TEST = Path(__file__).resolve().parents[1] / "test"
 FROZEN = {
     "test_spec_only_chip.py": "48cf59972bf86206058674973676b889275d1aa9bdfa5a433b89d88285e2e44d",
     "spec_bench.py": "0624f60de23ef241b28c67b08da643636ebef4b33a3193aaed94007c8f68bec7",
-    "spec_chip.py": "f4536ade1e3bdb6e7d6443475ab35c5ae18af8c3f1c2f599da7dd174a9c09480",
+    "spec_chip.py": "aa61aabdb8ef41b44b7d1a058cc0b951e5b903ddfb51773fa7c2e0d3741b7a26",
     "spec_dry_run.py": "c9bb287aad7a17700e0f92ed949c2f638a9736d4bfb6ca6d836f09ded094e805",
     "test_spec_only_readback.py": "d7c89d8005f1b1aea07e87668f27b3d9e8d033cf87a2bcd66ba19f778e15d9fd",
     "test_spec_only_wait.py": "22c7e21564601810da996faf72114dd78227d0b9e4d26c84deeec61ec0d65c9b",
-    "test_spec_only_frame.py": "1a2d1ce1c1198a4c1df97a23ca2380db1097b28b9af3f3afbb07c40431e26f63",
+    "test_spec_only_frame.py": "64c2f0ee43fd21fbcea404dfaddacd704f5cb55b53ebb44ebf8fd85a618b7cf5",
 }
 
 

@@ -150,8 +150,8 @@ def test_the_host_keeps_the_bytes_from_before_a_loss():
 
 
 def test_a_short_pulse_does_not_swap_low_and_high():
-    """Lines full of pulses shorter than the 4.5 ticks that capture.s
-    measures. A short pulse can be missed, and then it is part of the phase
+    """Lines full of pulses shorter than the 5 ticks that capture.s
+    counts in any row. A short pulse can be missed, and then it is part of the phase
     around it, or it gives a count of 0. It cannot make the program take a
     low phase for a high one: every byte is pushed after a look that found
     the line at the other level, high after the first byte, low after the
@@ -177,9 +177,8 @@ def test_a_short_pulse_does_not_swap_low_and_high():
 
 
 def test_a_long_row_of_short_phases_falls_behind():
-    """The header of capture.s asks 4.5 ticks of a phase, and its test has
-    four such phases in a row. In a long row the program needs 5 ticks for
-    a phase: a shorter one sets it back by the difference, until two edges
+    """In a long row capture.s needs 5 ticks for a phase, as its header
+    says: a shorter one sets it back by the difference, until two edges
     pass between two looks and are missed. 200 phases of 95 clocks at
     CLKDIV 19, 5 ticks, give 200 bytes; 200 of 86 clocks give 154, and 12
     of them give 10. A single pulse of 2 ticks in a long phase is always

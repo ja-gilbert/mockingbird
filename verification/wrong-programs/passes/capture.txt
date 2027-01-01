@@ -1,0 +1,1 @@
+# Wrong versions of programs/capture.s that no test catches: none
