@@ -2246,6 +2246,33 @@ I read this part and the entry in docs/decisions.md before they went in.
 Claude drafted this part, but for my account, and the entry in
 docs/decisions.md, and its script added them to the two files.
 
+The proofs for the frame memory, the change that the part after this one is
+about. After my push of its RTL the formal job was red, as expected. In one
+cloud session Claude brought isa/wait into a branch of its own, wrote the
+statements about the memory in the proof of the chip and in the proof of the
+host port, taught the proof of the model the memory, and wrote 116 broken
+designs and 75 planted faults to test them with. It changed nothing in src/.
+What the statements say follows the section "Frame memory" of docs/isa-v1.md;
+how they are cut up and the helpers are Claude's choice.
+
+One sentence of that section did not hold, and Claude rewrote it and added a
+point, "A write while a loop plays". The entry in docs/decisions.md says what
+it is about. The text is Claude's proposal for me to accept or to strike.
+
+Claude then moved the quotation in its tests from the spec alone and wrote one
+more test and seven rows of docs/promises.md for the new point, from the
+point's text. Unlike the first 19 tests of the memory, this one was written
+after the RTL; Claude had not read the RTL and had been told that it does
+what the point says.
+
+A second cloud session took main in, ran the proofs and every suite again,
+brought the two READMEs of the proofs up to date and drafted this part and the
+entry in docs/decisions.md. It changed no statement, no broken design and no planted
+fault.
+
+Totals: one test was added. All 155 suites pass on the branch with main in it,
+3,941 tests, none failed, 14 skipped.
+
 Frame memory: what Claude wrote for it. On 12-30 Claude put four choices to
 me in a design note (the size, a queue beside the engines or a memory the
 program addresses, which host command, where the program counter is read)

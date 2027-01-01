@@ -3811,6 +3811,50 @@
 - **Still not checked.** What the entry of 12-28 lists. A test that fails on
   the RTL of the memory can be wrong itself; the sentence it quotes decides.
 
+## 12-31-2026 (the proofs with the frame memory)
+
+- **The proofs know the frame memory, and no statement fails on my RTL of
+  it** (f646e0c). The formal job was red on that commit for two reasons, and
+  both are closed. The branch has the engine's properties with the limit now,
+  through a merge of isa/wait. And the proof that the model and the RTL are
+  the same machine, which stopped at registers it did not know, takes the
+  memory in. Claude changed nothing in src/.
+- **One sentence of the spec was not true.** "Nothing is ever written to a
+  full memory" fails in one corner, in which the RTL and the model agree.
+  With REPEAT on and BEGIN at WP + 1, the take of the byte at END puts RP at
+  WP + 1, and the memory is full. A byte that RECORD or a PUT writes at that
+  very edge is written all the same, and so is a PUT whose reply said
+  FULL = 0 before it. WP can then equal RP: the memory counts as empty with
+  the bytes still in it. docs/isa-v1.md now says that RECORD never writes to
+  a full memory and that a PUT can, and has a new last point, "A write while
+  a loop plays", with what a host does to stay clear of it.
+- **That wording is Claude's proposal.** It is mine to accept, or to strike
+  and change the RTL instead. Until I change the RTL the text describes what
+  the chip does.
+- **What is proven now.** In the chip proof a section of its own, F1 to F14,
+  for any output of the macro: what is written and where, when the next byte
+  is read ahead, that a GET takes the byte its reply showed, and how the
+  pointers, BEGIN, END and ROUTE move; K10 to K13 for RECORD and FEED at the
+  FIFOs; T1 for the status byte. In the proof of the host port the reply of
+  a MEM frame. In the model proof every MEM frame, and RECORD, FEED and
+  reading ahead for every pair of engines.
+- **Are the proofs awake.** 95 new broken chips and 21 new broken host ports:
+  all are caught but one that changes nothing. Of 75 new faults in the model
+  73 are noticed, and the other two change nothing that the proof claims.
+  Two holes turned up and are closed: no statement tied the acceptance of a
+  PUT to the FULL bit that the host had read, and the model proof took the
+  place of a ROUTE bit from mockingbird/isa.py, which is what it checks.
+- **The new point has a test from the spec alone,** the 20th of the memory,
+  and rows K66 to K72 of docs/promises.md; row K15 quotes the sentence as it
+  reads now. It was written after the RTL but without reading it, and passed
+  at its first run.
+- **Checks that changed.** S1, S4, I2 and I3 know FEED and RECORD; without
+  them they read as before. Broken designs that quote lines the memory
+  changed are written again for the same fault. None is taken out.
+- **Still not checked.** The wrong edits on this RTL. That FEED names an
+  engine which a smaller Chip of the model lacks is left out of the model
+  proof.
+
 ## 12-31-2026 (frame memory)
 
 - **The chip gets a memory for whole frames.** 8,192 bytes in one macro of
