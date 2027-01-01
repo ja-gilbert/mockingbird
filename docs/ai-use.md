@@ -2199,15 +2199,29 @@ one-line faults into grab.py, wrote nine more tests until 32 of the faults were
 noticed and only three were left that change nothing, and ran the 3,800 drawn
 lines and the 5,000 lines to refuse again, because the numbers of 12-28 were
 from an older version of the tool. "A host for a board" in
-docs/naming-a-signal.md has them. The figures for the FTDI chip are from FTDI's
-notes, which Claude read on 12-28. Nothing ran on a board, and the pauses of the
+docs/naming-a-signal.md has them. Nothing ran on a board, and the pauses of the
 serial link in the table are assumed. Claude also corrected a date in its
 entries on the header of capture.s, which said 01-01 for the evening of 12-31.
+
+A second Claude session, which had not written any of this, reviewed the pull
+request once. It wrote down from the driver's page and the spec what such a host
+must do before it opened grab.py, and reported seven things to repair and five
+smaller ones; it found the handling of the bytes right. Claude checked each with
+a run of its own before it changed anything, and each was so. It made the
+warning stand wherever a byte was lost, had Grab refuse an engine that the chip
+does not have, gave the command line a setting for the rest that ends a capture,
+exit codes and a line about how long a silent line takes, and wrote the
+sentences of the page again that the review had found wrong: the cause of the
+wrong answers for DALI lines, which it measured this time, the figure for a
+deeper FIFO, which it ran again, and the range of the FTDI timer, for which it
+read FTDI's notes again through a tool that quotes them. The reviewer had put 16
+one-line faults of its own into grab.py, and the tests had missed 8. Claude
+wrote eight more tests and ran 78 faults: 75 are noticed, and 3 change nothing.
 
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
 
-Totals: 19 new Python tests. 3,428 Python, 108 unit, 163 chip and 118 long tests
+Totals: 27 new Python tests. 3,443 Python, 108 unit, 163 chip and 118 long tests
 pass, and so do the benches against outside models.
 
 ## 12-31-2026

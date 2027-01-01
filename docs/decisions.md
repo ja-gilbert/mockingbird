@@ -3744,10 +3744,11 @@
 - **mockingbird/grab.py is the board's side of the tool that names a line.**
   Grab runs programs/capture.s on an engine behind a link of mockingbird/host.py
   and gives mockingbird/identify.py its pieces; python -m mockingbird.grab PORT
-  prints the answer for the line at input 0. From the first status with RX_OVF
-  it keeps the next 15 bytes, or 16, which were pushed before the loss, and
-  starts the program again. Claude wrote it on 12-28 from the description of the
-  driver, which was not in the repository then, and it waited for its turn.
+  prints the answer for the line at input 0, which is jc[0] on the Arty. From
+  the first status with RX_OVF it keeps the next 15 bytes, or 16, which were
+  pushed before the loss, and starts the program again. Claude wrote it on 12-28
+  from the description of the driver, which was not in the repository then, and
+  it waited for its turn.
 - **Against the real driver, 12-31.** The driver has the link as Grab expected
   it, and no line of Grab changed. The command line ran for the first time
   through the driver and the port of tests/bridge_model.py, with the model of
@@ -3757,21 +3758,32 @@
   frames in a call: 2,884 right, 910 not named and 6 wrong with no pause between
   two calls; 2,377, 1,419 and 4 with pauses of 1 to 3 ms; 1,467, 2,107 and 226
   with 16 ms, the latency timer of an FTDI chip as delivered. Of 5,000 lines to
-  refuse, 75 get a name with 1 to 3 ms. The command line warns when every piece
-  ended at a lost byte: that stands under 211 of the 226. python -m
-  mockingbird.grab lines makes the table again. The numbers prepared on 12-28
-  were from the third version of the tool and are not used.
+  refuse, 75 get a wrong name with 1 to 3 ms. The command line warns when a byte
+  was lost in the capture of its answer: that stands under 225 of the 226 and
+  under all of the 75, and also under 998 of the 1,467 right answers at 16 ms.
+  python -m mockingbird.grab lines makes the table again. The numbers prepared
+  on 12-28 were from the third version of the tool and are not used.
+- **A capture ends at the first rest of 0.25 s**, which the host of the tool's
+  tests does not. A line of short messages with longer rests gives one message
+  to a capture and may get no name; quiet=SECONDS on the command line sets the
+  rest, and under a "cannot tell" after a rest the command line says so.
 - **Cost.** Nothing on the chip. The cures are the driver's, the latency timer
-  at its least or reading while it writes, or a deeper buffer; none is built
-  here.
+  set down or reading while it writes, or a deeper buffer; none is built here.
 - **Still not checked.** No board and no real port: the two lines that open the
   port have not run, and the pauses are assumed. On the Arty the time of a call
   of 64 frames has to be measured, and the row with that pause put into the
   table.
-- **Tests.** 19 in tests/test_grab.py. Of 35 one-line faults in grab.py they
-  notice 32, and the other three change nothing. The file names capture.s, so
-  the 71 wrong versions of that program ran again: all caught. 3,428 Python and
-  163 chip tests pass.
+- **One review, 1-1**, by a Claude session that had not written it: seven things
+  to repair, each confirmed by a run and repaired. The two that change what the
+  command does: the warning was missing under a capture of one piece that ended
+  at a lost byte, which 14 of the 15 wrong answers without a warning were, and
+  an engine number of 4 made a PEEK of every POP. The others were sentences of
+  the page; docs/ai-use.md has them.
+- **Tests.** 27 in tests/test_grab.py. Of 78 one-line faults in grab.py they
+  notice 75, and the other 3 change nothing; 16 of the faults are the
+  reviewer's, and 8 of those had passed. The file names capture.s, so the 71
+  wrong versions of that program ran again: all caught. 3,443 Python and 163
+  chip tests pass.
 - **A date corrected.** The entry of 12-28 on the header of capture.s and its
   part in docs/ai-use.md said "On 01-01" of work done on the evening of 12-31;
   they say 12-31 now.
