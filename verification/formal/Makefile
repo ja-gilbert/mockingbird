@@ -2,12 +2,12 @@
 # to install the tools. Written by Claude (docs/ai-use.md).
 #
 #   make prove     the four full proofs, about two minutes
-#   make reach     the situations the FIFO, engine and host port proofs talk about are reachable, 4 minutes
+#   make reach     the situations the FIFO, engine and host port proofs talk about are reachable, 5 minutes
 #   make rules     the host port with one timing rule relaxed: a wrong frame has to turn up, 40 s
 #                  (CI runs prove, reach and rules)
-#   make cover     reach, and the same for the chip, about 12 minutes
-#   make broken    each proof again on designs broken on purpose, about 12 minutes
-#   make pdr       the FIFO and engine proofs with a second proof engine, about 20 minutes
+#   make cover     reach, and the same for the chip, about 40 minutes
+#   make broken    each proof again on designs broken on purpose; the chip's alone take 7 minutes on three cores
+#   make pdr       the FIFO and engine proofs with a second proof engine, about 12 minutes
 SBY ?= sby
 # sby runs on the python3 it finds first and needs the click package, which
 # install-tools.sh gives to the system's Python. An active .venv would hide it.
