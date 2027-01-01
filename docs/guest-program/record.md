@@ -12,30 +12,35 @@ were before anybody was asked.
 Each guest gets a folder, docs/guest-program/results/ and a name of their
 choice, with these files.
 
-- **program.s: the program as it was sent.** Not a character is changed. Its
-  SHA-256 is in the result file. If it is repaired later, by the guest or by
-  me, the repaired version is a second file with a line that says who
-  changed what and why. The first one stays.
+- **program.s: the program as it was sent.** No instruction and no number is
+  changed. Its SHA-256 is in the result file. If it is repaired later, by the
+  guest or by me, the repaired version is a second file with a line that says
+  who changed what and why. The first one stays.
 - **run.txt: every command line the guest gave and its output,** as the
   guest sent them, and beside them the output of each when I run it, and
   every other command I ran for the check.
 - **form.md: the guest's form, word for word.** Time spent, what they
-  opened, where the documents let them down, what they had to guess. Only
-  the name is left out, if they asked for that.
+  opened, where the documents let them down, what they had to guess.
 - **questions.md: every question the guest asked me and every answer,** in
   order and with dates, copied from where they were asked. If I answered
   with something that is not in the documents, the answer says so.
 - **result.md: my check,** described below.
 
-From what a guest sends I leave out only private data, insults and
-advertising, and the place says that something was left out.
+From all of this I leave out four things only, and the place says that
+something was left out: private data, insults, advertising, and the name of a
+guest who asked for that or who never told me one to use.
+
+Somebody who sends no program and no form, only the place where they were lost,
+gets no folder and no word from the table below. What they wrote goes into one
+list, docs/guest-program/results/places.md, in their words and with the date.
 
 I ask in public, so several people may answer. So that no guest reads the
 program of another here first, the folders go into the repository together, on
 January 12, 2027, with everything I have by then, whoever is still at work. A
-result that comes later is added when it comes, until I submit. The text of
-every post goes in beside them, with the place and the day. I do not choose
-among the results: every one that comes by my submission is in.
+result that comes later is added when it comes. The text of every post goes in
+beside them, with the place and the day, and my public answers under it. I do
+not choose among the results: every one that has come by January 16, 2027, is
+in.
 
 ## What the guest saw and what help they got
 
@@ -48,7 +53,8 @@ The result file states both, from the form and from my own record:
   suggested it;
 - whether they had seen anything of another guest's before they sent theirs;
 - the tag they worked from, and that the folder docs/guest-program at that
-  tag and the post they answered are everything I gave them;
+  tag, the post they answered and my public answers up to the day they sent
+  theirs are everything I gave them, apart from my answers to them;
 - which files they say they, or an assistant of theirs, opened beyond the
   reading list, and above all whether the model, the tests or the Verilog were
   read to find something out;
@@ -64,6 +70,11 @@ I do not know what a guest did beyond what they tell me, and the result
 file says that too.
 
 ## My check
+
+Every program that has come by January 10, 2027, gets the whole check. One that
+comes later gets as much of it as I have time for. Its result file says what was
+done and what was not, and if the runs on the tag were not made, it says "not
+checked" in place of the word.
 
 I run the program on the tag the guest used, with the guest's commands, as far
 as they are runs of mockingbird.run and nothing else, and with every run that
@@ -113,8 +124,9 @@ three further checks find is reported beside it and does not change it.
 Everything above, for every guest who does not take it back, whatever the
 result. If three people try and one program works, all three are in the
 repository and in the write-up. The write-up also says where and when I asked
-and gives two numbers: how many people told me that they would try, and how
-many sent something. If nobody sent anything, it says that.
+and gives three numbers: how many people told me that they would try, how many
+sent a program, finished or not, and how many sent only a place where they were
+lost. If nobody sent anything, it says that.
 
 A guest can take their name off, or their whole result back, until the day I
 submit, January 18, 2027. A result that is taken back is still counted: the
@@ -172,9 +184,9 @@ changed in between, its SHA-256 is here:
 
     432e3b3286d4ce4b9b4d08e8493a07e6793d950520f9128e0752df6c4e977247
 
-That trial is not a result. Those sessions were started by me and had no person
-in them who was new to the chip. With a guest who uses an assistant there is
-such a person: they pick the protocol, judge the output and say where the
-documents failed them.
+That trial is not a result. Claude started those sessions, and no person who
+was new to the chip had a part in them. With a guest who uses an assistant
+there is such a person, who at least picks the protocol and sends the result.
+What else they did themselves, the form asks.
 
 *Written by Claude; see docs/ai-use.md.*

@@ -6,10 +6,11 @@ a small chip whose four engines each run a program of up to 256 instructions.
 A program drives and reads pins with timing that is exact to the clock, so a
 new protocol is meant to be a new program and not new hardware.
 
-The repository has 62 programs. Every one was written by somebody who knows
-the chip: by me, or by Claude, the AI model I work with (docs/ai-use.md says
-who did what). So one thing has never been tested: whether the documents are
-enough for somebody who has never seen the chip. I cannot test that myself.
+The repository has 62 programs. Every one was written by somebody who knows the
+chip: by me, or by Claude, the AI model I work with. Claude also wrote most of
+the documents (docs/ai-use.md says who did what). So one thing has never been
+tested: whether the documents are enough for somebody who has never seen the
+chip. I cannot test that myself.
 
 **The request.** Pick one protocol from a short list, write the program for
 it from the documents, run it on the chip's Python model, and tell me where
@@ -19,8 +20,8 @@ and Python 3.8 or later, and nothing else: no Verilog, no simulator, no
 hardware, no package to install.
 
 **If you have half an hour and not an evening:** do the set-up, start on the
-reading list, and tell me the first place where you were lost. That is a
-result too.
+reading list, and tell me the first place where you were lost. That helps
+too. I publish it, and count it apart from the programs.
 
 **What happens with the result.** It goes into this repository and into my
 competition write-up, whatever it is. A program that works, one that half
@@ -41,8 +42,11 @@ withdrawal cannot undo.
    the tests or the Verilog to find something out, that is a finding: the
    documents should have said it.
 3. **Ask me anything,** where you found this request or in an issue on this
-   repository. Every question and every answer of mine is written down and
-   published with the result. A question is not a failure, it is data.
+   repository. Others can read a question and its answer there, other guests
+   too. If yours shows part of your program, send it by direct message. Every
+   question and every answer of mine is written down and published with the
+   result, without your name if you do not tell me one. A question is not a
+   failure, it is data.
 4. **An AI assistant is allowed. Say whether you used one,** for the program
    or to explain a document, and what it did. Both kinds of result are
    published, and they are counted apart, because what a person can do with
@@ -159,12 +163,12 @@ you would rather do another one that is simple, publicly defined and not in
   Protocols 2 and 3 ask for a second run without the pull-up;
 - [the form](feedback.md), filled in. It is short.
 
-Send them by direct message where you found this request, or open an issue
-on this repository. An issue is public from the first minute: it shows your
-GitHub handle, and guests who are still at work can read it. By sending a
-program you agree that it is published here under the repository's license,
-Apache 2.0. I would like to have everything by January 10, 2027: the
-competition closes on January 18.
+Send them by direct message where you found this request; a link to a gist or a
+paste with the files in it is fine. An issue on this repository works too, but
+it is public from the first minute: it shows your GitHub handle, and guests who
+are still at work can read it. By sending a program you agree that it is
+published here under the repository's license, Apache 2.0. I would like to have
+everything by January 10, 2027: the competition closes on January 18.
 
 Thank you. Whatever you find, it goes in.
 

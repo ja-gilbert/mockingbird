@@ -1,8 +1,9 @@
 # Form for the guest program
 
 Copy this into your message or issue and fill it in. Short answers are fine,
-and so is a form with gaps. It is published as you wrote it. I leave out only
-your name, if you ask for that, and private data, insults and advertising.
+and so is a form with gaps. It is published as you wrote it. What I leave out is
+your name, if you ask for that or give none, and private data, insults and
+advertising.
 
 ```
 Protocol:
