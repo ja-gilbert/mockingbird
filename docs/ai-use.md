@@ -2271,25 +2271,32 @@ Claude drafted this part and the entry in docs/decisions.md.
 Totals: 56 new Python tests, 33 for the recordings, 15 for the tool and 8 for
 the job. All 153 suites pass on the branch, with 3,926 tests, none failed.
 
-Also on 01-01: a test bench for the memory of the board build, which I asked
-for that day and write myself in the next days. In a cloud session Claude wrote
-docs/arty-memory-brief.md, test/tb_arty_memory.v, test/test_arty_memory.py, the
-steps of the PC in mockingbird/board_memory.py with their tests, and the lines
-for UNIT=artymem in test/Makefile. The first version took a command of the PC or
-a button as the kill. I decided on the button, and Claude took the command out.
+Also on 01-01: a test bench, which I asked for that day, for the memory of the
+board build. The memory I write myself in the next days. In a cloud session
+Claude wrote docs/arty-memory-brief.md, test/tb_arty_memory.v,
+test/test_arty_memory.py, the steps of the PC in mockingbird/board_memory.py
+with their tests, and the lines for UNIT=artymem in test/Makefile. The first
+version took a command of the PC or a button as the kill. I decided on the
+button, and Claude took the command out.
 
 To try the bench, Claude wrote memories of its own in a scratch folder, 11
-correct ones and 55 wrong ones. It has not shown them to me, and they are not in
+correct ones and 63 wrong ones. It has not shown them to me, and they are not in
 the repository. The bench passes the correct ones and fails on every wrong one.
 On the way one correct memory failed, because a check in the bench counted on
 where an engine goes when it runs on noise. Claude rewrote the check and ran all
 of them again. Claude wrote nothing in fpga/ or src/.
 
+A second Claude session, which had not written any of this, reviewed the pull
+request once. It tried the bench on memories of its own, found that a dead
+memory which now and then gives the right word could pass, proposed the repair,
+and found four wrong or missing sentences in the two briefs and the log. Claude
+checked each and repaired all five.
+
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
 
 Totals: 9 new Python tests and the 7 of the bench, of which 4 wait for the
-memory. 3,452 Python, 111 unit, 163 chip and 118 long tests pass, and so do the
+memory. 3,508 Python, 111 unit, 163 chip and 118 long tests pass, and so do the
 benches against outside models.
 
 ## 12-31-2026
