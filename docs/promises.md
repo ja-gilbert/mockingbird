@@ -107,6 +107,24 @@ that was never written is undefined" (no test reads a byte that it has not
 written), "a chip without the memory ignores command 7", and the one on the
 assembler.
 
+Changed on 2027-01-01 for one sentence of "Frame memory". It said "Nothing is
+ever written to a full memory". The proofs of the memory found a case in which
+the chip does write to one, and the section now says "RECORD never writes to a
+full memory; a PUT can" and has a new last point, "A write while a loop
+plays". Row K15 and the docstring of test_full_empty_and_all_the_bytes quote
+the sentence as it reads now; no expectation of the 19 tests changed. Rows K66
+to K72 and test_a_write_while_a_loop_plays are new ("Two kinds of write get
+past that" has no row of its own). They were written from the new point's text
+when the RTL of the memory existed: the session had not read that RTL or the
+first model, and the thread that redid the proofs had told it that both do in
+this corner what the point says. The second model already did and was not
+changed: it had the PUT accepted at the latch of its reply and written at its
+command edge, whatever an engine took between the two, and RECORD decide on
+the memory as it stands before the edge. It was broken again, now in 143
+places, seven of them new for this point; the tests noticed each, and the
+seven are noticed by the new test alone. The files were frozen again before
+the new test ran on any chip.
+
 Two sentences of "Sentences made exact" had no test among the 81: what MISO
 shows on clocks beyond 24 (reading 11 below, "Not tested") and the 9th bit of a
 reply when SCK is high for 1 clock (reading 7; the test leaves that bit out).
@@ -494,7 +512,8 @@ use.
 
 ## Frame memory
 
-Written on 2026-12-31, when no RTL for this section existed.
+Written on 2026-12-31, when no RTL for this section existed; rows K66 to
+K72 on 2027-01-01, when the RTL existed.
 test/test_spec_only_frame.py holds its rows. They go on with the numbers of
 "Program memory of 256 words", the chip's other memory in macros, because
 every letter is in use. "The bus" is uio_out, where an engine shows each byte
@@ -509,7 +528,7 @@ that the memory feeds into its TX FIFO.
 | K12 | v1:668 | "Like the program memory, the bytes are not reset" | the bytes after a reset |
 | K13 | v1:670 | "The memory is empty when RP = WP. It is full when WP + 1 = RP, so it holds 8,191 bytes at a time." | an engine pushes 8,192: one stays in its RX FIFO |
 | K14 | v1:671 | "Every pair of pointers is a legal state: the memory holds the bytes from RP up to WP - 1." | RP = 8000 and WP = 100; pointers written inside what was written |
-| K15 | v1:673 | "A byte is written at WP, and WP + 1 follows at the same edge. Nothing is ever written to a full memory." | WP after each byte; a PUT to the full memory |
+| K15 | v1:673 | "A byte is written at WP, and WP + 1 follows at the same edge. RECORD never writes to a full memory; a PUT can" | WP after each byte; a recorded byte that stays in its RX FIFO when the memory is full; a PUT that the full memory refuses, and K67, K68 |
 | K16 | v1:675 | "A byte is taken from the head, never from the macro itself. At that edge the head becomes empty and RP moves on: to RP + 1, or to BEGIN when REPEAT is 1 and RP was equal to END." | RP after each GET; the loop |
 | K17 | v1:678 | "At a clock edge at which no byte is written, the head is empty, no read is under way and RP is not WP, the macro reads the byte at RP: a read is under way. At the next edge that byte is in the head, and it stays there until it is taken." | the edge at which each byte reaches the bus |
 | K18 | v1:681 | "All four conditions are as they stand before the edge. The macro has one port, which is why a write goes first." | 1 to 16 bytes recorded in a row: the first leaves when the last is in |
@@ -560,6 +579,13 @@ that the memory feeds into its TX FIFO.
 | K63 | v1:806 | "The ID byte stays 0x6D. A host that has to know whether the memory is there writes RP with 0x8000 + n and reads it back" | the ID of every MEM frame; RP written and read |
 | K64 | v1:809 | "Engine 0 in fallback and every program are as before." | the PC of engine 0 in fallback, through words 0 to 200; the other files of these tests |
 | K65 | v1:812 | "The memory gives a byte every third clock and takes one every clock. A program that pulls faster than that stalls or, with NOBLOCK, gets X." | an engine that pulls every second tick, with PULL and with PULL NOBLOCK |
+| K66 | v1:815 | "With REPEAT = 1 and BEGIN equal to WP + 1, the take of the byte at END puts RP at WP + 1: after that edge the memory is full." | FULL in a reply taken at that edge and up to two edges behind it, and not one edge before or three behind |
+| K67 | v1:817 | "A byte that RECORD or a PUT writes at that very edge found the memory not full before the edge: it is written, and WP is then equal to RP." | a PUT with its command edge at that take, and a byte that RECORD can write there: nothing more leaves, WP is RP, the byte is read back from the address WP had; the same with FEED off when a GET takes the byte at END |
+| K68 | v1:819 | "A PUT whose reply said FULL = 0 before that edge, and whose own edge comes later and finds the memory still full, is written all the same (this needs FEED on): WP is then equal to RP unless a byte is taken at the PUT's own edge." | a PUT 1 to 3 edges behind that take; with an engine that pulls a byte on command: WP and RP read equal behind the PUT, and read 10 and 11 with FULL when a byte was taken at the PUT's own edge |
+| K69 | v1:822 | "With WP equal to RP the memory counts as empty while the bytes are still in it." | no byte leaves after the write but one that was in the head; a GET is refused; the loop ends where RP comes to WP |
+| K70 | v1:824 | "After a PUT to a full memory, FULL = 0 in a reply no longer means that the memory has room, and a write can make WP equal to RP again, until the host writes WP or RP." | one more PUT lands on the first byte of the loop, which leaves in its place; a second PUT with a take between its reply and its edge: WP is RP again; with WP and RP written again FULL reads 1 and a PUT is refused |
+| K71 | v1:826 | "A host that writes bytes while a loop plays keeps WP + 1 away from BEGIN." | the same PUT with WP + 1 one short of BEGIN: written, and the loop plays on |
+| K72 | v1:827 | "In no other case is a byte written to a full memory, and in no other case does the writing of a byte make WP equal to RP." | a PUT whose reply said FULL is refused at each of those edges; a byte that RECORD could write one to three edges behind that take waits until the memory is not full; RECORD as in K15 |
 
 ## The data sheet page
 

@@ -389,8 +389,8 @@ class Chip:
         self.level &= ~(1 << MISO)                          # output 7 is masked
         for src, dst in moves:
             engines[dst].tx.append(engines[src].rx.pop(0))
-        # The memory's edge. "Nothing is ever written to a full memory": a PUT was accepted with FULL at 0 and only
-        # the host writes while RECORD is off.
+        # The memory's edge. "RECORD never writes to a full memory; a PUT can": a PUT was accepted with FULL at 0 in
+        # its reply and is written whatever an engine has taken since ("A write while a loop plays").
         written = data & 255 if put else None               # "PUT ignores data[15:8]"
         if record is not None:
             written = engines[record].rx.pop(0)
