@@ -10,8 +10,10 @@ The chip keeps its programs in memory macros of the ASIC process
 a build of today's `src/` has empty boxes where its memory should be. One new
 file in `fpga/` stands in for the macros, and nothing in `src/` changes. It
 also gets a way to fail on purpose: press a button on the Arty, and the memory
-forgets everything, as it might on the real chip. Engine 0 then goes on from
-its second copy of its program ("Engine 0 without its macro").
+forgets everything, as it might on the real chip. Engine 0 can still run then,
+from the second copy of its program in flip-flops ("Engine 0 without its
+macro"). It does not change over by itself: until the PC stops it, sets
+FALLBACK and starts it again, it runs on the dead memory like the others.
 
 The name of the file is yours; this page calls it the memory file.
 
@@ -41,7 +43,10 @@ The name of the file is yours; this page calls it the memory file.
 2. The push button `btn[0]`, pressed while all four engines run, makes the
    memories of all four dead. It is pressed for 200 clocks or more, and they
    are dead 1,000 clocks after it is let go. Nothing else kills them: not
-   `btn[1]` to `btn[3]`, not RESET, not a break, not a frame of the PC.
+   `btn[1]` to `btn[3]`, not RESET, not a break, not a frame of the PC. One
+   exception is allowed: if the news travels as the frame `C6 DE AD` ("How the
+   news gets to the memory", the third way), the same frame from the PC kills
+   too. The bench never sends that one.
 3. A dead memory gives noise: a new word in every clock, each of its bits 1
    about half of the time, no word of it read from what was loaded, and a
    level on every bit from the first clock. It stays dead when the button is
@@ -50,8 +55,8 @@ The name of the file is yours; this page calls it the memory file.
 4. Once the chip has the frame memory: its block gives the bytes that were
    last written, each half of a word by itself. Whether the button kills it
    too is yours to choose. The bench does not look.
-5. Engine 0 still runs from its copy beside four dead memories. This follows
-   from the RTL when 1 to 3 hold.
+5. With FALLBACK = 1 engine 0 still runs from its copy beside four dead
+   memories. This follows from the RTL when 1 to 3 hold.
 
 ## The button
 
@@ -102,9 +107,12 @@ one.
   those pins are the board's flash, and by chance they will send it a write
   or an erase. It may hold the FPGA's configuration. The same goes for
   anything wired to JA or JD that can be written.
-- **The pins are shared.** Engines 1 to 3 on dead memory also write engine
-  0's pins. So for engine 0 to go on alone, the other three have to be
-  stopped first. A reset does that, and the memory stays dead.
+- **Engine 0 needs three things to go on:** it is stopped, FALLBACK is set (the
+  chip ignores that while engine 0 runs, and a reset clears it), and it is
+  started again. Engines 1 to 3 have to be stopped too, because on dead memory
+  they also write engine 0's pins. The step `flash` below does all of it: a
+  reset stops all four and leaves the memory dead, then it loads the program,
+  sets FALLBACK and starts engine 0.
 
 The steps, from the root of the repository:
 
@@ -116,8 +124,8 @@ python -m mockingbird.board_memory --port NAME flash
 
 `check` writes all 1,024 words and reads them back. Then press `btn[0]`, with
 `sw[1]` and `sw[2]` down. `dead` writes and reads back again and expects
-nothing to be right. `flash` resets the chip, asks for `sw[1]`, and lets
-engine 0 read the flash's ID from its copy.
+nothing to be right. `flash` resets the chip, asks for `sw[1]`, and has engine
+0 read the flash's ID with the program in its copy.
 
 ## Check your work
 
