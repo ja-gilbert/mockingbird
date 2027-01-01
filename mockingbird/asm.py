@@ -19,7 +19,7 @@ class AsmError(Exception):
 class Program:
     words: list
     cfg: dict = field(default_factory=dict)     # register name -> value, from .cfg
-    cfg2: dict = field(default_factory=dict)    # the same for the second bank (POLYH)
+    cfg2: dict = field(default_factory=dict)    # the same for the second bank (POLYH, LINEDIV, LINECFG)
     pins: dict = field(default_factory=dict)    # pin name -> index, from .pin
     labels: dict = field(default_factory=dict)
     listing: list = field(default_factory=list)  # (addr, word, source line)
@@ -31,9 +31,10 @@ _NUM = re.compile(r"[0-9]+|0[xX][0-9a-fA-F]+")
 # Bits of each config register: docs/isa-v0.md "Config registers", with CTRL,
 # START, PTR, LINK and POLY as docs/isa-v1.md widened or added them. LAST is
 # no register of its own: it is bits 15:8 of START, and .cfg START gives the
-# other eight. POLYH is in the second bank.
+# other eight. POLYH is in the second bank, and so are LINEDIV and LINECFG of
+# docs/isa-v1.md, "Line unit", which only engine 0 has.
 _CFG_BITS = {"CLKDIV": 16, "CTRL": 3, "START": 8, "SHIFT": 2, "JMPPIN": 4, "PTR": 8, "LINK": 3, "POLY": 16,
-             "LAST": 8, "POLYH": 16}
+             "LAST": 8, "POLYH": 16, "LINEDIV": 16, "LINECFG": 2}
 
 
 def _num(s):
@@ -202,6 +203,17 @@ def _encode(mnem, ops, addr, labels, pins):
             return isa.CRC, isa.CRC_LOAD | {"ZEROS": 0, "ONES": isa.CRC_ONES, "SWAP": isa.CRC_SWAP}[what]
         _need(what in isa.CRCSRC, f"bad CRC operand {ops[0]!r}: ZEROS|ONES|SWAP|OSR|ISR|PIN|SHIFT")
         return isa.CRC, isa.CRCSRC[what]
+    if mnem == "RECV":
+        _need(n == 1, "RECV takes the label it jumps to when a packet has ended")
+        target = labels[ops[0]] if ops[0] in labels else _num(ops[0])
+        _need(target < isa.DEPTH, f"target {ops[0]!r} is not a word of the memory, 0..{isa.DEPTH - 1}")
+        return isa.RECV, target
+    if mnem == "SEND":
+        _need(n == 0, "SEND takes no operands: it sends OSR")
+        return isa.SEND, 0
+    if mnem == "CRCB":
+        _need(n == 1 and ops[0].upper() in isa.CRCBSRC, "CRCB takes OSR|ISR")
+        return isa.CRCB, isa.CRCBSRC[ops[0].upper()]
     raise AsmError(f"unknown mnemonic {mnem}")
 
 

@@ -33,6 +33,11 @@ receiver, an SPI master and an I2C master with clock stretching.
   engines. The host fills it and it feeds one engine's transmit FIFO, or it
   records one engine's receive FIFO and the host reads it later, so a frame
   far longer than a FIFO needs no host frame while it is on the wire.
+- **Line unit.** One, beside engine 0, on `uio[0]` and `uio[1]`: the bit
+  clock, receiver and sender of a USB line. It finds the start of a packet,
+  takes the stuffed bits out and gives the program one byte at a time, and it
+  sends a program's bytes with stuffing and the end of the packet. Full speed
+  needs a 48 MHz clock; low speed works at the chip's 50 MHz.
 - **Links.** An engine's transmit FIFO can be fed from the receive FIFO of any
   engine, so programs on two engines work on one stream without the host.
 - **Pin registers.** The engines share the pins. Each reads all 16 inputs
@@ -58,10 +63,15 @@ is how a program sets bit times without spending extra words.
 | `SET X/Y, n` | Load a constant |
 | `SETP PIN/DIR p, v` | Set one pin level or direction |
 | `CRC src` | Take one bit into the CRC register: the next bit to send, the last bit received or an input pin. `CRC ZEROS` and `CRC ONES` load it, `CRC SWAP` exchanges its halves. The polynomial, of up to 32 bits, is in two config registers |
+| `CRCB OSR/ISR` | Take a whole byte into the CRC register, over eight ticks |
+| `RECV label` | The next byte from the line unit into ISR, or a jump to the label when the packet has ended |
+| `SEND` | OSR to the line unit, which sends it |
 
-Only three things stall the engine: a WAIT whose pin is not there yet, a
-PULL with nothing to send, and a PUSH with the RX FIFO full. Everything else
-takes exactly one tick, so a program's timing can be counted by hand. The
+Only five things stall the engine: a WAIT whose pin is not there yet, a
+PULL with nothing to send, a PUSH with the RX FIFO full, a RECV with nothing
+from the line and a SEND while the line unit still holds a byte. Everything
+else takes exactly one tick, but CRCB, which takes eight, so a program's
+timing can be counted by hand. The
 full specification is `docs/isa-v0.md` with the changes in `docs/isa-v1.md`,
 both in the repository.
 
@@ -124,6 +134,10 @@ EEPROM. That file is not in the repository: put it at
 - For I2C: pull-up resistors on SDA and SCL, as on any I2C bus.
 - Optional, to see the protocols work: a USB to UART adapter, an SPI or I2C
   device, a logic analyzer.
+- For a USB line on the line unit: the receiver reads the two lines each
+  for itself, and it does not read every line that the USB standard lets a
+  receiver be given. `docs/isa-v1.md`, "Line unit", the point "Which lines
+  are received", says which.
 
 The competition page asks for pull-ups, transceivers and level shifting to go
 on a Pmod. The table lists what the lines of each protocol in `programs/`

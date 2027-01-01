@@ -9,9 +9,10 @@ FIFO_DEPTH = 16
 NPINS = 16
 
 # Opcodes, instr[15:12]. CRC and JMPF are the version 1 instructions of
-# docs/isa-v1.md, "CRC register" and "Far jump"; 11 to 15 are reserved.
-JMP, WAIT, IN, OUT, PUSH, PULL, MOV, SET, SETP, CRC, JMPF = range(11)
-OPNAME = ["JMP", "WAIT", "IN", "OUT", "PUSH", "PULL", "MOV", "SET", "SETP", "CRC", "JMPF"]
+# docs/isa-v1.md, "CRC register" and "Far jump"; RECV, SEND and CRCB are those
+# of "Line unit"; 14 and 15 are reserved.
+JMP, WAIT, IN, OUT, PUSH, PULL, MOV, SET, SETP, CRC, JMPF, RECV, SEND, CRCB = range(14)
+OPNAME = ["JMP", "WAIT", "IN", "OUT", "PUSH", "PULL", "MOV", "SET", "SETP", "CRC", "JMPF", "RECV", "SEND", "CRCB"]
 
 # JMP conditions, arg[7:5]. JMPF has the same eight in instr[11:9], where the
 # other instructions have their delay, and its target in all of arg.
@@ -33,11 +34,15 @@ CRC_LOAD, CRC_ONES, CRC_SWAP = 0x80, 0x01, 0x02
 WAIT_LIMIT = 0x40
 CRCSRC = {"OSR": 0, "ISR": 1, "PIN": 2, "SHIFT": 3}
 CRC_WIDTH = 32
+# CRCB: arg[0] picks the byte the CRC register takes in, bit by bit over
+# eight ticks: 0 OSR, 1 ISR
+CRCBSRC = {"OSR": 0, "ISR": 1}
 
 # Config registers, host CFG command reg field
 CFG = {"CLKDIV": 0, "CTRL": 1, "START": 2, "SHIFT": 3, "JMPPIN": 4, "PTR": 5, "LINK": 6, "POLY": 7}
-# The second bank, host CFG2 command reg field: docs/isa-v1.md, "CRC of 32 bits"
-CFG2 = {"POLYH": 0}
+# The second bank, host CFG2 command reg field: docs/isa-v1.md, "CRC of 32 bits".
+# LINEDIV and LINECFG are engine 0's alone: "Line unit"
+CFG2 = {"POLYH": 0, "LINEDIV": 1, "LINECFG": 2}
 # Register 7 of the second bank, engine 0 only: bit 0 is FALLBACK. It is the
 # host's word about a chip, not a program's, so the assembler has no name for
 # it: docs/isa-v1.md, "Engine 0 without its macro"
@@ -71,6 +76,13 @@ ROUTE_RECORD = 0x004    # ROUTE bit 2: engine SRC's RX FIFO is emptied into the 
 ROUTE_FEED = 0x040      # ROUTE bit 6: engine DST's TX FIFO is fed from the memory; DST is bits 5:4
 ROUTE_REPEAT = 0x100    # ROUTE bit 8: the byte at END is followed by the byte at BEGIN
 ROUTE_BITS = 0x177      # the seven bits the register has
+
+# The line unit: docs/isa-v1.md, "Line unit". One for the chip, beside engine
+# 0, on two pads that are not chosen: D+ is pin 8 (uio[0]), D- pin 9 (uio[1]).
+LINE_DP, LINE_DN = 8, 9
+LINE_ON = 1             # LINECFG bit 0: the unit works. At 0 it is held in its reset state
+LINE_LOW = 2            # LINECFG bit 1: low speed, the idle level is D- high where it is D+ high
+LINE_BITS = 3           # the two bits the register has
 
 
 def encode(op, delay, arg):
@@ -149,6 +161,25 @@ def crc_swap(crc):
 def host_frame(cmd, eng, reg, data):
     """24-bit MOSI word for one host transaction."""
     return (cmd << 21) | (eng << 19) | (reg << 16) | (data & 0xFFFF)
+
+
+def linediv(inc, mod):
+    """The LINEDIV value: a bit of the line lasts mod / inc clocks. INC is
+    bits 15:8 and MOD bits 7:0."""
+    assert 0 <= inc < 256 and 0 <= mod < 256
+    return inc << 8 | mod
+
+
+def linediv_for(clock_hz, bit_rate):
+    """-> the LINEDIV value with the smallest INC whose MOD / INC is the
+    number of clocks in a bit: 48 MHz and 12 Mbit/s give INC 1, MOD 4, and
+    50 MHz and 1.5 Mbit/s give INC 3, MOD 100."""
+    a, b = clock_hz, bit_rate
+    while b:
+        a, b = b, a % b
+    mod, inc = clock_hz // a, bit_rate // a
+    assert 0 < inc < 256 and mod < 256, f"{clock_hz} Hz and {bit_rate} bit/s: MOD {mod} and INC {inc} do not fit"
+    return linediv(inc, mod)
 
 
 def route(record=None, feed=None, repeat=False):

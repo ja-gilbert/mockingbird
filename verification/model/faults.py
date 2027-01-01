@@ -64,7 +64,7 @@ MODEL = {
         ("isa", "return (1 << poly_reg.bit_length()) - 1", "return 0xFFFFFFFF", "CRC ONES sets all 32 bits"),
         ("isa", "return (crc >> 1) ^", "return (crc >> 2) ^", "a CRC step shifts by two"),
         ("isa", "if (crc ^ bit) & 1 else 0", "if crc & 1 else 0", "a CRC step ignores its data bit"),
-        ("model", "        # reserved opcodes execute as NOP\n", "        elif op == 12:\n            self.x = 0\n",
+        ("model", "        # reserved opcodes execute as NOP\n", "        elif op == 14:\n            self.x = 0\n",
          "a reserved opcode clears X"),
         ("model", "b = idx - 8", "b = (idx - 8) ^ 1", "directions land on the neighbour pin"),
         ("model", "elif idx != isa.HOST_MISO:", "else:", "an engine can write output 7"),

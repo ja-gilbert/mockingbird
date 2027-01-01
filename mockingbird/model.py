@@ -16,10 +16,34 @@ class Pins:
     """Shared output/direction registers and the two-flop input synchronizer."""
 
     def __init__(self):
-        self.out = 0   # 16 bits: 0..7 uo_out, 8..15 uio_out
-        self.oe = 0    # 8 bits: uio_oe
-        self.inp = 0   # 16 bits, driven by the testbench
+        self.out_r = 0  # 16 bits: 0..7 uo_out, 8..15 uio_out
+        self.oe_r = 0   # 8 bits: uio_oe
+        self.inp = 0    # 16 bits, driven by the testbench
         self.s1 = self.s2 = 0
+        self.line = None    # set by Chip: the line unit, which has two pads while it sends
+
+    # out and oe are the pads: the two registers, and on pins 8 and 9 the
+    # line unit's levels while it sends. Writing them writes the registers.
+    @property
+    def out(self):
+        if self.line is not None and self.line.sending():
+            return (self.out_r & ~(1 << isa.LINE_DP | 1 << isa.LINE_DN)
+                    | self.line.dp << isa.LINE_DP | self.line.dn << isa.LINE_DN)
+        return self.out_r
+
+    @out.setter
+    def out(self, value):
+        self.out_r = value
+
+    @property
+    def oe(self):
+        if self.line is not None and self.line.sending():
+            return self.oe_r | 1 << (isa.LINE_DP - 8) | 1 << (isa.LINE_DN - 8)
+        return self.oe_r
+
+    @oe.setter
+    def oe(self, value):
+        self.oe_r = value
 
     def set_input(self, idx, val):
         self.inp = (self.inp & ~(1 << idx)) | ((val & 1) << idx)
@@ -30,9 +54,9 @@ class Pins:
         if to_dir:
             if idx >= 8:
                 b = idx - 8
-                self.oe = (self.oe & ~(1 << b)) | ((val & 1) << b)
+                self.oe_r = (self.oe_r & ~(1 << b)) | ((val & 1) << b)
         elif idx != isa.HOST_MISO:
-            self.out = (self.out & ~(1 << idx)) | ((val & 1) << idx)
+            self.out_r = (self.out_r & ~(1 << idx)) | ((val & 1) << idx)
 
     def driving_low(self):
         """uio pads enabled with level 0, as an 8-bit mask: what an open-drain bus sees."""
@@ -59,6 +83,7 @@ class Engine:
         self.link = 0                     # LINK register: bit 2 enable, bits 1:0 source engine
         self.index, self.peers = 0, [self]  # set by Chip: this engine's number, all engines
         self.memory = None                # set by Chip: the frame memory, which can close a FIFO to the host
+        self.line = None                  # set by Chip, on engine 0 only: the line unit that RECV and SEND speak to
         self.tx, self.rx = deque(), deque()
         self.clr()
 
@@ -68,6 +93,7 @@ class Engine:
         self.x = self.y = self.isr = self.osr = 0
         self.crc = 0
         self.delay = 0
+        self.step = 0                     # the bits of its byte that a CRCB under way has taken in
         self.cnt = 0
         self.tx.clear()
         self.rx.clear()
@@ -123,6 +149,10 @@ class Engine:
             self.poly = ((val & 0xFFFF) << 16) | (self.poly & 0xFFFF)
         elif reg == isa.FALLBACK_REG and self.index == 0 and not self.run:
             self.fallback = bool(val & 1) # engine 0, and only while it is stopped
+        elif reg == isa.CFG2["LINEDIV"] and self.line is not None:
+            self.line.div = val & 0xFFFF  # engine 0 only: the other engines have no unit
+        elif reg == isa.CFG2["LINECFG"] and self.line is not None:
+            self.line.cfg = val & isa.LINE_BITS
 
     def tx_linked(self):
         """This engine's TX FIFO is fed by a link, so it is closed to the host."""
@@ -182,13 +212,17 @@ class Engine:
             return
         word = self.word_at_pc()
         done = self._exec(word, inp)
+        if done is None:                  # a CRCB that has bits left: no stall, and nothing else moves
+            self.stalled = False
+            return
         self.stalled = not done
         if done:
             self.delay = isa.delay_of(word)
+            self.step = 0                 # whatever completed: the next CRCB begins with its first bit
 
     def _exec(self, word, inp):
         """Apply one instruction. False = stalled, and nothing changed but X in
-        a WAIT with LIMIT."""
+        a WAIT with LIMIT. None = a CRCB took in one bit and has more to take."""
         op, _, arg = isa.decode(word)
         nxt = 0 if self.pc == self.last else (self.pc + 1) % isa.DEPTH
         if op in (isa.JMP, isa.JMPF):
@@ -283,9 +317,188 @@ class Engine:
                        (inp >> self.jmppin) & 1,
                        self.crc & 1)[arg & 3]                                # itself: a plain shift
                 self.crc = isa.crc_step(self.crc, self.poly, bit)
+        elif op == isa.RECV:
+            got = self.line.recv() if self.line is not None else None
+            if got is None:                 # no byte waits and no packet has ended
+                return False
+            if got is True:                 # the packet has ended: to the label
+                nxt = arg
+            else:
+                self.isr = got
+        elif op == isa.SEND:
+            if self.line is not None and not self.line.send(self.osr):
+                return False                # the holding byte is still taken
+        elif op == isa.CRCB:
+            byte, right = (self.isr, self.in_right) if arg & 1 else (self.osr, self.out_right)
+            k = self.step if right else 7 - self.step   # in the order the shift direction gives
+            self.crc = isa.crc_step(self.crc, self.poly, (byte >> k) & 1)
+            if self.step != 7:
+                self.step += 1
+                return None
         # reserved opcodes execute as NOP
         self.pc = nxt
         return True
+
+
+class Line:
+    """The line unit of docs/isa-v1.md, "Line unit": the bit clock, the
+    receiver and the sender of a USB line at full or low speed, one for the
+    chip, beside engine 0. D+ is pin 8 and D- pin 9. clock() is its part of
+    one clock edge, called by Chip.clock() after the engines have had theirs:
+    recv() and send() are what engine 0's RECV and SEND do at that edge, and
+    they see the unit as it was before it."""
+
+    IDLE, FIRST, DATA, SE0, SE0B, LAST = range(6)   # the sender: idle, the J before a packet, its bits, the end
+
+    def __init__(self):
+        self.div = 0                    # LINEDIV: INC in bits 15:8, MOD in bits 7:0
+        self.cfg = 0                    # LINECFG: bit 0 ON, bit 1 LOW
+        self.reset()
+
+    def reset(self):
+        """Chip reset, and every clock at which ON is 0: all but the two registers."""
+        self.phase = 0                  # the bit clock
+        self.dp_was = self.dn_was = 0   # D+ and D- at the clock before
+        self.level = 0                  # D+, as it was when the two lines were last not both high
+        self.seen = 0                   # the level at the last look
+        self.packet = False             # the receiver is inside a packet
+        self.zeros = self.ones = self.nbits = self.shift = 0
+        self.byte, self.waits, self.ended = 0, False, False     # what RECV reads
+        self.hold, self.held = 0, False                         # what SEND writes
+        self.state, self.out, self.left, self.sent_ones = self.IDLE, 0, 0, 0
+        self.dp = self.dn = 0           # the levels it drives while it sends
+        self.events = ()                # what the last edge did, by name, for tests and traces: see clock()
+        self._take = self._clear = False
+        self._load = None
+
+    def sending(self):
+        """The unit has pads 8 and 9."""
+        return self.state != self.IDLE
+
+    # ---- engine 0, at its tick, before clock()
+    def recv(self):
+        """RECV -> the byte that waits, True when no byte waits and a packet
+        has ended, None when neither: the instruction stalls."""
+        if self.waits:
+            self._take = True
+            return self.byte
+        if self.ended:
+            self._clear = True
+            return True
+        return None
+
+    def send(self, byte):
+        """SEND -> False while the holding byte is taken: the instruction stalls."""
+        if self.held:
+            return False
+        self._load = byte & M8
+        return True
+
+    # ---- one clock edge
+    def clock(self, inp):
+        """.events afterwards names what the edge did. The receiver: "sync" a
+        packet began, "byte" a byte arrived, "lost" it replaced one that still
+        waited, "stuffed" a stuffed 0 was dropped, "end" the packet ended with
+        both lines low, "error" it ended at a seventh 1. The sender: "start"
+        it took the pads, "next" the held byte followed, "stuff" it sent a
+        stuffed 0, "eop" it began the end of the packet, "idle" it gave the
+        pads back. "off": ON is 0 and something was lost by it."""
+        take, clear, load = self._take, self._clear, self._load
+        self._take = self._clear = False
+        self._load = None
+        ev = []
+        if not self.cfg & isa.LINE_ON:
+            lost = self.sending() or self.waits or self.ended or self.packet or load is not None
+            self.reset()
+            self.events = ("off",) if lost else ()
+            return
+        inc, mod = self.div >> 8, self.div & M8
+        dp, dn = (inp >> isa.LINE_DP) & 1, (inp >> isa.LINE_DN) & 1
+        sending, held = self.sending(), self.held       # as they stand before the edge
+        start = held and not sending
+        # ---- the bit clock
+        fell = (self.dp_was and not dp) or (self.dn_was and not dn)
+        p0 = 0 if fell and not sending else self.phase  # a line that falls sets the clock
+        level = self.level if dp and dn else dp         # D+, and while both lines are high the level stays
+        total = p0 + inc
+        end = total >= mod                              # this edge ends a bit
+        look = mod >> 1 <= p0 < (mod >> 1) + inc        # the middle of a bit
+        self.phase = 0 if start else (total - mod) & M8 if end else total
+        self.dp_was, self.dn_was, self.level = dp, dn, level
+        # ---- what the engine did at this edge
+        if take:
+            self.waits = False
+        if clear:
+            self.ended = False
+        if load is not None:
+            self.hold, self.held = load, True
+        # ---- the receiver
+        if sending or held:
+            self.packet, self.zeros = False, 0
+        elif look:
+            bit = int(level == self.seen)               # NRZI: no change is a 1
+            se0 = not dp and not dn
+            self.seen = level
+            if not self.packet:
+                if se0:
+                    self.zeros = 0
+                elif not bit:
+                    self.zeros = min(self.zeros + 1, 3)
+                else:
+                    if self.zeros == 3:                 # the 1 that ends SYNC: it counts as the first 1
+                        self.packet, self.ones, self.nbits = True, 1, 0
+                        ev.append("sync")
+                    self.zeros = 0
+            elif se0:
+                self.packet, self.ended = False, True
+                ev.append("end")
+            elif self.ones == 6:                        # the bit after six 1s is the stuffed 0 and is dropped
+                self.ones = 0
+                ev.append("stuffed")
+                if bit:                                 # a seventh 1: the packet is over for the unit
+                    self.packet, self.ended = False, True
+                    ev[-1] = "error"
+            else:
+                self.shift = (self.shift >> 1) | (bit << 7)
+                self.ones = self.ones + 1 if bit else 0
+                self.nbits = (self.nbits + 1) & 7
+                if self.nbits == 0:
+                    ev.append("lost" if self.waits else "byte")     # with a RECV at this edge the old byte was taken
+                    self.byte, self.waits = self.shift, True
+        # ---- the sender
+        j = (0, 1) if self.cfg & isa.LINE_LOW else (1, 0)
+        if self.state == self.IDLE:
+            if start:
+                self.state, (self.dp, self.dn) = self.FIRST, j
+                self.out, self.left, self.sent_ones, self.held = self.hold, 8, 0, False
+                ev.append("start")
+        elif not end:
+            pass
+        elif self.state in (self.FIRST, self.DATA):
+            self.state = self.DATA
+            if self.sent_ones == 6:                     # the stuffed 0
+                self.dp, self.dn, self.sent_ones = self.dp ^ 1, self.dn ^ 1, 0
+                ev.append("stuff")
+            elif self.left == 0 and not held:           # no byte follows: the end of the packet
+                self.state, self.dp, self.dn = self.SE0, 0, 0
+                ev.append("eop")
+            else:
+                if self.left == 0:                      # the held byte follows without a gap
+                    self.out, self.left, self.held = self.hold, 8, False
+                    ev.append("next")
+                bit, self.out, self.left = self.out & 1, self.out >> 1, self.left - 1
+                if bit:
+                    self.sent_ones += 1
+                else:
+                    self.dp, self.dn, self.sent_ones = self.dp ^ 1, self.dn ^ 1, 0
+        elif self.state == self.SE0:
+            self.state = self.SE0B
+        elif self.state == self.SE0B:
+            self.state, (self.dp, self.dn) = self.LAST, j
+        else:
+            self.state = self.IDLE
+            ev.append("idle")
+        self.events = tuple(ev)
 
 
 class Memory:
@@ -433,6 +646,7 @@ class Chip:
         self.pins = Pins()
         self.engines = [Engine(self.pins) for _ in range(nengines)]
         self.memory = Memory(self.engines)
+        self.line = self.pins.line = self.engines[0].line = Line()
         for i, e in enumerate(self.engines):
             e.index, e.peers, e.memory = i, self.engines, self.memory
         self.trace = []  # (out, oe) after every clock
@@ -468,6 +682,7 @@ class Chip:
             for src, dst in moves:
                 dst.tx.append(src.rx.popleft())
             self.memory.clock(plan)
+            self.line.clock(inp)        # after engine 0: its RECV and SEND saw the unit as it was
             self.pins.sync()
             self.trace.append((self.pins.out, self.pins.oe))
 

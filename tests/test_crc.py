@@ -329,9 +329,11 @@ def test_mov_reads_the_two_bytes():
     assert (e.x, e.y, e.isr, e.osr, e.crc, e.pc) == (0xC5, 0x12, 0x3A, 0x48, 0x12C5, 9)
 
 
-def test_opcodes_10_to_15_are_still_nops():
-    """11 to 15 since 2026-12-29: opcode 10 is JMPF, tests/test_far_jump.py."""
-    words = [isa.encode(op, 0, arg) for op in range(11, 16) for arg in (0x00, 0x80, 0x81, 0x03, 0xFF)]
+def test_opcodes_14_and_15_are_still_nops():
+    """11 to 15 since 2026-12-29: opcode 10 is JMPF, tests/test_far_jump.py.
+    14 and 15 since 2026-12-31: 11 to 13 are RECV, SEND and CRCB,
+    tests/test_usb_line.py."""
+    words = [isa.encode(op, 0, arg) for op in range(14, 16) for arg in (0x00, 0x80, 0x81, 0x03, 0xFF)]
     e = engine(words, POLY=0xA001)
     e.crc, e.x, e.y, e.isr, e.osr = 0x1234, 1, 2, 3, 4
     for _ in words:
