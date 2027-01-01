@@ -1,0 +1,45 @@
+# Wrong versions of programs/ds18b20_check.s that no test catches: what is wrong | why it may pass
+word 0, SETP PIN DQ, 0: one tick more | before the reset pulse
+word 8, PUSH: does not wait | a run pushes fourteen bytes and the FIFO holds sixteen, so a PUSH never has to wait
+word 8, PUSH: changes places with word 9 | the PUSH and the load of X for the next count, two instructions in an order that makes no difference
+word 10, WAIT PIN DQ, 1, LIMIT: one tick more | the sensor is left alone for 520 us after its presence pulse, where 480 us after the reset pulse are asked for
+word 11, MOV ISR, ~X: one tick more | the sensor is left alone for 520 us after its presence pulse, where 480 us after the reset pulse are asked for
+word 12, PUSH: one tick more | the sensor is left alone for 520 us after its presence pulse, where 480 us after the reset pulse are asked for
+word 12, PUSH: does not wait | a run pushes fourteen bytes and the FIFO holds sixteen, so a PUSH never has to wait
+word 12, PUSH: changes places with word 13 | the PUSH and the load of X, two instructions in an order that makes no difference
+word 13, SET X, 31: one tick more | the sensor is left alone for 520 us after its presence pulse, where 480 us after the reset pulse are asked for
+word 13, SET X, 31: 31 becomes 32 | the sensor is left alone for 520 us after its presence pulse, where 480 us after the reset pulse are asked for
+word 13, SET X, 31: 31 becomes 30 | the sensor is left alone for 520 us after its presence pulse, where 480 us after the reset pulse are asked for
+word 14, JMP X--, quiet: one tick less | the sensor is left alone for 520 us after its presence pulse, where 480 us after the reset pulse are asked for
+word 15, SET X, 51: one tick more | the sensor is left alone for 520 us after its presence pulse, where 480 us after the reset pulse are asked for
+word 16, MOV OSR, ~X: one tick more | the sensor is left alone for 520 us after its presence pulse, where 480 us after the reset pulse are asked for
+word 16, MOV OSR, ~X: changes places with word 17 | OSR and Y are loaded in an order that makes no difference
+word 17, SET Y, 7: one tick more | the sensor is left alone for 520 us after its presence pulse, where 480 us after the reset pulse are asked for
+word 22, SETP DIR DQ, 0: one tick more | between two things on the wire, where the data sheet has a least time and no most
+word 23, JMP Y--, ask: one tick more | between two things on the wire, where the data sheet has a least time and no most
+word 24, SET Y, 7: one tick more | between two things on the wire, where the data sheet has a least time and no most
+word 25, SET X, 7: one tick more | between two things on the wire, where the data sheet has a least time and no most
+word 29, CRC ISR: changes places with word 30 | the CRC takes the bit 16 ticks later, long before the next one is read
+word 33, PUSH: one tick more | between two things on the wire, where the data sheet has a least time and no most
+word 33, PUSH: does not wait | a run pushes fourteen bytes and the FIFO holds sixteen, so a PUSH never has to wait
+word 34, JMPF Y--, byte: changes places with word 35 | ISR gets the remainder before every byte and not only after the last, and eight new bits push it out
+word 35, MOV ISR, CRCL: one tick more | between two things on the wire, where the data sheet has a least time and no most
+word 36, PUSH: one tick more | between two things on the wire, where the data sheet has a least time and no most
+word 36, PUSH: does not wait | a run pushes fourteen bytes and the FIFO holds sixteen, so a PUSH never has to wait
+word 36, PUSH: changes places with word 37 | the PUSH and the load of X, two instructions in an order that makes no difference
+word 37, SET X, 68: one tick more | between two things on the wire, where the data sheet has a least time and no most
+word 38, MOV OSR, ~X: one tick more | between two things on the wire, where the data sheet has a least time and no most
+word 38, MOV OSR, ~X: changes places with word 39 | OSR and Y are loaded in an order that makes no difference
+word 39, SET Y, 7: one tick more | between two things on the wire, where the data sheet has a least time and no most
+word 45, JMP Y--, start: changes places with word 46 | X gets its 79 after every bit and not only after the last, and the next bit loads X itself
+word 53, PUSH: does not wait | a run pushes fourteen bytes and the FIFO holds sixteen, so a PUSH never has to wait
+word 53, PUSH: changes places with word 54 | the PUSH and the load of X, two instructions in an order that makes no difference
+word 63, NOP: changes places with word 64 | two NOPs, 32 ticks in either order
+word 67, MOV ISR, ~Y: one tick more | after the last look at the wire
+word 68, PUSH: one tick more | after the last look at the wire
+word 68, PUSH: does not wait | a run pushes fourteen bytes and the FIFO holds sixteen, so a PUSH never has to wait
+word 69, MOV ISR, ~X: one tick more | after the last look at the wire
+word 70, PUSH: one tick more | after the last look at the wire
+word 70, PUSH: does not wait | a run pushes fourteen bytes and the FIFO holds sixteen, so a PUSH never has to wait
+word 71, JMP halt: one tick more | a loop that does nothing
+.cfg LAST 71 becomes 72 | word 71 jumps to itself, so the program never comes to its last word's end

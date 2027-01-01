@@ -1,0 +1,142 @@
+# Wrong versions of programs/i2c_line_check.s that no test catches: what is wrong | why it may pass
+word 0, SETP DIR SDA, 0: one tick more | before the first look, with both wires let go: a pause with no number in the header but about 5 us
+word 0, SETP DIR SDA, 0: changes places with word 1 | the two pads are let go and their levels set in an order that makes no difference to a wire
+word 1, SETP DIR SCL, 0: one tick more | before the first look, with both wires let go: a pause with no number in the header but about 5 us
+word 1, SETP DIR SCL, 0: changes places with word 2 | the two pads are let go and their levels set in an order that makes no difference to a wire
+word 2, SETP PIN SDA, 0: one tick more | before the first look, with both wires let go: a pause with no number in the header but about 5 us
+word 2, SETP PIN SDA, 0: changes places with word 3 | the two pads are let go and their levels set in an order that makes no difference to a wire
+word 3, SETP PIN SCL, 0: one tick more | before the first look, with both wires let go: a pause with no number in the header but about 5 us
+word 3, SETP PIN SCL, 0: changes places with word 4 | the two pads are let go and their levels set in an order that makes no difference to a wire
+word 4, SET X, 15: one tick more | before the first look, with both wires let go: a pause with no number in the header but about 5 us
+word 4, SET X, 15: 15 becomes 16 | before the first look, with both wires let go: a pause with no number in the header but about 5 us
+word 4, SET X, 15: 15 becomes 14 | before the first look, with both wires let go: a pause with no number in the header but about 5 us
+word 5, JMP X--, idle: one tick less | before the first look, with both wires let go: a pause with no number in the header but about 5 us
+word 5, JMP X--, idle: changes places with word 6 | one round of 16 ticks sooner: the look at rest is in the pause and X is loaded next
+word 6, IN PIN SDA, 2: one tick more | the look at both wires is a tick later, and nothing moves on them in that tick
+word 6, IN PIN SDA, 2: 2 becomes 3 | three pins for two: the byte is then nine bits long, and the first, the pin that nobody asked for, has left ISR at the end
+word 10, IN PIN SDA, 2: changes places with word 11 | the look and the load of X: two instructions in an order that makes no difference
+word 13, WAIT PIN SCL, 1, LIMIT: one tick more | the count is over: the looks after it come a tick later, and nothing moves on the wires in that tick
+word 14, MOV Y, ~X: one tick more | the count is over: the looks after it come a tick later, and nothing moves on the wires in that tick
+word 14, MOV Y, ~X: changes places with word 15 | the count is saved a tick later: two instructions in an order that makes no difference
+word 15, IN PIN SDA, 2: one tick more | the count is over: the looks after it come a tick later, and nothing moves on the wires in that tick
+word 16, JMP X--, cup: one tick more | the count is over: the looks after it come a tick later, and nothing moves on the wires in that tick
+word 17, SETP PIN SCL, 1: one tick more | around the test pulse: a tick before it, or a tick more of the 5 us that a wire has to fall after it
+word 19, SETP DIR SCL, 0: one tick more | around the test pulse: a tick before it, or a tick more of the 5 us that a wire has to fall after it
+word 20, SETP PIN SCL, 0: one tick more | around the test pulse: a tick before it, or a tick more of the 5 us that a wire has to fall after it
+word 20, SETP PIN SCL, 0: changes places with word 21 | the level goes back to 0 a tick later, with the pad let go
+word 21, SET X, 15: one tick more | around the test pulse: a tick before it, or a tick more of the 5 us that a wire has to fall after it
+word 23, IN PIN SDA, 2: one tick more | the look at both wires is a tick later, and nothing moves on them in that tick
+word 24, PUSH: one tick more | between the check of SCL and that of SDA, with both wires let go
+word 24, PUSH: does not wait | the FIFO has room: these are the first four bytes of a run, and the host has to read them before it pushes an address
+word 25, MOV ISR, Y: one tick more | between the check of SCL and that of SDA, with both wires let go
+word 26, PUSH: one tick more | between the check of SCL and that of SDA, with both wires let go
+word 26, PUSH: does not wait | the FIFO has room: these are the first four bytes of a run, and the host has to read them before it pushes an address
+word 26, PUSH: changes places with word 27 | two instructions in an order that makes no difference
+word 27, SET X, 15: one tick more | between the check of SCL and that of SDA, with both wires let go
+word 27, SET X, 15: 15 becomes 16 | between the check of SCL and that of SDA, with both wires let go
+word 28, JMP X--, rest: changes places with word 29 | two instructions in an order that makes no difference
+word 29, IN PIN SDA, 2: one tick more | the look at both wires is a tick later, and nothing moves on them in that tick
+word 29, IN PIN SDA, 2: 2 becomes 3 | three pins for two: the byte is then nine bits long, and the first, the pin that nobody asked for, has left ISR at the end
+word 33, IN PIN SDA, 2: changes places with word 34 | the look and the load of X: two instructions in an order that makes no difference
+word 36, WAIT PIN SDA, 1, LIMIT: one tick more | the count is over: the looks after it come a tick later, and nothing moves on the wires in that tick
+word 37, MOV Y, ~X: one tick more | the count is over: the looks after it come a tick later, and nothing moves on the wires in that tick
+word 37, MOV Y, ~X: changes places with word 38 | the count is saved a tick later: two instructions in an order that makes no difference
+word 38, IN PIN SDA, 2: one tick more | the count is over: the looks after it come a tick later, and nothing moves on the wires in that tick
+word 39, JMP X--, dup: one tick more | the count is over: the looks after it come a tick later, and nothing moves on the wires in that tick
+word 40, SETP PIN SDA, 1: one tick more | around the test pulse: a tick before it, or a tick more of the 5 us that a wire has to fall after it
+word 42, SETP DIR SDA, 0: one tick more | around the test pulse: a tick before it, or a tick more of the 5 us that a wire has to fall after it
+word 43, SETP PIN SDA, 0: one tick more | around the test pulse: a tick before it, or a tick more of the 5 us that a wire has to fall after it
+word 43, SETP PIN SDA, 0: changes places with word 44 | the level goes back to 0 a tick later, with the pad let go
+word 44, SET X, 15: one tick more | around the test pulse: a tick before it, or a tick more of the 5 us that a wire has to fall after it
+word 46, IN PIN SDA, 2: one tick more | the look at both wires is a tick later, and nothing moves on them in that tick
+word 47, PUSH: one tick more | between the check of SCL and that of SDA, with both wires let go
+word 47, PUSH: does not wait | the FIFO has room: these are the first four bytes of a run, and the host has to read them before it pushes an address
+word 48, MOV ISR, Y: one tick more | between the check of SCL and that of SDA, with both wires let go
+word 49, PUSH: one tick more | between the check of SCL and that of SDA, with both wires let go
+word 49, PUSH: does not wait | the FIFO has room: these are the first four bytes of a run, and the host has to read them before it pushes an address
+word 50, PULL: one tick more | the bus is free a tick longer before a START, where the standard has no longest time
+word 51, MOV ISR, OSR: one tick more | the bus is free a tick longer before a START, where the standard has no longest time
+word 52, SET X, 18: one tick more | the bus is free a tick longer before a START, where the standard has no longest time
+word 54, SETP DIR SDA, 1: one tick more | START is held a tick longer, where the standard has no longest time
+word 54, SETP DIR SDA, 1: changes places with word 55 | X is loaded before the START and not after it: the same pauses but for a tick
+word 55, SET X, 15: one tick more | START is held a tick longer, where the standard has no longest time
+word 57, SETP DIR SCL, 1: one tick less | SCL is low a tick less before the first bit, which leaves the 5.5 us of the other bits
+word 57, SETP DIR SCL, 1: changes places with word 58 | SCL is pulled low a tick after OSR is loaded and not before
+word 58, MOV OSR, ~ISR: one tick more | SCL is low a tick longer, where the standard has no longest time
+word 58, MOV OSR, ~ISR: changes places with word 59 | OSR and Y are loaded in an order that makes no difference
+word 59, SET Y, 8: one tick more | SCL is low a tick longer, where the standard has no longest time
+word 60, OUT DIR SDA, 1: one tick more | SCL is low a tick longer, where the standard has no longest time
+word 60, OUT DIR SDA, 1: changes places with word 61 | SDA moves a tick later, still 5 us before SCL is let go
+word 61, SET X, 15: one tick more | SCL is low a tick longer, where the standard has no longest time
+word 63, SETP DIR SCL, 0: one tick more | SCL is low a tick longer, where the standard has no longest time
+word 64, WAIT PIN SCL, 1: one tick more | SCL is high a tick longer, where the standard has no longest time
+word 64, WAIT PIN SCL, 1: changes places with word 65 | X is loaded before the wait for SCL and not after it: nothing reads it in between
+word 65, SET X, 15: one tick more | SCL is high a tick longer, where the standard has no longest time
+word 67, SET X, 1: one tick more | SCL is high a tick longer, where the standard has no longest time
+word 67, SET X, 1: 1 becomes 2 | a target that does not answer is looked for a clock longer, and SCL is high a clock longer
+word 68, WAIT PIN SDA, 0, LIMIT: one tick more | SCL is high a tick longer, where the standard has no longest time
+word 71, MOV Y, X: one tick more | SCL is low longer before the STOP, where the standard has no longest time
+word 71, MOV Y, X: changes places with word 72 | SDA is pulled low a tick before the look is saved: nothing reads the wires in between
+word 72, SETP DIR SDA, 1: one tick more | SCL is low longer before the STOP, where the standard has no longest time
+word 72, SETP DIR SDA, 1: changes places with word 73 | X is loaded before SDA is pulled low and not after it: both while SCL is low
+word 73, SET X, 15: one tick more | SCL is low longer before the STOP, where the standard has no longest time
+word 73, SET X, 15: 15 becomes 16 | SCL is low longer before the STOP, where the standard has no longest time
+word 75, SETP DIR SCL, 0: one tick more | SCL is low longer before the STOP, where the standard has no longest time
+word 76, WAIT PIN SCL, 1: changes places with word 77 | X is loaded before the wait for SCL and not after it: nothing reads it in between
+word 79, SETP DIR SDA, 0: one tick more | the time before the STOP is a tick longer, where the standard has no longest time
+word 80, JMPF !Y, next: changes places with word 81 | OSR gets the address also when nobody answered, and it is loaded again before the next call
+word 81, MOV OSR, ISR: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 82, PUSH: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 83, MOV ISR, OSR: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 84, MOV X, ISR: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 85, JMP X--, odd: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 86, JMP X--, even: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 87, MOV ISR, X: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 87, MOV ISR, X: changes places with word 88 | ISR and Y are loaded in an order that makes no difference
+word 88, SET Y, 14: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 90, MOV ISR, NULL: one tick more | after the STOP of the last call of a list
+word 91, PUSH: one tick more | after the STOP of the last call of a list
+word 92, PULL: one tick more | the bus is free a tick longer before a START, where the standard has no longest time
+word 93, MOV ISR, OSR: one tick more | the bus is free a tick longer before a START, where the standard has no longest time
+word 94, SET X, 18: one tick more | the bus is free a tick longer before a START, where the standard has no longest time
+word 96, SETP DIR SCL, 1: one tick more | START is held a tick longer, where the standard has no longest time
+word 96, SETP DIR SCL, 1: changes places with word 97 | X is loaded before the START and not after it: the same pauses but for a tick
+word 97, SET X, 15: one tick more | START is held a tick longer, where the standard has no longest time
+word 99, SETP DIR SDA, 1: one tick less | SDA is low a tick less before the first bit, which leaves the 5.5 us of the other bits
+word 99, SETP DIR SDA, 1: changes places with word 100 | SDA is pulled low a tick after OSR is loaded and not before
+word 100, MOV OSR, ~ISR: one tick more | SDA is low a tick longer, where the standard has no longest time
+word 100, MOV OSR, ~ISR: changes places with word 101 | OSR and Y are loaded in an order that makes no difference
+word 101, SET Y, 8: one tick more | SDA is low a tick longer, where the standard has no longest time
+word 102, OUT DIR SCL, 1: one tick more | SDA is low a tick longer, where the standard has no longest time
+word 102, OUT DIR SCL, 1: changes places with word 103 | SCL moves a tick later, still 5 us before SDA is let go
+word 103, SET X, 15: one tick more | SDA is low a tick longer, where the standard has no longest time
+word 105, SETP DIR SDA, 0: one tick more | SDA is low a tick longer, where the standard has no longest time
+word 106, WAIT PIN SDA, 1: one tick more | SDA is high a tick longer, where the standard has no longest time
+word 106, WAIT PIN SDA, 1: changes places with word 107 | X is loaded before the wait for SDA and not after it: nothing reads it in between
+word 107, SET X, 15: one tick more | SDA is high a tick longer, where the standard has no longest time
+word 109, SET X, 1: one tick more | SDA is high a tick longer, where the standard has no longest time
+word 109, SET X, 1: 1 becomes 2 | a target that does not answer is looked for a clock longer, and SDA is high a clock longer
+word 110, WAIT PIN SCL, 0, LIMIT: one tick more | SDA is high a tick longer, where the standard has no longest time
+word 113, MOV Y, X: one tick more | SDA is low longer before the STOP, where the standard has no longest time
+word 113, MOV Y, X: changes places with word 114 | SCL is pulled low a tick before the look is saved: nothing reads the wires in between
+word 114, SETP DIR SCL, 1: one tick more | SDA is low longer before the STOP, where the standard has no longest time
+word 114, SETP DIR SCL, 1: changes places with word 115 | X is loaded before SCL is pulled low and not after it: both while SDA is low
+word 115, SET X, 15: one tick more | SDA is low longer before the STOP, where the standard has no longest time
+word 115, SET X, 15: 15 becomes 16 | SDA is low longer before the STOP, where the standard has no longest time
+word 117, SETP DIR SDA, 0: one tick more | SDA is low longer before the STOP, where the standard has no longest time
+word 118, WAIT PIN SDA, 1: changes places with word 119 | X is loaded before the wait for SDA and not after it: nothing reads it in between
+word 121, SETP DIR SCL, 0: one tick more | the time before the STOP is a tick longer, where the standard has no longest time
+word 122, JMPF !Y, next2: changes places with word 123 | OSR gets the address also when nobody answered, and it is loaded again before the next call
+word 123, MOV OSR, ISR: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 124, PUSH: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 125, MOV ISR, OSR: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 126, MOV X, ISR: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 128, JMP X--, even2: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 129, MOV ISR, X: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 129, MOV ISR, X: changes places with word 130 | ISR and Y are loaded in an order that makes no difference
+word 130, SET Y, 14: one tick more | the bus is free a tick longer between two calls, where the standard has no longest time
+word 132, MOV ISR, NULL: one tick more | after the STOP of the last call of a list
+word 133, PUSH: one tick more | after the STOP of the last call of a list
+word 134, JMP halt: one tick more | a loop that does nothing
+.cfg CLKDIV 1 becomes 0 | 0 and 1 both mean a tick every clock, docs/isa-v0.md says
+.cfg LAST 134 becomes 135 | word 134 jumps to itself, so the program never comes to the end of its last word
