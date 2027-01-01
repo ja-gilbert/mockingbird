@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does prove.py look at every register in every clock? Written by Claude (docs/ai-use.md).
 
-    python verification/model/gaps.py              about 25 minutes on four cores
+    python verification/model/gaps.py              about half an hour on four cores
     python verification/model/gaps.py run mem      only the signals and fields with one of these names
 
 The parts of prove.py divide the work: one looks at reset, one at CLR, one at
@@ -13,8 +13,8 @@ program goes through both sides, one register at a time.
              signal between two modules, flips one bit of it in one case, and
              runs parts of the proof on it until one fails.
   The model  After each method that a part runs, it sets one field of the
-             engine, of its neighbour or of the pins to 0 or to all ones, and
-             runs that part. All ones and 0, because a part that lets a field
+             engine, of its neighbour, of the pins or of the frame memory to
+             0 or to all ones, and runs that part. All ones and 0, because a part that lets a field
              start with a fixed value cannot see the method set it to that.
 
 Each time a part has to fail, except for the cases listed under HARMLESS and
@@ -40,14 +40,14 @@ HARMLESS = {            # (design, case): (signals of any engine, why no part ha
                           "the pins, the FIFOs and RX_OVF are in reset too; the part `reset` leaves these signals free"),
     ("fifo8", "reset"): (" ".join(f"m{k}" for k in range(16)), "the FIFO is empty: its bytes mean nothing"),
     ("fifo8", "flush"): (" ".join(f"m{k}" for k in range(16)), "the FIFO is empty: its bytes mean nothing"),
-    ("project", "reset"): ("core.tick txf.push txf.wdata txf.pop rxf.push rxf.wdata rxf.pop",
-                           "engine and FIFOs are in reset themselves: the parts `reset` and `fifo` show it for any such signal"),
     ("project", "clr"): ("core.tick txf.push txf.wdata txf.pop rxf.push rxf.wdata rxf.pop peek_engine sram.A_DIN sram.A_BM",
                          "CLR goes first in the engine and in the FIFOs: the parts `clear` and `fifo` show it for any such signal."
                          " No command comes in the clock of a CLR (part `always`), and only a command sets peek_pending, without"
                          " which peek_engine counts for nothing, or writes a macro, without which its data and mask count for nothing"),
+    ("project", "reset"): ("core.tick txf.push txf.wdata txf.pop rxf.push rxf.wdata rxf.pop",
+                           "engine and FIFOs are in reset themselves: the parts `reset` and `fifo` show it for any such signal"),
 }
-HOST = "clk rst_n cs_n sck mosi status rx_head readback".split()
+HOST = "clk rst_n cs_n sck mosi status rx_head readback mem_status mem_host_head mem_wp mem_rp pc".split()
 CORE = "clk rst_n clr tick start_pc last out_right in_right jmppin poly in_pins instr tx_empty tx_rdata rx_full".split()
 QUEUE = "clk rst_n flush push wdata pop".split()
 SRAM = "A_CLK A_MEN A_WEN A_REN A_ADDR A_DIN A_BM A_DLY A_BIST_EN A_BIST_CLK".split()
@@ -59,7 +59,7 @@ def cases(design, e):
     on = z3.And
     if design is prove.FIFO:
         conds = [("reset", i["rst_n"] == 0), ("flush", i["flush"] == 1), ("push", i["push"] == 1), ("no push", prove.TRUE)]
-    elif design is prove.MACRO:
+    elif design in (prove.MACRO, prove.FMACRO):
         conds = [("off", i["men"] == 0), ("write", i["wen"] == 1), ("read", i["ren"] == 1), ("neither", prove.TRUE)]
     elif design is prove.ENGINE:
         conds = [("reset", i["rst_n"] == 0), ("clr", i["clr"] == 1), ("no tick", i["tick"] == 0), ("delay", r["delay"] != 0),
@@ -81,14 +81,16 @@ def signals():
     out += [("fifo8", False, n, 0) for n in ("rdata", "empty", "full")]
     out += [("macro", True, prove.IHP + n, 0) for n in ("dr_r", *(f"memory[{k}]" for k in (0, 85, 170, 255)))]
     out += [("macro", False, "dout", 0)]
+    out += [("frame", True, prove.IHP + n, 0) for n in ("dr_r", "memory[0]", "memory[4095]")] + [("frame", False, "dout", 0)]
     per = [f"{r}[@]" for r in (*prove.CONFIG, "start", "poly", "polyh", "run", "shift", "rx_ovf", "clr")] + ["g[@].divcnt"]
     out += [("project", True, n.replace("@", str(k % 4)), k % 4) for k, n in enumerate(per)]
     out += [("project", True, f"g[0].fallback_mem.ff_mem[{k}]", 0) for k in (0, 10, 21, 31)]       # engine 0's copy
     out += [("project", True, n, k % 4) for k, n in enumerate(
-        ("out_r", "oe_r", "in_s1", "in_s2", "readback", "peek_pending", "peek_engine", "fallback"))]
+        ("out_r", "oe_r", "in_s1", "in_s2", "readback", "peek_pending", "peek_engine", "fallback", *prove.MEMREG))]
     ports = [f"g[@].core.{p}" for p in CORE] + [f"g[@].{q}.{p}" for q in ("txf", "rxf") for p in QUEUE]
     ports += [f"g[@].sram.{p}" for p in SRAM]
     out += [("project", False, n.replace("@", str(k % 4)), k % 4) for k, n in enumerate(ports)]
+    out += [("project", False, f"fmem.{p}", k % 4) for k, p in enumerate(SRAM)]
     return out + [("project", False, n, k % 4) for k, n in enumerate(["uo_out", "uio_out", "uio_oe", *(f"host.{p}" for p in HOST)])]
 
 
@@ -96,32 +98,43 @@ def jobs(design, name, e):
     """Jobs of prove.py that can notice something about this signal, the quick ones first."""
     if design == "fifo8":
         return [("fifo", ("fifo8.v",))]
-    if design == "macro":
-        return [("macro", (0,))]
+    if design in ("macro", "frame"):
+        return [("macro", ("program",) if design == "macro" else ("frame", 0))]
     if design == "engine":
-        return [("reset", (0,)), ("clear", (0,)), ("ticks", (0,))] + [
+        return [("reset", (None,)), ("clear", (0,)), ("ticks", (0,))] + [
             ("instructions", (op, True)) for op in (6, 9, 3, 8, 4, 5, 2, 0, 1, 7, 10, 11, 12, 13, 14, 15)]
     commands = [("commands", (e, c, r)) for c, r in ((1, None), *((2, r) for r in range(8)), (3, None), (4, None), (5, None),
                                                      *((6, r) for r in range(8)))]
-    return [("wiring", (e,)), ("reset", (0,)), ("clear", (0,)), ("clock", (0,)), ("always", (0,)), ("always", (1,)),
-            ("ticks", (e,)), *commands, ("status", (e,)), ("links", (4, 5)), ("clock", (31,)),
-            ("apart", ("peek", e)), ("apart", ("fallback",)), ("apart", ("readback",))]
+    mem = [("commands", (e, 7, r)) for r in range(8)]
+    if name.startswith("mem_") or name.startswith("fmem.") or name.startswith("host.mem_") or name == "host.pc":    # the frame memory
+        return [("wiring", (4,)), ("reset", (None,)), ("frame", (None, None)), ("frame", (e, None)), ("frame", (None, e)),
+                ("frame", (e, e ^ 1)), ("always", (0,)), ("always", (1,)), *mem, ("commands", (e, 3, None)), ("status", (e, "memory")),
+                ("status", (e, "route")), ("status", (e, "status")), ("reset", (e,)), ("clock", (0,))]
+    return [("wiring", (e,)), ("reset", (None,)), ("clear", (0,)), ("clock", (0,)), ("always", (0,)), ("always", (1,)),
+            ("ticks", (e,)), *commands, ("status", (e, "status")), ("links", (4, 5)), ("clock", (31,)), ("frame", (e, e ^ 1)),
+            ("status", (e, "memory")), *mem, ("apart", ("peek", e)), ("apart", ("fallback",)), ("apart", ("readback",))]
 
 
 def guard(terms, name, bit):
     """When a signal carries data for another one, a flip counts only while that one is 1."""
     for data, strobe in (("out_wdata", "out_we"), ("oe_wdata", "oe_we"), ("rx_wdata", "rx_push"), ("f.wdata", "f.push"),
-                         ("sram.A_DIN", "sram.A_WEN"), ("sram.A_BM", "sram.A_WEN")):
+                         ("sram.A_DIN", "sram.A_WEN"), ("sram.A_BM", "sram.A_WEN"), ("fmem.A_DIN", "fmem.A_WEN"),
+                         ("fmem.A_BM", "fmem.A_WEN")):
         if name.endswith(data):
             s = terms[name.replace(data, strobe)]
             return z3.Extract(bit, bit, s) == 1 if s.size() > 1 else s == 1
+    if name == "fmem.A_ADDR":           # the frame memory's macro can do neither: then its address counts for nothing
+        return z3.Or(terms["fmem.A_WEN"] == 1, terms["fmem.A_REN"] == 1)
+    if name == "mem_head":              # the byte of an empty head shows nowhere
+        return terms["mem_head_valid"] == 1
     return prove.TRUE
 
 
 def flip(a):
     """-> (design, signal, case, what happened, noticed or not, seconds)"""
     kind, is_reg, name, e, case = a
-    t, design = time.time(), {"engine": prove.ENGINE, "fifo8": prove.FIFO, "project": prove.CHIP, "macro": prove.MACRO}[kind]
+    t, design = time.time(), {"engine": prove.ENGINE, "fifo8": prove.FIFO, "project": prove.CHIP, "macro": prove.MACRO,
+                              "frame": prove.FMACRO}[kind]
     terms = design.nxt if is_reg else design.out
     old, width = terms[name], terms[name].size()
     low = 8 if re.match(r"oe_w", name) else 0           # pins 0 to 7 have no direction
@@ -161,7 +174,15 @@ METHODS = {             # (class, method): the jobs of prove.py that run it
     ("Engine", "status"): [("status", (1,))],
     ("Chip", "_link_moves"): [("links", (4, 5))],
     ("Chip", "clock"): [("clock", (0,))],
+    ("Memory", "plan"): [("frame", (2, 1))],
+    ("Memory", "clock"): [("frame", (2, None)), ("frame", (None, 2)), ("frame", (2, 2))],
+    ("Memory", "command"): [("commands", (1, 7, r)) for r in range(8)],                 # one of them, drawn at random
+    ("Memory", "reply"): [("status", (2, "memory"))],
+    ("Memory", "mstat"): [("status", (2, "memory"))],
+    ("Memory", "feeds"): [("status", (2, "route"))],
+    ("Memory", "records"): [("status", (2, "route"))],
 }
+MEMORY = {"wp": 0x1FFF, "rp": 0x1FFF, "begin": 0x1FFF, "end": 0x1FFF, "route": 0x177, "head": 0xFF, "reading": 0xFF, "_read_now": 1}
 OWN_WORK = {("Engine.clr", f, 0) for f in (                     # CLR sets these to 0 itself, and an empty FIFO has no bytes
     "x", "y", "isr", "osr", "crc", "delay", "cnt", "stalled", "rx_ovf", "tx", "rx")} | {("Engine.clr", f, 1) for f in ("tx", "rx")}
 BITS = {**prove.CORE, "cnt": 16, "clkdiv": 16, "start": 8, "last": 8, "jmppin": 4, "ptr": 8, "poly": 32, "link": 3, "index": 2}
@@ -174,7 +195,11 @@ def spoils():
     own += [("own", f, v) for f in ("tx", "rx") for v in (0, 1)]
     own += [("own", "mem", 0), ("own", "ff", 0), ("own", "peers", 0), ("own", "pins", 0)]
     pins = [("pins", f, v) for f in ("out", "oe", "inp", "s1", "s2") for v in (0, 0xFF00 if f != "oe" else 0xFF)]
-    out = [(*m, *x) for m in METHODS for x in own + pins]
+    out = [(*m, *x) for m in METHODS if m[0] != "Memory" for x in own + pins]
+    memory = [("memory", f, v) for f, ones in MEMORY.items() for v in (0, ones)] + [("memory", "mem", 0)]
+    out += [(*m, *x) for m in METHODS if m[0] == "Memory" or m[1] in ("clock", "push", "pop", "status") for x in memory]
+    out += [(*m, *x) for m in METHODS if m[0] == "Memory" for x in (
+        ("own", "tx", 0), ("own", "tx", 1), ("own", "rx", 0), ("own", "rx", 1), ("own", "x", 0), ("own", "run", 1), ("pins", "out", 0))]
     host = [m for m in METHODS if m[1] in ("host_prog", "host_cfg", "host_cfg2", "host_peek", "push", "pop")]
     out += [(*host[k % len(host)], "neighbour", f, 3 if f == "index" else 0)            # the neighbour is engine 0
             for k, f in enumerate([*BITS, *FLAGS, "tx", "rx", "mem", "ff"])]
@@ -205,9 +230,15 @@ def spoil(a):
 
     def spoiled(self, *args):
         out = real(self, *args)
-        e = self.engines[0 if zero else 2] if cls == "Chip" else self
+        e = self.engines[0 if zero else 2] if cls in ("Chip", "Memory") else self
         if not isinstance(e.tx, deque):         # a plain one: this engine is being made, not proven
-            if whose == "chip" and field == "trace":
+            if whose == "memory":
+                m = self if cls == "Memory" else e.memory
+                if field == "mem":
+                    m.mem[5] = 0
+                else:
+                    setattr(m, field, bool(value) if field == "_read_now" else value)
+            elif whose == "chip" and field == "trace":
                 self.trace.clear()
             elif whose == "chip":
                 setattr(self, field, value)
@@ -222,7 +253,7 @@ def spoil(a):
     said = ""
     setattr(owner, method, spoiled)
     try:
-        for part, args in [random.Random(str(a)).choice(jobs_)] if method in ("host_cfg", "host_cfg2") else jobs_:
+        for part, args in [random.Random(str(a)).choice(jobs_)] if method in ("host_cfg", "host_cfg2", "command") else jobs_:
             bad = prove.job((part, args))[3]
             if bad:
                 said = f"{part}{args}: {bad[0].split(': for example')[0][:70]}"
@@ -233,7 +264,7 @@ def spoil(a):
 
 
 def look(a):
-    return (spoil if a[0] in ("Engine", "Chip") else flip)(a)
+    return (spoil if a[0] in ("Engine", "Chip", "Memory") else flip)(a)
 
 
 def main():
@@ -242,9 +273,9 @@ def main():
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
     a = ap.parse_args()
     with tempfile.TemporaryDirectory(prefix="model-gaps-") as work:
-        prove.ENGINE, prove.FIFO, prove.CHIP, prove.MACRO = rtl.build(prove.OPT.src, work)
+        prove.ENGINE, prove.FIFO, prove.CHIP, prove.MACRO, prove.FMACRO = rtl.build(prove.OPT.src, work)
     prove.every_register()
-    designs = {"engine": prove.ENGINE, "fifo8": prove.FIFO, "project": prove.CHIP, "macro": prove.MACRO}
+    designs = {"engine": prove.ENGINE, "fifo8": prove.FIFO, "project": prove.CHIP, "macro": prove.MACRO, "frame": prove.FMACRO}
     todo = [(k, r, n, e, c) for k, r, n, e in signals() if not a.words or any(w in n for w in a.words)
             for c in cases(designs[k], e)]
     todo += [x for x in spoils() if not a.words or any(w in x[1:4] or w == x[3] for w in a.words)]
