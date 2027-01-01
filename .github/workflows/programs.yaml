@@ -1,11 +1,45 @@
 name: programs
 # Every program that a pull request adds or changes is made wrong in one place
 # at a time, and its own tests have to notice (verification/wrong-programs).
+#
+# Three jobs. `list` names the programs. `part` runs once for each of them, side
+# by side, each with the three hours that all of them together had before: a
+# pull request with twenty programs did not fit into one job. `programs` is the
+# name that the rule for main asks for, so the last job keeps it. It runs
+# whatever happened before it, because GitHub counts a job that was skipped as
+# passed, and it fails unless the list was made and every part passed. With no
+# program in the list there is no part, and that alone passes.
 on: pull_request
 permissions:
   contents: read
 jobs:
-  programs:
+  list:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      programs: ${{ steps.list.outputs.programs }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: The programs of this pull request
+        id: list
+        run: python verification/wrong-programs/run.py --list
+
+  part:
+    needs: list
+    if: needs.list.outputs.programs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        program: ${{ fromJSON(needs.list.outputs.programs) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -25,5 +59,27 @@ jobs:
       - name: Install Python packages
         run: pip install -r test/requirements.txt
 
-      - name: Wrong versions of the programs in this pull request
-        run: python verification/wrong-programs/run.py
+      - name: Wrong versions of this program
+        env:
+          PROGRAM: ${{ matrix.program }}
+        run: python verification/wrong-programs/run.py "$PROGRAM"
+
+  programs:
+    needs: [list, part]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: The list was made and every part passed
+        env:
+          LIST: ${{ needs.list.result }}
+          PART: ${{ needs.part.result }}
+          PROGRAMS: ${{ needs.list.outputs.programs }}
+        run: |
+          echo "list: $LIST, parts: $PART, programs: $PROGRAMS"
+          [ "$LIST" = success ] || exit 1
+          case "$PROGRAMS" in
+            "[]") [ "$PART" = skipped ] ;;
+            "["*"]") [ "$PART" = success ] ;;
+            *) exit 1 ;;
+          esac

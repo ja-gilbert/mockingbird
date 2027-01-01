@@ -3,6 +3,7 @@
 
     python verification/wrong-programs/run.py rc5_rx      # programs by name
     python verification/wrong-programs/run.py             # the ones this branch changes
+    python verification/wrong-programs/run.py --list      # only names them, for the job that runs each in a part of its own
 
 Makes every version of a program with one wrong instruction or setting, by the
 rules in versions(), and runs the program's tests in tests/ on each, in a scratch
@@ -248,7 +249,8 @@ def judge(name, jobs):
                     caught[what] = test
                 else:
                     errors.append(f"{what}: pytest ended with {code} and named no test: {last}")
-                print(f"  {'PASSES' if code == 0 else f'caught by {test}':60} {what}", flush=True)
+                sys.stdout.write(f"  {'PASSES' if code == 0 else f'caught by {test}':60} {what}\n")  # one write: threads share no line
+                sys.stdout.flush()
 
         threads = [threading.Thread(target=work, args=(copy,)) for copy in copies]
         [t.start() for t in threads]
@@ -266,7 +268,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("programs", nargs="*")
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    parser.add_argument("--list", action="store_true", help="name the programs and the files that get no run, as JSON, and run nothing")
     args = parser.parse_args()
+    if args.list:
+        names, left = touched(changed())
+        print(json.dumps({"programs": names, "left": left}))
+        if "GITHUB_OUTPUT" in os.environ:  # the list that the job makes its parts of
+            with open(os.environ["GITHUB_OUTPUT"], "a") as file:
+                file.write(f"programs={json.dumps(names)}\n")
+        if "GITHUB_STEP_SUMMARY" in os.environ:
+            report = [f"a part each: {' '.join(names)}" if names else "no program to run"]
+            report += [f"changed, and not every program that uses it was run: {path}" for path in left]
+            Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("```\n" + "\n".join(report) + "\n```\n")
+        return
     # a wrong program that never ends fills the memory: each run may have its share, then its test fails
     share = int(0.8 * os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / args.jobs)
     resource.setrlimit(resource.RLIMIT_AS, (share, share))

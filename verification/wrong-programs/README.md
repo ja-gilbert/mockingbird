@@ -59,12 +59,15 @@ good one, only a reader can tell.
 | rc5_rx.s | 98 | 93 | 5 |
 | usb_rx.s | 152 | 141 | 11 |
 
-**On a pull request**, .github/workflows/programs.yaml runs the second line
-above. It takes every program that the pull request adds or changes, or whose
-list it changes. A changed test file or decoder counts for the programs that
-use it, if they have a list and are not more than four. The report names the
-changed files that got no run, or not for all programs that use them. asm.py,
-model.py and tests/bench.py are always among those.
+**On a pull request**, .github/workflows/programs.yaml does what the second
+line above does, with a job of its own for each program, side by side: its
+first job asks run.py --list for the names, and its last job, `programs`,
+fails unless every one of them passed. It takes every program that the pull
+request adds or changes, or whose list it changes. A changed test file or
+decoder counts for the programs that use it, if they have a list and are not
+more than four. The first job's report names the changed files that got no
+run, or not for all programs that use them. asm.py, model.py and
+tests/bench.py are always among those.
 
 Programs without a list have not been through it here yet. They get theirs
 when a pull request next touches them.
