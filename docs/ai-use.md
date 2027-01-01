@@ -2232,6 +2232,35 @@ request.
 Totals: 27 new Python tests. 3,443 Python, 108 unit, 163 chip and 118 long tests
 pass, and so do the benches against outside models.
 
+Also on 01-01: getting ready for a round of twenty programs. On 12-31 I asked
+Claude for a pool of programs to choose from, and for a way to merge five pull
+requests of four programs and one of docs back to back. A cloud session, which
+wrote no program, came back with the pool and a plan: one small pull request
+first, so that the five do not all fail at the same checks or change the same
+pages. On 01-01 I agreed to the round and to that plan.
+
+In one cloud session Claude then wrote all of this pull request. It changed
+the tool for wrong versions, verification/wrong-programs/run.py, and its
+tests, so that the tool reads the forms that came with the larger memory and
+the WAIT with a limit. It split the job programs into parts and wrote
+tests/test_programs_job.py for the last of them. It chose 32 recordings of
+sigrok-dumps by their size, wrote their rows in tests/recordings/README.md,
+and changed tests/test_recording.py for the two of them that sigrok-cli
+writes out wrong as VCD, which it found when that test failed on them. It
+corrected four program headers that said WAIT has no time limit. Three of
+those programs had no list of wrong versions; the lists and their reasons are
+from a run of 12-28 by another Claude session, and this session ran all
+versions again and read the reasons against the programs. It changed nothing
+in src/.
+
+Which faults the new rules make of the new forms is Claude's choice, and so
+is which recordings are here. I chose neither.
+
+Claude drafted this part and the entry in docs/decisions.md.
+
+Totals: 50 new Python tests, 33 for the recordings, 9 for the tool and 8 for
+the job. All 153 suites pass on the branch, with 3,920 tests, none failed.
+
 ## 12-31-2026
 
 The proofs for the WAIT with a limit, the change that the two parts after this
