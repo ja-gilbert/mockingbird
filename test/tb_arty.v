@@ -36,6 +36,7 @@ module tb_arty ();
   reg        CLK100MHZ = 1'b0;
   reg        ck_rst = 1'b1;          // the RESET button: 1 at rest, 0 while pressed
   reg  [3:0] sw = 4'b0000;
+  reg  [3:0] btn = 4'b0000;          // the push buttons, for a wrapper that has the port: 1 while pressed
   wire [3:0] led;
   reg        uart_txd_in = 1'b1;     // serial, from the PC
   wire       uart_rxd_out;           // serial, to the PC
@@ -89,6 +90,9 @@ module tb_arty ();
       .CLK100MHZ   (CLK100MHZ),
       .ck_rst      (ck_rst),
       .sw          (sw),
+`ifdef HAVE_ARTY_BTN
+      .btn         (btn),
+`endif
       .led         (led),
       .uart_txd_in (uart_txd_in),
       .uart_rxd_out(uart_rxd_out),

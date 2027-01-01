@@ -15,6 +15,17 @@ SRAM_MODEL = $(PWD)/sram_model/RM_IHPSG13_1P_256x16_c2_bm_bist.v $(PWD)/sram_mod
 CHIP_SOURCES = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(SRAM_MODEL)
 COMPILE_ARGS += -DFUNCTIONAL -DSIM
 
+# For UNIT=arty and UNIT=artymem below. ARTY_TOP: the wrapper, when it holds a module. ARTY_OWN: the memory macros that
+# a file of fpga/ has a module for. ARTY_IHP: the models of sram_model/ for the others, and the core they all share.
+# ARTY_BTN: the wrapper has the board's four push buttons as the port btn, and btn[0] kills the memory of the
+# board (docs/arty-memory-brief.md).
+ARTY_DIR   ?= $(PWD)/../fpga
+ARTY_TOP    = $(shell grep -s -l -E '^[[:space:]]*module[[:space:]]' $(ARTY_DIR)/arty_top.v)
+ARTY_MACROS = $(filter-out RM_IHPSG13_1P_core_behavioral_bm_bist,$(basename $(notdir $(SRAM_MODEL))))
+ARTY_OWN   := $(strip $(foreach m,$(ARTY_MACROS),$(if $(shell grep -s -l -E '^[[:space:]]*module[[:space:]]+$(m)([^[:alnum:]_]|$$)' $(ARTY_DIR)/*.v),$(m))))
+ARTY_BTN    = $(if $(shell grep -s -l -E '^[[:space:]]*input[[:space:]]+(wire[[:space:]]+)?\[3:0\][[:space:]]*btn([^[:alnum:]_]|$$)' $(ARTY_TOP)),-DHAVE_ARTY_BTN)
+ARTY_IHP    = $(filter-out $(addprefix $(PWD)/sram_model/,$(addsuffix .v,$(ARTY_OWN))),$(SRAM_MODEL))
+
 ifneq ($(GATES),yes)
 
 # RTL simulation:
@@ -104,16 +115,35 @@ else ifeq ($(UNIT),arty)
 # fpga/arty_top.v is missing or holds no module, the bench is built without the wrapper and every test is skipped.
 # Each case has its own build directory: make does not rebuild when the file comes or goes. This bench never joins
 # the list of chip test modules below, so it never runs at gate level.
-ARTY_DIR           ?= $(PWD)/../fpga
+# The board has no memory macro of the process: a file of fpga/ stands in for it (docs/arty-memory-brief.md), a module
+# with the macro's name. Here each macro is that module once it is written, and IHP's model until then: sim_build/
+# arty_memory and arty.
+VERILOG_SOURCES     = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(ARTY_IHP) $(PWD)/tb_arty.v
 SIM_BUILD           = sim_build/arty_absent
-VERILOG_SOURCES     = $(CHIP_SOURCES) $(PWD)/tb_arty.v
-ifneq ($(shell grep -s -l -E '^[[:space:]]*module[[:space:]]' $(ARTY_DIR)/arty_top.v),)
-SIM_BUILD           = sim_build/arty
+ifneq ($(ARTY_TOP),)
+SIM_BUILD           = sim_build/arty$(if $(ARTY_OWN),_memory)
 VERILOG_SOURCES    += $(wildcard $(ARTY_DIR)/*.v)
-COMPILE_ARGS       += -DHAVE_ARTY_TOP
+COMPILE_ARGS       += -DHAVE_ARTY_TOP $(ARTY_BTN)
 endif
 TOPLEVEL            = tb_arty
 COCOTB_TEST_MODULES = test_arty
+else ifeq ($(UNIT),artymem)
+# The memory of the board build: `make UNIT=artymem` runs test_arty_memory on the wrapper and the chip, with a watch on
+# every memory block that holds IHP's model beside it. While fpga/ has no memory file the blocks are IHP's model too,
+# and the tests of the kill are skipped.
+VERILOG_SOURCES     = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(ARTY_IHP) $(PWD)/tb_arty.v $(PWD)/tb_arty_memory.v
+SIM_BUILD           = sim_build/artymem_absent
+ifneq ($(ARTY_TOP),)
+SIM_BUILD           = sim_build/artymem$(if $(ARTY_OWN),_memory)
+VERILOG_SOURCES    += $(wildcard $(ARTY_DIR)/*.v)
+COMPILE_ARGS       += -DHAVE_ARTY_TOP $(ARTY_BTN)
+endif
+ifneq ($(shell grep -s -E '^[[:space:]]*RM_IHPSG13_1P_4096x16_c3_bm_bist[[:space:]]+fmem' $(SRC_DIR)/project.v),)
+COMPILE_ARGS       += -DHAVE_FRAME_MEMORY
+endif
+export ARTY_OWN
+TOPLEVEL            = tb_arty_memory
+COCOTB_TEST_MODULES = test_arty_memory
 else ifeq ($(UNIT),deadmem)
 # The chip with memory macros that do not work: `make UNIT=deadmem` runs test_dead_macro on the RTL with
 # test/dead_macro/dead_macro.v in the place of IHP's model. Engine 0 has to run from its flip-flop copy.
