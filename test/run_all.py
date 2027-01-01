@@ -34,7 +34,7 @@ REPO = TEST.parent
 GROUPS = ("python", "units", "chip", "long", "outside")
 OUTSIDE = ("swd", "jtag", "onewire", "eeprom")
 # Minutes on 4 cores. These suites start first, and no other takes more than 1.5. One that takes five times as long is stopped.
-SLOW = {"long spec": 8, "long spec readback": 4, "long spec wait": 4, "long spec frame": 4, "long random": 9, "units arty": 7, "python test_two_writers": 6, "outside onewire": 5, "outside jtag": 3, "outside swd": 3, "chip test": 2.5, "python test_ps2_tx": 2.5, "long promises": 2}
+SLOW = {"long spec": 8, "long spec readback": 4, "long spec wait": 4, "long spec frame": 4, "long spec line": 5, "long random": 9, "units arty": 7, "python test_two_writers": 6, "outside onewire": 5, "outside jtag": 3, "outside swd": 3, "chip test": 2.5, "python test_ps2_tx": 2.5, "long promises": 2}
 
 
 def suites():
@@ -60,6 +60,7 @@ def suites():
         "long spec readback": "make COCOTB_TEST_MODULES=test_spec_only_readback",
         "long spec wait": "make COCOTB_TEST_MODULES=test_spec_only_wait",
         "long spec frame": "make COCOTB_TEST_MODULES=test_spec_only_frame",
+        "long spec line": "make COCOTB_TEST_MODULES=test_spec_only_line",
         # against Verilog from outside the project: test/opendap/, test/hazard3/, test/sockit_owm/ and Microchip's 24LC256.
         # That one is not in the repository: without it the bench builds and its tests are skipped
         **{f"outside {unit}": f"make UNIT={unit}" for unit in units if unit in OUTSIDE},

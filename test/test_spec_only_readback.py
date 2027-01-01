@@ -19,6 +19,10 @@ Changed by Claude on 2026-12-31 for the section "Frame memory", which makes host
 of the random run sent command 7 with any reg as the command that does nothing, and now sends it with reg 7, the
 frame that returns an engine's program counter and changes nothing. The frame of command 7 in the first test
 (reg 5) writes the frame memory's END now and leaves the read-back register alone as before. Nothing else changed.
+
+Changed by Claude on 2026-12-31 for the section "Line unit", which makes registers 1 and 2 of engine 0's second
+bank LINEDIV and LINECFG: the test of FALLBACK wrote registers 1 to 6 of that bank as the reserved ones and now
+writes 3 to 6. The random run is as it was (see test_spec_only_chip.py). Nothing else changed.
 """
 
 import os
@@ -376,15 +380,15 @@ async def test_fallback_is_taken_only_while_engine_0_is_stopped(b):
     expect(await shown(0), high[0], "after a write of FFFE: bit 0 is 0")
     await b.cfg2(0, FALLBACK, 0xFFFF)
     expect(await shown(0), low[0], "after a write of FFFF")
-    for reg in range(1, 7):                                         # FALLBACK is 1: nothing else clears it
-        await b.cfg2(0, reg, 0)
+    for reg in range(3, 7):                                         # FALLBACK is 1: nothing else clears it
+        await b.cfg2(0, reg, 0)                                     # (1 and 2 are the line unit's since 2026-12-31)
     for eng in (1, 2, 3):
         await b.cfg2(eng, FALLBACK, 0)
     expect(await shown(0), low[0], "after writes of 0 to the reserved registers and to the other engines")
     for eng in (1, 2, 3):
         expect(await shown(eng), high[eng], f"engine {eng} while FALLBACK is 1 for engine 0")
     await b.cfg2(0, FALLBACK, 0)
-    for reg in range(1, 7):                                         # FALLBACK is 0: nothing else sets it
+    for reg in range(3, 7):                                         # FALLBACK is 0: nothing else sets it
         await b.cfg2(0, reg, 1)
     for eng in (1, 2, 3):
         await b.cfg2(eng, FALLBACK, 1)

@@ -142,6 +142,90 @@ five are noticed by the new test alone. None of the 20 tests had noticed that
 the old sentence was false: none recorded a byte at the edge of an RP write.
 The files were frozen again before the new test ran on any chip.
 
+Changed on 2026-12-31 for the section "Line unit", which docs/isa-v1.md gets
+with the full-speed USB change: one line unit beside engine 0 and the
+instructions RECV (11), SEND (12) and CRCB (13). Rows F17, W7 and D5 quote
+their sentences as they read now, and the rows D1 to D7 name the lines of the
+page as it is with the unit in its list (D1 to D5 named those of c12d17c until
+now). Four tests of test_spec_only_chip.py used opcodes 11 to 13 as reserved
+ones or quote a sentence that was rewritten: test_reserved_opcodes_do_nothing
+now runs 14 and 15, test_every_other_instruction_takes_one_tick_and_its_delay
+and test_nothing_else_changes_the_crc_register run 12, 14 and 15 in place of
+11 to 15 (a SEND takes one tick where there is no unit or the unit is off),
+and the test of command 6 quotes the reserved registers as they are now. The
+fallback test of test_spec_only_readback.py wrote registers 1 to 6 of engine
+0's second bank as reserved ones and now writes 3 to 6. The section has the
+rows U6 to U86, the data sheet page the rows D8 to D14, and their tests are in
+test/test_spec_only_line.py. Rows, tests and the unit in the second model were
+written from the section's text, when no RTL for it existed, and were frozen
+then: the sha256 are in tests/test_spec_only_frozen.py. No chip had run them.
+They were tried on the second model, and that model was then broken in 203
+places, one at a time (a middle of a bit that is rounded up, a start that
+leaves the phase, a seventh 1 that ends no packet, a byte that is lost when it
+arrives at the edge of a RECV, a CRCB that begins again with bit 0 when its
+word is changed, and so on); the tests noticed each. The session had not
+opened the design note of the change, its plan, what comes with it or a
+scratch chip, and was told no result of any RTL. Ten places could be read in
+more than one way or said nothing: the phase when a start meets an edge of D+;
+the sender's count of 1 bits at a start; the receiver's count of 0 bits when
+it is before a packet again; what the last look is behind both lines low and
+behind a time without looks; a CRCB whose word is changed under it; which
+values of LINEDIV follow the rules; POLYH in a CRCB; the other bits of
+LINECFG; D+ at the edge before while the unit sends, and the counts a packet
+begins with; the first clock after ON goes from 1 to 0. All were asked about
+before a test took a reading, and the section says each now, so no reading had
+to be taken. Some sentences have no row because the pins cannot show them or
+because they promise nothing: the engine's ports, the assembler, why full
+speed is not for 50 MHz, what is "Not the unit's", and "No chip with that byte
+has left the repository's branches".
+
+Changed on 2027-01-01. The review of the full-speed USB change replaced two
+sentences that rows quote and added three points at the end of the section:
+the time before an answer, what follows a seventh 1, and which lines are
+received. No rule of the unit changed, and the second model did not. Row U29
+quotes what its sentence still says: it no longer promises that a line which
+keeps the standard is received. Row D10 says 48 MHz alone. Rows U87 to U93 and
+three tests of test/test_spec_only_line.py are new. No expectation of the 24
+tests of 12-31 changed; test_a_packet_comes_in_edge_for_edge names U93 where
+it named U29. The files were frozen again, still before any RTL for the
+section existed and with no result of one told. The second model was broken
+again, now in 209 places, and the tests noticed each. One sentence of the
+first new point was asked about before a row quoted it. It gave the time
+before an answer as one figure, which is the least: the host's edge falls
+anywhere between two clock edges, so the time can be a clock more, and 24
+ticks at 48 MHz could answer after 6.75 bit times where the standard's limit
+is 6.5. The point says "at least" now, names the host's end of two bit times
+that the figure holds for, and has new ranges of ticks; the test sums the same
+ranges from the edges at the pins. The new points have sentences without a
+row: what the standard asks, what a program should check, and the figures of
+the third point, which its text says were measured on a model with lines in
+continuous time. A test that clocks the chip cannot build such a line.
+
+Changed again on 2027-01-01, for a receiver that reads both lines. The first
+one read D+ alone; nine passages of the section are new. A line that falls
+sets the bit clock, D+ or D-, and a line that rises sets nothing. A bit
+compares a level that is D+ except at an edge with both lines high, where it
+stays what it was. Rows U16, U24, U25, U26, U30, U31, U32, U47, U88, U89 and
+U93 quote the new sentences, and rows U94 to U98 are new. The second model's
+bit clock and receiver were written again from the text. Nine of the 27 tests
+of test/test_spec_only_line.py changed. Five had expectations that the new
+rules make different: the end of a packet now sets the bit clock behind either
+level, which moves the edges of an end that comes early or late and of an end
+at low speed; a packet with both lines high in place of J is no longer
+received; both lines low for two clocks where D+ rises is read; and the case
+that showed what the unit keeps up while it sends was built again, because
+both lines going low now sets the clock itself. New cases: lines that fall in
+turn at every edge around a start, the level behind ON = 0, K and both lines
+high while the unit sends, lines that cross with both low or both high for one
+to three clocks, and both of these in the random run. "The time before an
+answer" lost "at low speed up to two clocks", and the test now sums d + 55
+clocks less the length of the end there. The files were frozen a third time,
+before any RTL for the section existed and with no result of one told. The
+second model was broken in 230 places, and the tests noticed each; a first run
+missed three breaks of the new rules, and a case was added for each. No
+sentence had to be asked about. The figures of the last point keep no row: its
+text says they were measured on the model.
+
 Two sentences of "Sentences made exact" had no test among the 81: what MISO
 shows on clocks beyond 24 (reading 11 below, "Not tested") and the 9th bit of a
 reply when SCK is high for 1 clock (reading 7; the test leaves that bit out).
@@ -227,7 +311,7 @@ the bit in question (v1:113), and edges are counted from there.
 | F14 | v0:88 | "NOP in v0: no state change, pc + 1, delay applied." | registers and pins unchanged |
 | F15 | v0:90 | "(WAIT [6:4], PUSH and PULL [6:0], SETP [5:4]) are ignored when set" | same behaviour with the bits set; of a WAIT, bits 5:4 only since 2026-12-31 (F18) |
 | F16 | v0:114 | "`NOP` is the assembler alias for `MOV Y, Y`." | 0x6021 changes nothing |
-| F17 | v1:254 | "Opcodes 11 to 15 stay reserved and execute as NOPs." | registers and pins unchanged, the delay follows |
+| F17 | v1:254 | "Opcodes 14 and 15 stay reserved and execute as NOPs." | registers and pins unchanged, the delay follows |
 | J0 | v0:97 | cond 0 "always" | taken |
 | J1 | v0:98 | cond 1 "X == 0" | taken or not, X and Y afterwards |
 | J2 | v0:99 | cond 2 "X != 0", "X <= X - 1 (only when it holds)" | same |
@@ -449,7 +533,7 @@ src/engine.v, which no pin shows.
 | W4 | v1:491 | "A write to POLY clears POLYH." ... "A write to POLYH leaves POLY alone." | what ONES loads after each write |
 | W5 | v1:494 | "ONES fills from bit 0 up to the highest set bit of the 32-bit polynomial. A step shifts all 32 bits, with a 0 into bit 31." | all 33 widths; a published CRC of 32 bits |
 | W6 | v1:496 | "CRCL and CRCH are still CRC[7:0] and CRC[15:8]." | the bytes shown |
-| W7 | v1:490 | "Registers 1 to 6, and register 7 of the other engines, are reserved and a write to them is ignored." | nothing changes |
+| W7 | v1:490 | "Registers 3 to 6, and registers 1, 2 and 7 of the other engines, are reserved and a write to them is ignored." | nothing changes |
 | W8 | v1:497 | "CRC[31:16] and CRC[15:0] change places. Nothing else changes, and a second SWAP puts them back." | the bytes shown |
 | W9 | v1:499 | "Bit 0 is ignored when bit 1 is set. CRCL and CRCH then read what was CRC[23:16] and CRC[31:24]." | all 128 arguments with bit 7 set |
 | W10 | v1:501 | "`MOV OSR, CRCL` brings the next eight bits each time, four times for 32 bits." | 32 bits on a pad |
@@ -545,7 +629,7 @@ that the memory feeds into its TX FIFO.
 | K12 | v1:668 | "Like the program memory, the bytes are not reset" | the bytes after a reset |
 | K13 | v1:670 | "The memory is empty when RP = WP. It is full when WP + 1 = RP, so it holds 8,191 bytes at a time." | an engine pushes 8,192: one stays in its RX FIFO |
 | K14 | v1:671 | "Every pair of pointers is a legal state: the memory holds the bytes from RP up to WP - 1." | RP = 8000 and WP = 100; pointers written inside what was written |
-| K15 | v1:673 | "A byte is written at WP, and WP + 1 follows at the same edge. RECORD never writes to a full memory; a PUT can" | WP after each byte; a recorded byte that stays in its RX FIFO when the memory is full; a PUT that the full memory refuses, and K67, K68 |
+| K15 | v1:675 | "A byte is written at WP, and WP + 1 follows at the same edge. RECORD never writes to a full memory; a PUT can" | WP after each byte; a recorded byte that stays in its RX FIFO when the memory is full; a PUT that the full memory refuses, and K67, K68 |
 | K16 | v1:675 | "A byte is taken from the head, never from the macro itself. At that edge the head becomes empty and RP moves on: to RP + 1, or to BEGIN when REPEAT is 1 and RP was equal to END." | RP after each GET; the loop |
 | K17 | v1:678 | "At a clock edge at which no byte is written, the head is empty, no read is under way and RP is not WP, the macro reads the byte at RP: a read is under way. At the next edge that byte is in the head, and it stays there until it is taken." | the edge at which each byte reaches the bus |
 | K18 | v1:681 | "All four conditions are as they stand before the edge. The macro has one port, which is why a write goes first." | 1 to 16 bytes recorded in a row: the first leaves when the last is in |
@@ -596,27 +680,141 @@ that the memory feeds into its TX FIFO.
 | K63 | v1:806 | "The ID byte stays 0x6D. A host that has to know whether the memory is there writes RP with 0x8000 + n and reads it back" | the ID of every MEM frame; RP written and read |
 | K64 | v1:809 | "Engine 0 in fallback and every program are as before." | the PC of engine 0 in fallback, through words 0 to 200; the other files of these tests |
 | K65 | v1:812 | "The memory gives a byte every third clock and takes one every clock. A program that pulls faster than that stalls or, with NOBLOCK, gets X." | an engine that pulls every second tick, with PULL and with PULL NOBLOCK |
-| K66 | v1:815 | "With REPEAT = 1 and BEGIN equal to WP + 1, the take of the byte at END puts RP at WP + 1: after that edge the memory is full." | FULL in a reply taken at that edge and up to two edges behind it, and not one edge before or three behind |
-| K67 | v1:817 | "A byte that RECORD or a PUT writes at that very edge found the memory not full before the edge: it is written, and WP is then equal to RP." | a PUT with its command edge at that take, and a byte that RECORD can write there: nothing more leaves, WP is RP, the byte is read back from the address WP had; the same with FEED off when a GET takes the byte at END |
-| K68 | v1:819 | "A PUT whose reply said FULL = 0 before that edge, and whose own edge comes later and finds the memory still full, is written all the same (this needs FEED on): WP is then equal to RP unless a byte is taken at the PUT's own edge." | a PUT 1 to 3 edges behind that take; with an engine that pulls a byte on command: WP and RP read equal behind the PUT, and read 10 and 11 with FULL when a byte was taken at the PUT's own edge |
-| K69 | v1:822 | "With WP equal to RP the memory counts as empty while the bytes are still in it." | no byte leaves after the write but one that was in the head; a GET is refused; the loop ends where RP comes to WP |
-| K70 | v1:824 | "After a PUT to a full memory, FULL = 0 in a reply no longer means that the memory has room, and a write can make WP equal to RP again, until the host writes WP or RP." | one more PUT lands on the first byte of the loop, which leaves in its place; a second PUT with a take between its reply and its edge: WP is RP again; with WP and RP written again FULL reads 1 and a PUT is refused |
-| K71 | v1:826 | "A host that writes bytes while a loop plays keeps WP + 1 away from BEGIN." | the same PUT with WP + 1 one short of BEGIN: written, and the loop plays on |
-| K72 | v1:827 | "In no other case is a byte written to a full memory." | a PUT whose reply said FULL is refused at each of those edges; a byte that RECORD could write one to three edges behind that take waits until the memory is not full; RECORD as in K15 |
-| K73 | v1:828 | "The writing of a byte makes WP equal to RP in one case more, and that one needs no REPEAT: RECORD writes a byte at the command edge of an RP write whose value is WP + 1." | a byte that RECORD can write one edge before that command edge and at it: written at the address WP had; one and two edges behind it the memory is full, and the byte waits in its RX FIFO until the host has taken a byte |
-| K74 | v1:830 | "WP moves on to the value the host gave RP (\"A pointer write wins\"), and the memory counts as empty." | WP and RP read the host's value; no byte in the head, a GET is refused, a PUT is accepted; the recorded byte and the PUT's are read back from the address WP had and the next |
+| K66 | v1:817 | "With REPEAT = 1 and BEGIN equal to WP + 1, the take of the byte at END puts RP at WP + 1: after that edge the memory is full." | FULL in a reply taken at that edge and up to two edges behind it, and not one edge before or three behind |
+| K67 | v1:819 | "A byte that RECORD or a PUT writes at that very edge found the memory not full before the edge: it is written, and WP is then equal to RP." | a PUT with its command edge at that take, and a byte that RECORD can write there: nothing more leaves, WP is RP, the byte is read back from the address WP had; the same with FEED off when a GET takes the byte at END |
+| K68 | v1:821 | "A PUT whose reply said FULL = 0 before that edge, and whose own edge comes later and finds the memory still full, is written all the same (this needs FEED on): WP is then equal to RP unless a byte is taken at the PUT's own edge." | a PUT 1 to 3 edges behind that take; with an engine that pulls a byte on command: WP and RP read equal behind the PUT, and read 10 and 11 with FULL when a byte was taken at the PUT's own edge |
+| K69 | v1:824 | "With WP equal to RP the memory counts as empty while the bytes are still in it." | no byte leaves after the write but one that was in the head; a GET is refused; the loop ends where RP comes to WP |
+| K70 | v1:826 | "After a PUT to a full memory, FULL = 0 in a reply no longer means that the memory has room, and a write can make WP equal to RP again, until the host writes WP or RP." | one more PUT lands on the first byte of the loop, which leaves in its place; a second PUT with a take between its reply and its edge: WP is RP again; with WP and RP written again FULL reads 1 and a PUT is refused |
+| K71 | v1:828 | "A host that writes bytes while a loop plays keeps WP + 1 away from BEGIN." | the same PUT with WP + 1 one short of BEGIN: written, and the loop plays on |
+| K72 | v1:829 | "In no other case is a byte written to a full memory." | a PUT whose reply said FULL is refused at each of those edges; a byte that RECORD could write one to three edges behind that take waits until the memory is not full; RECORD as in K15 |
+| K73 | v1:830 | "The writing of a byte makes WP equal to RP in one case more, and that one needs no REPEAT: RECORD writes a byte at the command edge of an RP write whose value is WP + 1." | a byte that RECORD can write one edge before that command edge and at it: written at the address WP had; one and two edges behind it the memory is full, and the byte waits in its RX FIFO until the host has taken a byte |
+| K74 | v1:832 | "WP moves on to the value the host gave RP (\"A pointer write wins\"), and the memory counts as empty." | WP and RP read the host's value; no byte in the head, a GET is refused, a PUT is accepted; the recorded byte and the PUT's are read back from the address WP had and the next |
+
+## Line unit
+
+Written on 2026-12-31, when no RTL for this section existed; rows U87 to
+U93 on 2027-01-01, when there was still none, and U94 to U98 later that
+day with the receiver that reads both lines.
+test/test_spec_only_line.py holds its rows. They go on with the numbers of
+"Rules for the host's pins", the document's other rules for pads that the
+engines do not have to themselves, because every letter is in use. "The two
+pads" are uio_out[1:0] and uio_oe[1:0]. "The bus" is uio_out, where engine 0
+shows each byte that a RECV gave it and a mark for each end of a packet.
+
+| Id | Line | Sentence | Seen as |
+|---|---|---|---|
+| U6 | v1:835 | "The chip has one line unit, beside engine 0" ... "It turns the two lines into bytes for a program and a program's bytes into the two lines, with the bit stuffing and the end of a packet done on the way." | every test of this section |
+| U7 | v1:841 | "What the bytes mean is the program's and the host's: the unit knows no PID, no address and no CRC." | a token, a data packet and a handshake go out and come in as any bytes; the CRC16 is made by the program |
+| U8 | v1:846 | "a bit of the line lasts MOD / INC clocks" | bits of 4, 5 and 34, 33, 33 clocks, out and in |
+| U9 | v1:847 | "ON = 1: the unit works. LOW = 1: low speed, the idle level is D- high" | the two pads with LINECFG 0, 1, 2 and 3 |
+| U10 | v1:853 | "D+ is uio[0], pin 8 of the pin space, and D- is uio[1], pin 9. The unit reads the two as synchronized inputs, the same `in[8]` and `in[9]` that a WAIT of that clock reads." | a level set three clocks before an edge is the one the unit has at that edge |
+| U11 | v1:856 | "While the unit sends it has both pads: uio_oe[0] and uio_oe[1] are 1 and uio_out[0] and uio_out[1] are its levels for D+ and D-." | the two pads at every edge of a packet |
+| U12 | v1:857 | "The output and direction registers of pins 8 and 9 are not changed by that. An OUT or a SETP still writes them, and they show again at the edge at which the unit stops sending." | another engine writes the four registers before and in the middle of a packet |
+| U13 | v1:861 | "With LOW = 0, J is D+ high and D- low. With LOW = 1, J is D+ low and D- high. K is the other one of the two. J is the idle level." | packets out and in with LOW 0 and 1 |
+| U14 | v1:862 | "The pull-up that tells a host the speed is not the unit's: a program drives a third pad for it." | no pad but the two changes while the unit sends or receives |
+| U15 | v1:865 | "ON = 0 holds the unit in its reset state: the phase is 0, no byte waits, no packet has ended, no byte is held, it does not send, the receiver is before a packet with all its counts at 0" | a byte, an end, a held byte, a packet under way and two 0 bits are gone after ON = 0 |
+| U16 | v1:867 | "what it remembers of the line is low: D+ and D- at the edge before, the level and the level at the last look all count as 0" | the first look after ON = 1 at a line that is J is a 0 bit, also when the unit had been on before; with both lines high at that look it is a 1 (the two lines at the edge before cannot be seen: the phase is 0 at the first edge either way) |
+| U17 | v1:869 | "Every edge at which ON is 0 leaves the unit in that state, as a chip reset does." | a SEND with ON = 0 completes and nothing goes out, also not when ON is 1 again |
+| U18 | v1:870 | "LINEDIV and LINECFG themselves are 0 after a chip reset and are changed by nothing but a write." | no pads after a reset; with ON written, bits of one clock |
+| U19 | v1:872 | "ON is read before the edge, like everything else. A write that makes ON 0 at command edge c changes nothing at c. The unit goes to its reset state at edge c + 1." | the pads of a packet that is cut off at each of eight edges |
+| U20 | v1:874 | "In the clock between the two it is as edge c left it: it still has the pads if it sends, and a RECV at edge c + 1 still takes a byte that waits or a packet's end, and a SEND at c + 1 completes or stalls by HELD as it stands; what it writes is lost." | a RECV and a SEND at c, c + 1 and c + 2 |
+| U21 | v1:878 | "Everything below happens at clock edges, and every condition is taken as it stands before the edge: the two inputs, LINEDIV and LINECFG, the unit's own state, and what engine 0's instruction of that edge does." | a SEND one edge before, at and after the edge at which a packet ends; a RECV around the arrival of a byte; LINEDIV written at each phase |
+| U22 | v1:885 | "Every edge with ON = 1 the phase goes up by INC. If the sum is MOD or more, MOD is taken off and the edge is the end of a bit." | the edge of every bit that goes out, at seven settings |
+| U23 | v1:886 | "The sum has nine bits and the phase keeps the low eight of the result." | INC 100 with MOD 250: bits of 3 and 2 clocks; INC above MOD; with MOD 0 a packet with bits of 256 / 5 clocks comes in |
+| U24 | v1:888 | "A line that falls sets it. If the unit is not sending and D+ or D- is low where it was high at the edge before, the phase counts from 0 at this edge: the sum is INC. This is all the clock recovery there is." | bits of 7 to 10 clocks at a setting of 8; both lines low early or late behind J and behind K: the end is seen four clocks behind the line that fell |
+| U25 | v1:893 | "D+ and D- at the edge before are kept up at every edge with ON = 1, also while the unit sends, when they set nothing." | lines that fall in turn at every edge before, at and after a start; both lines go low while the unit sends at low speed, from J and from both lines high: nothing falls for the unit behind its packet, and its first look is where the phase puts it |
+| U26 | v1:895 | "The middle of a bit is the edge at which the phase, before INC is added and after a line that falls has made it 0, is at least MOD / 2 and less than MOD / 2 + INC. MOD / 2 is rounded down." | the edge at which each byte and each end arrives |
+| U27 | v1:898 | "48 MHz and full speed: INC 1, MOD 4. 60 MHz and full speed: INC 1, MOD 5. 50 MHz and low speed: INC 3, MOD 100, which makes bits of 34, 33 and 33 clocks in turn." | packets out and in at the three settings |
+| U28 | v1:902 | "Every value of LINEDIV follows these rules and those of the two sections below, also INC 0, MOD 0 and a MOD below 4 times INC." | MOD 0, INC above MOD, INC 0, bits of 7 / 3 clocks; any value in the random run |
+| U29 | v1:903 | "Only with a bit of 4 clocks or more does what is sent keep the standard." | what goes out at the section's three settings has bits of MOD / INC clocks: 4, 5, and 34, 33 and 33 in turn |
+| U30 | v1:915 | "The receiver looks at the line at the middle of a bit, if no byte is held and the unit is not sending. It reads the level, D+ and D- of that edge." | the edge at which each byte arrives, also with lines that do not cross in the same clock |
+| U31 | v1:923 | "The bit is 1 if the level is what it was at the last look, and 0 if it has changed (NRZI). Both lines low is not a bit: it is the end of a packet." | the bytes that come in |
+| U32 | v1:925 | "Every look is a last look for the next one, also one that sees both lines low, after which the level is remembered as low." | K behind both lines low is a 1, J a 0 |
+| U33 | v1:927 | "Through a time without looks the level of the last look before it is kept." | a line that goes to K while the unit sends: the first look behind it is a 0 |
+| U34 | v1:929 | "Before a packet the receiver counts 0 bits in a row. A 1 after three or more of them is the last bit of SYNC: a packet begins, and the next bit is bit 0 of its first byte." | a SYNC of 2 to 12 zeros |
+| U35 | v1:931 | "A 1 after fewer, or both lines low, sets the count back to 0." | two zeros, a 1 and two zeros; zeros with both lines low between them |
+| U36 | v1:933 | "In a packet it counts 1 bits in a row. A packet begins with that count at 1, for the last bit of SYNC, and with no bit of a byte taken." | a first byte of five 1 bits and of six |
+| U37 | v1:935 | "After six, the next bit is the stuffed 0: it is dropped and the count starts again at 0." | bytes with six and more 1 bits, also across two bytes |
+| U38 | v1:936 | "If that bit is a 1, the packet has ended for the unit: ENDED becomes 1 and the receiver is before a packet again, with its count of 0 bits at 0." | a seventh 1: the end is shown, and what follows is no byte |
+| U39 | v1:939 | "Every other bit is a data bit, the first of a byte its bit 0. At the edge that takes in the eighth, BYTE becomes that byte and WAITS becomes 1." | each byte on the bus three edges after the look at its last bit |
+| U40 | v1:941 | "A byte that still waits is lost to the new one: no flag says so" | a RECV one edge after the second byte: the second, then the end |
+| U41 | v1:943 | "Both lines low at a look inside a packet: ENDED becomes 1 and the receiver is before a packet again, with its count of 0 bits at 0." | the end shown; K, J, K behind it begin nothing |
+| U42 | v1:945 | "Bits of a byte that was not complete are dropped. Both lines low outside a packet sets no flag." | a packet cut off behind three bits; both lines low on an idle line |
+| U43 | v1:947 | "While a byte is held or the unit sends the receiver does not look: at every such edge it is put back to before a packet with its count of 0 bits at 0. BYTE, WAITS and ENDED stay as they are." | a SEND in the middle of a packet that comes in, and one edge before a look; a byte and an end that wait through it |
+| U44 | v1:950 | "A flag that is set and taken at one edge stays set. If RECV takes the byte at the edge at which the next one arrives, the instruction got the old byte and the new one waits. The same holds for ENDED." | a RECV one edge before, at and after the arrival of a second byte and of a second end; an end taken at the edge a byte arrives |
+| U45 | v1:956 | "SEND fills HOLD, and HELD is 1 from that edge." | the start one edge behind a SEND; a second SEND at the next edge stalls |
+| U46 | v1:957 | "At an edge at which HELD is 1 and the unit is not sending, it begins: it has the pads from this edge on and drives J" | the two pads from the start on |
+| U47 | v1:958 | "the phase becomes 0, also if a line falls there" | a start at each of nine edges, with the lines quiet and with one of them falling at every edge |
+| U48 | v1:959 | "the byte in HOLD becomes the byte being sent, HELD becomes 0, and the count of 1 bits sent in a row is 0, whatever the packet before ended with" | a packet that begins with 0x7F behind one that ended with five 1 bits |
+| U49 | v1:961 | "So the edge after a SEND to the idle unit is the start, and the J lasts one bit of the bit clock." | the first change of the pads one bit after the start |
+| U50 | v1:966 | "Six 1 bits have gone out in a row: both lines change, and the count starts again. This is the stuffed 0, and it comes after the last bit of a packet too." | 0xFF bytes, six 1 bits across two bytes, a last byte that ends with six |
+| U51 | v1:969 | "All eight bits of the byte have gone out and HELD is 0: the packet ends. Both lines go low." | a packet of one byte; a second byte held one edge too late |
+| U52 | v1:971 | "Otherwise the next bit goes out. If all eight bits of the byte have gone out, the byte in HOLD becomes the byte being sent first, and HELD becomes 0." | the edge at which a waiting SEND completes: one behind the 9th end of a bit |
+| U53 | v1:973 | "Bit 0 goes first. For a 0 both lines change and the count of 1 bits starts again, for a 1 they stay and it goes up." | every edge of the two pads for the bytes of a packet |
+| U54 | v1:975 | "Both lines stay low for two bits. At the second end of a bit after they went low, J is driven, and at the next end of a bit the unit stops sending and gives the pads back." | the last three bits of every packet |
+| U55 | v1:978 | "0x80 is the first byte of every packet, and the unit sends it as any other byte" | a packet whose first byte is 0x80 and one whose first byte is not |
+| U56 | v1:980 | "A SEND completes at once while HOLD is free and stalls while it is not, so a program that sends byte after byte is paced by the line." | four SENDs in a row: the edge behind each on a pad of its own, STALLED meanwhile |
+| U57 | v1:982 | "A byte that comes after rule 2 has been applied is the first byte of a packet of its own, after the end of this one." | a second SEND three edges before to three edges after the 9th end of a bit |
+| U58 | v1:985 | "LOW is read when J is driven, at the start and at the end of a packet. INC and MOD are read at every edge." | LOW and MOD written in the middle of a packet |
+| U59 | v1:992 | "WAITS = 1: `ISR <= BYTE`, WAITS becomes 0, and PC goes on. Else ENDED = 1: ENDED becomes 0 and `PC <= target`. Else it stalls." | ISR shown behind each RECV; a mark shown from the target; a third RECV stays |
+| U60 | v1:993 | "HELD = 0: `HOLD <= OSR` and HELD becomes 1. Else it stalls. OSR is not changed." | OSR shown behind a SEND; the byte that goes out |
+| U61 | v1:994 | "over eight ticks the CRC register takes in the eight bits of OSR (source 0) or ISR (source 1), one a tick, as CRC takes in a bit" | the register behind a CRCB of each source, on each engine |
+| U62 | v1:996 | "RECV with a byte completes like any instruction: PC goes on by the rule of \"The last word\"." | a RECV as the last word, at word 34: word 0 follows |
+| U63 | v1:997 | "RECV at the end of a packet is a jump to any word, as JMPF is, and goes first at the last word." | the same RECV at the end of a packet: word 200 follows |
+| U64 | v1:998 | "A byte goes before an end: with WAITS and ENDED both 1, RECV takes the byte and the next RECV takes the end." | RECVs long after a packet of two bytes |
+| U65 | v1:1001 | "Both stall like a WAIT: STALLED is 1 and nothing changes." | the status, every pad and the registers through a long stall of each |
+| U66 | v1:1001 | "Their delay field is paid after they complete." | delays of 0 to 15 behind a RECV, a SEND and a SEND that waited |
+| U67 | v1:1003 | "Engines 1 to 3 have no unit. For them WAITS, ENDED and HELD are always 0: RECV stalls for good, and SEND completes and its byte goes nowhere." | each engine sends with the unit on; a byte and an end wait and engines 1 to 3 do not see them |
+| U68 | v1:1005 | "The same holds for engine 0 while the unit is in its reset state." | engine 0 with ON = 0 |
+| U69 | v1:1007 | "On each of eight ticks in a row the register takes in one bit of the byte by the rule of \"CRC register\", \"Taking in a bit\"." | the register against the test's own sum, with a polynomial of 16 and of 32 bits |
+| U70 | v1:1008 | "On the first seven the instruction stays where it is: PC and the delay counter do not change, and STALLED is 0. On the eighth it completes, and its delay field is paid after that." | PC and STALLED behind each tick, at a tick every 300 clocks; the pad behind the delay |
+| U71 | v1:1012 | "OSR: bit 0 first with OUT_RIGHT = 1, bit 7 first with 0, the order in which OUT would send them. ISR: bit 0 first with IN_RIGHT = 1, bit 7 first with 0, the order in which IN took them." | both sources with each of the four values of SHIFT |
+| U72 | v1:1015 | "The unit's bytes have their first bit in bit 0, so a program for it sets both. OSR and ISR are not changed." | a data packet received and one sent, with USB's CRC16; OSR and ISR shown behind a CRCB |
+| U73 | v1:1016 | "POLY, POLYH and the two SHIFT bits are read at each of the eight ticks." | each written between two ticks |
+| U74 | v1:1018 | "The number of the bit to take next is the engine's, not the word's. A tick of a CRCB that has bits left adds one to it. Every instruction that completes sets it to 0, a CRCB at its eighth tick too, and so do CLR and reset." | two CRCBs in a row; a CLR behind 3 and 6 ticks |
+| U75 | v1:1021 | "An instruction that stalls leaves it. So RUN = 0 holds a CRCB where it is, and it goes on with the next bit when RUN is 1 again." | stopped behind 1, 4 and 7 ticks; a WAIT that stalls put in its place and taken out again |
+| U76 | v1:1023 | "If the word at PC is changed under it (the engine stopped and the word loaded, or FALLBACK written), a CRCB found there goes on with the next bit number, of the source it names, and any other instruction, once it completes, lets the next CRCB begin with its first bit." | a CRCB of the other source and a NOP loaded there; FALLBACK written |
+| U77 | v1:1028 | "The other bits of arg of SEND and CRCB are ignored" | any value in those bits |
+| U78 | v1:1032 | "Five things stall: the three of version 0, RECV with no byte and no end, and SEND with HOLD taken. A CRCB that has bits left is no stall, and it is the one instruction that takes more than one tick and its delay." | STALLED in the status for each; T7 |
+| U79 | v1:1048 | "LINEDIV and LINECFG are registers 1 and 2 of engine 0's second bank (CFG2, host command 6): `eng` 0, `reg` 1 with 16 bits of data, and `reg` 2 with ON in data bit 0 and LOW in bit 1; its other 14 data bits are ignored." | a byte sent after each write; LINECFG FFFF, FFFC and FFFD |
+| U80 | v1:1051 | "They are written at any time, running or stopped, and the unit at that command edge still uses the old value." | MOD from 8 to 5 at each of the eight phases of a bit |
+| U81 | v1:1052 | "CLR of engine 0 changes neither them nor the unit." | a CLR in the middle of a packet; a CLR while a byte is held |
+| U82 | v1:1053 | "Registers 1 and 2 of the other engines stay reserved, and so do 3 to 6 of all." | writes to them change nothing of the next packet; W7 |
+| U83 | v1:1055 | "Reset puts the two registers to 0 and the unit into its reset state." | a reset in the middle of a packet: the pads are given back at its first edge |
+| U84 | v1:1057 | "A stopped engine 0 does not stop the unit: with ON = 1 it receives into BYTE and sends what is held." | the engine stopped with a byte held, and at the edge of its SEND and of its RECV; a packet that comes in meanwhile |
+| U85 | v1:1059 | "Engine 0 in fallback uses the unit as before." | the same tests with FALLBACK = 1 |
+| U86 | v1:1060 | "The ID byte stays 0x6D." | the first byte of every reply |
+| U87 | v1:1070 | "The unit keeps no such time: it sends when a SEND tells it to, also while the host's end is still on the lines." | the two pads for a SEND 1 to 228 ticks behind the RECV that took the end, also while both lines are still low |
+| U88 | v1:1072 | "With a tick at every clock and a host's end of two bit times, a SEND d ticks after the RECV that took the end has that first edge at least 0.5 + d / 4 bit times after the host's end at 48 MHz, 0.2 + d / 5 at 60 MHz and about d / 33.3 - 0.36 at low speed and 50 MHz, and up to a clock later: the host's edge falls anywhere between two clocks." | the first K of the answer comes d + 3 edges (d + 2 at 60 MHz; at low speed d + 56 less the 66 or 67 clocks of the test's end) behind the edge after which the lines leave both low |
+| U89 | v1:1077 | "The look that sets ENDED is counted from the start of the host's end, where a line falls, so after a longer end the answer is earlier by as much." | the end is seen half a bit behind its first edge, behind J and behind K; both lines low for three and four bits: the answer's edges are 4 and 8 clocks earlier against the end |
+| U90 | v1:1079 | "With an end of 160 to 175 ns, 1.25 to 1.50 us at low speed, which is what a host may send, a SEND 7 to 22 ticks after that RECV keeps the 2 to 6.5 bit times at 48 MHz, 10 to 30 at 60 MHz, 88 to 222 at low speed." | the pads for a SEND at the first and last of those ticks and one outside; the ranges summed in the test from the times the pins gave (an end of such a length is not a whole number of clocks, so no test drives one) |
+| U91 | v1:1083 | "After a seventh 1 the receiver looks for a SYNC at once, and three 0 bits and a 1 in the rest of the same packet pass for one." | a packet without its stuffed bits: what follows three 0 bits and a 1 behind the seventh 1 arrives as bytes |
+| U92 | v1:1084 | "RECV does not tell that end from the end of a whole packet." | the same mark on the bus for the seventh 1 and for both lines low |
+| U93 | v1:1094 | "A line that falls sets the bit clock, so the look comes half a bit after the lines began to cross, when a crossing is long over and an end is not." | both lines low for one or two clocks where the lines cross: the look two clocks behind the line that fell finds a level; for three clocks at one crossing: the packet ends at that look |
+| U94 | v1:891 | "Where J and K follow each other one of the two lines falls, and one falls where both go low for the end of a packet." | every look of a packet is half a bit behind the edge at which J and K last changed places, and the look at its end half a bit behind the end's first edge |
+| U95 | v1:892 | "A line that rises sets nothing." | both lines low for one to three clocks where they cross: the look is four clocks behind the line that fell, not behind the one that rose |
+| U96 | v1:918 | "The level is D+, except at an edge with both lines high: there it is what it was at the edge before." | both lines high where a packet has J, and where it has K: no bit changes and nothing is received; both lines high when the unit comes on: the first look is a 1 |
+| U97 | v1:919 | "So where the lines cross with both high for a moment, the level changes when the second one falls." | both lines high for one to three clocks where they cross, where D+ rises and where it falls: the packet's bytes, each four clocks behind the second line |
+| U98 | v1:920 | "It is kept up at every edge with ON = 1, like the two lines at the edge before." | K and then both lines high while the unit sends, the K for ten clocks and for the one clock of the start, at which a byte is held: the first look behind the packet is a 0 bit |
 
 ## The data sheet page
 
 | Id | Line | Sentence | Seen as |
 |---|---|---|---|
-| D1 | info:77 | "The reply is `6D 10 00`: the ID, a status of \"TX FIFO empty\", and no received data." | reply |
-| D2 | info:75 | "These frames load `programs/uart_tx.s`, queue the byte `0x55` and start the engine. The byte leaves on `uo[0]` as 8N1 at 115200 baud." | the frames of the table, typed in as they stand |
-| D3 | info:94 | "A later `000000` frame replies `6D 1C 00`: running, waiting for the next byte, TX FIFO empty. Push more bytes at any time." | reply, and more bytes |
-| D4 | info:90 | "A push is accepted when the status byte in its own reply has bit 1 (TX full) clear." | C13 |
-| D5 | info:53 | "Everything else takes exactly one tick, so a program's timing can be counted by hand." | T7 |
+| D1 | info:94 | "The reply is `6D 10 00`: the ID, a status of \"TX FIFO empty\", and no received data." | reply |
+| D2 | info:97 | "These frames load `programs/uart_tx.s`, queue the byte `0x55` and start the engine. The byte leaves on `uo[0]` as 8N1 at 115200 baud." | the frames of the table, typed in as they stand |
+| D3 | info:110 | "A later `000000` frame replies `6D 1C 00`: running, waiting for the next byte, TX FIFO empty. Push more bytes at any time." | reply, and more bytes |
+| D4 | info:112 | "A push is accepted when the status byte in its own reply has bit 1 (TX full) clear." | C13 |
+| D5 | info:72 | "Everything else takes exactly one tick, but CRCB, which takes eight, so a program's timing can be counted by hand." | T7, U78 |
 | D6 | info:32 | "A queue of 8,192 bytes in one memory macro, beside the engines." | K8, K13 |
-| D7 | info:81 | "Command 5 returns a program word after the ID, and command 7, which works the frame memory, the memory's state or an engine's program counter." | K26, K56 |
+| D7 | info:91 | "Command 5 returns a program word after the ID, and command 7, which works the frame memory, the memory's state or an engine's program counter." | K26, K56 |
+| D8 | info:36 | "One, beside engine 0, on `uio[0]` and `uio[1]`: the bit clock, receiver and sender of a USB line." | U6, U10 |
+| D9 | info:37 | "It finds the start of a packet, takes the stuffed bits out and gives the program one byte at a time, and it sends a program's bytes with stuffing and the end of the packet." | U34, U37, U39, U50, U54 |
+| D10 | info:39 | "Full speed needs a 48 MHz clock; low speed works at the chip's 50 MHz." | U27 |
+| D11 | info:66 | "Take a whole byte into the CRC register, over eight ticks" | U61 |
+| D12 | info:67 | "The next byte from the line unit into ISR, or a jump to the label when the packet has ended" | U59 |
+| D13 | info:68 | "OSR to the line unit, which sends it" | U60 |
+| D14 | info:69 | "Only five things stall the engine: a WAIT whose pin is not there yet, a PULL with nothing to send, a PUSH with the RX FIFO full, a RECV with nothing from the line and a SEND while the line unit still holds a byte." | U78 |
 
 
 # Sentences that can be read in more than one way

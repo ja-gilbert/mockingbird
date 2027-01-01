@@ -23,6 +23,16 @@ test_spec_only_wait.py is its test.
 The frame memory (host command 7, MEM) came on 2026-12-31, from the section "Frame memory" of docs/isa-v1.md,
 written when no RTL for it existed and without opening the design note or the pack of that change. No chip had run
 it when this was written; test_spec_only_frame.py is its test.
+
+The line unit beside engine 0 and the instructions RECV, SEND and CRCB came on 2026-12-31, from the section "Line
+unit" that docs/isa-v1.md gets with the full-speed USB change, written when no RTL for it was in the repository and
+without opening the design note, the plan or the pack of that change. No chip had run it when this was written;
+test_spec_only_line.py is its test.
+
+The unit's bit clock and receiver were written again on 2027-01-01, for the receiver that reads both lines: a line
+that falls sets the phase, and a bit compares the level, which is D+ except while both lines are high. From the
+nine passages of the section that changed, again with no RTL of the unit in the repository and no model or test of
+this receiver seen but this one.
 """
 
 ENGINES, DEPTH, FIFO = 4, 256, 16
@@ -38,6 +48,8 @@ RECORD_EN, FEED_EN, REPEAT = 0x004, 0x040, 0x100
 PEEK = 5                                   # reads a word of a stopped engine's macro into the read-back register
 CLKDIV, CTRL, START, SHIFT, JMPPIN, PTR, LINK, POLY = range(8)
 POLYH = 0                                  # register 0 of the second bank
+LINEDIV, LINECFG = 1, 2                    # registers 1 and 2 of engine 0's second bank: "15:8 INC, 7:0 MOD"
+ON, LOW = 1, 2                             # LINECFG: "0 ON, 1 LOW"
 FALLBACK = 7                               # register 7 of engine 0's second bank, bit 0
 COPY = 32                                  # engine 0's second copy: "its words 0 to 31, the first page"
 LIMIT = 0x40                               # "Bit 6 of a WAIT word is LIMIT."
@@ -72,6 +84,7 @@ class Engine:
     def clear(self):
         self.pc = self.start
         self.x = self.y = self.isr = self.osr = self.crc = self.delay = self.count = 0
+        self.bit = 0                       # "The number of the bit to take next is the engine's": CLR and reset, 0
         self.stalled = self.overflow = False
         self.tx, self.rx = [], []
 
@@ -88,9 +101,11 @@ class Engine:
         mix = (self.crc ^ d) & 1
         self.crc = (self.crc >> 1) ^ (self.poly if mix else 0)   # 32 bits: "a 0 comes in at the top bit, bit 31"
 
-    def execute(self, pins):
+    def execute(self, pins, line=None):
         """One execution attempt at a tick with the delay counter at 0. Returns the pin writes: (space, index,
-        level)."""
+        level). line is the line unit as it stands before this edge, for engine 0 alone: "Engines 1 to 3 have no
+        unit. For them WAITS, ENDED and HELD are always 0". What the instruction does to the unit is left in
+        self.take, self.end and self.send for the unit's own edge."""
         # "With FALLBACK = 1 the word engine 0 executes at PC is the word of the copy at PC bits 4:0."
         word = self.copy[self.pc % COPY] if self.fallback else self.mem[self.pc]
         if word is None:
@@ -178,10 +193,160 @@ class Engine:
                               self.isr >> 7 if in_right else self.isr & 1,
                               pins >> self.jmppin & 1,
                               self.crc & 1][arg & 3])
+        elif op == 11:
+            # RECV: "WAITS = 1: ISR <= BYTE, WAITS becomes 0, and PC goes on. Else ENDED = 1: ENDED becomes 0 and
+            # PC <= target. Else it stalls." "A byte goes before an end"
+            if line is not None and line.waits:
+                self.isr, self.take = line.byte, True
+            elif line is not None and line.ended:
+                self.end, target = True, arg                        # "a jump to any word", first at the last word
+            else:
+                stall = True
+        elif op == 12:
+            # SEND: "HELD = 0: HOLD <= OSR and HELD becomes 1. Else it stalls. OSR is not changed." Without a unit
+            # "SEND completes and its byte goes nowhere"
+            if line is not None and line.held:
+                stall = True
+            else:
+                self.send = True
+        elif op == 13:
+            # CRCB: "over eight ticks the CRC register takes in the eight bits of OSR (source 0) or ISR (source 1)".
+            # "OSR: bit 0 first with OUT_RIGHT = 1, bit 7 first with 0 ... ISR: bit 0 first with IN_RIGHT = 1, bit 7
+            # first with 0"; "POLY, POLYH and the two SHIFT bits are read at each of the eight ticks"
+            value, right = (self.isr, in_right) if arg & 1 else (self.osr, out_right)
+            self.crc_bit(value >> (self.bit if right else 7 - self.bit) & 1)
+            if self.bit < 7:
+                # "On the first seven the instruction stays where it is: PC and the delay counter do not change,
+                # and STALLED is 0."  "A tick of a CRCB that has bits left adds one to it."
+                self.bit += 1
+                self.stalled = False
+                return writes
         self.stalled = stall
         if not stall:
             self.pc, self.delay = target, delay
-        return writes
+            self.bit = 0                   # "Every instruction that completes sets it to 0 ... An instruction that
+        return writes                      # stalls leaves it."
+
+
+class Line:
+    """The line unit beside engine 0: "the bit clock, the receiver and the sender of a USB line"."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        # "the phase is 0, no byte waits, no packet has ended, no byte is held, it does not send, the receiver is
+        # before a packet with all its counts at 0, and what it remembers of the line is low: D+ and D- at the edge
+        # before, the level and the level at the last look all count as 0"
+        self.phase = 0
+        self.byte, self.waits, self.ended = 0, False, False
+        self.hold, self.held = 0, False
+        self.sending = False
+        self.before = (0, 0)               # D+ and D- at the edge before
+        self.level = self.seen = 0         # the level, and the level at the last look
+        self.packet, self.zeros, self.ones, self.got = False, 0, 0, []     # the receiver
+        self.dp = self.dm = 0              # the sender: its two levels,
+        self.shift, self.gone, self.row = 0, 0, 0   # the byte being sent, how many of its bits are out, 1 bits in a row
+        self.ending = 0                    # ends of a bit since both lines went low for the end of a packet, plus 1
+
+    def drive_j(self, low):
+        # "With LOW = 0, J is D+ high and D- low. With LOW = 1, J is D+ low and D- high."
+        self.dp, self.dm = (0, 1) if low else (1, 0)
+
+    def edge(self, cfg, div, dp, dm, take, end, send, osr):
+        """One clock edge. cfg, div: LINECFG and LINEDIV before it. dp, dm: the synchronized inputs 8 and 9 before
+        it. take, end, send: what engine 0's instruction of this edge does; osr: its OSR. "every condition is taken
+        as it stands before the edge" """
+        if not cfg & ON:                   # "ON = 0 holds the unit in its reset state": taken as from the first edge
+            self.reset()                   # that has ON = 0 before it
+            return
+        inc, mod = div >> 8, div & 255
+        # "If the unit is not sending and D+ or D- is low where it was high at the edge before, the phase counts
+        # from 0 at this edge: the sum is INC." "A line that rises sets nothing."
+        falls = self.before[0] and not dp or self.before[1] and not dm
+        phase = 0 if not self.sending and falls else self.phase
+        # "The level is D+, except at an edge with both lines high: there it is what it was at the edge before."
+        level = self.level if dp and dm else dp
+        # "the edge at which the phase, before INC is added and after a line that falls has made it 0, is at least
+        # MOD / 2 and less than MOD / 2 + INC. MOD / 2 is rounded down."
+        middle = mod // 2 <= phase < mod // 2 + inc
+        # "If the sum is MOD or more, MOD is taken off and the edge is the end of a bit. The sum has nine bits and
+        # the phase keeps the low eight of the result."
+        total = phase + inc
+        bit_ends = total >= mod
+        if bit_ends:
+            total -= mod
+        arrives = ends = False
+        if self.held or self.sending:
+            # "at every such edge it is put back to before a packet with its count of 0 bits at 0"
+            self.packet, self.zeros = False, 0
+        elif middle:
+            low = not dp and not dm        # "Both lines low is not a bit"
+            one = level == self.seen       # "1 if the level is what it was at the last look, and 0 if it has changed"
+            self.seen = level              # "Every look is a last look for the next one, also one that sees both
+            #                                lines low, after which the level is remembered as low": it is D+ there
+            if not self.packet:
+                if low or one:
+                    # "A 1 after three or more of them is the last bit of SYNC ... A 1 after fewer, or both lines
+                    # low, sets the count back to 0."
+                    if not low and self.zeros >= 3:
+                        self.packet, self.ones, self.got = True, 1, []
+                    self.zeros = 0
+                else:
+                    self.zeros += 1
+            elif low or self.ones == 6 and one:
+                # "Both lines low at a look inside a packet"; "If that bit is a 1, the packet has ended for the unit"
+                ends, self.packet, self.zeros = True, False, 0
+            elif self.ones == 6:           # "the stuffed 0: it is dropped and the count starts again at 0"
+                self.ones = 0
+            else:
+                self.got.append(int(one))  # "the first of a byte its bit 0"
+                self.ones = self.ones + 1 if one else 0
+                if len(self.got) == 8:
+                    arrives, value, self.got = True, sum(b << k for k, b in enumerate(self.got)), []
+        # "A flag that is set and taken at one edge stays set."
+        if take:
+            self.waits = False
+        if end:
+            self.ended = False
+        if arrives:
+            self.byte, self.waits = value, True
+        if ends:
+            self.ended = True
+        # "D+ and D- at the edge before are kept up at every edge with ON = 1, also while the unit sends"; the level
+        # "is kept up at every edge with ON = 1, like the two lines at the edge before"
+        self.before, self.level = (dp, dm), level
+        self.phase = total & 255
+        if self.held and not self.sending:
+            # The start: "it has the pads from this edge on and drives J, the phase becomes 0, also if a line falls
+            # there, the byte in HOLD becomes the byte being sent, HELD becomes 0, and the count of 1 bits sent
+            # in a row is 0"
+            self.sending, self.phase, self.shift, self.held = True, 0, self.hold, False
+            self.gone = self.row = self.ending = 0
+            self.drive_j(cfg & LOW)        # "LOW is read when J is driven"
+        elif self.sending and bit_ends:
+            if self.ending == 3:           # "at the next end of a bit the unit stops sending"
+                self.sending = False
+            elif self.ending == 2:         # "At the second end of a bit after they went low, J is driven"
+                self.drive_j(cfg & LOW)
+                self.ending = 3
+            elif self.ending:              # "Both lines stay low for two bits."
+                self.ending = 2
+            elif self.row == 6:            # 1. "Six 1 bits have gone out in a row: both lines change"
+                self.dp, self.dm, self.row = self.dm, self.dp, 0
+            elif self.gone == 8 and not self.held:
+                self.dp = self.dm = 0      # 2. "the packet ends. Both lines go low."
+                self.ending = 1
+            else:                          # 3. "Otherwise the next bit goes out."
+                if self.gone == 8:
+                    self.shift, self.held, self.gone = self.hold, False, 0
+                if self.shift >> self.gone & 1:
+                    self.row += 1          # "for a 1 they stay and it goes up"
+                else:
+                    self.dp, self.dm, self.row = self.dm, self.dp, 0
+                self.gone += 1
+        if send:                           # "SEND fills HOLD, and HELD is 1 from that edge."
+            self.hold, self.held = osr, True
 
 
 class Memory:
@@ -268,6 +433,7 @@ class Chip:
         self.engines = [Engine() for _ in range(ENGINES)]
         self.engines[0].copy = [None] * COPY
         self.memory = Memory()
+        self.line = Line()
         self.reset()
 
     def reset(self):
@@ -277,11 +443,18 @@ class Chip:
         self.first = self.pins = 0         # the two flops of the synchronizer
         self.readback = 0                  # "16 bits, one for the whole chip, 0 after reset"
         self.memory.reset()
+        self.linediv = self.linecfg = 0    # "Reset puts the two registers to 0 and the unit into its reset state."
+        self.line.reset()
         self.port = Port()
 
     def outputs(self):
         """uo_out, uio_out, uio_oe"""
-        return self.level & 0x7F | self.port.miso << MISO, self.level >> 8, self.dir >> 8
+        out, oe = self.level >> 8, self.dir >> 8
+        if self.line.sending:
+            # "While the unit sends it has both pads: uio_oe[0] and uio_oe[1] are 1 and uio_out[0] and uio_out[1]
+            # are its levels for D+ and D-. The output and direction registers of pins 8 and 9 are not changed"
+            out, oe = out & ~3 | self.line.dp | self.line.dm << 1, oe | 3
+        return self.level & 0x7F | self.port.miso << MISO, out, oe
 
     def linked_from(self, src):
         """The engines whose enabled link names src, lowest first."""
@@ -375,12 +548,14 @@ class Chip:
 
         for e in engines:
             e.dropped = False
+            e.take = e.end = e.send = False
             tick, idle = e.tick(), not e.run or e.clearing
             e.count = 0 if tick or idle else (e.count + 1) & 0xFFFF
             if tick and e.delay:
                 e.delay -= 1
             elif tick:
-                for space, idx, v in e.execute(pins):       # a higher engine comes later and wins
+                # a higher engine comes later and wins
+                for space, idx, v in e.execute(pins, self.line if e is engines[0] else None):
                     if space:
                         self.dir = self.dir & ~(1 << idx) | v << idx
                     else:
@@ -389,6 +564,11 @@ class Chip:
         self.level &= ~(1 << MISO)                          # output 7 is masked
         for src, dst in moves:
             engines[dst].tx.append(engines[src].rx.pop(0))
+        # The line unit's edge: "D+ is uio[0], pin 8 of the pin space, and D- is uio[1], pin 9 ... the same in[8]
+        # and in[9] that a WAIT of that clock reads"; "A stopped engine 0 does not stop the unit"
+        first = engines[0]
+        self.line.edge(self.linecfg, self.linediv, pins >> 8 & 1, pins >> 9 & 1, first.take, first.end, first.send,
+                       first.osr)
         # The memory's edge. "RECORD never writes to a full memory; a PUT can": a PUT was accepted with FULL at 0 in
         # its reply and is written whatever an engine has taken since ("A write while a loop plays").
         written = data & 255 if put else None               # "PUT ignores data[15:8]"
@@ -444,8 +624,14 @@ class Chip:
             elif reg == ROUTE:                              # "the seven bits it has"
                 m.route = data & (RECORD_EN | 3 | FEED_EN | 0x30 | REPEAT)
         elif cmd == CFG2:
-            if reg == POLYH:                                        # 1 to 6, and 7 of engines 1 to 3: "ignored"
+            # "Registers 3 to 6, and registers 1, 2 and 7 of the other engines, are reserved and a write to them is
+            # ignored."
+            if reg == POLYH:
                 e.poly = e.poly & 0xFFFF | data << 16
+            elif reg == LINEDIV and n == 0:                         # "written at any time, running or stopped"
+                self.linediv = data
+            elif reg == LINECFG and n == 0:                         # "its other 14 data bits are ignored"
+                self.linecfg = data & (ON | LOW)
             elif reg == FALLBACK and n == 0 and not e.run:          # "a write to a running engine 0 is ignored"
                 e.fallback = bool(data & 1)                         # "Bits 15:1 are ignored."
         elif cmd == CFG and reg == CTRL:
