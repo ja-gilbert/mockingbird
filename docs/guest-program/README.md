@@ -2,20 +2,20 @@
 
 Mockingbird is my entry in Jane Street's
 [protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/):
-a small chip whose four engines each run a program of up to 64 instructions.
+a small chip whose four engines each run a program of up to 256 instructions.
 A program drives and reads pins with timing that is exact to the clock, so a
 new protocol is meant to be a new program and not new hardware.
 
-The repository has 61 programs. Every one was written by somebody who knows
+The repository has 62 programs. Every one was written by somebody who knows
 the chip: by me, or by Claude, the AI model I work with (docs/ai-use.md says
 who did what). So one thing has never been tested: whether the documents are
 enough for a person who has never seen the chip. I cannot test that myself.
 
 **The request.** Pick one protocol from a short list, write the program for
-it from the documents, run it on the chip's Python model, and tell me where
-the documents let you down. It should take about an evening. You need git and
-Python 3.8 or later, and nothing else: no Verilog, no simulator, no hardware,
-no package to install.
+it yourself from the documents, without an AI assistant if you can, run it on
+the chip's Python model, and tell me where the documents let you down. It
+should take about an evening. You need git and Python 3.8 or later, and
+nothing else: no Verilog, no simulator, no hardware, no package to install.
 
 **What happens with the result.** It goes into this repository and into my
 competition write-up, whatever it is. A program that works, one that half
@@ -35,16 +35,22 @@ withdrawal cannot undo.
    may read anything in the repository. If you had to open the Python model,
    the tests or the Verilog to find something out, that is a finding: the
    documents should have said it.
-3. **Ask me anything,** in an issue on this repository or by direct message
-   where you found this request (Discord or Reddit). Every question and
-   every answer of mine is written down and published with the result. A
-   question is not a failure, it is data.
-4. **Use the tools you normally use, and say which.** That includes AI
-   assistants. But the question is what a person can do with these documents,
-   so say what the assistant did and what you did.
+3. **Ask me anything,** by message, the way I asked you, or in an issue on
+   this repository. Every question and every answer of mine is written down
+   and published with the result. A question is not a failure, it is data.
+4. **Write it without an AI assistant if you can.** The question is what a
+   person can do with these documents, and I need at least three guests who
+   did it without one. That means no ChatGPT, Claude, Copilot or the like, for
+   the program or to explain the documents. A search engine, your editor and
+   everything else you normally use are fine. If you would rather use an
+   assistant, or end up using one, that is a result too: say so in the form,
+   with what it did and what you did. It is published like the others and
+   counted apart from them.
 5. **Stop when it stops being fun.** If you are stuck for twenty minutes on
    something a document should have told you, note it, ask, or stop there.
    Half a program with a clear list of what blocked you is a full result.
+6. **Send yours before you look at another guest's.** I ask several people.
+   Two may pick the same protocol, and both count.
 
 ## Set-up
 
@@ -78,7 +84,7 @@ If you see that, everything you need works.
 
 ## What to read, in this order
 
-About 45 minutes. Paths are from the top of the repository.
+About an hour. Paths are from the top of the repository.
 
 1. `docs/info.md`, the section "How it works": one page on what the chip is.
 2. `docs/isa-v0.md`, all of it: the instruction set, the pins, the timing
@@ -87,9 +93,16 @@ About 45 minutes. Paths are from the top of the repository.
    is that the host pushes bytes into a FIFO for your program to PULL and
    pops the bytes your program PUSHes.
 3. `docs/isa-v1.md`: the chip as it is now is version 0 with the changes on
-   this page. Read "Parameters", "Program memory in two pages" and "Assembler
-   checks". "CRC register" is one more instruction, if you want it. The rest
-   is about the host port and reset.
+   this page. It is long, and you need only some of its sections:
+   - read "Parameters", "Program memory in two pages" (there are eight pages
+     now, as it says), "Assembler checks", "The last word" and "Far jump";
+   - in "Sentences made exact", read the part "In version 0";
+   - "WAIT with a limit" is for a program that waits for an input and wants to
+     give up after a time. "CRC register" and "CRC of 32 bits" are one more
+     instruction. Read them if you want them.
+
+   The rest is about the host port, links between engines, reset and how the
+   memory is built.
 4. Four example programs:
    - `programs/uart_tx.s`: sending, eight words.
    - `programs/uart_rx.s`: receiving, with the ticks counted in the comment.
@@ -136,16 +149,15 @@ you would rather do another one that is simple, publicly defined and not in
 
 ## What to send back
 
-- your program, the `.s` file, as it is;
+- your program, the `.s` file, as it is, also if it is not finished;
 - every command line you ran it with for the result, and the output of each.
   Protocols 2 and 3 ask for a second run without the pull-up;
 - [the form](feedback.md), filled in. It is short.
 
-Send them by opening an issue on this repository, or by direct message where
-you found this request (Discord or Reddit). An issue is public and shows
-your GitHub handle, so send a direct message if you want to stay anonymous.
-I would like to have them by January 10, 2027: the competition closes on
-January 18.
+Send them by message, the way I asked you. An issue on this repository works
+too, but it is public from the first minute: it shows your GitHub handle, and
+guests who are still at work can read it. I would like to have everything by
+January 10, 2027: the competition closes on January 18.
 
 Thank you. Whatever you find, it goes in.
 

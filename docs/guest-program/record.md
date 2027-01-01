@@ -3,7 +3,9 @@
 A guest is somebody who had never seen this chip and wrote a program for it
 from the documents ([the request](README.md)). This page says what I write
 down, where it goes, and what I will and will not claim from it. It was
-fixed before anybody was asked.
+fixed on December 29, 2026, and changed on January 1, 2027, for several guests
+instead of one and for the rule on AI assistants. Both were before anybody
+was asked.
 
 ## What is kept
 
@@ -25,17 +27,27 @@ choice, with these files.
   with something that is not in the documents, the answer says so.
 - **result.md: my check,** described below.
 
+I ask several people. So that no guest reads the program of another first, the
+folders go into the repository together, when the last guest who is still at
+work has sent theirs or has stopped. The message I asked with goes in beside
+them.
+
 ## What the guest saw and what help they got
 
 The result file states both, from the form and from my own record:
 
+- whether I knew them before, and what I had told them about the chip;
 - the tag they worked from, and that the folder docs/guest-program at that
-  tag is everything I gave them;
+  tag and the message I asked with are everything I gave them;
 - which files they say they opened beyond the reading list, and above all
   whether they read the model, the tests or the Verilog to find something
   out;
 - every answer of mine, as above;
-- what tools they used, and what an AI assistant wrote if one was used;
+- on a line of its own, "AI assistant: none" or "AI assistant: used", from
+  their answer in the form, and if one was used, which one and what it did.
+  Used for any part counts as used, also to explain a document. If the form
+  does not say, I ask, and without an answer the line says "not stated";
+- what other tools they used;
 - what they knew before: the protocol, other chips of this kind.
 
 I do not know what a guest did beyond what they tell me, and the result
@@ -90,8 +102,8 @@ three further checks find is reported beside it and does not change it.
 
 Everything above, for every guest who does not take it back, whatever the
 result. If three people try and one program works, all three are in the
-repository and in the write-up. If nobody answers, the write-up says where I
-asked, when, and that nobody did.
+repository and in the write-up. The write-up also says how many people I
+asked, when, and how many of them sent something. If nobody did, it says that.
 
 A guest can take their name off, or their whole result back, until the day I
 submit, January 18, 2027. A result that is taken back is still counted: the
@@ -106,11 +118,21 @@ commit it.
 
 ## What I will claim, and what not
 
-One or two people are not a measurement. The write-up will say what
-happened: who, in a few words of background, wrote which program in how many
-hours, with how many questions, and where the documents failed them. It will
-not say that the documents are sufficient, or that anybody can program the
-chip in an evening.
+A handful of people, most of whom I know, is not a measurement. The write-up
+will say what happened: who, in a few words of background, wrote which program
+in how many hours, with how many questions, with or without an AI assistant,
+and where the documents failed them. It will not say that the documents are
+sufficient, or that anybody can program the chip in an evening.
+
+**With and without an AI assistant are counted apart.** I want at least three
+guests who wrote without one, because what an AI model can do with documents
+is a different question. Any sentence in the write-up about what people did
+with this chip on their own counts only the results whose line says "AI
+assistant: none", and gives their number and each one's word from the table
+above, also the words that are not "works". The results with "used" and "not
+stated" are given beside them, as what they are. If fewer than three wrote
+without one, the write-up says how many there were and that I wanted three. I
+cannot check what a guest answers, and the write-up says that too.
 
 A document that I change because of a guest's finding is changed afterwards,
 in a commit that names the finding. The guest's result stands against the
@@ -123,6 +145,13 @@ mockingbird/run.py. Before any person was asked, two sessions of Claude that
 had not been shown the chip tried the request from a fresh copy of the
 repository, to find broken steps. The request and the command were repaired
 from what they found. The documents of the chip were left as they were.
+
+That was on the chip of December 29, which had 64 words of program for each
+engine. The chip has changed since, and on January 1, 2027, Claude brought the
+request and the command up to date with it. Nobody tried the new reading list
+before the first guest. Claude ran the two programs of those sessions on the
+new chip's model, and its own rough programs for the other three protocols:
+all five give what the list asks for.
 
 What those sessions tripped over in the documents is written down, with
 their programs. I keep that file back until the guests are done, so that
