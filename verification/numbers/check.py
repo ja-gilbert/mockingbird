@@ -288,7 +288,7 @@ def check_probe(text, out):
 # sentence is gone or has become right.
 STALE = {
     ("row 2", 20), ("row 7", 25), ("row 8", 34), ("row 15", 29), ("row 17", 20),     # far from today's: counted before run.py's rules
-    ("row 11", 387), ("row 34", 111), ("row 35", 150), ("row 44", 50), ("row 47", 72), ("row 48", 54), ("row 51", 253),  # off by one to three
+    ("row 11", 387), ("row 34", 111), ("row 35", 150), ("row 44", 50), ("row 48", 54), ("row 51", 253),  # off by one to three
 }
 
 CAUGHT = re.compile(rf"\b({NUM}|all|none)(?:\s+(?:are|were))?\s+caught\b(?:\s+and\s+({NUM}|{'|'.join(SMALL)})\b)?")

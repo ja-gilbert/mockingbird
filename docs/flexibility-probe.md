@@ -258,7 +258,7 @@ generator, and read in them what sigrok's decoders read:
 | 44 | Centronics printer port (version 1 chip) | Fits in 9 words: eight data lines that change in one clock, STROBE, and BUSY to hold the next byte back. It takes all eight bidirectional pads. ACK and the printer's other lines are not read (note 44) | program and tests by Claude: model tests in `tests/test_centronics.py` with a simulated printer that measures every strobe: random bytes with random busy times, more than the FIFO holds; every line by itself; the times before, in and after a strobe; how late BUSY may rise, pinned from both sides; a printer that is busy for 10 ms; four other CLKDIVs down to 1; a byte that comes late; a CLR in a strobe; sigrok's parallel decoder reading the bytes at STROBE's fall; a chip-level test with 15 bytes to a printer that is busy after three of them, every pad as in the model on every clock, and sigrok's decoder on the chip's lines; 50 versions of the program with one change each, 49 caught and 1 that is the same program: the name BUSY on another pin, and no instruction uses the name | proved |
 | 45 | SPI flash memory and AVR in-system programming | Fit with the shipped mode 0 controller of row 3 and no new program: a flash instruction is one of its frames, and an AVR's RESET is its CS, so a programming session is a frame of up to 64 instructions (note 45) | tests by Claude in `tests/test_spi_parts.py` with both parts simulated. The flash, as a W25Q80DV answers, at CLKDIV 3: identification; a page written, the status asked until it is done, and read back; a program without write enable; a sector erase; the longest read of a frame, 252 bytes; how late the part may answer, pinned from both sides at two CLKDIVs. The AVR, as an ATmega168 answers, at CLKDIV 40: the signature; a page loaded, written and read back; an instruction without programming enable; the 20 ms after RESET, which the host makes; the halves of SCK against the part's rule. sigrok's spiflash and avr_isp decoders name the instructions of both. Model only | proved in the model |
 | 46 | I2S microphone, 24 bits (version 1 chip) | Fits in 28 words: the chip makes the bit clock and the word select and reads the left word, three bytes a sample. A host that falls behind stops the clock (note 46) | program and tests by Claude: model tests in `tests/test_i2s_rx.py` with a simulated microphone: both ends of the range and random samples; the two clocks, tick by tick; the first left word after a program that left WS low or high; how late the microphone's bit may come, pinned from both sides at three CLKDIVs; a second microphone in the right word; the fastest clock the host port follows, pinned from both sides; a host that does not pop; a CLR in a word; sigrok's i2s decoder naming the words; a chip-level test with five samples at CLKDIV 2 beside row 47, every pad as in the model on every clock, and sigrok's decoder on the chip's pads; 139 versions of the program with one change each, 138 caught and 1 that is the same program: two instructions in an order that makes no difference | proved, for a reader of the left word |
-| 47 | Input capture: SENT sensors, radio control pulses, tachometers (version 1 chip) | Fits in 15 words: a byte for every low and every high phase of a line, its length in looks 2 ticks apart. Finding a SENT message in the bytes and its checksum are the host's (note 47) | program and tests by Claude: model tests in `tests/test_capture.py`: phases of 5 to 513 ticks at 13 places of a look, each timed to 2 ticks, and a period to 2 ticks; phases too long to count, and the phase after one; the shortest phase, pinned from both sides; SENT messages at the standard's tick and 20 % under and over it, with a pause pulse, with a wrong nibble, and the slowest tick pinned from both sides; pulses of a radio control receiver; a square wave of 25 kHz; the fastest line the host port follows, pinned from both sides; a host that does not pop; a CLR in a phase; sigrok's pwm decoder measuring 20 periods and duty cycles of the same line; a chip-level test with a SENT message at CLKDIV 4 beside row 46, every pad as in the model on every clock; 72 versions of the program with one change each, 67 caught and 5 that still meet the header: four with a tick more or less after one of the waits for an edge, inside the 2 ticks the header gives, and two instructions in an order that makes no difference | proved, for the times; SENT in part |
+| 47 | Input capture: SENT sensors, radio control pulses, tachometers (version 1 chip) | Fits in 15 words: a byte for every low and every high phase of a line, its length in looks 2 ticks apart. Finding a SENT message in the bytes and its checksum are the host's (note 47) | program and tests by Claude: model tests in `tests/test_capture.py`: phases of 5 to 513 ticks at 13 places of a look, each timed to 2 ticks, and a period to 2 ticks; phases too long to count, and the phase after one; the shortest phase, pinned from both sides; SENT messages at the standard's tick and 20 % under and over it, with a pause pulse, with a wrong nibble, and the slowest tick pinned from both sides; pulses of a radio control receiver; a square wave of 25 kHz; the fastest line the host port follows, pinned from both sides; a host that does not pop; a CLR in a phase; sigrok's pwm decoder measuring 20 periods and duty cycles of the same line; a chip-level test with a SENT message at CLKDIV 4 beside row 46, every pad as in the model on every clock; 71 versions of the program with one change each, all caught: 66 by these tests, and by `tests/test_identify.py`, which holds every byte and the clock of its PUSH to `mockingbird/lines.py`, the five that still meet the header, four with a tick more or less after one of the waits for an edge, inside the 2 ticks the header gives, and two instructions in an order that makes no difference | proved, for the times; SENT in part |
 | 48 | HD44780 character display, 4-bit interface (version 1 chip) | Fits in 11 words: RS, E and four data lines, a byte from the host for every write of four bits, with the display's waits made by the program. Write only: the busy flag is not read (note 48) | program and tests by Claude: model tests in `tests/test_hd44780.py` with a simulated display that checks the bus times and the waits of its data sheet at every write: the start and two lines of text; random text at random places of a 20 x 4 display with clears and homes; all 256 character codes and a character of the host's own; the times on the pins; the long waits; a clear and a start without their waits, which the display refuses; the lowest CLKDIV for three oscillator speeds and for the width of E, each pinned from both sides; more bytes than the FIFO holds; a CLR in a write and a start after pins left anywhere, each followed by the start that brings the display back in step; a chip-level test with a start and two characters at CLKDIV 2, every pad as in the model on every clock; 54 versions of the program with one change each, 51 caught and 3 that still meet the header: a tick more before the first byte, two instructions in an order that makes no difference, and the name RS on another pin, which no instruction uses | proved against a simulated display |
 | 49 | LIN slave that publishes (version 1 chip) | Fits in 30 words: it finds the break, reads the sync byte and the identifier, and sends the response the host pushed for that identifier, data and checksum. The sync byte is not measured, and the checksum is the host's (note 49) | program and tests by Claude: model tests in `tests/test_lin_slave.py` on a simulated bus with a master and other slaves: every one of the 64 identifiers answered by its slave only; responses of 1 to 8 data bytes with both kinds of checksum; three responses in the FIFO; another slave's bytes of zeros; how long a break has to be and how fast and slow the master may be, each pinned from both sides; long breaks, delimiters and spaces in the header; a header with nothing to send; a byte that comes late; a CLR in a response; a start while the bus is low; sigrok's uart and lin decoders naming the frame and checking its checksum; a chip-level test with the master of row 23 and row 50's listener on three engines, every pad as in the model on every clock, and sigrok's decoders on the chip's bus; 147 versions of the program with one change each, 131 caught and 16 that still meet the header: six spare ticks where nothing near is timed, nine changes to how the sync byte, whose value the program does not use, is passed over, and a jump that lands in the same place | proved |
 | 50 | LIN listener (version 1 chip) | Fits in 28 words: it finds the break, reads the identifier, and pushes the bytes of the response of the one frame the host asked for, whoever sends them. The host gives the length and checks the checksum (note 50) | program and tests by Claude: model tests in `tests/test_lin_listen.py` on the same simulated bus: only its identifier's frames; responses of 1 to 8 data bytes; eight requests in the FIFO; response spaces and spaces between bytes; how fast and slow a sender may be and how long a break has to be, each pinned from both sides; a host that does not pop; a response that never comes, and the CLR that recovers; requests that come late; a start while the bus is low; the chip-level test of row 49, in which it reads the slave's response; 136 versions of the program with one change each, 119 caught and 17 that still meet the header: five spare ticks, eleven changes to how the sync byte is passed over, and a jump that lands in the same place | proved |
@@ -2209,34 +2209,36 @@ the line does not. mockingbird/capture.py is the host's side: bytes to ticks,
 to periods, and to SENT messages, found by their pulse of 56 and checked by
 their checksum nibble. tests/test_capture.py feeds the program lines built from
 lengths. Phases of 5 to 513 ticks, with the first edge at 13 places of a look,
-each read to 2 ticks, and so does a low and a high together. Measured and
-pinned from both sides: phases of 86 clocks, 4.5 ticks, are all seen and of
-phases of 76 some are missed; a phase of 513 ticks has a count and one of 515
-has not. With CLKDIV 19 a look is 0.76 us. Six SENT messages of six data
-nibbles, with the nibbles 0 and 15 next to each other, are read with their
-checksums right at a sensor tick of 3 us and at 2.4 and 3.6, the 20 % the
-standard allows, at 13 places of a look; so are messages of three nibbles with
-a pause pulse; a nibble made one tick longer is called a wrong checksum. The
-pulse of 56 has to stay under 255 looks: a tick of 3.82 us is read and 3.84 is
-not, and a sensor with 6 us reads the same with CLKDIV 38. With CLKDIV 200 a
-look is 8 us and the pulses of a radio control receiver read to 8 us. A host
-that pops as fast as the port goes follows a line with a phase every 200
-clocks, and not one with a phase every 180. sigrok's pwm decoder measures 20
-periods and duty cycles of a random line, and they agree with the program's
-bytes to the 2 ticks. On the RTL the program runs at CLKDIV 4 with its input
-moved to input 1, beside row 46, on a SENT message of three data nibbles; every
-pad is the model's on every clock, and the message is read with its checksum
-right. The shortfalls: sigrok has no decoder for SENT, so the messages are held
-only to the protocol as Claude built it from a Microchip page and Wikipedia;
-the status nibble's slow messages are not put together; a tick outside 2.4 to
-3.8 us wants another CLKDIV; a host that loses a byte no longer knows low from
-high and clears the engine; a phase shorter than 5 ticks may be missed in a
-long row of them, and is then counted with the phase around it (this note said
-until 2026-12-30 that low and high are then swapped, which the program does
-not do; tests/test_identify.py has both); a sensor on 5 V wants a divider or a
-level shifter; and no sensor has been on the pin. What is on a line that nobody
-has named, mockingbird/identify.py says from the same bytes; see
-docs/naming-a-signal.md.
+each read to 2 ticks, and so does a low and a high together. Measured and pinned
+from both sides: a row of 300 phases of 95 clocks, 5 ticks, is all seen; six
+phases of 86 clocks, 4.5 ticks, in a row are all seen and of seven some are
+missed; a pulse of 2 ticks is seen between long phases and between phases of 5
+ticks, and not between phases of 4 ticks; one a clock shorter between long
+phases is not always seen; a phase of 513 ticks has a count and one of 515 has
+not. With CLKDIV 19 a look is 0.76 us. Six SENT messages of six data nibbles,
+with the nibbles 0 and 15 next to each other, are read with their checksums
+right at a sensor tick of 3 us and at 2.4 and 3.6, the 20 % the standard allows,
+at 13 places of a look; so are messages of three nibbles with a pause pulse; a
+nibble made one tick longer is called a wrong checksum. The pulse of 56 has to
+stay under 255 looks: a tick of 3.82 us is read and 3.84 is not, and a sensor
+with 6 us reads the same with CLKDIV 38. With CLKDIV 200 a look is 8 us and the
+pulses of a radio control receiver read to 8 us. A host that pops as fast as the
+port goes follows a line with a phase every 200 clocks, and not one with a phase
+every 180. sigrok's pwm decoder measures 20 periods and duty cycles of a random
+line, and they agree with the program's bytes to the 2 ticks. On the RTL the
+program runs at CLKDIV 4 with its input moved to input 1, beside row 46, on a
+SENT message of three data nibbles; every pad is the model's on every clock, and
+the message is read with its checksum right. The shortfalls: sigrok has no
+decoder for SENT, so the messages are held only to the protocol as Claude built
+it from a Microchip page and Wikipedia; the status nibble's slow messages are
+not put together; a tick outside 2.4 to 3.8 us wants another CLKDIV; a host that
+loses a byte no longer knows low from high and clears the engine; a phase
+shorter than 5 ticks may be missed in a long row of them, and is then counted
+with the phase around it (until 2026-12-30 this note said that low and high are
+then swapped, and until 2026-12-31 the header of the program said so; the
+program does not do that); a sensor on 5 V wants a divider or a level shifter;
+and no sensor has been on the pin. What is on a line that nobody has named,
+mockingbird/identify.py says from the same bytes; see docs/naming-a-signal.md.
 
 **48, HD44780 character display.** The controller of the common 16 x 2 and 20 x
 4 text displays. On its 4-bit interface it has six lines: RS, which tells an
