@@ -8,6 +8,7 @@
 // Top level: input synchronizer, SPI host port, per-engine config, divider,
 // program memory, read-back register, engine 0's 32-word fallback memory,
 // shared 8 KiB frame memory, FIFOs, engine-to-engine links, the engines
+// the USB line unit beside engine 0 with LINEDIV and LINECFG,
 // and the shared pin register file.
 // Spec: docs/isa-v0.md, with the version 1 changes in docs/isa-v1.md.
 // The engine itself is src/engine.v.
@@ -63,6 +64,23 @@ module tt_um_ja_gilbert_mockingbird #(
     reg [2:0]  link   [0:NENGINES-1];
     reg [7:0]  ptr    [0:NENGINES-1];   // program read/write address
     reg        rx_ovf [0:NENGINES-1];
+
+    // ---- USB line unit configuration, engine 0 only.
+    reg [15:0] linediv;                 // LINEDIV: INC [15:8], MOD [7:0]
+    reg [1:0]  linecfg;                 // LINECFG: ON [0], LOW [1]
+
+    // ---- USB line unit signals. Only engine 0 has a line unit.
+    wire [7:0]            ln_byte;     // received byte
+    wire                  ln_waits;    // received byte waiting
+    wire                  ln_ended;    // packet end waiting
+    wire                  ln_held;     // transmit holding register occupied
+    wire [NENGINES-1:0]   ln_take;     // consume received byte
+    wire [NENGINES-1:0]   ln_clear;    // acknowledge packet end
+    wire [NENGINES-1:0]   ln_send;     // submit transmit byte
+    wire [8*NENGINES-1:0] ln_wdata;    // transmit data from each engine
+    wire                  usb_dp;      // D+ output level
+    wire                  usb_dm;      // D- output level
+    wire                  usb_sending; // line unit owns both USB pads
 
     wire [NENGINES-1:0]    tick, tx_empty, tx_full, rx_empty, rx_full;
     wire [NENGINES-1:0]    tx_pop, rx_push, rx_drop, stalled;
@@ -351,7 +369,12 @@ module tt_um_ja_gilbert_mockingbird #(
                 .oe_we(oe_we[16*e +: 16]), .oe_wdata(oe_wdata[16*e +: 16]),
                 .tx_empty(tx_empty[e]), .tx_rdata(tx_rdata[8*e +: 8]), .tx_pop(tx_pop[e]),
                 .rx_full(rx_full[e]), .rx_push(rx_push[e]), .rx_wdata(rx_wdata[8*e +: 8]),
-                .rx_drop(rx_drop[e]), .poly({polyh[e], poly[e]}), .stalled(stalled[e]), .fetch(fetch_addr)
+                .rx_drop(rx_drop[e]),
+                .ln_byte(e == 0 ? ln_byte : 8'd0), .ln_waits(e == 0 ? ln_waits : 1'b0),
+                .ln_ended(e == 0 ? ln_ended : 1'b0), .ln_held(e == 0 ? ln_held : 1'b0),
+                .ln_take(ln_take[e]), .ln_clear(ln_clear[e]),
+                .ln_send(ln_send[e]), .ln_wdata(ln_wdata[8*e +: 8]),
+                .poly({polyh[e], poly[e]}), .stalled(stalled[e]), .fetch(fetch_addr)
             );
 
             // Hide RX data from the host while LINK or RECORD owns the RX FIFO.
@@ -382,14 +405,39 @@ module tt_um_ja_gilbert_mockingbird #(
         end
     endgenerate
 
+    // ---- USB line unit shared with engine 0 on pins 8 and 9.
+    usb_line line_unit (
+        .clk       (clk),
+        .rst_n     (rst_n),
+        .on        (linecfg[0]),
+        .low_speed (linecfg[1]),
+        .linediv   (linediv),
+        // Read the same synchronized inputs as WAIT.
+        .dp        (in_s2[8]),
+        .dm        (in_s2[9]),
+        .dp_out    (usb_dp),
+        .dm_out    (usb_dm),
+        .sending   (usb_sending),
+        .ln_byte   (ln_byte),
+        .ln_waits  (ln_waits),
+        .ln_ended  (ln_ended),
+        .ln_held   (ln_held),
+        .ln_take   (ln_take[0]),
+        .ln_clear  (ln_clear[0]),
+        .ln_send   (ln_send[0]),
+        .ln_wdata  (ln_wdata[7:0])
+    );
+
     // ---- host command execution and config registers
     integer i;
     always @(posedge clk) begin
         if (!rst_n) begin
-            readback <= 16'd0;
+            readback     <= 16'd0;
             peek_pending <= 1'b0;
-            peek_engine <= {EB{1'b0}};
-            fallback <= 1'b0;
+            peek_engine  <= {EB{1'b0}};
+            fallback     <= 1'b0;
+            linediv      <= 16'd0;
+            linecfg      <= 2'd0; // The line unit is disabled after a chip is reset.
             for (i = 0; i < NENGINES; i = i + 1) begin
                 clkdiv[i] <= 16'd0;
                 run[i]    <= 1'b0;
@@ -442,9 +490,15 @@ module tt_um_ja_gilbert_mockingbird #(
                         peek_pending <= 1'b1;
                         peek_engine  <= eidx;
                     end
-                    3'd6: if (reg_addr == 3'd0) //CFG2
+                    3'd6: if (reg_addr == 3'd0) begin // CFG2
                               polyh[eidx] <= data;
-                          else if (reg_addr == 3'd7 && eng == 2'd0 && !run[0])
+                          end else if (reg_addr == 3'd1 && eng == 2'd0) begin
+                                // LINEDIV: line bit clock increment and modulus.
+                                linediv <= data;
+                          end else if (reg_addr == 3'd2 && eng == 2'd0) begin
+                                // LINECFG: enable and low-speed selection.
+                                linecfg <= data[1:0];
+                          end else if (reg_addr == 3'd7 && eng == 2'd0 && !run[0])
                               fallback <= data[0];
                     default: ;                                   // STATUS, PUSH and POP use the FIFOs above. MEM is handled separately.
                 endcase
@@ -484,9 +538,13 @@ module tt_um_ja_gilbert_mockingbird #(
     end
 
     assign uo_out  = {miso, out_r[6:0]};   // output 7 is the host port's MISO
-    assign uio_out = out_r[15:8];
-    assign uio_oe  = oe_r;
+    // USB owns pins 8 and 9 only while sending.
+    // Engine writes continue updating the underlying pin registers.
+    assign uio_out = {out_r[15:10], usb_sending ? {usb_dm, usb_dp} : out_r[9:8]};
+    assign uio_oe  = {oe_r[7:2],    usb_sending ? 2'b11            : oe_r[1:0]};
 
-    wire _unused = &{ena, out_r[7], pc, 1'b0};
+    // Engines 1 to 3 have no line unit.
+    // The unit reads only engine 0's bits of these signals.
+    wire _unused = &{ena, out_r[7], ln_take, ln_clear, ln_send, ln_wdata, 1'b0};
 
 endmodule
