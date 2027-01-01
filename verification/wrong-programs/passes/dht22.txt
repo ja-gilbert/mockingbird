@@ -1,0 +1,9 @@
+# Wrong versions of programs/dht22.s that no test catches: what is wrong | why it may pass
+word 1, SETP PIN DATA, 0: one tick more | once, before the first reading: the PULL waits for the host anyway
+word 2, PULL: one tick more | the reading begins 5 us later after the host's push; nothing is promised about that time
+word 7, WAIT PIN DATA, 0: one tick more | the wait for the answer's rise begins 5 us later in a low of 80 us
+word 8, WAIT PIN DATA, 1: one tick more | the wait for the answer's fall begins 5 us later in a high of 80 us
+word 9, WAIT PIN DATA, 0: changes places with word 10 | SET Y, 4 does not look at the wire: it only comes before the wait instead of after it
+word 9, WAIT PIN DATA, 0: one tick more | the wait for the first bit begins 5 us later in a low of 50 us, still a tick sooner than between two bytes, where a test holds the limit
+word 10, SET Y, 4: one tick more | the wait for the first bit begins 5 us later, as for word 9
+word 18, JMP idle: one tick more | after a reading: the next one can begin 5 us later, where the sensor wants 2 s

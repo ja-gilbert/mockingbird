@@ -1,0 +1,19 @@
+# Wrong versions of programs/ir_nec_rx.s that no test catches: what is wrong | why it may pass
+word 0, WAIT PIN IR, 0: becomes a NOP | not measured: the line is looked at every three ticks instead of waited for, and at some places against the tick a burst of 1.95 ms counts as a leader, where the header says 2. The protocol has none between 0.56 and 9
+word 2, JMP PIN, start: goes to lchk | the line is looked at every two ticks instead of waited for: a leader begins to count at 1.98 to 2.015 ms, as before
+word 8, SET Y, 3: one tick more | in the pause after the leader, 0.4 ms or more before the first bit
+word 8, SET Y, 3: changes places with word 9 | two counts that do not depend on each other
+word 9, SET X, 8: one tick more | in the pause after the leader, 0.4 ms or more before the first bit
+word 13, PUSH: one tick more | in a leader of 9 ms, of which the program needs 3
+word 14, JMP Y--, long: one tick more | in a leader of 9 ms, of which the program needs 3
+word 15, JMP lchk: one tick more | in a leader of 9 ms, of which the program needs 3
+word 18, JMP PIN, one: one tick more | the next thing is a wait for the line, which has not moved yet
+word 23, JMP lchk: one tick more | after a frame's last bit, in the silence between two frames
+word 23, JMP lchk: goes to lead | hole: X is 0 there, so any burst counts as a leader. When the host pops late and the PUSH of a frame's last byte ends inside a burst of a later frame, the host gets a repeat code that nobody sent: at 20 of 62 places tried. No test has the program wait at that PUSH
+word 26, SET Y, 2: one tick more | in the last burst of a repeat code, 100 ms before the next
+word 27, PUSH: one tick more | in the last burst of a repeat code, 100 ms before the next
+word 28, JMP Y--, zero: one tick more | in the last burst of a repeat code, 100 ms before the next
+word 29, MOV ISR, X: one tick more | in the last burst of a repeat code, 100 ms before the next
+word 30, PUSH: one tick more | in the last burst of a repeat code, 100 ms before the next
+word 31, JMP start: one tick more | in the last burst of a repeat code, 100 ms before the next
+word 31, JMP start: goes to lchk | the wait that it leaves out ends at once when the line is low, and a high line leads back to it

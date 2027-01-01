@@ -31,9 +31,11 @@
 ; or more, and the pause after it is a repeat code's below 3.4 ms. Remote
 ; controls from 15 % fast to 15 % slow are read.
 ;
-; What it does not do: WAIT has no time limit, so the rest of a frame
-; that breaks off is only pushed when the next burst comes, and the bit
-; of its last burst is read as a 1. It does not check the inverted bytes.
+; What it does not do: its WAITs have no time limit, so the rest of a
+; frame that breaks off is only pushed when the next burst comes, and the
+; bit of its last burst is read as a 1. A WAIT can have a limit since
+; 2026-12-31 (docs/isa-v1.md, "WAIT with a limit"); this program is older
+; and does not use it. It does not check the inverted bytes.
 ; It has no filter: a burst of 2 ms of anything is a leader. It knows no
 ; other protocol.
 .pin IR 0

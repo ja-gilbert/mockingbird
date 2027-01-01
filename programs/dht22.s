@@ -20,9 +20,11 @@
 ; and RX_OVF is set. The program stays in step with the sensor and takes
 ; the next reading.
 ;
-; What it does not do: WAIT has no time limit, so with no sensor on the
-; wire the program stays where it is until the host clears the engine. The
-; pad is never driven high.
+; What it does not do: its WAITs have no time limit, so with no sensor on
+; the wire the program stays where it is until the host clears the engine.
+; A WAIT can have a limit since 2026-12-31 (docs/isa-v1.md, "WAIT with a
+; limit"); this program is older and does not use it. The pad is never
+; driven high.
 .pin DATA 8
 .cfg SHIFT 0
 .cfg CLKDIV 250
