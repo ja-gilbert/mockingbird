@@ -6,6 +6,8 @@ docs/ai-use.md.
 What is expected here comes from the text of those sections, written out
 word by word: where PC stands after each tick. The RTL is held to the same
 by test/test_engine.py and the chip benches."""
+import re
+
 import pytest
 
 from mockingbird import asm, isa, model
@@ -274,6 +276,6 @@ def test_the_shipped_programs_need_no_last_line():
     assert len(files) >= 60
     for f in files:
         p = asm.assemble(f.read_text())
-        if "LAST" in f.read_text().upper().split(";")[0]:
-            continue
+        if re.search(r"^\s*\.cfg\s+LAST\b", f.read_text(), re.M | re.I):
+            continue                            # a line of its own, below the header
         assert len(p.words) <= 64 and p.cfg.get("START", 0) < 256, f.name

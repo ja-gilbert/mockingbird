@@ -1,0 +1,5 @@
+# Wrong versions of programs/manchester_rx.s that no test catches: what is wrong | why it may pass
+word 4, PUSH NOBLOCK: changes places with word 5 | SET Y, 7 leaves ISR alone: the same byte goes out one tick later
+word 11, SET X, 5: 5 becomes 6 | not measured: the wait for a fall ends at tick 27, where the header says 25. The wait for a rise sets how slow a sender may be, and a test holds that
+word 14, WAIT PIN RX, 0: one tick more | after a line stuck high only: the wait for the next frame begins a tick later; a test holds how soon it may come
+word 15, JMP start: one tick more | after a line stuck high only: the wait for the next frame begins a tick later; a test holds how soon it may come

@@ -21,8 +21,10 @@
 ; A tick is 1 us with CLKDIV 50: TRIG is high for 16 us, and the width is
 ; known to 2 us, a third of a millimetre, up to 131 ms.
 ;
-; What it does not do: WAIT has no time limit, so with no pulse on ECHO
-; the program stays where it is until the host clears the engine.
+; What it does not do: its WAIT has no time limit, so with no pulse on
+; ECHO the program stays where it is until the host clears the engine. A
+; WAIT can have a limit since 2026-12-31 (docs/isa-v1.md, "WAIT with a
+; limit"); this program is older and does not use it.
 .pin TRIG 0
 .pin ECHO 1
 .cfg JMPPIN 1

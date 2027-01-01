@@ -14,13 +14,16 @@ record.
 
 **The faults** are made by rule, so that nobody chooses which ones the tests
 are asked to catch. An instruction becomes a NOP, takes one tick more or
-less, or changes places with the next one. A jump loses or turns its
-condition, or goes to the next label. A number is one off, a level is the
-other one, a PUSH or PULL waits or stops waiting, a MOV is inverted or loses
-its inversion. A CRC loads ones for zeros or zeros for ones, or takes its bit
-from the other shift register, or from itself for the pin and the other way
-round. A .cfg or .pin value is one off. A version that does not assemble, or
-gives the same words as the program, is not counted.
+less, or changes places with the next one. A jump, far or not, loses or
+turns its condition, or goes to the next label. A number is one off, a level
+is the other one, a WAIT with a limit loses the limit, a PUSH or PULL waits
+or stops waiting, a MOV is inverted or loses its inversion. A CRC loads ones
+for zeros or zeros for ones, or zeros where its halves should change places,
+or takes its bit from the other shift register, or from itself for the pin
+and the other way round. A .cfg or .pin value is one off, the last word and
+the upper half of the polynomial among them. A version that does not
+assemble, or gives the same words and settings as the program, is not
+counted.
 
 **Caught** means that pytest has named a test or a file that failed. Tests
 that take ten times as long as on the right program count too, and the report
@@ -42,10 +45,13 @@ good one, only a reader can tell.
 |---|---|---|---|
 | bmc_rx.s | 140 | 134 | 6 |
 | capture.s | 71 | 71 | 0 |
+| dht22.s | 88 | 80 | 8 |
 | eth_rx.s | 157 | 147 | 10 |
 | eth_tx.s | 234 | 215 | 19 |
 | i2c_target.s | 282 | 220 | 62 |
+| ir_nec_rx.s | 149 | 131 | 18 |
 | link_pulse.s | 36 | 36 | 0 |
+| manchester_rx.s | 86 | 82 | 4 |
 | pdm_rx.s | 54 | 52 | 2 |
 | ps2_rx.s | 66 | 58 | 8 |
 | ps2_rx_parity.s | 149 | 136 | 13 |
@@ -56,12 +62,15 @@ good one, only a reader can tell.
 | rc5_rx.s | 98 | 93 | 5 |
 | usb_rx.s | 152 | 141 | 11 |
 
-**On a pull request**, .github/workflows/programs.yaml runs the second line
-above. It takes every program that the pull request adds or changes, or whose
-list it changes. A changed test file or decoder counts for the programs that
-use it, if they have a list and are not more than four. The report names the
-changed files that got no run, or not for all programs that use them. asm.py,
-model.py and tests/bench.py are always among those.
+**On a pull request**, .github/workflows/programs.yaml does what the second
+line above does, with a job of its own for each program, side by side: its
+first job asks run.py --list for the names, and its last job, `programs`,
+fails unless every one of them passed. It takes every program that the pull
+request adds or changes, or whose list it changes. A changed test file or
+decoder counts for the programs that use it, if they have a list and are not
+more than four. The first job's report names the changed files that got no
+run, or not for all programs that use them. asm.py, model.py and
+tests/bench.py are always among those.
 
 Programs without a list have not been through it here yet. They get theirs
 when a pull request next touches them.

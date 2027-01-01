@@ -13,9 +13,11 @@
 ; frame ended. Measured: 9 ticks of low line between two frames are enough
 ; (manchester_tx.s leaves 37). A full RX FIFO drops the byte and sets RX_OVF.
 ;
-; How it waits for an edge with a time limit, which WAIT cannot do: two
-; JMPs in a loop, one on the pin and one that counts X down. A turn of the
-; loop is 2 ticks, so an edge is seen up to 2 ticks late.
+; How it waits for an edge with a time limit: two JMPs in a loop, one on
+; the pin and one that counts X down. A turn of the loop is 2 ticks, so an
+; edge is seen up to 2 ticks late. A WAIT could not do that when this was
+; written; it can since 2026-12-31 (docs/isa-v1.md, "WAIT with a limit"),
+; and this program does not use it.
 ;
 ; Ticks, counted from the tick at which an edge was seen: the bit is read
 ; at tick 1, the first half of the next bit is looked at at tick 12, where
