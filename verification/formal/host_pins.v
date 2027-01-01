@@ -37,7 +37,10 @@ module host_pins (
     input wire       n_cs, n_sck, n_mosi,           // free, within the rules below
     input wire       late_cs, late_sck, late_mosi,  // free
     input wire [7:0] status, rx_head,               // of the addressed engine: free in every clock
-    input wire [15:0] readback                      // the chip's read-back register: free in every clock
+    input wire [15:0] readback,                     // the chip's read-back register: free in every clock
+    input wire [7:0] mem_status, mem_host_head,     // the frame memory's MSTAT and head byte: free in every clock
+    input wire [12:0] mem_wp, mem_rp,               // its two pointers: free in every clock
+    input wire [7:0] pc                             // the program counter of the addressed engine: free in every clock
 );
     localparam [7:0] ID = 8'h6D;                    // docs/isa-v1.md, "The ID byte"
     reg f_pv = 1'b0;
@@ -103,7 +106,7 @@ module host_pins (
         if (!rst_n) {s1_cs, s1_sck, s1_mosi, s2_cs, s2_sck, s2_mosi} <= 6'd0;
         else        {s1_cs, s1_sck, s1_mosi, s2_cs, s2_sck, s2_mosi} <= {i_cs, i_sck, i_mosi, s1_cs, s1_sck, s1_mosi};
 
-    wire        miso, cmd_valid, accept_push, accept_pop;
+    wire        miso, cmd_valid, accept_push, accept_pop, accept_put, accept_get;
     wire [1:0]  eng;
     wire [2:0]  cmd, reg_addr;
     wire [15:0] data;
@@ -114,6 +117,8 @@ module host_pins (
         .clk(clk), .rst_n(rst_n), .cs_n(s2_cs), .sck(s2_sck), .mosi(s2_mosi), .miso(miso), .eng(eng),
         .status(status), .rx_head(rx_head), .readback(readback), .cmd_valid(cmd_valid), .cmd(cmd), .reg_addr(reg_addr), .data(data),
         .accept_push(accept_push), .accept_pop(accept_pop),
+        .mem_status(mem_status), .mem_host_head(mem_host_head), .mem_wp(mem_wp), .mem_rp(mem_rp), .pc(pc),
+        .accept_put(accept_put), .accept_get(accept_get),
         .sck_d(sck_d), .latch(latch), .sh_in(sh_in), .sh_out(sh_out), .cnt(cnt)
     );
 
@@ -130,16 +135,24 @@ module host_pins (
 
     // ---- the reply the host has to read: the ID, then status and rx_head as they stand before edge 3 of the 8th rise.
     //      In a frame whose command is 5 (PEEK, docs/isa-v1.md "Reading the program memory back") the read-back
-    //      register as it stands then is sent in their place, whatever the engine. `kind` is the frame's command:
-    //      MOSI at its first three rises.
-    reg [2:0]  kind;
+    //      register as it stands then is sent in their place, whatever the engine. In a frame whose command is 7
+    //      (MEM, docs/isa-v1.md "The MEM frame") the reg field chooses: 2 the write pointer, 3 the read pointer, each
+    //      under three zeros, 7 the status and the program counter of the addressed engine, any other the frame
+    //      memory's MSTAT and head byte. `kind` is the frame's command: MOSI at its first three rises. `field` is
+    //      its reg field: MOSI at rises 6 to 8.
+    reg [2:0]  kind, field;
     reg [15:0] took, took_st;                       // the 16 bits sent; status and rx_head at that moment
+    reg [7:0]  took_ms;                             // MSTAT at that moment
     reg        taken;
+    wire [15:0] f_mem = field == 3'd2 ? {3'd0, mem_wp} : field == 3'd3 ? {3'd0, mem_rp}
+                      : field == 3'd7 ? {status, pc} : {mem_status, mem_host_head};
     always @(posedge clk) begin
         if (rst_n && rise && k < 5'd3) kind <= {kind[1:0], n_mosi};
+        if (rst_n && rise && k >= 5'd5 && k < 5'd8) field <= {field[1:0], n_mosi};
         if (r8_3) begin
-            took    <= (kind == 3'd5) ? readback : {status, rx_head};
+            took    <= (kind == 3'd5) ? readback : (kind == 3'd7) ? f_mem : {status, rx_head};
             took_st <= {status, rx_head};
+            took_ms <= mem_status;
         end
         taken <= rst_n && !(c_cs && !n_cs) && (taken || r8_3);
     end
@@ -153,6 +166,8 @@ module host_pins (
         if (rst_n && rise && k < 5'd24) P3_miso:  assert (miso == want[23 - k]);     // read by the host at its own SCK rise
         if (rst_n && rise && k >= 5'd8) P3_taken: assert (taken);
         if (cmd_valid) P4_accept: assert (accept_push == !took_st[9] && accept_pop == took_st[8]);
+        // the two flags of the frame memory: a PUT is accepted if FULL was 0 in the reply, a GET if VALID was 1
+        if (cmd_valid) P4_memory: assert (accept_put == !took_ms[1] && accept_get == took_ms[0]);
         if (latch && !p_cs) P5_engine: assert (eng == sent[4:3] && r8_3);       // the status asked for is that engine's
         if (rst_n && rise && k >= 5'd24) P6_zeros: assert (!miso);              // after 24 bits
         if (p_cs && t_cs >= 4'd4 && t_rst >= 4'd3) P7_idle: assert (!miso);     // docs/isa-v1.md, "MISO is always driven"
@@ -167,6 +182,9 @@ module host_pins (
         if (t_rst != 4'd0 && k == 5'd1) N8_kind1: assert (kind[0] == sent[0]);
         if (t_rst != 4'd0 && k == 5'd2) N8_kind2: assert (kind[1:0] == sent[1:0]);
         if (t_rst != 4'd0 && k >= 5'd3) N8_kind:  assert ({21'd0, kind} == ((sent >> (c - 5'd3)) & 24'd7));
+        if (t_rst != 4'd0 && k == 5'd6) N9_field1: assert (field[0] == sent[0]);
+        if (t_rst != 4'd0 && k == 5'd7) N9_field2: assert (field[1:0] == sent[1:0]);
+        if (t_rst != 4'd0 && k >= 5'd8) N9_field:  assert ({21'd0, field} == ((sent >> (c - 5'd8)) & 24'd7));
         if (t_rst >= 4'd3) begin
             if (t_cs  >= 4'd2) N4_s1:  assert (s1_cs == p_cs);
             if (t_cs  >= 4'd3) N4_s2:  assert (s2_cs == p_cs);
@@ -182,6 +200,7 @@ module host_pins (
                 N7_out:   assert (sh_out == ({ID, taken ? took : 16'd0} << f));
                 if (c >= 5'd8) N7_eng: assert (eng == ((sent >> (c - 5'd5)) & 24'd3));
                 if (taken) N7_accept: assert (accept_push == !took_st[9] && accept_pop == took_st[8]);
+                if (taken) N7_memory: assert (accept_put == !took_ms[1] && accept_get == took_ms[0]);
             end
         end
 `endif
@@ -200,6 +219,8 @@ module host_pins (
     // at least, and edges taken late only at the first bit and from bit 23 on
 `ifdef PEEK
     localparam [23:0] WORD = 24'hA4A55A;            // the same frame with command 5
+`elsif MEM
+    localparam [23:0] WORD = {3'd7, 2'd0, 3'd`MEM, 16'hA55A};      // ... with command 7 and this reg field
 `else
     localparam [23:0] WORD = 24'h64A55A;
 `endif
@@ -220,6 +241,17 @@ module host_pins (
 `ifdef PEEK
         // a whole PEEK frame: the host read the read-back register, and status and rx_head were something else
         V5_peek:    cover (cmd_valid && sent == 24'hA4A55A && took == 16'hBEEF && took_st == 16'h1234 && seen == 2'd3);
+`elsif MEM
+        // a whole MEM frame of each kind: the host read what its reg field asks for, and status and rx_head were
+        // something else. In the PUT frame the latch said FULL = 0 and VALID = 1, in the others the opposite.
+        if (`MEM == 0) V6_put: cover (cmd_valid && sent == WORD && took == 16'h01C3 && took_st == 16'h1234 && seen == 2'd3
+                                      && accept_put && accept_get);
+        if (`MEM == 2) V7_wp:  cover (cmd_valid && sent == WORD && took == 16'h1EEF && took_st == 16'h1234 && seen == 2'd3
+                                      && !accept_put && !accept_get);
+        if (`MEM == 3) V8_rp:  cover (cmd_valid && sent == WORD && took == 16'h0ACE && took_st == 16'h1234 && seen == 2'd3
+                                      && !accept_put && !accept_get);
+        if (`MEM == 7) V9_pc:  cover (cmd_valid && sent == WORD && took == 16'h12C7 && took_st == 16'h1234 && seen == 2'd3
+                                      && !accept_put && !accept_get);
 `else
         V1_command: cover (cmd_valid && sent == 24'h64A55A && took == 16'h1234 && seen == 2'd3);
         V2_second:  cover (rise && k == 5'd0 && frames == 2'd1);

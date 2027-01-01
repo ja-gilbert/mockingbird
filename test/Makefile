@@ -6,12 +6,13 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = project.v host_port.v fifo8.v engine.v sram_bb.v
+PROJECT_SOURCES = project.v host_port.v fifo8.v engine.v sram_bb.v $(notdir $(wildcard $(SRC_DIR)/usb_line.v))
 
-# Program memory is a macro of the process. IHP's behavioural model of it stands in for the macro in every
-# build that holds the chip, RTL and gate level: see test/sram_model/README.md. SIM leaves out the empty
-# declaration of the macro in src/sram_bb.v, and FUNCTIONAL picks the model without timing checks.
-SRAM_MODEL = $(PWD)/sram_model/RM_IHPSG13_1P_256x16_c2_bm_bist.v $(PWD)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v
+# Program memory is a macro of the process, and so is the frame memory, a larger one. IHP's behavioural models
+# stand in for the macros in every build that holds the chip, RTL and gate level: see test/sram_model/README.md.
+# SIM leaves out the empty declarations of the macros in src/sram_bb.v, and FUNCTIONAL picks the model without
+# timing checks.
+SRAM_MODEL = $(PWD)/sram_model/RM_IHPSG13_1P_256x16_c2_bm_bist.v $(PWD)/sram_model/RM_IHPSG13_1P_4096x16_c3_bm_bist.v $(PWD)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v
 CHIP_SOURCES = $(addprefix $(SRC_DIR)/,$(PROJECT_SOURCES)) $(SRAM_MODEL)
 COMPILE_ARGS += -DFUNCTIONAL -DSIM
 
@@ -136,6 +137,8 @@ ifeq ($(UNIT),)
 COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_sram_chip
 COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_readback_chip
 COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_wait_limit_chip
+COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_frame_memory_chip
+COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_usb_line_chip
 endif
 
 # include cocotb's make rules to take care of the simulator setup

@@ -66,7 +66,8 @@ class Player:
                 pins.set_input(*coming.popleft()[1:])
                 known = None
             serve = bool(engine.rx) or bool(self.push) and len(engine.tx) < isa.FIFO_DEPTH
-            if pins.inp == pins.s1 == pins.s2:      # the inputs rest, at least until
+            # the inputs rest, at least until. With the line unit on no clock is passed over: its bit clock runs
+            if pins.inp == pins.s1 == pins.s2 and not self.chip.line.cfg & isa.LINE_ON:
                 rest = min(end, coming[0][0] if coming else end, max(self.free, self.now) if serve else end) - self.now
                 idle = self._idle()
                 if rest and idle != 0:
@@ -125,5 +126,5 @@ class Player:
         """Everything that decides what the engine does next, while the
         inputs and the host rest."""
         e = self.engine
-        return (e.pc, e.x, e.y, e.isr, e.osr, e.crc, e.delay, e.cnt, e.stalled, len(e.tx), len(e.rx), e.rx_ovf,
+        return (e.pc, e.x, e.y, e.isr, e.osr, e.crc, e.step, e.delay, e.cnt, e.stalled, len(e.tx), len(e.rx), e.rx_ovf,
                 self.pins.out, self.pins.oe)

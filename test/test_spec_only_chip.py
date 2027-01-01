@@ -28,7 +28,24 @@ Changed by Claude on 2026-12-30 for the section "WAIT with a limit", which docs/
 which makes bit 6 of a WAIT word LIMIT. One test changed: test_wait_for_every_input set bits 6:4 of its WAIT words
 to show that they are ignored, and now sets bits 5:4, the two that stay ignored. No other test here has a WAIT word
 with one of the three bits set. The change was made from the section's text, when no RTL for it existed.
+
+Changed by Claude on 2026-12-31 for the section "Frame memory", which makes host command 7 the MEM frame. Two
+places sent a whole frame with command 7 to see that it did nothing: the test of commands 6 and 7, which is now
+the test of command 6 alone, and one line of the random run, which now sends command 7 with reg 7, the frame
+that returns an engine's program counter and changes nothing. The frame memory's own tests are in
+test_spec_only_frame.py. The change was made from the section's text, when no RTL for it existed.
 test_spec_only_wait.py holds that section, and the second model has the limit since then.
+
+Changed by Claude on 2026-12-31 for the section "Line unit", which makes opcodes 11, 12 and 13 the instructions
+RECV, SEND and CRCB and registers 1 and 2 of engine 0's second bank LINEDIV and LINECFG. Four tests quoted a
+sentence that the section rewrites in place, and each now quotes it as it reads: the one on the tick and delay of
+every instruction (opcodes 14 and 15 in place of 11 to 15, and a SEND, which without the unit completes at once),
+the one on reserved opcodes (14 and 15), the one on command 6 (the sentence alone; it wrote engine 1's bank and
+still does), and the one on what leaves the CRC register alone (opcodes 12, 14 and 15). The random run is as it
+was: it draws any opcode and writes registers 0 to 6 of engine 0's second bank, so it now meets the three
+instructions and turns the unit on with any LINEDIV, which the section allows ("Every value of LINEDIV follows
+these rules"). The line unit's own tests are in test_spec_only_line.py. The change was made from the section's
+text, without opening the design note or the pack of that change and without a result of any RTL of it.
 """
 
 import os
@@ -546,9 +563,12 @@ async def test_all_sixteen_delays(b):
 
 @promise("T6", "T7", "T9", "X15", "D5", "F14", "F17", "F15", "V3")
 async def test_every_other_instruction_takes_one_tick_and_its_delay(b):
-    """isa-v0: "Only three things stall"; info.md: "Everything else takes exactly one tick, so a program's timing can be
-    counted by hand."; isa-v1, Far jump: "The delay counter is 0 after it, taken or not, so the next instruction
-    executes at the next tick."  With the TX FIFO empty and the RX FIFO full, and then the other way round."""
+    """isa-v0: "Only three things stall"; info.md: "Everything else takes exactly one tick, but CRCB, which takes eight,
+    so a program's timing can be counted by hand."; isa-v1, Far jump: "The delay counter is 0 after it, taken or
+    not, so the next instruction executes at the next tick."  With the TX FIFO empty and the RX FIFO full, and then
+    the other way round. Since 2026-12-31 (Line unit) five things stall and CRCB takes eight ticks: opcodes 11 and
+    13 have left this list, and SEND (12) is in it, because "SEND completes and its byte goes nowhere" while the
+    unit is in its reset state, as it is here."""
     def kinds(a, d):
         """One of each kind that cannot stall here, as the word at address a with delay d."""
         return [*(JMP(a + 1, cond, d) for cond in range(8)), WAIT(3, 0, d), IN(8, 3, d), IN_NULL(2, d), OUT(8, 4, d),
@@ -557,7 +577,7 @@ async def test_every_other_instruction_takes_one_tick_and_its_delay(b):
                 SETP_DIR(9, 1, d), *(CRC(source, d) for source in range(4)), CRC_ONES(d), CRC_ZEROS(d), CRC_SWAP(d),
                 # "JMPF is the one instruction without a delay field ... Bit 8 is ignored"
                 *(JMPF(a + 1, cond) | (d & 1) << 8 for cond in range(8)),
-                *(word(op, b.rng.getrandbits(8), d) for op in range(11, 16))]
+                *(word(op, b.rng.getrandbits(8), d) for op in (12, 14, 15))]
 
     for full_rx, half in ((True, 0), (True, 1), (False, 0), (False, 1)):
         fill = [SET(X, 15), PUSH(), JMP(1, X_DEC)] if full_rx else [PUSH(), PULL(), NOP]
@@ -1157,14 +1177,14 @@ async def test_set(b):
 
 @promise("F14", "F17", "F16", "X16", "F11")
 async def test_reserved_opcodes_do_nothing(b):
-    """isa-v1: "Opcodes 11 to 15 stay reserved and execute as NOPs."; isa-v0: "`NOP` is the assembler alias for
-    `MOV Y, Y`"."""
+    """isa-v1: "Opcodes 14 and 15 stay reserved and execute as NOPs."; isa-v0: "`NOP` is the assembler alias for
+    `MOV Y, Y`". Until 2026-12-31 the sentence and the test said 11 to 15."""
     assert NOP == 0x6021
     load = [SET(X, 0x6D), MOV(ISR, X, INVERT), CRC_ONES(), CRC(FROM_CRC), SET(X, 0x13), MOV(OSR, X, REVERSE),
             SET(X, 0x35), SET(Y, 0x4E)]
     b.inputs_to(0xFFFF)
     for turn in range(3):
-        idle = [word(op, b.rng.getrandbits(8)) for op in range(11, 16) for _ in range(6)] + [NOP] * 4
+        idle = [word(op, b.rng.getrandbits(8)) for op in (14, 15) for _ in range(15)] + [NOP] * 4
         b.rng.shuffle(idle)
         t = await b.run(0, halted([*load, *idle, *DUMP]), poly=0xA001, shift=turn, jmppin=1)
         await b.until(t + 64)
@@ -1434,11 +1454,14 @@ async def test_config_bits_without_a_name(b):
 
 
 @promise("C8", "C4", "W3", "W7")
-async def test_command_7_does_nothing_and_6_is_the_second_bank(b):
-    """isa-v1: "6 is CFG2, see "CRC of 32 bits". 7 stays reserved and is ignored. Every frame but a PEEK frame still
-    returns ID, status and rx_head."; CRC of 32 bits: "Register 0 of it is POLYH ... Registers 1 to 6, and register 7
-    of the other engines, are reserved and a write to them is ignored." Engine 1 shows its registers and what ONES
-    loads, before and after. Host command 5 and register 7 of engine 0 are not sent here."""
+async def test_command_6_is_the_second_bank_and_its_reserved_registers_do_nothing(b):
+    """isa-v1: "6 is CFG2, see "CRC of 32 bits", and 7 is MEM, see "Frame memory". Every frame but a PEEK frame and a
+    MEM frame still returns ID, status and rx_head."; CRC of 32 bits: "Register 0 of it is POLYH ... Registers 3 to 6,
+    and registers 1, 2 and 7 of the other engines, are reserved and a write to them is ignored." Engine 1 shows its
+    registers and what ONES loads, before and after. Host commands 5 and 7 and registers 1, 2 and 7 of engine 0 are
+    not sent here (until 2026-12-31 the sentence called registers 1 to 6 of every engine reserved).
+    Until 2026-12-31 this test also sent command 7 with every register and saw that it did nothing: command 7 is
+    the frame memory's since, and test_spec_only_frame.py has its tests."""
     words = [SET(X, 0x5A), MOV(ISR, X), PUSH(), SETP(0, 1), SET(Y, 0x33), WAIT(1, 1), CRC_ONES(), *DUMP32]
     for eng in (0, 2, 3):
         await b.run(eng, halted([SETP(eng + 3, 1)]))
@@ -1450,12 +1473,11 @@ async def test_command_7_does_nothing_and_6_is_the_second_bank(b):
         await b.ctrl(1, running)
         await b.push(1, 0x77)
         await b.cfg(1, PTR, 3)
-        for cmd, regs in ((7, range(8)), (6, range(1, 8))):
-            for reg in regs:
-                for data in (0xFFFF, b.rng.getrandbits(16), 0):
-                    r = await b.send(cmd, 1, reg, data)
-                    expect((r.id, r.status, r.head), (0x6D, RX_VALID | STALLED | (RUNNING if running else 0), 0x5A),
-                           f"reply of command {cmd}, register {reg}")
+        for reg in range(1, 8):
+            for data in (0xFFFF, b.rng.getrandbits(16), 0):
+                r = await b.send(CFG2, 1, reg, data)
+                expect((r.id, r.status, r.head), (0x6D, RX_VALID | STALLED | (RUNNING if running else 0), 0x5A),
+                       f"reply of command 6, register {reg}")
         expect(b.rows(b.n, b.n), [idle], "pads")
     for w in (SETP(1, 1), JMP(4)):                                  # PTR is still 3
         await b.send(PROG, 1, 0, w)
@@ -2371,7 +2393,9 @@ async def test_nothing_else_changes_the_crc_register(b):
     quiet = [w for w in (IN(0, 8), IN_NULL(3), OUT(0, 5), OUT_DIR(0, 8), PUSH(), PUSH_NOBLOCK(), PULL(), PULL_NOBLOCK(),
                          SET(X, 0x55), SET(Y, 0x2A), SETP(3, 1), SETP_DIR(9, 1), WAIT(0, 0), MOV(RESERVED, CRCH),
                          MOV(CRCL, X), MOV(CRCH, Y), MOV(OSR, CRCL), MOV(ISR, CRCH),
-                         *(word(op, b.rng.getrandbits(8)) for op in range(11, 16)))]
+                         # 14 and 15 are reserved; SEND (12) completes on an engine without the line unit and
+                         # changes nothing. Until 2026-12-31 these were the opcodes 11 to 15.
+                         *(word(op, b.rng.getrandbits(8)) for op in (12, 14, 15)))]
     crc = [CRC_ONES(), CRC(FROM_PIN), CRC(FROM_PIN)]
     want = 0xFFFFFFFF
     for _ in range(2):
@@ -2858,8 +2882,9 @@ async def test_random_programs_against_the_second_model(b):
                 await host(PROG, eng, 0, random_word(rng), **timing)     # nothing happens if it runs
             elif pick < 0.98:
                 await host(rng.choice([0, 1, 2, 3, 4, 6, 7]), eng, 0, 0, clocks=rng.randrange(24), **timing)
-            elif pick < 0.99:                                       # the command that is left reserved
-                await host(7, eng, rng.randrange(8), rng.getrandbits(16), **timing)
+            elif pick < 0.99:                                       # command 7 with reg 7: a PC frame changes nothing
+                rng.randrange(8)                                    # (until 2026-12-31 it was reserved, with any reg)
+                await host(7, eng, 7, rng.getrandbits(16), **timing)
             else:
                 await b.reset(rng.choice([1, 2]), 8)
     b.every = None

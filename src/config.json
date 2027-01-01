@@ -51,6 +51,10 @@
   "//": "g[0].sram to g[3].sram in src/project.v: the generate block g and the instance sram in it.",
   "//": "They sit in a row at the bottom, flipped (FS) so that their pins face up towards the logic.",
   "//": "x = 3.36 + n x 269.76 puts each macro's power columns under the power stripes (FP_PDN_* below).",
+  "//": "Frame memory: one macro RM_IHPSG13_1P_4096x16_c3_bm_bist, 8,192 bytes, instance fmem at the top of",
+  "//": "src/project.v. It stands at the right edge, flipped (FS) like the four, and takes the die's height.",
+  "//": "x = 3.36 + 28 x 44.96 puts its power columns under the power stripes too.",
+  "//": "docs/decisions.md, 2026-12-31, says what was tried and checked.",
   "MACROS": {
     "RM_IHPSG13_1P_256x16_c2_bm_bist": {
       "instances": {
@@ -66,6 +70,18 @@
         "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_fast_1p32V_m55C.lib"],
         "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_slow_1p08V_125C.lib"]
       }
+    },
+    "RM_IHPSG13_1P_4096x16_c3_bm_bist": {
+      "instances": {
+        "fmem": { "location": [1262.24, 3.78], "orientation": "FS" }
+      },
+      "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_4096x16_c3_bm_bist.gds"],
+      "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_4096x16_c3_bm_bist.lef"],
+      "lib": {
+        "*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_4096x16_c3_bm_bist_typ_1p20V_25C.lib"],
+        "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_4096x16_c3_bm_bist_fast_1p32V_m55C.lib"],
+        "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_4096x16_c3_bm_bist_slow_1p08V_125C.lib"]
+      }
     }
   },
 
@@ -79,7 +95,9 @@
     "g\\\\?\\[2\\\\?\\]\\.sram VPWR VGND VDD! VSS!",
     "g\\\\?\\[2\\\\?\\]\\.sram VPWR VGND VDDARRAY! VSS!",
     "g\\\\?\\[3\\\\?\\]\\.sram VPWR VGND VDD! VSS!",
-    "g\\\\?\\[3\\\\?\\]\\.sram VPWR VGND VDDARRAY! VSS!"
+    "g\\\\?\\[3\\\\?\\]\\.sram VPWR VGND VDDARRAY! VSS!",
+    "fmem VPWR VGND VDD! VSS!",
+    "fmem VPWR VGND VDDARRAY! VSS!"
   ],
 
   "//": "pdngen does not connect the macros (pdn_cfg.tcl); ExtendPowerStripes powers them afterwards.",

@@ -429,7 +429,7 @@ async def clr_clears_rx_ovf_and_a_stop_does_not(dut):
     dut._log.info("V1-068, V0-068: RX_OVF stayed through a stop and went with a CLR")
 
 
-# ---- 8. Host command 7, and command 6 (CFG2) to a register it does not have
+# ---- 8. Host command 6 (CFG2) to a register it does not have
 
 IGNORED = """
       SET X, 0x21        ; tick 1
@@ -452,8 +452,11 @@ loop: SETP PIN 0, 1      ; ticks 6, 9, 12 ...   word 5
 # TX_EMPTY would drop. As POP (4) it would take 0x21 away and rx_head would read 0xDE.
 # Command 5 was in this list until it became PEEK (docs/isa-v1.md, "Reading the program memory back"):
 # test_readback_chip.py has its tests, also that a PEEK to a running engine changes nothing.
-TO_STOPPED = ((6, 7, 1), (6, 2, 7), (6, 1, RUN_CLR), (6, 6, isa.LINK_EN | 1), (7, 1, RUN_CLR), (7, 0, 0xA5))
-TO_RUNNING = ((6, 7, 1), (6, 2, 7), (6, 1, isa.CTRL_CLR), (6, 6, isa.LINK_EN | 1), (7, 1, isa.CTRL_CLR), (7, 0, 0xA5))
+# Command 7 was in it, with two frames in each list, until it became MEM (docs/isa-v1.md, "Frame memory"):
+# test_frame_memory_chip.py has its tests, and a_mem_frame_changes_nothing_of_the_engine_it_names there does
+# with sixteen MEM frames what this test did with four frames of command 7.
+TO_STOPPED = ((6, 7, 1), (6, 2, 7), (6, 1, RUN_CLR), (6, 6, isa.LINK_EN | 1))
+TO_RUNNING = ((6, 7, 1), (6, 2, 7), (6, 1, isa.CTRL_CLR), (6, 6, isa.LINK_EN | 1))
 
 
 def loop_changes(first, last):
@@ -464,18 +467,20 @@ def loop_changes(first, last):
 
 @cocotb.test(timeout_time=1, timeout_unit="ms")
 async def reserved_host_commands_change_nothing(dut):
-    """Six frames with command 7, and with command 6 (CFG2) to its reserved
-    registers 1, 2 and 6 and to register 7 of engine 1, to a stopped engine
-    and six to a running one: each returns the id, the status and rx_head,
+    """Four frames with command 6 (CFG2) to its reserved registers 1, 2 and
+    6 and to register 7 of engine 1, to a stopped engine and four to a
+    running one: each returns the id, the status and rx_head,
     the stopped engine's pads stay still, the running engine's output keeps
     toggling on its ticks, and after the next start the program, the tick
     and both FIFOs are as before (docs/isa-v1.md lines 19 to 21 and "CRC of
-    32 bits", docs/isa-v0.md line 145). Holds V1-008, V1-009 and V0-189.
+    32 bits", docs/isa-v0.md line 145). Holds V1-008, V1-009 and V0-189
+    as far as a reserved register goes: no host command is reserved now.
     Until 2026-12-29 this test was host_commands_5_6_7_change_nothing and
-    sent command 5 too, which is PEEK now."""
+    sent command 5 too, which is PEEK now, and until the frame memory it
+    sent command 7, which is MEM now."""
     div, eng = 25, 1
-    spec = ("docs/isa-v1.md lines 19 to 21: command 7 is ignored, and so is command 6 to a reserved register; "
-            "the frame still returns the id, the status and rx_head.")
+    spec = ('docs/isa-v1.md, "CRC of 32 bits": command 6 to a reserved register is ignored; '
+            "the frame still returns the id, the status and rx_head (lines 19 to 21).")
     host, pins = await boot(dut, IGNORED, eng=eng, CLKDIV=div)
     await host.cfg("PTR", 5, eng)
     z = await ctrl(host, pins, RUN_CLR, eng)
@@ -486,18 +491,18 @@ async def reserved_host_commands_change_nothing(dut):
     planned("from the start to the stop", zs - z, 412)
     for cmd, reg, data in TO_STOPPED:
         await reply(host, f"a frame with command {cmd} to engine 1, stopped", eng, RX_VALID | TX_EMPTY, 0x21, cmd, reg, data, spec)
-    await reply(host, "engine 1 after six frames with commands 6 and 7, stopped", eng, RX_VALID | TX_EMPTY, 0x21, spec=spec)
+    await reply(host, "engine 1 after four frames with command 6, stopped", eng, RX_VALID | TX_EMPTY, 0x21, spec=spec)
     z2 = await ctrl(host, pins, RUN_CLR, eng)
     await pads(dut, pins, "engine 1 before the stop", z, loop_changes(6, 16), end=zs, div=div)
-    await pads(dut, pins, "engine 1 stopped, during six frames with commands 6 and 7", zs, [], end=z2, spec=spec)
+    await pads(dut, pins, "engine 1 stopped, during four frames with command 6", zs, [], end=z2, spec=spec)
 
     for cmd, reg, data in TO_RUNNING:
         await reply(host, f"a frame with command {cmd} to engine 1, running", eng, RX_VALID | RUNNING | TX_EMPTY, 0x21, cmd, reg, data, spec)
-    await reply(host, "engine 1 after six frames with commands 6 and 7, running", eng, RX_VALID | RUNNING | TX_EMPTY, 0x21, spec=spec)
+    await reply(host, "engine 1 after four frames with command 6, running", eng, RX_VALID | RUNNING | TX_EMPTY, 0x21, spec=spec)
     last = (pins.n - 2 - z2) // div
-    n = await pads(dut, pins, "engine 1 started again, during six frames with commands 6 and 7", z2, loop_changes(6, last),
+    n = await pads(dut, pins, "engine 1 started again, during four frames with command 6", z2, loop_changes(6, last),
                    end=z2 + last * div + 1, div=div, spec=spec)
-    dut._log.info(f"V1-008, V1-009, V0-189: 12 frames with commands 6 and 7 changed no reply and none of {n} pad changes")
+    dut._log.info(f"V1-008, V1-009, V0-189: 8 frames with command 6 to reserved registers changed no reply and none of {n} pad changes")
 
 
 # ---- 9. A link between stopped engines

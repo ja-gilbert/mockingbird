@@ -98,7 +98,7 @@ def run(text, bits=(), clocks=5000):
 # ---- the catalogue
 
 def test_the_two_halves_of_a_polynomial():
-    assert isa.CRC_WIDTH == 32 and isa.CFG2 == {"POLYH": 0} and isa.CMD_CFG2 == 6
+    assert isa.CRC_WIDTH == 32 and isa.CFG2["POLYH"] == 0 and isa.CMD_CFG2 == 6
     assert isa.crc_poly(0x04C11DB7, 32) == 0xEDB88320 and halves(0x04C11DB7, 32) == (0x8320, 0xEDB8)
     assert halves(0x1685B, 17) == (0xB42D, 0x0001)      # CAN FD's 17 bits: one bit in POLYH
     assert halves(0x8005, 16) == (0xA001, 0)            # 16 bits and less: POLYH stays 0

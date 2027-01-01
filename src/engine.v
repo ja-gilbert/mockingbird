@@ -23,6 +23,14 @@ module engine (
     output wire        rx_push,     // pulse: FIFO stores rx_wdata at this edge
     output wire [7:0]  rx_wdata,
     output wire        rx_drop,     // pulse: non-blocking PUSH hit a full FIFO
+    input wire  [7:0]  ln_byte,     // received byte, valid while ln_waits
+    input wire         ln_waits,    // a received byte is waiting
+    input wire         ln_ended,    // end of packet waiting to be acknowledged
+    input wire         ln_held,     // transmit holding register is occupied
+    output wire        ln_take,     // pulse: consume the received byte
+    output wire        ln_clear,    // pulse: acknowledge the end of packet
+    output wire        ln_send,     // pulse: load the transmit holding register
+    output wire [7:0]  ln_wdata,    // byte to send, from OSR
     input wire  [31:0] poly,        // CRC polynomial
     output reg         stalled      // status bit 3
 );
@@ -31,20 +39,22 @@ module engine (
     reg [7:0] x, y, isr, osr;
     reg [31:0] crc;
     reg [3:0] delay;
+    reg [2:0] crc_bit; // next bit of the byte to process during CRCB
 
     // ---- decode (docs/isa-v0.md, "Instruction format")
     wire [3:0] op = instr[15:12];
     wire [3:0] dly = instr[11:8];
     wire [7:0] arg = instr[7:0];
     
-    // ---- opcodes (docs/isa-v0.md, instruction table, and docs/isa-v1.md, "CRC register" and "Far jump"; same numbers as isa.py)
+    // ---- opcodes (docs/isa-v0.md, instruction table, and docs/isa-v1.md, "CRC register", "Far jump", and "Line unit"; same numbers as isa.py)
     localparam [3:0] JMP = 4'd0, WAIT = 4'd1, IN = 4'd2, OUT = 4'd3, PUSH = 4'd4,
                      PULL = 4'd5, MOV = 4'd6, SET = 4'd7, SETP = 4'd8, OP_CRC = 4'd9,
-                     JMPF = 4'd10;
+                     JMPF = 4'd10, RECV = 4'd11, SEND= 4'd12, CRCB = 4'd13;
     
     // ---- argument fields . Bit 7 means something different per opcode, 
     //      so it gets one name per meaning, they are all the same wire.
     //      CRC reads arg[7], arg[1:0], arg[1] and arg[0] directly, at crc_data and crc_next.
+    //      CRCB reads arg[0] directly, at crcb_data and crcb_right.
     wire [2:0] cond = (op == JMPF) ? instr[11:9] : arg[7:5]; // JMP, JMPF 
     wire [4:0] target  = arg[4:0];     // JMP
     wire       pol     = arg[7];       // WAIT: level to wait for
@@ -66,9 +76,13 @@ module engine (
     // ---- stall: a function of the instruction, current inputs and X
     wire stall = (op == WAIT && in_pins[pidx] != pol && (!limit || x != 8'd0))
               || (op == PULL && blk && tx_empty)
-              || (op == PUSH && blk && rx_full);
-    wire exec  = tick && (delay == 4'd0);   // this tick decodes instr
-    wire fire  = exec && !stall && !clr;    // ...and applies it at this edge
+              || (op == PUSH && blk && rx_full)
+              || (op == RECV && !ln_waits && !ln_ended) // neither a byte nor an end is waiting
+              || (op == SEND && ln_held);              // transmit holding register is occupied
+
+    wire exec      = tick && (delay == 4'd0);               // this tick decodes instr
+    wire crcb_more = (op == CRCB) && (crc_bit != 3'd7);     // CRCB has another bit after this one; hold PC and delay
+    wire fire      = exec && !stall && !clr && !crcb_more;  // instruction completes at this edge
 
     
     // ---- OUT data: the n bits leaving OSR. odata bit k goes to pin gidx + k.
@@ -93,7 +107,12 @@ module engine (
     assign rx_drop  = fire && (op == PUSH) &&  rx_full;
     assign rx_wdata = isr;
 
-    
+    // ---- Line unit strobes. A waiting byte takes priority over an end.
+    assign ln_take  = fire && (op == RECV) && ln_waits;              // consume waiting byte
+    assign ln_clear = fire && (op == RECV) && !ln_waits && ln_ended; // acknowledge the end after all bytes
+    assign ln_send  = fire && (op == SEND);                          // load the holding register
+    assign ln_wdata = osr;                                           // SEND leaves OSR unchanged  
+
     // ---- IN data: n pins starting at gidx, or zeros. idata bit k came from pin gidx + k.
     wire [15:0] in_sh = in_pins >> gidx;
     wire [7:0]  idata = in_null ? 8'd0 : (in_sh[7:0] & omask);
@@ -104,8 +123,15 @@ module engine (
     wire [7:0]  osr_out = out_right ? (osr >> n) : (osr << n);               // sent bits leave
     wire [7:0]  osr_in  = tx_empty  ? x : tx_rdata;                          // PULL; empty => NOBLOCK
 
+    // ---- CRCB: select the source byte and visit its bits in shift order.
+    //      Neither shift register changes during the eight ticks.
+    wire [7:0]  crcb_data  = arg[0] ? isr : osr;
+    wire        crcb_right = arg[0] ? in_right : out_right;
+    wire [2:0]  crcb_idx   = crcb_right ? crc_bit : ~crc_bit; 
+
     // ---- CRC: select the data bit for a single CRC step.
-    wire crc_data = (arg[1:0] == 2'd0) ? (out_right ? osr[0] : osr[7])
+    wire crc_data = (op == CRCB)       ? crcb_data[crcb_idx]
+                  : (arg[1:0] == 2'd0) ? (out_right ? osr[0] : osr[7])
                   : (arg[1:0] == 2'd1) ? (in_right ? isr[7] : isr[0])
                   : (arg[1:0] == 2'd2) ? in_pins[jmppin]
                   : crc[0];
@@ -150,6 +176,7 @@ module engine (
     // Taken jumps override LAST; JMP stays within its current page.
     wire [7:0]  pc_next = (op == JMP && taken)  ? {pc[7:5], target} 
                         : (op == JMPF && taken) ? arg
+                        : ln_clear              ? arg  // RECV at packet end jumps to full 8-bit target
                         : (pc == last)          ? 8'd0 
                         : pc + 8'd1;
                         
@@ -165,8 +192,10 @@ module engine (
             isr     <= 8'd0;
             osr     <= 8'd0;
             crc     <= 32'd0;
+            crc_bit <= 3'd0;
             delay   <= 4'd0;
             stalled <= 1'b0;
+
         end else if (clr) begin
             pc      <= start_pc;                // the only difference from reset
             x       <= 8'd0;
@@ -174,19 +203,32 @@ module engine (
             isr     <= 8'd0;
             osr     <= 8'd0;
             crc     <= 32'd0;
+            crc_bit <= 3'd0;
             delay   <= 4'd0;
             stalled <= 1'b0;
+            
         end else if (tick) begin
             if (delay != 4'd0)
                 delay <= delay - 4'd1;          // still paying for the last instruction
+
             else if (stall) begin
                 stalled <= 1'b1;                // hold state except X during a limited WAIT
                 if (op == WAIT && limit)
                     x <= x - 8'd1;
+
+            end else if (crcb_more) begin
+                // CRCB ticks 1 to 7: take one bit and hold PC and delay.
+                // The engine is working, so STALLED stays low.
+                crc     <= crc_step;
+                crc_bit <= crc_bit + 3'd1;
+                stalled <= 1'b0;
+
             end else begin
                 stalled <= 1'b0;
                 pc      <= pc_next;
                 delay   <= (op == JMPF) ? 4'd0 : dly;
+                crc_bit <= 3'd0; // every completed instruction resets the CRCB bit index
+
                 case (op)
                     JMP, JMPF: if (taken && cond == 3'd2)      x <= x - 8'd1;
                                else if (taken && cond == 3'd4) y <= y - 8'd1;
@@ -202,10 +244,13 @@ module engine (
                                   3'd3: osr <= mval;
                                   default: ;    // unreachable: mov_ok means dst <= 3
                               endcase
+
                     SET:  if (sreg) y <= {1'b0, imm};
                           else      x <= {1'b0, imm};
                     OP_CRC: crc <= crc_next;
-                    default: ;                  // WAIT, SETP, reserved: no register changes
+                    CRCB:   crc <= crc_step;           // eighth bit completes CRCB and starts its delay
+                    RECV: if (ln_take) isr <= ln_byte; // RECV takes a whole byte. An end leaves ISR unchanged.
+                    default: ;                         // WAIT, SETP, SEND and opcodes 14 and 15 make no register changes.
                 endcase
             end
         end

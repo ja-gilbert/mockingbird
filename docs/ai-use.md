@@ -2362,3 +2362,110 @@ I read this part and the entry in docs/decisions.md before they went in.
 
 Claude drafted this part, but for my account, and the entry in
 docs/decisions.md, and its script added them to the two files.
+
+The proofs for the frame memory, the change that the part after this one is
+about. After my push of its RTL the formal job was red, as expected. In one
+cloud session Claude brought isa/wait into a branch of its own, wrote the
+statements about the memory in the proof of the chip and in the proof of the
+host port, taught the proof of the model the memory, and wrote 116 broken
+designs and 75 planted faults to test them with. It changed nothing in src/.
+What the statements say follows the section "Frame memory" of docs/isa-v1.md;
+how they are cut up and the helpers are Claude's choice.
+
+One sentence of that section did not hold, and Claude rewrote it and added a
+point, "A write while a loop plays". The entry in docs/decisions.md says what
+it is about. A review by another session of Claude then found that the new
+point ended in a sentence that was not true either, and that the proof had left
+that case out without saying so. Claude corrected both. The text is Claude's
+proposal for me to accept or to strike.
+
+Claude then moved the quotation in its tests from the spec alone and wrote one
+more test and seven rows of docs/promises.md for the new point, from the
+point's text. When the review found its last sentence false, Claude moved the
+quotation again and wrote a second test and two rows for the case that the
+point now names. Unlike the first 19 tests of the memory, these two were
+written after the RTL; Claude had not read the RTL and had been told that it
+does what the point says.
+
+A second cloud session took main in, ran the proofs and every suite again,
+brought the two READMEs of the proofs up to date and drafted this part and the
+entry in docs/decisions.md. It changed no statement, no broken design and no
+planted fault. It took seven lines out of the list of wrong versions of
+programs/eth_tx.s that may pass, because a test catches them now.
+
+Totals: two tests were added. All 155 suites pass on the branch with main in it,
+3,942 tests, none failed, 14 skipped.
+
+Frame memory: what Claude wrote for it. On 12-30 Claude put four choices to
+me in a design note (the size, a queue beside the engines or a memory the
+program addresses, which host command, where the program counter is read)
+with a recommendation for each, and I took all four. A cloud session then
+wrote the section "Frame memory" of docs/isa-v1.md, the model's part,
+64 tests of the model, 20 chip tests, the frames of the memory in
+the random chip test, a dead model of the macro for the bench of dead
+macros, the layout settings of the macro, a brief that says
+what the RTL has to do and not how, and a review prompt. It tested them
+against a scratch version of its own, and laid that version out once to
+try the settings.
+
+For the frame memory, Claude also changed two places of its chip tests from
+the spec alone, which had sent the host command that is the MEM frame now,
+and wrote 19 more, test/test_spec_only_frame.py, from the section's text and
+before the RTL of the memory was written. It added the memory to its second
+model and 60 rows to docs/promises.md. It asked about two sentences of the
+section that could be read in two ways, and they were reworded before a test
+was written. No chip had run the new tests when they were frozen.
+
+I have seen no scratch version and no RTL of Claude's for this change.
+
+These files were written and committed before the RTL of this change. The
+RTL is a commit of its own after them on this branch, and a later entry
+says how it was written and what help I had with it.
+
+Claude drafted this part and the two entries in docs/decisions.md, and its
+script added them to the two files.
+
+Line unit: what Claude wrote for it. On 12-31 Claude put five choices to
+me in a design note (how many units, fixed pads or chosen ones, the clock
+at which full speed is stated, a bit for low speed, the day it stops),
+with a recommendation for each, and I took all five. Three more it
+settled inside those answers and put in front of me in the brief: that
+LINECFG has two bits, that ON = 0 holds the unit in its reset state, and
+that CRCB takes eight ticks without stalling. A cloud session then wrote
+the section "Line unit" of docs/isa-v1.md, the model's part and the
+assembler's, a far end of the line and a listener for the tests,
+94 tests of the model, 14 tests of the engine, 23
+chip tests, the new instructions and the line's packets in both random
+tests, a brief that says what the RTL has to do and not how, and a review
+prompt. It tested them against a scratch version of its own, laid that
+version out to see whether it routes, and ran it against a USB host core
+it did not write. A second session reviewed all of it before it reached
+me, with the USB standard's numbers written down first from pages of
+revision 1.1 and from what it knew, and found the texts claiming more
+than the receiver does; Claude read USB 2.0 itself for the repair, and
+the section, the brief and the log entry were corrected and now give
+the limits as measured. That first receiver read D+ alone. Claude
+measured a second one that reads both lines and laid it out, I chose it
+on 01-01, and Claude rewrote the section, the model and the tests for
+it before any RTL. The same session reviewed that too and found the
+case left open wider than the texts said; they say it now as measured.
+
+For the line unit, Claude also changed five of its chip tests from the spec
+alone, which had used opcodes 11 to 13 and two registers as reserved ones,
+and wrote 27 more, test/test_spec_only_line.py, from the section's text and
+before the RTL of the unit was written. It added the unit and the three
+instructions to its second model and 100 rows to docs/promises.md. It asked
+about ten places of the section that could be read in more than one way or
+said nothing, and the section was reworded before a test took a reading.
+When I chose the receiver that reads both lines, Claude wrote that part of
+its second model again from the new text and changed nine of the tests,
+still before the RTL. No chip had run the tests when they were frozen.
+
+I have seen no scratch version and no RTL of Claude's for this change.
+
+These files were written and committed before the RTL of this change. The
+RTL is a commit of its own after them on this branch, and a later entry
+says how it was written and what help I had with it.
+
+Claude drafted this part and the entry in docs/decisions.md, and its
+script added them to the two files.
