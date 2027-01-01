@@ -3741,11 +3741,11 @@
 
 ## 01-01-2027 (the guest request gets shorter)
 
-- **The first reader stopped at the request itself.** I asked on r/embedded on
+- **A reader stopped at the request itself.** I asked on r/embedded on
   01-01 at about 2 PM. The moderators removed the post within the hour and did
-  not say why. One person had written that the rules were where it stopped being
+  not say why. One person wrote that the rules were where it stopped being
   fun: "No diagrams, no images no tables. just tons of text."
-- **So the request is about 650 words now and was about 1,600.** It opens with a
+- **So the request is about 700 words now and was about 1,600.** It opens with a
   picture of a program and the pin it drives, then the set-up. The protocols and
   the reading list are tables, and the rules are a few lines at the end. What is
   asked, what is kept and what I may claim stay as they were.
