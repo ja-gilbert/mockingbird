@@ -50,6 +50,48 @@
                               && reg_addr == f_sh[18:16] && data == f_sh[15:0]);
     end
 
+    // ---- the frame memory (docs/isa-v1.md, "Frame memory"): what a MEM frame
+    //      asks for and what RECORD and FEED do in this clock, written again
+    //      from the spec.  The statements are in section F, after the engines.
+    wire        f_mem    = cmd_valid && (cmd == 3'd7);            // the command edge of a MEM frame
+    wire        f_put    = f_mem && (reg_addr == 3'd0) && accept_put;    // a PUT that the latch accepted
+    wire        f_get    = f_mem && (reg_addr == 3'd1) && accept_get;    // a GET that the latch accepted
+    wire        f_set_wp = f_mem && (reg_addr == 3'd2) && data[15];
+    wire        f_set_rp = f_mem && (reg_addr == 3'd3) && data[15];
+    wire        f_set    = f_set_wp || f_set_rp;                  // a pointer is written
+    wire        f_rec_on = mem_record[2];                         // ROUTE: RECORD EN and SRC, FEED EN and DST
+    wire [1:0]  f_src    = mem_record[1:0];
+    wire        f_feed_on = mem_feed[2];
+    wire [1:0]  f_dst    = mem_feed[1:0];
+    wire        f_mfull  = (mem_wp + 13'd1 == mem_rp);            // 8191 follows 0: 13 bits
+    wire        f_mempty = (mem_wp == mem_rp);
+    reg         f_src_linked;                                     // an enabled LINK names the RX FIFO of engine SRC
+    integer     fj;
+    always @(*) begin
+        f_src_linked = 1'b0;
+        for (fj = 0; fj < NE; fj = fj + 1)
+            if (link[3*fj + 2] && link[3*fj +: 2] == f_src) f_src_linked = 1'b1;
+    end
+    // "if the RX FIFO of engine SRC is not empty and the memory is not full, one byte moves"; "a link goes first"
+    wire        f_record = f_rec_on && !rx_empty[f_src] && !f_mfull && !f_src_linked;
+    // "if the head holds a byte and the TX FIFO of engine DST is not full, the head byte is taken"
+    wire        f_feed   = f_feed_on && mem_head_valid && !tx_full[f_dst] && !link[3*f_dst + 2];
+    wire        f_write  = f_put || f_record;                     // a byte is written in this clock
+    wire        f_take   = f_get || f_feed;                       // the head byte is taken in this clock
+    wire [7:0]  f_wbyte  = f_record ? rx_rdata[8*f_src +: 8] : data[7:0];
+    wire        f_jump   = f_take && mem_repeat && (mem_rp == mem_end);   // "or to BEGIN when REPEAT is 1 and RP was equal to END"
+    wire [12:0] f_rp_to  = f_jump ? mem_begin : f_take ? mem_rp + 13'd1 : mem_rp;   // RP after this edge, no pointer write
+    // "Reading ahead": no byte is written, the head is empty, no read is under way, RP is not WP.  A pointer
+    // write drops a read at its own edge, so none starts there.
+    wire        f_reads  = !f_write && !mem_head_valid && !mem_read_pending && !f_mempty && !f_set;
+    wire [7:0]  f_out    = mem_rp[0] ? mem_dout[15:8] : mem_dout[7:0];   // the macro's byte at RP
+    reg  [7:0]  f_mhead;                                          // the head byte as loaded into the reply
+    always @(posedge clk) if (h_latch && !f_cs_n) f_mhead <= mem_host_head;
+    reg         f_said_full;                                      // FULL of MSTAT as loaded into the reply
+    always @(posedge clk) if (h_latch && !f_cs_n) f_said_full <= mem_status[1];
+    reg         f_bent;                   // since the last reset or pointer write a PUT was written to a full memory
+    always @(posedge clk) f_bent <= rst_n && !f_set && (f_bent || (f_put && f_mfull));
+
     // (inside the per-engine loop the property names are comments: Yosys does
     //  not accept a label on an assertion that is repeated for each engine)
     // H4: the command pulse comes in the clock after the 24th bit is counted,
@@ -70,6 +112,12 @@
         wire h_pop   = here && (cmd == 3'd4) && accept_pop;    // host POP executes
         wire h_div   = here && (cmd == 3'd2) && (reg_addr == 3'd0);   // CLKDIV write
         wire h_ctrl  = here && (cmd == 3'd2) && (reg_addr == 3'd1);   // CTRL write
+        wire m_feed  = f_feed   && (f_dst == fe);                 // the frame memory feeds this TX FIFO in this clock
+        wire m_rec   = f_record && (f_src == fe);                 // ... empties this RX FIFO into itself
+        wire m_fed   = f_feed_on && (f_dst == fe);                // FEED names this engine
+        wire m_recd  = f_rec_on  && (f_src == fe);                // RECORD names this engine
+        wire [7:0] f_status = {1'b0, rx_ovf[fe], rx_full[fe], tx_empty[fe], stalled[fe], run[fe],   // the status byte
+                               tx_full[fe] || en || m_fed, !rx_empty[fe] && !rx_linked[fe] && !m_recd};
 
         // ---- link routing, written again from docs/isa-v1.md "Links" --------
         reg f_winner, f_linked;      // fe is the highest engine linked to its source;
@@ -92,10 +140,10 @@
 
         always @(*) if (f_pv) begin
             // ---- S: who drives each FIFO port (structure) -------------------
-            /*S1_tx_push*/ assert (txf_push[fe] == (h_push || link_move[fe]));
+            /*S1_tx_push*/ assert (txf_push[fe] == (h_push || link_move[fe] || m_feed));
             /*S2_tx_pop*/ assert (txf_pop[fe]  == tx_pop[fe]);
             /*S3_rx_push*/ assert (rxf_push[fe] == rx_push[fe]);
-            /*S4_rx_pop*/ assert (rxf_pop[fe]  == (h_pop || link_pop[fe]));
+            /*S4_rx_pop*/ assert (rxf_pop[fe]  == (h_pop || link_pop[fe] || m_rec));
             /*S5_flush*/ assert (txf_flush[fe] == clr[fe] && rxf_flush[fe] == clr[fe]);
 
             // ---- K: no byte is lost or duplicated at a handoff --------------
@@ -111,6 +159,18 @@
             /*K7_push_is_frame_byte*/ assert (!h_push || txf_wdata[8*fe +: 8] == data[7:0]);
             /*K8_engine_push_is_isr*/ assert (rxf_wdata[8*fe +: 8] == rx_wdata[8*fe +: 8]);
             /*K9_no_host_on_linked*/ assert (!(h_push && en) && !(h_pop && rx_linked[fe]));
+            // the same for the frame memory: of the host, a link and the memory only one uses a FIFO in a clock,
+            // the host is refused on a FIFO that ROUTE names, and the byte fed is the head byte
+            /*K10_one_pusher*/ assert (!(m_feed && h_push) && !(m_feed && link_move[fe]));
+            /*K11_one_popper*/ assert (!(m_rec && h_pop) && !(m_rec && link_pop[fe]));
+            /*K12_no_host_on_routed*/ assert (!(h_push && m_fed) && !(h_pop && m_recd));
+            /*K13_feed_is_head_byte*/ assert (!m_feed || txf_wdata[8*fe +: 8] == mem_head);
+
+            // ---- T: the status byte (docs/isa-v0.md "Status byte", docs/isa-v1.md "Host port and status
+            //      byte on a linked FIFO" and "RECORD and FEED"): TX_FULL reads 1 on a TX FIFO that a link
+            //      or FEED has, RX_VALID reads 0 on an RX FIFO that a link or RECORD has; the other bits
+            //      show the real state
+            /*T1_status*/ assert (status[8*fe +: 8] == f_status);
 
             // ---- L: links ---------------------------------------------------
             /*L1_move*/ assert (link_move[fe] == f_move);
@@ -123,9 +183,9 @@
             /*I1_clr_after_cmd*/ assert (!clr[fe] || ((h_cnt == 5'd24 || h_cnt == 5'd0)
                                                    && !cmd_valid && !h_latch));
             if (f_win && eng == fe && accept_push)
-                /*I2_push_ack_holds*/ assert (!tx_full[fe] && !en);
+                /*I2_push_ack_holds*/ assert (!tx_full[fe] && !en && !m_fed);
             if (f_win && eng == fe && accept_pop)
-                /*I3_pop_ack_holds*/ assert (!rx_empty[fe] && !rx_linked[fe]
+                /*I3_pop_ack_holds*/ assert (!rx_empty[fe] && !rx_linked[fe] && !m_recd
                                            && rx_rdata[8*fe +: 8] == f_head);
         end
 
@@ -272,6 +332,107 @@
         B4_settled_inv: assert (!f_way || ((h_cnt == 5'd24 || h_cnt == 5'd0) && !cmd_valid && !h_latch));
     end
 
+    // ---- F: the frame memory (docs/isa-v1.md, "Frame memory").  The macro's
+    //      output is free in this proof, so F1 to F4 say what the chip asks of
+    //      the macro, and F9 that the head takes what the macro then puts out.
+    always @(*) if (f_pv) begin
+        // one port, on the chip's clock, the self-test off; it never writes and reads in one clock
+        F1_one_port:     assert (fm_clk == clk && fm_men && !(fm_wen && fm_ren) && !fm_bist_en && !fm_bist_clk);
+        // "A byte is written at WP": by an accepted PUT, by RECORD, and by nothing else; in a reset clock too.
+        // Two bytes to a word: the even address is the low byte, and the mask keeps the other byte.
+        F2_write:        assert (fm_wen == f_write);
+        if (f_write) begin
+            F2_address:  assert (fm_addr == mem_wp[12:1]);
+            F2_byte:     assert (mem_wp[0] ? (fm_bm == 16'hFF00 && fm_din[15:8] == f_wbyte)
+                                           : (fm_bm == 16'h00FF && fm_din[7:0]  == f_wbyte));
+        end
+        F2_one_writer:   assert (!(f_put && f_record));
+        // "RECORD never writes to a full memory": in every clock.  "A write while a loop plays": an accepted
+        // PUT can find the memory full (README.md, "What the proofs turned up"), and the first time since a
+        // reset or a pointer write that one does, it is this case: FEED is on with REPEAT, BEGIN is WP + 1, and
+        // since the latch said FULL = 0 the byte at END has left, so RP stands at BEGIN.  "In no other case is
+        // a byte written to a full memory".  Until then the head holds a byte, or a read is under way, only
+        // while RP is not WP.
+        F3_never_full:   assert (!(f_record && f_mfull));
+        if (f_put && f_mfull && !f_bent)
+            F3_put_in_a_loop: assert (mem_repeat && f_feed_on && mem_rp == mem_begin);
+        if (!f_bent && (mem_head_valid || mem_read_pending))
+            F3_head_is_a_byte: assert (!f_mempty);
+        // "and in no other case does the writing of a byte make WP equal to RP": until a PUT was written to a
+        // full memory, a byte written by RECORD or by a PUT leaves WP equal to RP only with REPEAT and BEGIN
+        // at WP + 1, either at the very edge at which the byte at END is taken, or as that PUT.  This follows
+        // from the three statements above and F5_take_has_byte in the same clock; it is stated because the
+        // spec says it, and a design that breaks it breaks one of those too.
+        if (f_write && !f_set && !f_bent && mem_wp + 13'd1 == f_rp_to)
+            F3_write_meets_rp: assert (mem_repeat && mem_begin == mem_wp + 13'd1
+                                       && (f_jump || (f_put && f_feed_on && mem_rp == mem_begin)));
+        // "Reading ahead": the macro reads the word of the byte at RP, then and only then
+        F4_read:         assert (fm_ren == f_reads);
+        if (f_reads)
+            F4_address:  assert (fm_addr == mem_rp[12:1]);
+        // "A byte is taken from the head": never from an empty head, and never while a read is under way
+        F5_take_has_byte: assert (!(f_take && !mem_head_valid));
+        F5_one_taker:    assert (!(f_get && f_feed));
+        F5_head_or_read: assert (!(mem_head_valid && mem_read_pending));
+        // MSTAT and the head byte that the host port is given: "VALID is 1 when the head holds a byte and
+        // FEED is off. FULL is 1 when the memory is full or RECORD is on. The head byte of a reply reads 0
+        // whenever VALID is 0"
+        F6_mstat:        assert (mem_status == {6'd0, f_mfull || f_rec_on, mem_head_valid && !f_feed_on});
+        F6_head_byte:    assert (mem_host_head == ((mem_head_valid && !f_feed_on) ? mem_head : 8'd0));
+        // the PC frame's reply: the program counter of the engine the frame names
+        F7_pc:           assert (pc_sel == pc[8*eng +: 8]);
+        // "VALID = 1 in the reply of a GET frame means the head byte of the reply is exactly the byte that was taken"
+        F8_get_is_reply_byte: assert (!f_get || mem_head == f_mhead);
+        // "a PUT is carried out only if FULL was 0 in its reply"
+        F8_put_was_offered: assert (!f_put || !f_said_full);
+        // helpers: from the load of a reply to the command of its frame an accepted PUT still fits and an
+        // accepted GET still has its byte, because ROUTE changes only through a MEM frame
+        if (f_win && accept_put)
+            I4_put_ack_holds: assert (!f_rec_on && (f_bent || !f_mfull || (mem_repeat && f_feed_on && mem_rp == mem_begin)));
+        if (f_win && accept_get)
+            I5_get_ack_holds: assert (mem_head_valid && !f_feed_on && mem_head == f_mhead);
+        if (f_win)
+            I6_put_ack_is_reply: assert (accept_put == !f_said_full);
+    end
+    always @(posedge clk) if (f_pv) begin
+        // ---- WP: "WP + 1 follows at the same edge"; "a pointer write wins"
+        if ($past(!rst_n))        F10_wp_reset: assert (mem_wp == 13'd0);
+        else if ($past(f_set_wp)) F10_wp_set:   assert (mem_wp == $past(data[12:0]));
+        else if ($past(f_write))  F10_wp_next:  assert (mem_wp == $past(mem_wp) + 13'd1);       // 0 follows 8191
+        else                      F10_wp_hold:  assert (mem_wp == $past(mem_wp));
+        // ---- RP: "RP moves on: to RP + 1, or to BEGIN when REPEAT is 1 and RP was equal to END"
+        if ($past(!rst_n))        F11_rp_reset: assert (mem_rp == 13'd0);
+        else if ($past(f_set_rp)) F11_rp_set:   assert (mem_rp == $past(data[12:0]));
+        else if ($past(f_take))   F11_rp_next:  assert (mem_rp == $past((mem_repeat && mem_rp == mem_end)
+                                                                        ? mem_begin : mem_rp + 13'd1));
+        else                      F11_rp_hold:  assert (mem_rp == $past(mem_rp));
+        // ---- BEGIN, END and ROUTE: written by their MEM frame and by nothing else
+        if ($past(!rst_n))        F12_begin_reset: assert (mem_begin == 13'd0);
+        else if ($past(f_mem && reg_addr == 3'd4)) F12_begin_set: assert (mem_begin == $past(data[12:0]));
+        else                      F12_begin_hold:  assert (mem_begin == $past(mem_begin));
+        if ($past(!rst_n))        F13_end_reset: assert (mem_end == 13'd0);
+        else if ($past(f_mem && reg_addr == 3'd5)) F13_end_set: assert (mem_end == $past(data[12:0]));
+        else                      F13_end_hold:  assert (mem_end == $past(mem_end));
+        if ($past(!rst_n))        F14_route_reset: assert ({mem_repeat, mem_feed, mem_record} == 7'd0);
+        else if ($past(f_mem && reg_addr == 3'd6))
+                                  F14_route_set: assert ({mem_repeat, mem_feed, mem_record}
+                                                         == $past({data[8], data[6:4], data[2:0]}));
+        else                      F14_route_hold: assert ({mem_repeat, mem_feed, mem_record}
+                                                          == $past({mem_repeat, mem_feed, mem_record}));
+        // ---- the head: empty after a reset and after a pointer write, which also drops a read under way;
+        //      one edge after a read the macro's byte at RP is in it; a take empties it; else it stays
+        if ($past(!rst_n || f_set)) F9_head_empty: assert (!mem_head_valid && !mem_read_pending);
+        else begin
+            F9_read_under_way: assert (mem_read_pending == $past(f_reads));
+            if ($past(mem_read_pending)) F9_head_filled: assert (mem_head_valid && mem_head == $past(f_out));
+            else if ($past(f_take))      F9_head_taken:  assert (!mem_head_valid);
+            else                         F9_head_stays:  assert (mem_head_valid == $past(mem_head_valid));
+        end
+        // the head byte changes only when the macro's byte arrives
+        if ($past(rst_n && !(mem_read_pending && !f_set)))
+            F9_byte_stays: assert (mem_head == $past(mem_head));
+    end
+
 `ifdef F_GUIDE
     // ---- search aid, for the cover and limit runs ONLY (never for a proof):
     //      the host's CS and SCK follow one fixed pattern, a 24-bit frame every
@@ -318,5 +479,19 @@
         // a running engine is sent a PROG frame and a PEEK frame
         V12_prog_running: cover (cmd_valid && cmd == 3'd1 && run[eng]);
         V13_peek_running: cover (cmd_valid && cmd == 3'd5 && run[eng]);
+        // ---- the frame memory
+        V14_put:         cover (f_put && data[7:0] == 8'h3C);
+        V15_put_refused: cover (f_mem && reg_addr == 3'd0 && !accept_put);
+        V16_get:         cover (f_get && f_mhead == 8'hA5);
+        V17_get_refused: cover (f_mem && reg_addr == 3'd1 && !accept_get && h_cnt == 5'd24);
+        V18_record:      cover (f_record);
+        V19_feed:        cover (f_feed);
+        V20_wp_wins:     cover (f_set_wp && f_write);        // a byte is written at the command edge of a WP write
+        V21_rp_wins:     cover (f_set_rp && f_take);         // a byte is taken at the command edge of an RP write
+        V22_repeat:      cover (f_take && mem_repeat && mem_rp == mem_end && mem_begin != mem_rp + 13'd1);
+        V23_head:        cover ($past(mem_read_pending) && mem_head_valid && mem_head == 8'hC3);
+        V24_read_waits:  cover (f_write && !mem_head_valid && !mem_read_pending && !f_mempty);   // a write goes first
+        V25_full:        cover (f_mfull && f_rec_on && !rx_empty[f_src] && !f_src_linked);       // RECORD waits: full
+        V26_pc:          cover (f_mem && reg_addr == 3'd7 && eng == 2'd2 && pc[23:16] == 8'h44);
     end
 `endif
