@@ -30,10 +30,10 @@ GATES=yes, where the names are a netlist's, and with RANDOM_INSIDE=0.
 
 Counted, from the model's side: the cases in MIN. A case that never comes up
 catches nothing, so a count under its minimum fails the test. The default run
-is one seed and under 4 ms, because the gate-level job runs it; the long run
-(RANDOM_SEEDS=6,14,23) is for RTL, and its first 199,000 clocks are the default
-run. Each has its own minimums, about a fifth of what it reaches, and 0 where
-the default run does not get there.
+is two seeds and under 8 ms, because the gate-level job runs it; the long run
+(RANDOM_SEEDS=3,20,39) is for RTL, and holds both seeds of the default run.
+Each has its own minimums, about a fifth of what it reaches, and 0 where the
+default run does not get there.
 
 One engine, picked by the seed, gets all 256 words before it first runs
 and after that any START, LAST and far jump. The other three get 64 words,
@@ -57,7 +57,7 @@ divider count that wraps; gate level beyond the default run.
 
 Run from test/:   make                               (the chip bench, this module last)
 alone:            make COCOTB_TEST_MODULES=test_random
-long run:         make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=6,14,23
+long run:         make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=3,20,39
 other seeds:      RANDOM_SEEDS=5,6 (the counts are logged, not checked); RANDOM_CLOCKS=n for another length
 pins only:        add RANDOM_INSIDE=0
 frames, trace:    add RANDOM_DUMP=/some/file (every frame, the last 300 clocks, the counts)
@@ -76,7 +76,7 @@ from cocotb.triggers import FallingEdge
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mockingbird import isa, model  # noqa: E402
 
-DEFAULT_SEEDS, LONG_SEEDS = (6,), (6, 14, 23)   # seed 6 reaches all but nine counts in 199,000 clocks
+DEFAULT_SEEDS, LONG_SEEDS = (20, 39), (3, 20, 39)       # 20 and 39 together reach all but four counts
 DEFAULT_CLOCKS, LONG_CLOCKS = 199_000, 300_000         # for each seed, after the power-up reset
 SEEDS = tuple(int(s) for s in os.environ.get("RANDOM_SEEDS", "").split(",") if s) or DEFAULT_SEEDS
 CLOCKS = int(os.environ.get("RANDOM_CLOCKS", 0)) or (LONG_CLOCKS if os.environ.get("RANDOM_SEEDS") else DEFAULT_CLOCKS)
@@ -97,6 +97,7 @@ C_STATUS, C_PROG, C_CFG, C_PUSH, C_POP = isa.CMD_STATUS, isa.CMD_PROG, isa.CMD_C
 C_CFG2, POLYH = isa.CMD_CFG2, isa.CFG2["POLYH"]
 C_PEEK, FBREG = isa.CMD_PEEK, isa.FALLBACK_REG  # read-back, and engine 0's FALLBACK in the second bank
 C_MEM, MSET, MBYTES = isa.CMD_MEM, isa.MEM_SET, isa.MEM_BYTES       # the frame memory
+FROMWP = isa.MEM_FROM_WP                # with MSET in an RP frame: RP <= WP + data[12:0]
 M_PUT, M_GET, M_WP, M_RP, M_BEGIN, M_END, M_ROUTE, M_PC = (isa.MEM[n] for n in (
     "PUT", "GET", "WP", "RP", "BEGIN", "END", "ROUTE", "PC"))
 REC, FEED, REPEAT = isa.ROUTE_RECORD, isa.ROUTE_FEED, isa.ROUTE_REPEAT
@@ -117,56 +118,59 @@ LOOK = ("pc", "x", "y", "isr", "osr", "crc", "delay", "stalled", "RUN", "CLKDIV"
 MIN_SHARE = 0.25                        # instructions completed for each attempt, every engine
 # MIN-BEGIN
 MIN = {
-    "aim.clrovf_drop": (1, 1), "aim.pop_drop": (1, 2), "aim.pop_push": (1, 2), "aim.push_pull": (1, 2),
-    "aim.stop_exec": (2, 13), "case.clkdiv_hi": (14, 24), "case.host_pin": (814, 5317), "case.mov_rop": (6, 88),
-    "case.mov_rsrc": (720, 2882), "cfg.0": (3, 21), "cfg.1": (16, 97), "cfg.2": (3, 18), "cfg.3": (1, 3),
-    "cfg.4": (1, 5), "cfg.5": (5, 33), "cfg.6": (2, 13), "cfg.7": (2, 11), "cfg2.keeps_poly": (1, 2),
-    "cfg2.other": (3, 12), "cfg2.polyh": (1, 4), "cfg2.wider": (1, 3), "clr.crc": (1, 8), "clr.delay": (2, 17),
-    "clr.link_in": (1, 2), "clr.link_out": (1, 2), "clr.mem_in": (1, 1), "clr.mem_out": (1, 1),
-    "clr.running": (2, 16), "clr.stalled": (1, 4), "cmd.0": (1, 7), "cmd.1": (102, 349), "cmd.2": (34, 203),
-    "cmd.3": (5, 38), "cmd.4": (7, 39), "cmd.5": (4, 19), "cmd.6": (3, 16), "cmd.7": (20, 108),
-    "crc.host_pin": (1, 79), "crc.no_xor": (634, 2926), "crc.ones": (476, 1330), "crc.ones_above": (173, 301),
-    "crc.ones_narrow": (59, 346), "crc.ones_wide": (146, 373), "crc.src0": (308, 2085), "crc.src1": (327, 959),
-    "crc.src2": (7, 839), "crc.src3": (379, 1024), "crc.swap": (439, 828), "crc.xor": (388, 1981),
-    "crc.xor_narrow": (68, 647), "crc.xor_wide": (113, 644), "crc.zeros": (291, 566), "ctrl.0": (4, 24),
-    "ctrl.1": (3, 17), "ctrl.2": (1, 1), "ctrl.3": (6, 39), "ctrl.4": (1, 6), "ctrl.5": (1, 3), "ctrl.6": (1, 2),
-    "ctrl.7": (1, 2), "fb.exec": (757, 2936), "fb.exec_high": (751, 2758), "fb.off": (1, 1), "fb.on": (1, 2),
-    "fb.other": (1, 1), "fb.running": (1, 3), "frame.cut23": (1, 3), "frame.gap": (8, 48), "frame.long56": (1, 4),
-    "frame.short": (5, 18), "frame.slow": (7, 44), "jmpf.bits": (1003, 11962), "jmpf.far": (385, 2527),
-    "jmpf.jumped": (731, 9796), "jmpf.on": (390, 2731), "last.above": (732, 10461), "last.jump": (1, 3),
-    "last.then_0": (10, 29), "latch.head_linked": (1, 4), "limit.count": (2781, 12593),
-    "limit.fallback": (323, 352), "limit.keeps_x": (3725, 8835), "limit.out": (276, 769),
-    "limit.out_at_once": (24, 208), "limit.pin": (188, 425), "limit.pin_first": (984, 1840),
-    "link.blocked": (2117, 10303), "link.kept": (499, 1103), "link.kept_full": (499, 1099), "link.move": (58, 213),
-    "link.pull": (1, 2), "link.push": (7, 9), "link.self": (50, 98), "link.src_hi": (15, 84), "mem.begin": (1, 2),
-    "mem.both": (1, 1), "mem.end": (1, 3), "mem.feed": (23, 102), "mem.feed_link": (0, 242), "mem.feed_on": (1, 3),
-    "mem.feed_pull": (1, 1), "mem.feed_wait": (3414, 7657), "mem.get": (1, 13), "mem.get_closed": (0, 1),
-    "mem.get_empty": (1, 2), "mem.get_loop": (0, 1), "mem.get_ok": (1, 9), "mem.kept_off": (0, 0),
-    "mem.loop": (0, 2), "mem.pc": (1, 4), "mem.put": (9, 54), "mem.put_closed": (1, 1), "mem.put_ok": (9, 53),
-    "mem.put_read": (1, 1), "mem.read_ptr": (1, 6), "mem.rec_link": (0, 457), "mem.rec_on": (1, 3),
-    "mem.rec_push": (7, 14), "mem.record": (55, 139), "mem.repeat_on": (1, 2), "mem.reply_head": (9, 63),
-    "mem.reply_pc": (1, 4), "mem.reply_ptr": (4, 16), "mem.route": (3, 14), "mem.rp": (1, 7), "mem.rp_take": (1, 1),
-    "mem.same_engine": (1, 1), "mem.set_head": (2, 8), "mem.set_rp": (1, 4), "mem.set_wp": (1, 5), "mem.wp": (2, 9),
-    "mem.wp_write": (1, 3), "mov.crch": (248, 431), "mov.crcl": (236, 761), "op.0": (3786, 28301),
-    "op.1": (1876, 5105), "op.2": (2246, 17223), "op.3": (1871, 13986), "op.4": (2951, 12961),
-    "op.5": (2058, 11069), "op.6": (4630, 19873), "op.7": (1947, 8528), "op.8": (2374, 24250),
-    "op.9": (3985, 20427), "op.10": (1121, 12527), "op.11": (313, 2254), "op.12": (921, 4171), "op.13": (911, 8131),
-    "op.14": (942, 4253), "op.15": (804, 4859), "page.0": (13449, 91332), "page.1": (17825, 92097),
-    "page.2": (762, 1460), "page.3": (86, 738), "page.4": (122, 4370), "page.5": (141, 5966), "page.6": (137, 1619),
-    "page.7": (219, 337), "peek.fallback": (1, 3), "peek.high": (1, 4), "peek.kept_off": (0, 0),
-    "peek.reply": (3, 14), "peek.reply_other": (1, 5), "peek.running": (1, 8), "peek.stopped": (2, 11),
-    "peek.then_run": (1, 1), "peek.wrap": (0, 1), "pin.dir_conflict": (29, 173), "pin.out_conflict": (32, 269),
-    "poly.clears_polyh": (1, 1), "pop.empty": (3, 10), "pop.link": (1, 2), "pop.ok": (4, 26),
-    "prog.after_cmd5": (1, 2), "prog.after_ignored": (1, 2), "prog.after_peek": (1, 2), "prog.running": (1, 4),
-    "prog.stopped": (100, 345), "push.fed": (1, 1), "push.full": (1, 3), "push.link": (0, 1), "push.ok": (4, 30),
-    "rdiff.CLKDIV": (24707, 111047), "rdiff.JMPPIN": (850, 1642), "rdiff.LINK": (2, 20), "rdiff.POLY": (1003, 8341),
-    "rdiff.PTR": (89, 271), "rdiff.RX_OVF": (95, 301), "rdiff.SHIFT": (3455, 16187), "rdiff.START": (1, 8),
-    "rst.crc": (1, 3), "rst.fallback": (1, 1), "rst.mem": (1, 2), "rst.mem_write": (0, 1), "rst.mid_frame": (1, 2),
-    "rst.n": (1, 3), "rst.peeked": (1, 1), "rst.route": (1, 1), "rst.run_alone": (1, 6),
-    "ruse.CLKDIV": (25923, 144185), "ruse.JMPPIN": (908, 2470), "ruse.LINK": (2, 23), "ruse.POLY": (1226, 10747),
-    "ruse.PTR": (89, 271), "ruse.SHIFT": (3697, 26336), "ruse.START": (1, 11), "start.new_last": (1, 1),
-    "wait.pull": (486, 6091), "wait.push": (0, 11267), "wait.wait": (6991, 25815), "wrap.255>0": (1, 1),
-    "wrap.31>32": (415, 1476), "wrap.63>0": (769, 3555), "wrap.63>64": (5, 40),
+    "aim.clrovf_drop": (1, 1), "aim.pop_drop": (1, 1), "aim.pop_push": (1, 1), "aim.push_pull": (1, 3),
+    "aim.stop_exec": (3, 11), "case.clkdiv_hi": (4, 24), "case.host_pin": (3720, 5918), "case.mov_rop": (479, 556),
+    "case.mov_rsrc": (2599, 3982), "cfg.0": (6, 19), "cfg.1": (28, 94), "cfg.2": (6, 19), "cfg.3": (1, 3),
+    "cfg.4": (1, 4), "cfg.5": (9, 30), "cfg.6": (5, 12), "cfg.7": (3, 10), "cfg2.keeps_poly": (1, 1),
+    "cfg2.other": (3, 12), "cfg2.polyh": (1, 2), "cfg2.wider": (1, 2), "clr.crc": (4, 6), "clr.delay": (8, 21),
+    "clr.link_in": (1, 1), "clr.link_out": (1, 1), "clr.mem_in": (1, 2), "clr.mem_out": (1, 3),
+    "clr.running": (6, 16), "clr.stalled": (1, 3), "cmd.0": (2, 5), "cmd.1": (206, 344), "cmd.2": (62, 194),
+    "cmd.3": (19, 42), "cmd.4": (15, 30), "cmd.5": (7, 19), "cmd.6": (4, 15), "cmd.7": (36, 122),
+    "crc.host_pin": (7, 7), "crc.no_xor": (318, 663), "crc.ones": (367, 557), "crc.ones_above": (136, 203),
+    "crc.ones_narrow": (357, 473), "crc.ones_wide": (1, 7), "crc.src0": (132, 244), "crc.src1": (99, 171),
+    "crc.src2": (334, 625), "crc.src3": (2, 59), "crc.swap": (158, 547), "crc.xor": (249, 437),
+    "crc.xor_narrow": (244, 352), "crc.xor_wide": (1, 34), "crc.zeros": (172, 208), "ctrl.0": (6, 20),
+    "ctrl.1": (3, 18), "ctrl.2": (1, 2), "ctrl.3": (12, 36), "ctrl.4": (2, 7), "ctrl.5": (1, 2), "ctrl.6": (1, 3),
+    "ctrl.7": (1, 2), "fb.exec": (935, 2066), "fb.exec_high": (887, 1951), "fb.off": (1, 1), "fb.on": (1, 2),
+    "fb.other": (1, 1), "fb.running": (1, 4), "frame.cut23": (2, 4), "frame.gap": (18, 51), "frame.long56": (1, 4),
+    "frame.short": (8, 20), "frame.slow": (13, 36), "jmpf.bits": (2931, 6810), "jmpf.far": (1893, 4846),
+    "jmpf.jumped": (3148, 6928), "jmpf.on": (1402, 3127), "last.above": (5634, 12756), "last.jump": (9, 9),
+    "last.then_0": (56, 59), "latch.head_linked": (1, 6), "limit.count": (195, 2011), "limit.fallback": (20, 23),
+    "limit.keeps_x": (9396, 17263), "limit.out": (11, 37), "limit.out_at_once": (35, 43), "limit.pin": (41, 102),
+    "limit.pin_first": (95, 170), "link.blocked": (2718, 8908), "link.kept": (608, 1364),
+    "link.kept_full": (603, 1342), "link.move": (108, 301), "link.pull": (1, 40), "link.push": (19, 20),
+    "link.self": (72, 178), "link.src_hi": (81, 216), "mem.begin": (1, 3), "mem.both": (1, 4), "mem.end": (1, 3),
+    "mem.feed": (46, 196), "mem.feed_behind": (7, 52), "mem.feed_link": (271, 549), "mem.feed_on": (1, 3),
+    "mem.feed_pull": (1, 2), "mem.feed_wait": (5991, 14349), "mem.get": (3, 9), "mem.get_closed": (1, 1),
+    "mem.get_empty": (1, 4), "mem.get_loop": (1, 1), "mem.get_ok": (1, 4), "mem.kept_off": (0, 0),
+    "mem.loop": (1, 48), "mem.loop_fills": (1, 47), "mem.loop_waits": (103, 192), "mem.pc": (1, 2),
+    "mem.put": (17, 63), "mem.put_closed": (2, 5), "mem.put_loop": (1, 2), "mem.put_ok": (15, 58),
+    "mem.put_read": (1, 1), "mem.read_ptr": (1, 5), "mem.rec_link": (1, 1), "mem.rec_on": (1, 4),
+    "mem.rec_push": (1, 9), "mem.record": (52, 234), "mem.repeat_on": (1, 2), "mem.reply_head": (22, 62),
+    "mem.reply_pc": (1, 2), "mem.reply_ptr": (6, 20), "mem.route": (5, 17), "mem.rp": (3, 12),
+    "mem.rp_from_wp": (1, 7), "mem.rp_from_wp_0": (1, 1), "mem.rp_from_wp_record": (1, 3),
+    "mem.rp_from_wp_take": (1, 1), "mem.rp_take": (1, 1), "mem.same_engine": (1, 1), "mem.set_head": (4, 14),
+    "mem.set_rp": (3, 10), "mem.set_wp": (2, 6), "mem.wp": (3, 10), "mem.wp_bit14": (1, 2), "mem.wp_write": (1, 2),
+    "mov.crch": (148, 311), "mov.crcl": (34, 156), "op.0": (7690, 19970), "op.1": (2130, 3437),
+    "op.2": (12710, 22204), "op.3": (5818, 10701), "op.4": (4976, 12347), "op.5": (7287, 13707),
+    "op.6": (10533, 19335), "op.7": (4058, 8447), "op.8": (11042, 27907), "op.9": (7159, 13602),
+    "op.10": (4551, 10056), "op.11": (3102, 5728), "op.12": (1775, 3466), "op.13": (1412, 2854),
+    "op.14": (1683, 3422), "op.15": (2399, 4280), "page.0": (52553, 108214), "page.1": (27136, 56378),
+    "page.2": (1519, 1811), "page.3": (558, 1294), "page.4": (663, 749), "page.5": (99, 323), "page.6": (95, 421),
+    "page.7": (5702, 12275), "peek.fallback": (1, 3), "peek.high": (2, 2), "peek.kept_off": (0, 0),
+    "peek.reply": (7, 16), "peek.reply_other": (2, 4), "peek.running": (1, 5), "peek.stopped": (6, 14),
+    "peek.then_run": (1, 1), "peek.wrap": (1, 1), "pin.dir_conflict": (74, 188), "pin.out_conflict": (76, 203),
+    "poly.clears_polyh": (1, 1), "pop.empty": (6, 9), "pop.link": (1, 2), "pop.ok": (8, 17),
+    "prog.after_cmd5": (1, 1), "prog.after_ignored": (1, 1), "prog.after_peek": (1, 1), "prog.running": (1, 2),
+    "prog.stopped": (206, 341), "push.fed": (1, 1), "push.full": (1, 4), "push.link": (1, 1), "push.ok": (16, 34),
+    "rdiff.CLKDIV": (50493, 79246), "rdiff.JMPPIN": (1652, 2048), "rdiff.LINK": (12, 19),
+    "rdiff.POLY": (5222, 7842), "rdiff.PTR": (179, 270), "rdiff.RX_OVF": (191, 299), "rdiff.SHIFT": (16015, 20621),
+    "rdiff.START": (1, 6), "rst.crc": (1, 2), "rst.fallback": (0, 1), "rst.mem": (1, 2), "rst.mem_write": (0, 1),
+    "rst.mid_frame": (1, 2), "rst.n": (1, 3), "rst.peeked": (1, 2), "rst.route": (0, 1), "rst.run_alone": (1, 6),
+    "ruse.CLKDIV": (50562, 121744), "ruse.JMPPIN": (1652, 2673), "ruse.LINK": (12, 28), "ruse.POLY": (5222, 9926),
+    "ruse.PTR": (179, 270), "ruse.SHIFT": (16015, 29315), "ruse.START": (1, 10), "start.new_last": (1, 1),
+    "wait.pull": (863, 27090), "wait.push": (0, 1), "wait.wait": (10898, 21207), "wrap.255>0": (355, 672),
+    "wrap.31>32": (245, 382), "wrap.63>0": (1247, 2808), "wrap.63>64": (3, 16),
 }
 # MIN-END
 
@@ -405,6 +409,10 @@ class Bench:
             did["mem.both"] += rec and feed
             did["mem.loop"] += feed and bool(mem.route & REPEAT) and mem.rp == mem.end
             did["mem.rec_link"] += src is not None and bool(src.rx) and src.rx_linked()
+            did["mem.loop_waits"] += (src is not None and bool(src.rx) and not src.rx_linked() and not mem.full()
+                                      and mem.loop_behind_wp())       # RECORD has a byte and room, and the rule holds it
+            did["mem.loop_fills"] += feed and mem.loop_behind_wp() and mem.rp == mem.end    # this take leaves it full
+            did["mem.feed_behind"] += feed and mem.wp < mem.rp      # a byte of a loop right behind WP
             did["mem.feed_link"] += dst is not None and mem.head is not None and dst.tx_linked()
             did["mem.feed_wait"] += dst is not None and mem.head is not None and len(dst.tx) >= FULL
             for e, _, word, ntx, nrx, *_ in att:
@@ -832,16 +840,25 @@ class Bench:
             did[MEMK[reg]] += 1
             if reg == M_PUT:
                 did["mem.put_ok" if self.acc_put else "mem.put_closed"] += 1
+                did["mem.put_loop"] += (not self.acc_put and not m.route & REC and not m.full()
+                                        and m.loop_behind_wp())         # refused by the loop right behind WP alone
                 did["mem.put_read"] += self.acc_put and m._read_now     # the read of this edge gives way
             elif reg == M_GET:
                 did["mem.get_ok" if self.acc_get else "mem.get_closed" if m.route & FEED else "mem.get_empty"] += 1
                 did["mem.get_loop"] += self.acc_get and bool(m.route & REPEAT) and m.rp == m.end
+                did["mem.loop_fills"] += self.acc_get and m.loop_behind_wp() and m.rp == m.end
             elif reg in (M_WP, M_RP):
                 if data & MSET:
                     did["mem.set_wp" if reg == M_WP else "mem.set_rp"] += 1
                     did["mem.set_head"] += m.head is not None or m.reading is not None
                     did["mem.wp_write"] += reg == M_WP and rec      # a pointer write wins: the byte went to the old WP
                     did["mem.rp_take"] += reg == M_RP and feed      # and the byte was taken
+                    rel = reg == M_RP and bool(data & FROMWP)       # RP <= WP + data[12:0], WP as it is after this edge
+                    did["mem.rp_from_wp"] += rel
+                    did["mem.rp_from_wp_record"] += rel and rec     # a byte was written at this very edge, and counts
+                    did["mem.rp_from_wp_take"] += rel and feed
+                    did["mem.rp_from_wp_0"] += rel and data & (MBYTES - 1) == 0
+                    did["mem.wp_bit14"] += reg == M_WP and bool(data & FROMWP)   # bit 14 of a WP frame says nothing
                 else:
                     did["mem.read_ptr"] += 1
             elif reg == M_ROUTE:
@@ -853,32 +870,64 @@ class Bench:
             m.command(reg, data, self.acc_put if reg == M_PUT else self.acc_get if reg == M_GET else None)
         self.after_peek = i if cmd == C_PEEK and not e.run else -1
 
+    def mem_ok(self, wp, rp, begin, end, repeat):
+        """The states in which the memory reads only bytes that were written, which are the bytes below
+        self.high. Either RP <= WP <= high, and a loop of REPEAT begins at or below WP or lies whole in the
+        written bytes behind WP, where RP does not come. Or RP is inside a loop right behind WP: nothing is
+        written then ("A loop right behind WP"), so WP stands still and RP stays in the loop."""
+        if rp <= wp <= self.high:
+            return not repeat or begin <= wp or begin <= end < self.high
+        return bool(repeat) and wp + 1 == begin <= rp <= end < self.high
+
     def mem_safe(self, reg, data):
         """The data of a MEM frame, changed where the frame would let the memory read a byte that was never
-        written, which is x in simulation. The bytes below self.high are written. The rule kept: RP <= WP <=
-        high, and BEGIN <= WP while REPEAT is 1, so the byte at RP, read ahead whenever RP is not WP, is a
-        written one. Only the host lowers a pointer and its frames come one after the other, so the model of
-        this moment decides; an engine in between only moves RP towards WP, or WP up over bytes it writes.
-        With RECORD and FEED both on, both pointers run on while the frame is sent, so a WP write could land
-        behind RP: it is sent as a read."""
+        written, which is x in simulation. The rule kept is mem_ok(). Only the host lowers a pointer and its
+        frames come one after the other, so the model of this moment decides; an engine in between only moves
+        RP towards WP or round its loop, or WP up over bytes it writes. With RECORD and FEED both on, both
+        pointers run on while the frame is sent, so a WP write could land behind RP: it is sent as a read.
+        While RP is in a loop right behind WP, BEGIN and END keep their values and REPEAT stays on; an RP
+        write at or below WP, or a WP write at or above END, ends that."""
         m, r = self.chip.memory, self.r
-        if self.high >= MBYTES or m.wp < m.rp:              # every byte is written, or WP came round: no rule left
+        if self.high >= MBYTES:                             # every byte is written: no rule left
             return data
-        v, was = data & (MBYTES - 1), data
-        if reg == M_WP and data & MSET and m.route & REC and m.route & FEED:
-            data &= ~MSET               # both move until the command edge, WP ahead and RP behind it: only read
-        elif reg == M_WP and data & MSET:
-            low = max(m.rp, m.begin if m.route & REPEAT else 0)
-            if not (m.wp <= v <= self.high or (low <= v < m.wp and not m.route & FEED)):
+        v, was, again = data & (MBYTES - 1), data, bool(m.route & REPEAT)
+        behind = m.wp < m.rp                                # RP is in a loop right behind WP
+
+        def ok(wp=m.wp, rp=m.rp, begin=m.begin, end=m.end, repeat=again):
+            return self.mem_ok(wp, rp, begin, end, repeat)
+
+        if reg == M_WP and data & MSET:
+            if behind:
+                if not m.end <= v <= self.high:
+                    v = r.randrange(m.end, self.high + 1)
+            elif m.route & REC and m.route & FEED:
+                data &= ~MSET           # both move until the command edge, WP ahead and RP behind it: only read
+            elif not (m.wp <= v <= self.high or (m.rp <= v < m.wp and not m.route & FEED and ok(wp=v))):
+                low = max(m.rp, m.begin if again and m.begin <= m.wp else 0)
                 v = r.randrange(m.wp, self.high + 1) if m.route & FEED or r.random() < 0.5 else r.randrange(low, m.wp + 1)
+        elif reg == M_RP and data & MSET and data & FROMWP:
+            into = again and m.begin == (m.wp + 1) % MBYTES and 1 <= v <= m.end - m.wp and m.end < self.high
+            if not (-v % MBYTES <= m.wp or into):           # back over written bytes, or into a loop right behind WP
+                v = -r.randrange(m.wp + 1) % MBYTES
         elif reg == M_RP and data & MSET:
-            if v > m.wp:
+            if not (v <= m.wp or ok(rp=v)):
                 v = r.randrange(m.wp + 1)
         elif reg == M_BEGIN:
-            if v > m.wp and (m.route & REPEAT or r.random() < 0.7):
+            if behind:
+                v = m.begin
+            elif again and not (v <= m.wp or v <= m.end < self.high):
                 v = r.randrange(m.wp + 1)
+            elif not again and v > m.wp and r.random() < 0.7:
+                v = r.randrange(m.wp + 1)
+        elif reg == M_END:
+            if behind:
+                v = m.end
+            elif again and m.begin > m.wp and not m.begin <= v < self.high:
+                v = r.randrange(m.begin, self.high)
         elif reg == M_ROUTE:
-            if data & REPEAT and m.begin > m.wp:
+            if behind:
+                data |= REPEAT
+            elif data & REPEAT and not ok(repeat=True):
                 data &= ~REPEAT
             v = data & (MBYTES - 1)
         data = data & ~(MBYTES - 1) | v
@@ -1139,12 +1188,28 @@ class Bench:
             return mem(M_ROUTE, r.getrandbits(16) & ~isa.ROUTE_BITS | value)
 
         def ptr(reg, least=0):          # a pointer written inside the bytes the memory holds, or anywhere: mem_safe()
-            return mem(reg, MSET | r.getrandbits(2) << 13 | (r.randrange(least, m.wp + 1) if r.random() < 0.7 and least <= m.wp
-                                                             else r.getrandbits(13)))
+            if reg == M_RP and r.random() < 0.4:            # RP counted back from WP, whatever is written meanwhile
+                k = r.random()
+                return mem(reg, MSET | FROMWP | r.getrandbits(1) << 13 | (
+                    0 if k < 0.15 else -r.randrange(m.wp - min(m.rp, m.wp) + 2) % MBYTES if k < 0.85 else r.getrandbits(13)))
+            return mem(reg, MSET | r.getrandbits(1) << 13 | (FROMWP if reg == M_WP and r.random() < 0.5 else 0)
+                       | (r.randrange(least, m.wp + 1) if r.random() < 0.7 and least <= m.wp else r.getrandbits(13)))
 
         def busy(want_rx):              # an engine that runs, with bytes in the FIFO asked for if there is one
             pick = [e.index for e in engs if e.run and (e.rx if want_rx else len(e.tx) < FULL)]
             return r.choice(pick or [e.index for e in engs if e.run] or range(N))
+
+        def behind(into=0.7):           # a loop right behind WP, in written bytes: WP goes back under it
+            if m.wp - m.rp < 3 or m.route & FEED or self.high >= MBYTES:
+                return
+            b = r.randrange(m.rp + 1, m.wp)
+            yield mem(M_BEGIN, r.getrandbits(3) << 13 | b, fast=True)
+            yield mem(M_END, r.getrandbits(3) << 13 | r.randrange(b, max(b, m.wp - 1) + 1), fast=True)
+            yield route(REPEAT | m.route & (REC | 3))
+            yield mem(M_WP, MSET | r.getrandbits(2) << 13 | b - 1, fast=True)
+            if r.random() < into and m.begin <= m.end:      # and RP into the loop, by its address or counted from WP
+                to = r.randrange(m.begin, m.end + 1)
+                yield mem(M_RP, MSET | r.getrandbits(1) << 13 | (FROMWP | to - m.wp if r.random() < 0.5 else to))
 
         def loop(near=False):           # BEGIN and END a few bytes apart, inside the bytes the memory holds
             a = m.rp if near else r.randrange(m.rp, max(m.rp, m.wp - 1) + 1)
@@ -1157,7 +1222,11 @@ class Bench:
             for _ in range(r.randrange(3, 14)):
                 yield mem(M_PUT)
             yield mem(r.choice((M_WP, M_RP)), r.getrandbits(15))
-            if again or r.random() < 0.3:
+            if r.random() < 0.5:
+                yield from behind()
+                for _ in range(r.randrange(1, 4)):
+                    yield mem(M_PUT)
+            elif again or r.random() < 0.3:
                 yield from loop(near=again)
             for _ in range(r.randrange(3, 10)):
                 k = r.random()
@@ -1166,17 +1235,22 @@ class Bench:
         elif kind == 1:
             i = busy(True)
             yield route(REC | i)
+            if r.random() < 0.3:        # RECORD runs into a loop right behind WP, and waits there
+                yield "idle", r.randrange(20, 200)
+                yield from behind(into=0.4)
             for _ in range(r.randrange(4, 12)):
                 k = r.random()
                 yield (frame(C_POP, i, r.randrange(8), r.getrandbits(16)) if k < 0.2 else mem(M_PUT) if k < 0.3
-                       else ptr(M_WP, m.rp) if k < 0.5 else mem(M_WP, r.getrandbits(15)) if k < 0.6
+                       else ptr(M_RP) if k < 0.4 else ptr(M_WP, m.rp) if k < 0.5 else mem(M_WP, r.getrandbits(15)) if k < 0.6
                        else frame(C_STATUS, i, r.randrange(8), r.getrandbits(16)) if k < 0.7
                        else mem(M_PC, eng=i) if k < 0.8 else self.care())
         elif kind == 2:
             i = busy(False)
             for _ in range(r.randrange(4, 20)):
                 yield mem(M_PUT, fast=True)
-            if r.random() < 0.7:
+            if r.random() < 0.5:        # the engine is fed from a loop right behind WP while the host tries to write
+                yield from behind(into=0.8)
+            elif r.random() < 0.7:
                 yield from loop()
             yield route(FEED | i << 4 | (REPEAT if r.random() < 0.7 else 0))
             for _ in range(r.randrange(4, 12)):
@@ -1202,6 +1276,8 @@ class Bench:
                        if k < 0.6 else mem(M_PC, eng=r.choice((a, b))) if k < 0.7 else self.care())
         if kind == 3 and d is not None and r.random() < 0.85:
             yield frame(C_CFG, d, LINK, r.getrandbits(13) << 3 | r.randrange(4))
+        if m.wp < m.rp and r.random() < 0.9:                # out of a loop right behind WP
+            yield mem(M_RP, MSET | (FROMWP | -r.randrange(m.wp + 1) % MBYTES if r.random() < 0.5 else r.randrange(m.wp + 1)))
         if r.random() < 0.85:
             yield route(0)
             for _ in range(r.randrange(0, 4)):
@@ -1234,7 +1310,12 @@ class Bench:
             elif feed and (k == 2 or r.random() < 0.3):     # a PUT at the clock of the read that follows the fed byte
                 yield frame(C_MEM, r.randrange(N), M_PUT, r.getrandbits(16), pre=pre + 2, fast=True)
             elif feed:                  # back over bytes that were fed before, so that the memory does not run empty
-                yield frame(C_MEM, r.randrange(N), M_RP, MSET | r.randrange(m.rp + 1), pre=pre + 1, fast=True)
+                to = r.randrange(m.rp + 1)  # by its address, or counted from WP, which stands still here
+                yield frame(C_MEM, r.randrange(N), M_RP, MSET | (FROMWP | (to - m.wp) % MBYTES if r.random() < 0.5 else to),
+                            pre=pre + 1, fast=True)
+            elif k == 2 or r.random() < 0.35:   # an RP write that counts from WP, at the clock of the recorded byte
+                yield frame(C_MEM, r.randrange(N), M_RP, MSET | FROMWP | -r.randrange(min(m.wp, 40) + 1) % MBYTES,
+                            pre=pre + 1, fast=True)
             else:
                 yield frame(C_MEM, r.randrange(N), M_WP, MSET | r.randrange(m.rp, self.high + 1), pre=pre + 1, fast=True)
                 if r.random() < 0.5 and self.rst_at > self.c + 1500:
