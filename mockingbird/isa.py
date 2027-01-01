@@ -66,6 +66,7 @@ HOST_MISO = 7                           # output-space index
 MEM = {"PUT": 0, "GET": 1, "WP": 2, "RP": 3, "BEGIN": 4, "END": 5, "ROUTE": 6, "PC": 7}
 MEM_BYTES = 8192        # addresses 0 to 8191; it is full with 8191 bytes in it
 MEM_SET = 0x8000        # data bit 15 of a WP or RP frame: write the pointer. Without it the frame only reads
+MEM_FROM_WP = 0x4000    # data bit 14 of an RP frame that writes: RP <= WP + data[12:0], WP as it stands after the edge
 MS_VALID, MS_FULL = 1, 2            # MSTAT, the first byte of a MEM frame's reply
 ROUTE_RECORD = 0x004    # ROUTE bit 2: engine SRC's RX FIFO is emptied into the memory; SRC is bits 1:0
 ROUTE_FEED = 0x040      # ROUTE bit 6: engine DST's TX FIFO is fed from the memory; DST is bits 5:4

@@ -330,9 +330,15 @@ class Memory:
     def full(self):
         return (self.wp + 1) % isa.MEM_BYTES == self.rp
 
+    def loop_behind_wp(self):
+        """A loop begins right behind WP: REPEAT is 1 and BEGIN is WP + 1.
+        Nothing is written then, as if the memory were full."""
+        return bool(self.route & isa.ROUTE_REPEAT) and (self.wp + 1) % isa.MEM_BYTES == self.begin
+
     def mstat(self):
         return ((self.head is not None and not self.route & isa.ROUTE_FEED and isa.MS_VALID)
-                | ((self.full() or bool(self.route & isa.ROUTE_RECORD)) and isa.MS_FULL))
+                | ((self.full() or bool(self.route & isa.ROUTE_RECORD)) and isa.MS_FULL)
+                | (self.loop_behind_wp() and isa.MS_FULL))
 
     def head_byte(self):
         """As a reply shows it: 0 whenever VALID is 0."""
@@ -354,6 +360,7 @@ class Memory:
         before it. A link goes first on either FIFO. -> (record, feed)"""
         src, dst = self._src(), self._dst()
         record = src is not None and bool(src.rx) and not src.rx_linked() and not self.full()
+        record = record and not self.loop_behind_wp()
         feed = (dst is not None and self.head is not None and len(dst.tx) < isa.FIFO_DEPTH
                 and not dst.tx_linked())
         return record, feed
@@ -405,6 +412,8 @@ class Memory:
             if data & isa.MEM_SET:
                 if reg == isa.MEM["WP"]:
                     self.wp = data % isa.MEM_BYTES
+                elif data & isa.MEM_FROM_WP:        # counted from WP as it stands after this edge
+                    self.rp = (self.wp + data) % isa.MEM_BYTES
                 else:
                     self.rp = data % isa.MEM_BYTES
                 self.head = self.reading = None     # the head is read afresh
@@ -426,6 +435,11 @@ class Memory:
     def set(self, name, value):
         """WP, RP, BEGIN, END or ROUTE by name."""
         self.command(isa.MEM[name], value | (isa.MEM_SET if name in ("WP", "RP") else 0))
+
+    def set_rp_from_wp(self, number):
+        """The RP write that counts from WP: 0 empties the memory, 1 leaves
+        it full, 8192 - n leaves the n bytes before WP."""
+        self.command(isa.MEM["RP"], isa.MEM_SET | isa.MEM_FROM_WP | number % isa.MEM_BYTES)
 
 
 class Chip:
