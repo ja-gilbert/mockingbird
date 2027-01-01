@@ -2188,6 +2188,14 @@ two files in its pull request.
 Totals: the 45 tests of tests/test_run.py pass. The other suites run on GitHub
 with the pull request.
 
+Also on 01-01: after my first post a reader wrote that the request was where it
+stopped being fun, all text and no pictures. Claude wrote docs/guest-program's
+README.md again at less than half its length and made its picture, example.svg,
+from programs/uart_tx.s and the levels that the command prints for it. Claude
+drafts the posts and answers to comments, and I do the posting. It changed none
+of the chip's documents. Claude drafted this part and the entry in
+docs/decisions.md.
+
 Also on 01-01: the board's side of the tool that names a line, which I asked for
 on 12-28. That evening Claude wrote mockingbird/grab.py and tests/test_grab.py
 from the description of the driver, mockingbird/host.py, which was not in the

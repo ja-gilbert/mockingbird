@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 395" width="860" height="395" role="img" aria-label="The eight instructions of programs/uart_tx.s and the level of its output pin for the byte 0x55">
+<!-- Written by Claude. The levels are those that python -m mockingbird.run programs/uart_tx.s with the option push 0x55 prints. -->
+<rect width="860" height="395" rx="8" fill="#fff" stroke="#d0d7de"/>
+<text x="30" y="34" font-family="sans-serif" font-size="15" font-weight="bold" fill="#1f2328">The eight instructions of programs/uart_tx.s</text>
+<text x="30" y="60" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#0550ae" xml:space="preserve"><tspan>init:  SETP PIN TX, 1        </tspan><tspan fill="#59636e">; idle high</tspan></text>
+<text x="30" y="80" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#0550ae" xml:space="preserve"><tspan>loop:  PULL                  </tspan><tspan fill="#59636e">; block for a byte</tspan></text>
+<text x="30" y="100" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#0550ae" xml:space="preserve"><tspan>       SETP PIN TX, 0 [6]    </tspan><tspan fill="#59636e">; start bit</tspan></text>
+<text x="30" y="120" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#0550ae" xml:space="preserve"><tspan>       SET  X, 7</tspan></text>
+<text x="30" y="140" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#0550ae" xml:space="preserve"><tspan>bit:   OUT  PIN TX, 1        </tspan><tspan fill="#59636e">; data bit</tspan></text>
+<text x="30" y="160" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#0550ae" xml:space="preserve"><tspan>       JMP  X--, bit [6]     </tspan><tspan fill="#59636e">; eight bits</tspan></text>
+<text x="30" y="180" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#0550ae" xml:space="preserve"><tspan>       SETP PIN TX, 1 [5]    </tspan><tspan fill="#59636e">; stop bit</tspan></text>
+<text x="30" y="200" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#0550ae" xml:space="preserve"><tspan>       JMP  loop</tspan></text>
+<text x="30" y="250" font-family="sans-serif" font-size="15" font-weight="bold" fill="#1f2328">send the byte 0x55 on a pin like this (115200 baud)</text>
+<text x="113.7" y="364" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#59636e">start</text>
+<text x="188.1" y="364" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#59636e">1</text>
+<text x="262.6" y="364" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#59636e">0</text>
+<text x="337.0" y="364" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#59636e">1</text>
+<text x="411.4" y="364" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#59636e">0</text>
+<text x="485.8" y="364" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#59636e">1</text>
+<text x="560.2" y="364" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#59636e">0</text>
+<text x="634.7" y="364" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#59636e">1</text>
+<text x="709.1" y="364" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#59636e">0</text>
+<text x="783.5" y="364" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#59636e">stop</text>
+<path d="M30 340 V340 H39.3 V290 H76.5 V340 H150.9 V290 H225.3 V340 H299.8 V290 H374.2 V340 H448.6 V290 H523.0 V340 H597.4 V290 H671.9 V340 H746.3 V290 H830.0" fill="none" stroke="#1a7f37" stroke-width="2.5"/>
+<path d="M76.5 276 v-8 M76.5 272 H150.9 M150.9 276 v-8" stroke="#59636e" fill="none"/>
+<text x="158.9" y="277" font-family="sans-serif" font-size="13" fill="#59636e">8.64 us</text>
+</svg>

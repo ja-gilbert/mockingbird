@@ -3739,6 +3739,20 @@
   list. Where the documents were thin in the trial of 12-29 is still held back
   and not repaired.
 
+## 01-01-2027 (the guest request gets shorter)
+
+- **A reader stopped at the request itself.** I asked on r/embedded on
+  01-01 at about 2 PM. The moderators removed the post within the hour and did
+  not say why. One person wrote that the rules were where it stopped being
+  fun: "No diagrams, no images no tables. just tons of text."
+- **So the request is about 700 words now and was about 1,600.** It opens with a
+  picture of a program and the pin it drives, then the set-up. The protocols and
+  the reading list are tables, and the rules are a few lines at the end. What is
+  asked, what is kept and what I may claim stay as they were.
+- **The documents of the chip stay as they are.** They are what the guests test.
+  The tag guest-1 stays too: the next post links to the request on main, which
+  sends a guest to the tag for everything else.
+
 ## 01-01-2027 (a host for naming a line on a board)
 
 - **mockingbird/grab.py is the board's side of the tool that names a line.**
