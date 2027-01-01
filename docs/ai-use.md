@@ -1387,8 +1387,9 @@ into row 47 of the probe, which had an older one. Another session of Claude,
 which had not written this, reviewed the pull request. It found that the header
 said too much about a pulse of 2 ticks, and that one new test failed on a
 harmless change to the program, which made a count in the probe wrong by one.
-Claude corrected the sentence and the test. On 01-01, after the WAIT with a
-limit was merged, Claude put the change on that main and ran everything again.
+Claude corrected the sentence and the test. Later on 12-31, after the WAIT with
+a limit was merged, Claude put the change on that main and ran everything
+again.
 
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
@@ -2186,6 +2187,42 @@ two files in its pull request.
 
 Totals: the 45 tests of tests/test_run.py pass. The other suites run on GitHub
 with the pull request.
+
+Also on 01-01: the board's side of the tool that names a line, which I asked for
+on 12-28. That evening Claude wrote mockingbird/grab.py and tests/test_grab.py
+from the description of the driver, mockingbird/host.py, which was not in the
+repository yet, and the change waited for its turn. On 12-31 Claude put it on
+main, read the driver, and ran the command line for the first time through the
+driver and the stand-in serial port of the tests; no line of Grab had to change.
+It added a command that makes the table of the page from the repository, put 35
+one-line faults into grab.py, wrote nine more tests until 32 of the faults were
+noticed and only three were left that change nothing, and ran the 3,800 drawn
+lines and the 5,000 lines to refuse again, because the numbers of 12-28 were
+from an older version of the tool. "A host for a board" in
+docs/naming-a-signal.md has them. Nothing ran on a board, and the pauses of the
+serial link in the table are assumed. Claude also corrected a date in its
+entries on the header of capture.s, which said 01-01 for the evening of 12-31.
+
+A second Claude session, which had not written any of this, reviewed the pull
+request once. It wrote down from the driver's page and the spec what such a host
+must do before it opened grab.py, and reported seven things to repair and five
+smaller ones; it found the handling of the bytes right. Claude checked each with
+a run of its own before it changed anything, and each was so. It made the
+warning stand wherever a byte was lost, had Grab refuse an engine that the chip
+does not have, gave the command line a setting for the rest that ends a capture,
+exit codes and a line about how long a silent line takes, and wrote the
+sentences of the page again that the review had found wrong: the cause of the
+wrong answers for DALI lines, which it measured this time, the figure for a
+deeper FIFO, which it ran again, and the range of the FTDI timer, for which it
+read FTDI's notes again through a tool that quotes them. The reviewer had put 16
+one-line faults of its own into grab.py, and the tests had missed 8. Claude
+wrote eight more tests and ran 78 faults: 75 are noticed, and 3 change nothing.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 27 new Python tests. 3,443 Python, 108 unit, 163 chip and 118 long tests
+pass, and so do the benches against outside models.
 
 ## 12-31-2026
 

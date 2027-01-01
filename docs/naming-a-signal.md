@@ -88,9 +88,10 @@ level at rest.
 
 mockingbird/lines.py has this host and capture.s on a line, clock for clock:
 pushes(), host() and grab(). It is what the tests below use, and the tests
-hold it against the model and against the RTL. The driver for a board,
-mockingbird/host.py, does not run capture.s yet; grab() is the description of
-what such a host has to do.
+hold it against the model and against the RTL. mockingbird/grab.py is this
+host for a board, through the driver of the Arty wrapper, mockingbird/host.py.
+It ends a capture at the first rest of 0.25 s, which the host of the tests does
+not; "A host for a board" below has that and what such a link costs.
 
 ## Where it ends
 
@@ -173,7 +174,8 @@ what such a host has to do.
   more wrong answers; "A slower host" below has the numbers. - **What a
   capture holds.** In every test here the host takes the first 10 s of a line,
   4,000 lengths and 32 pieces at most for a CLKDIV. A line that changes what
-  it carries after that is named by its beginning. - **The level before the
+  it carries after that is named by its beginning. The host for a board takes
+  less of a line that rests: "A host for a board". - **The level before the
   first fall** is not measured: capture.s begins at a falling edge.
 
 ## What it was tried on
@@ -501,25 +503,127 @@ such as 8O1 for the 8N2 of DMX512, 4 are RC-6 lines called a clock of 35.3
 kHz, their carrier, 2 the PS/2 lines and 1 Manchester called a clock. Of the
 5,000 lines to refuse, two get a name at 30 us where one did. A host on a
 serial line of 1 Mbaud, with three bytes for a frame, is the middle row at
-best.
+best; the next part has such a host.
+
+### A host for a board
+
+mockingbird/grab.py is that host for a board. Grab runs capture.s on an engine
+behind a link as mockingbird/host.py, the driver of the Arty wrapper, has them:
+an object with frames(), which sends frames back to back and gives the reply of
+each.
+
+    python -m mockingbird.grab PORT [engine] [quiet=0.25]
+
+runs the search on the line at input 0 of the chip behind that serial port and
+prints the answer. On the Arty, input 0 is jc[0] while sw[1] is down. It has
+not run on a board. tests/test_grab.py runs it through the driver and the
+stand-in port of tests/bridge_model.py, which has the model of the chip behind
+it: a UART line at input 0 gets its name there. The link without a chip that
+the next table was made with, grab.OnALine, answers as the model does, frame
+for frame, with slow frames and with pauses; and with one frame in a call and
+the fastest frames, Grab's pieces are those of lines.grab().
+
+In one thing Grab is not the host of the tests. Its capture ends when the line
+has rested for 0.25 s, where lines.grab() goes on to the end of its 10 s. So a
+line that sends short messages with longer rests between them gives one message
+to a capture. A UART of 9600 baud with twelve messages of four or five
+characters is named with 0.2 s from one message to the next, and is "cannot
+tell" with 0.3 s; with quiet=0.4 on the command line it is named again. Under
+a "cannot tell" from a capture that ended at a rest, the command line says so
+and names the setting. On a line where nothing moves the answer comes after
+four captures of 10 s, counted in frames: 40 s with no pause between two calls
+of the link, 82 s with pauses of 2 ms and 373 s with pauses of 16 ms.
+
+A serial link costs three things. A frame takes 30 us at 1,000,000 baud. The
+driver sends 64 frames and reads their replies before it sends more, so Grab
+learns of a lost byte after the call, and the frames of that call that come
+after the end of a piece bring nothing. And the PC gets the replies late: an
+FTDI chip hands over what it has received when a packet is full or when its
+latency timer runs out, which is 16 ms as delivered (FTDI's notes AN232B-04,
+section 3.1, and TN_103, section 2.2). It can be set lower: AN232B-04, section
+3.2, says to any value from 1 to 255 ms, and FTDI's page on its function
+FT_SetLatencyTimer gives 2 to 255 ms. These were read on 1-1 through a tool
+that quotes the documents, and nothing of this was measured on the Arty. The
+3,800 lines again, through Grab, with pauses that are assumed:
+
+    30 us a frame, 64 in a call       right  not named  wrong
+    no pause between two calls        2,884        910      6
+    1 to 3 ms between two calls       2,377      1,419      4
+    16 ms between two calls           1,467      2,107    226
+
+    python -m mockingbird.grab lines 12 200 known pause=1:3
+
+With no pause this host has 2,884 lines right where the middle row of "A slower
+host" has 3,202, and 6 wrong where that one has 42. It learns of a lost byte
+only after a call of 64 frames, and begins the next piece then. During a pause
+the FIFO fills and a byte is lost, so a piece is what was popped before the
+pause and the 15 or 16 bytes that were whole after it. Of the 226, 165 are DALI
+lines and 22 are Qi lines called "Manchester or biphase mark code" at their own
+rate, 30 are Qi lines called a clock of 2 kHz, which their preamble is, 8 are
+UART formats and one is a low-speed USB line called a clock. The tool says DALI
+only when six in ten of the rows of half bits that it reads are whole frames.
+The captures behind the 165 answers have 644 pieces, 583 of which ended at a
+lost byte: 62 of them are 16 lengths long, 340 longer than 20, the longest 61.
+Of their 897 different rows, 165 are whole frames, and 58 of the lines have
+none. Of the 5,000 lines to refuse, 75 get a wrong name with pauses of 1 to 3
+ms and 74 with 16 ms, where 5 do with no pause; 67 of the 75 are lines of DCC,
+the code of model railways, called "Manchester or biphase mark code". Another
+181 of the 5,000 get a name that is right, a clock wire called a clock or a
+PWM.
+
+Grab records when a byte was lost in a capture, and the command line then says
+under the answer that the link was too slow for this line. Every piece but the
+last of a capture ends at a lost byte, so that is every capture of two pieces
+and more, and one of a single piece that ended so. With pauses of 16 ms the
+warning stands under 225 of the 226 wrong answers and under 998 of the 1,467
+right ones; with pauses of 1 to 3 ms under all 75 wrong names for lines to
+refuse, under 1 of the 4 wrong answers and under 1,055 of the 2,377 right ones.
+With no pause it says little: it stands under 3 of the 6 wrong answers and
+under 668 of the 2,884 right ones. With the timer at 16 ms, of the 1,223
+answers under the warning that the table counts as right or wrong, 225 are
+wrong; of the 470 without it, one is.
+
+The rows of these tables were made with Python 3.11, which the jobs use. With
+Python 3.12 and with 3.13, 4 of the first 285 rows of the 16 ms table have
+another CLKDIV or another digit in the text, and none has another verdict.
+
+What would cure it:
+
+- **The pauses** are the PC's and the driver's: the latency timer set down, or
+  a driver that reads while it writes. mockingbird/host.py does neither today.
+- **Speed** helps only close to the port's own limit. With the host of "A
+  slower host", which begins a piece again in the frame after its last byte, a
+  frame every 300 clocks, three bytes at 5 Mbaud, has 3,635 of the 3,800 lines
+  right and 2 wrong, the two PS/2 lines of the first table; one every 500
+  clocks, 3 Mbaud, has 3,534 right and 46 wrong (python -m mockingbird.lines 12
+  200 known frame=300). The bridge of the wrapper is made for 1,000,000 baud.
+- **Depth.** The limit is the FIFO of 16 bytes of the chip as it is on 12-31: a
+  piece of a fast line is what the FIFO held when a byte was lost. With 112
+  bytes in the place of 16 in the host of "A slower host", which is not Grab, a
+  frame every 1,500 clocks has 3,637 of the 3,800 lines right, 160 not named
+  and 3 wrong, where the middle row of that table has 3,202, 556 and 42. No
+  such buffer is built here, and that run cannot be made again from this
+  repository: its script puts another function in the place of lines.host().
 
 ## What is not shown
 
 - No board. Every line here is played to capture.s on the model, on the RTL,
   or to lines.py, which the tests hold against both. Nothing was measured on
   a pin.
-- Nothing that runs capture.s on a board. mockingbird/host.py, the driver of
-  the Arty wrapper, has no such loop yet. lines.grab() is what one has to do;
-  the middle row above says what a slow one would get.
+- The host for a board, mockingbird/grab.py, has not met a board or a real
+  serial port: only the model of the chip, a link without a chip and the
+  stand-in port of the tests. The pauses in "A host for a board" are assumed,
+  not measured.
 - The scripts for the 893 recordings, the table of right answers, the player
   and the judge, are not in this repository. The numbers in that table are
   their output, and the first version of the tool, the one of the blind run,
   is in the history of mockingbird/identify.py.
-- Four more figures cannot be made again from this repository: what sigrok's
+- Five more figures cannot be made again from this repository: what sigrok's
   UART decoder read on the 91 and the 89 lines to check, the measurements of
-  the 18 recordings above, the scratch run on the RTL with 196 bursts, and
-  the reviewer's 30 tries of each UART format, which
-  tests/test_identify_names.py now has as one try each.
+  the 18 recordings above, the scratch run on the RTL with 196 bursts, the run
+  with a FIFO of 112 bytes in "A host for a board", and the reviewer's 30
+  tries of each UART format, which tests/test_identify_names.py now has as
+  one try each.
 - The judge of the drawn lines does not check the level at rest of a UART. In
   the first table, 4 of the 566 UART answers say "or inverted: no pause shows
   the level at rest", and none says inverted.
