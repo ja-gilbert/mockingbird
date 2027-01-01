@@ -88,9 +88,9 @@ level at rest.
 
 mockingbird/lines.py has this host and capture.s on a line, clock for clock:
 pushes(), host() and grab(). It is what the tests below use, and the tests
-hold it against the model and against the RTL. The driver for a board,
-mockingbird/host.py, does not run capture.s yet; grab() is the description of
-what such a host has to do.
+hold it against the model and against the RTL. mockingbird/grab.py is the
+same host for a board, through the driver of the Arty wrapper,
+mockingbird/host.py; "A host for a board" below has what such a link costs.
 
 ## Where it ends
 
@@ -501,16 +501,91 @@ such as 8O1 for the 8N2 of DMX512, 4 are RC-6 lines called a clock of 35.3
 kHz, their carrier, 2 the PS/2 lines and 1 Manchester called a clock. Of the
 5,000 lines to refuse, two get a name at 30 us where one did. A host on a
 serial line of 1 Mbaud, with three bytes for a frame, is the middle row at
-best.
+best; the next part has such a host.
+
+### A host for a board
+
+mockingbird/grab.py is that host for a board. Grab runs capture.s on an engine
+behind a link as mockingbird/host.py, the driver of the Arty wrapper, has them:
+an object with frames(), which sends frames back to back and gives the reply of
+each.
+
+    python -m mockingbird.grab PORT
+
+runs the search on the line at input 0 of the chip behind that serial port and
+prints the answer. It has not run on a board. tests/test_grab.py runs it
+through the driver and the stand-in port of tests/bridge_model.py, which has
+the model of the chip behind it: a UART line at input 0 gets its name there.
+The link without a chip that the next table was made with, grab.OnALine,
+answers as the model does, frame for frame, with slow frames and with pauses;
+and with one frame in a call and the fastest frames, Grab's pieces are those of
+lines.grab().
+
+A serial link costs three things. A frame takes 30 us at 1,000,000 baud. The
+driver sends 64 frames and reads their replies before it sends more, so Grab
+learns of a lost byte after the call, and the frames of that call that come
+after the end of a piece bring nothing. And the PC gets the replies late: an
+FTDI chip hands over what it has received when a packet is full or when its
+latency timer runs out, which is 16 ms as delivered and can be set down to 2 ms
+with FTDI's own function (FTDI's notes AN232B-04 and TN_103 and its page on
+FT_SetLatencyTimer, read on 12-28; nothing of this was measured on the Arty).
+The 3,800 lines again, through Grab, with pauses that are assumed:
+
+    30 us a frame, 64 in a call       right  not named  wrong
+    no pause between two calls        2,884        910      6
+    1 to 3 ms between two calls       2,377      1,419      4
+    16 ms between two calls           1,467      2,107    226
+
+    python -m mockingbird.grab lines 12 200 known pause=1:3
+
+With no pause this host has 2,884 lines right where the middle row of "A slower
+host" has 3,202, and 6 wrong where that one has 42. It learns of a lost byte
+only after a call of 64 frames, and begins the next piece then. After a pause
+the FIFO holds the 16 phases that followed the last start and nothing more, so
+the tool gets rows of 16 lengths and never the beginning or the end of a frame.
+Of the 226, 165 are DALI lines and 22 are Qi lines called "Manchester or
+biphase mark code" at their own rate, 30 are Qi lines called a clock of 2 kHz,
+which their preamble is, 8 are UART formats and one is a low-speed USB line
+called a clock. Of the 5,000 lines to refuse, 75 get a name with pauses of 1 to
+3 ms and 74 with 16 ms, where 5 do with no pause; 67 of the 75 are lines of
+DCC, the code of model railways, called "Manchester or biphase mark code".
+
+Grab records when every piece of a capture, or every piece but the last, ended
+at a lost byte, and the command line then says under the answer that the link
+was too slow for this line. With pauses of 16 ms that warning stands under 211
+of the 226 wrong answers and under 464 of the 1,467 right ones; with pauses of
+1 to 3 ms under 72 of the 75 names for lines to refuse, under 1 of the 4 wrong
+answers and under 765 of the 2,377 right ones. An answer with the warning is a
+guess. With the timer at 16 ms, an answer through this link can be trusted only
+without it: 1,003 right and 15 wrong here.
+
+What would cure it:
+
+- **The pauses** are the PC's and the driver's: the latency timer at its least,
+  or a driver that reads while it writes. mockingbird/host.py does neither
+  today.
+- **Speed** helps only close to the port's own limit. With the host of "A
+  slower host", which begins a piece again in the frame after its last byte, a
+  frame every 300 clocks, three bytes at 5 Mbaud, has 3,635 of the 3,800 lines
+  right and 2 wrong, the two PS/2 lines of the first table; one every 500
+  clocks, 3 Mbaud, has 3,534 right and 46 wrong (python -m mockingbird.lines 12
+  200 known frame=300). The bridge of the wrapper is made for 1,000,000 baud.
+- **Depth.** The limit is the FIFO of 16 bytes of the chip as it is on 12-31: a
+  piece of a fast line is what the FIFO held when a byte was lost. In scratch
+  on 12-28, with the third version of the tool and its 3,600 lines, a host that
+  had 112 bytes in place of 16 got 1 answer wrong at 30 us a frame, where 16
+  bytes got 39. No such buffer is built here, and that run cannot be made again
+  from this repository.
 
 ## What is not shown
 
 - No board. Every line here is played to capture.s on the model, on the RTL,
   or to lines.py, which the tests hold against both. Nothing was measured on
   a pin.
-- Nothing that runs capture.s on a board. mockingbird/host.py, the driver of
-  the Arty wrapper, has no such loop yet. lines.grab() is what one has to do;
-  the middle row above says what a slow one would get.
+- The host for a board, mockingbird/grab.py, has not met a board or a real
+  serial port: only the model of the chip, a link without a chip and the
+  stand-in port of the tests. The pauses in "A host for a board" are assumed,
+  not measured.
 - The scripts for the 893 recordings, the table of right answers, the player
   and the judge, are not in this repository. The numbers in that table are
   their output, and the first version of the tool, the one of the blind run,
