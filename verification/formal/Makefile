@@ -24,6 +24,7 @@ reach:
 	$(SBY) -f engine.sby cover
 	$(SBY) -f host.sby cover
 	$(SBY) -f host.sby peek
+	$(SBY) -f host.sby put wp rp pc
 
 rules:
 	$(SBY) -f host.sby low high idle hold race
@@ -45,6 +46,6 @@ pdr:
 clean:
 	rm -rf fifo_prove fifo_cover fifo_pdr engine_prove engine_cover engine_pdr \
 	       chip_prove chip_cover chip_limit chip_pdr host_prove host_cover host_peek \
-	       host_low host_high host_idle host_hold host_race mut
+	       host_put host_wp host_rp host_pc host_low host_high host_idle host_hold host_race mut
 
 .PHONY: prove reach rules cover broken pdr clean
