@@ -5,12 +5,10 @@
 #   sby -f chip.sby cover    reachability of the handoffs (bounded search, fixed SPI clock pattern)
 #   sby -f chip.sby pdr      the same properties with a second, unrelated engine (ABC PDR)
 #   sby -f chip.sby limit    searches for an example of the documented CLKDIV limit (fixed SPI clock pattern)
-#   sby -f chip.sby corner   searches for a PUT that is written to a full memory (fixed SPI clock pattern)
 [tasks]
 prove
 cover
 limit
-corner
 pdr
 
 [options]
@@ -21,8 +19,6 @@ cover: depth 170
 limit: mode cover
 pdr: mode prove
 limit: depth 170
-corner: mode cover
-corner: depth 220
 
 [engines]
 ~pdr: smtbmc yices
@@ -39,7 +35,6 @@ prove: read_verilog -formal -I. chip_formal.v
 pdr: read_verilog -formal -I. chip_formal.v
 cover: read_verilog -formal -DF_GUIDE -I. chip_formal.v
 limit: read_verilog -formal -DF_GUIDE -DF_LIMIT -I. chip_formal.v
-corner: read_verilog -formal -DF_GUIDE -DF_CORNER -I. chip_formal.v
 prep -flatten -top chip_formal
 
 [files]

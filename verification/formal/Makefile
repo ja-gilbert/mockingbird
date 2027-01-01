@@ -32,7 +32,6 @@ rules:
 cover: reach
 	$(SBY) -f chip.sby cover
 	$(SBY) -f chip.sby limit
-	$(SBY) -f chip.sby corner
 
 broken:
 	python3 mutate.py mutants_engine.py engine.sby prove
@@ -46,7 +45,7 @@ pdr:
 
 clean:
 	rm -rf fifo_prove fifo_cover fifo_pdr engine_prove engine_cover engine_pdr \
-	       chip_prove chip_cover chip_limit chip_corner chip_pdr host_prove host_cover host_peek \
+	       chip_prove chip_cover chip_limit chip_pdr host_prove host_cover host_peek \
 	       host_put host_wp host_rp host_pc host_low host_high host_idle host_hold host_race mut
 
 .PHONY: prove reach rules cover broken pdr clean
