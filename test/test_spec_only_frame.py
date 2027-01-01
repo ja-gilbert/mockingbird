@@ -23,6 +23,14 @@ none of its expectations changed, and none of any other test. test_a_write_while
 to K72. It was written from the new point's text when the RTL of the memory existed: the session had not read that
 RTL or the first model, and the thread that redid the proofs had told it that both do in this corner what the point
 says. The second model already did, and was not changed.
+
+Changed by Claude on 2027-01-01 once more. A review of the proofs found the last sentence of that point false: it
+said that in no other case does the writing of a byte make WP equal to RP. There is one more, without REPEAT: a
+byte that RECORD writes at the command edge of an RP write whose value is WP + 1. The point says so now.
+test_a_write_while_a_loop_plays quotes the sentence that stays, and none of its expectations changed.
+test_a_recorded_byte_at_the_edge_of_an_rp_write is new, for rows K73 and K74. It was written from the new
+sentences after the thread that redid the proofs had told the session that the first model and the RTL do this;
+the session had read neither. The second model already did, and was not changed.
 """
 
 import os
@@ -922,8 +930,7 @@ async def test_a_write_while_a_loop_plays(b):
     unless a byte is taken at the PUT's own edge. With WP equal to RP the memory counts as empty while the bytes are
     still in it. After a PUT to a full memory, FULL = 0 in a reply no longer means that the memory has room, and a
     write can make WP equal to RP again, until the host writes WP or RP. A host that writes bytes while a loop plays
-    keeps WP + 1 away from BEGIN. In no other case is a byte written to a full memory, and in no other case does the
-    writing of a byte make WP equal to RP."
+    keeps WP + 1 away from BEGIN. In no other case is a byte written to a full memory."
 
     A loop from 10 to 14 plays to an engine that shows it, a byte every third clock, and WP is 9. The byte at END is
     taken at an edge t, every 15 clocks. A PUT frame has its reply taken 129 clocks before its command edge. With
@@ -1173,6 +1180,60 @@ def random_word(rng):
     if op in (4, 5) and rng.random() < 0.5:
         arg &= 0x7F                                                 # NOBLOCK
     return word(op, arg, rng.choice([0, 0, 0, 0, 1, 2, rng.randrange(16)]))
+
+
+@promise("K73", "K74", "K15")
+async def test_a_recorded_byte_at_the_edge_of_an_rp_write(b):
+    """isa-v1, Frame memory: "The writing of a byte makes WP equal to RP in one case more, and that one needs no
+    REPEAT: RECORD writes a byte at the command edge of an RP write whose value is WP + 1. WP moves on to the value
+    the host gave RP ("A pointer write wins"), and the memory counts as empty."; "RECORD never writes to a full
+    memory".
+
+    REPEAT and FEED are off. WP is w and RP is ten below it. The host writes w + 1 to RP, and an engine pushes a
+    byte so that RECORD can write it one edge before the command edge of that frame, at it, and one and two edges
+    behind it. Before the command edge the memory is not full, so up to that edge the byte is written at w: WP and
+    RP are both w + 1, no byte is in the head, a GET is refused, a PUT is accepted, and the recorded byte is read
+    back from w. Behind the command edge RP is WP + 1: the memory is full, the byte waits in its RX FIFO, and it is
+    written when the host has taken a byte."""
+    a = 1
+    await fill(b, a, 1)
+    for number, x in enumerate((-1, 0, 1, 2)):
+        w = 40 + 12 * number
+        value, other = b.rng.randrange(1, 100), b.rng.randrange(129, 256)
+        await mem(b, ROUTE, 0)
+        b.pin(1, 0)
+        await b.run(a, halted([SET(X, value), MOV(ISR, X), WAIT(1, 1), PUSH()]))
+        await mem(b, MEM_WP, 0x8000 | w)
+        await mem(b, MEM_RP, 0x8000 | w - 10)
+        await mem(b, ROUTE, record(a))
+        b.release(1, 1, b.next_frame().edge + x - 2)               # the byte is recorded two edges behind the release
+        r = await mem(b, MEM_RP, 0x8000 | w + 1)
+        expect(r.value, w - 10, "the reply of the RP write: RP as it was at the latch")
+        await b.clock(8)
+        what = f"a byte that RECORD can write {x} edges behind the command edge of an RP write to WP + 1"
+        if x <= 0:
+            expect((await ptr(b, MEM_WP), await ptr(b, MEM_RP)), (w + 1, w + 1), f"WP and RP: {what}")
+            expect(await state(b, record(a)), (FULL, 0), "MSTAT while RECORD is on: no byte in the head")
+            await mem(b, ROUTE, 0)
+            expect(await state(b), (0, 0), "MSTAT with RECORD off: the memory counts as empty")
+            expect(await take(b), (0, 0), "a GET: refused")
+            r = await mem(b, PUT, other)
+            expect(r.status & FULL, 0, "FULL in the reply of a PUT")
+            expect((await ptr(b, MEM_WP), await ptr(b, MEM_RP)), (w + 2, w + 1), "WP and RP behind the PUT")
+            await mem(b, MEM_RP, 0x8000 | w)
+            expect(await take(b), (VALID, value), "the recorded byte, read back from the address WP had")
+            expect(await take(b), (VALID, other), "the byte of the PUT, behind it")
+        else:
+            expect((await ptr(b, MEM_WP), await ptr(b, MEM_RP)), (w, w + 1), f"WP and RP: {what}")
+            expect(await state(b, record(a)), (VALID | FULL, pattern(w + 1)),
+                   "MSTAT and the head: the memory is full, and the byte at the new RP is in the head")
+            expect(await take(b), (VALID | FULL, pattern(w + 1)), "a GET: the byte at the new RP")
+            await b.clock(8)
+            expect((await ptr(b, MEM_WP), await ptr(b, MEM_RP)), (w + 1, w + 2),
+                   "WP and RP: the byte was recorded when the memory was no longer full")
+            await mem(b, ROUTE, 0)
+            await mem(b, MEM_RP, 0x8000 | w)
+            expect(await take(b), (VALID, value), "the recorded byte, read back from the address WP had")
 
 
 @promise("K9", "K14", "K16", "K17", "K20", "K22", "K36", "K37", "K38", "K39", "K44", "K45", "K49", "K53", "K57", "K60")

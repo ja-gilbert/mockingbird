@@ -125,6 +125,23 @@ places, seven of them new for this point; the tests noticed each, and the
 seven are noticed by the new test alone. The files were frozen again before
 the new test ran on any chip.
 
+Changed once more on 2027-01-01 for the last sentence of "A write while a loop
+plays". It said "in no other case does the writing of a byte make WP equal to
+RP". A review of the proofs found one more case, without REPEAT: a byte that
+RECORD writes at the command edge of an RP write whose value is WP + 1. The
+point says so now. Row K72 quotes the sentence that stays, "In no other case
+is a byte written to a full memory.", and is seen as before. Rows K73 and K74
+and test_a_recorded_byte_at_the_edge_of_an_rp_write are new. No expectation of
+the 20 tests changed. The new test was written from the new sentences after
+the thread that redid the proofs had told the session that the first model and
+the RTL do this; the session had read neither. The second model already did
+and was not changed: RECORD decides on the memory as it stands before the
+edge, and the pointer write comes with the command. It was broken again, now
+in 148 places, five of them new for this case; the tests noticed each, and the
+five are noticed by the new test alone. None of the 20 tests had noticed that
+the old sentence was false: none recorded a byte at the edge of an RP write.
+The files were frozen again before the new test ran on any chip.
+
 Two sentences of "Sentences made exact" had no test among the 81: what MISO
 shows on clocks beyond 24 (reading 11 below, "Not tested") and the 9th bit of a
 reply when SCK is high for 1 clock (reading 7; the test leaves that bit out).
@@ -513,7 +530,7 @@ use.
 ## Frame memory
 
 Written on 2026-12-31, when no RTL for this section existed; rows K66 to
-K72 on 2027-01-01, when the RTL existed.
+K74 on 2027-01-01, when the RTL existed.
 test/test_spec_only_frame.py holds its rows. They go on with the numbers of
 "Program memory of 256 words", the chip's other memory in macros, because
 every letter is in use. "The bus" is uio_out, where an engine shows each byte
@@ -585,7 +602,9 @@ that the memory feeds into its TX FIFO.
 | K69 | v1:822 | "With WP equal to RP the memory counts as empty while the bytes are still in it." | no byte leaves after the write but one that was in the head; a GET is refused; the loop ends where RP comes to WP |
 | K70 | v1:824 | "After a PUT to a full memory, FULL = 0 in a reply no longer means that the memory has room, and a write can make WP equal to RP again, until the host writes WP or RP." | one more PUT lands on the first byte of the loop, which leaves in its place; a second PUT with a take between its reply and its edge: WP is RP again; with WP and RP written again FULL reads 1 and a PUT is refused |
 | K71 | v1:826 | "A host that writes bytes while a loop plays keeps WP + 1 away from BEGIN." | the same PUT with WP + 1 one short of BEGIN: written, and the loop plays on |
-| K72 | v1:827 | "In no other case is a byte written to a full memory, and in no other case does the writing of a byte make WP equal to RP." | a PUT whose reply said FULL is refused at each of those edges; a byte that RECORD could write one to three edges behind that take waits until the memory is not full; RECORD as in K15 |
+| K72 | v1:827 | "In no other case is a byte written to a full memory." | a PUT whose reply said FULL is refused at each of those edges; a byte that RECORD could write one to three edges behind that take waits until the memory is not full; RECORD as in K15 |
+| K73 | v1:828 | "The writing of a byte makes WP equal to RP in one case more, and that one needs no REPEAT: RECORD writes a byte at the command edge of an RP write whose value is WP + 1." | a byte that RECORD can write one edge before that command edge and at it: written at the address WP had; one and two edges behind it the memory is full, and the byte waits in its RX FIFO until the host has taken a byte |
+| K74 | v1:830 | "WP moves on to the value the host gave RP (\"A pointer write wins\"), and the memory counts as empty." | WP and RP read the host's value; no byte in the head, a GET is refused, a PUT is accepted; the recorded byte and the PUT's are read back from the address WP had and the next |
 
 ## The data sheet page
 
