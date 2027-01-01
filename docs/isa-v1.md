@@ -670,8 +670,8 @@ src/engine.v does not change: a program uses PULL and PUSH as before.
 - **Empty and full.** The memory is empty when RP = WP. It is full when
   WP + 1 = RP, so it holds 8,191 bytes at a time. Every pair of pointers is
   a legal state: the memory holds the bytes from RP up to WP - 1.
-- **A byte is written** at WP, and WP + 1 follows at the same edge. Nothing
-  is ever written to a full memory.
+- **A byte is written** at WP, and WP + 1 follows at the same edge. RECORD
+  never writes to a full memory; a PUT can ("A write while a loop plays").
 - **A byte is taken** from the head, never from the macro itself. At that
   edge the head becomes empty and RP moves on: to RP + 1, or to BEGIN when
   REPEAT is 1 and RP was equal to END.
@@ -812,3 +812,18 @@ what the frame does at its command edge and what its reply carries.
 - **Speed.** The memory gives a byte every third clock and takes one every
   clock. A program that pulls faster than that stalls or, with NOBLOCK,
   gets X.
+- **A write while a loop plays.** With REPEAT = 1 and BEGIN equal to
+  WP + 1, the take of the byte at END puts RP at WP + 1: after that edge
+  the memory is full. Two kinds of write get past that. A byte that RECORD
+  or a PUT writes at that very edge found the memory not full before the
+  edge: it is written, and WP is then equal to RP. A PUT whose reply said
+  FULL = 0 before that edge, and whose own edge comes later and finds the
+  memory still full, is written all the same (this needs FEED on): WP is
+  then equal to RP unless a byte is taken at the PUT's own edge. With WP
+  equal to RP the memory counts as empty while the bytes are still in it.
+  After a PUT to a full memory, FULL = 0 in a reply no longer means that
+  the memory has room, and a write can make WP equal to RP again, until
+  the host writes WP or RP. A host that writes bytes while a loop plays
+  keeps WP + 1 away from BEGIN. In no other case is a byte written to a
+  full memory, and in no other case does the writing of a byte make WP
+  equal to RP.
