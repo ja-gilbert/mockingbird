@@ -321,6 +321,64 @@ def test_a_word_that_was_not_loaded_is_reported():
     assert res.notes == []
 
 
+@pytest.mark.parametrize("limit, shown", [(100, 103), (0, 3)])
+def test_a_wait_with_a_limit_runs_out_before_the_run_ends(limit, shown):
+    """docs/isa-v1.md, "WAIT with a limit": it stalls for X ticks and then goes on by itself, so
+    the run has not come to rest while it counts. SET, X stalls, the last look and the SETP."""
+    text = f".pin A 0\n.pin B 1\n.cfg CLKDIV 10\nSET X, {limit}\nWAIT PIN B, 1, LIMIT\nSETP PIN A, 1\nstop: PULL\n"
+    res, e = started(text)
+    assert run.levels(res, 0, "out") == [(0, 0), (shown * 10, 1)]
+    assert "nothing more can happen" in res.why and e.x == 0
+    if limit:
+        res, e = started(text, time=500)            # 50 ticks: the SET and 49 stalls
+        assert run.counting(e) and "and its limit is 51 more ticks" in run.where(e, asm.assemble(text))
+    plain = text.replace(", LIMIT", "")
+    res, e = started(plain)
+    assert res.end < 200 and e.stalled and not run.counting(e)      # without a limit it waits for good
+    assert "limit" not in run.where(e, asm.assemble(plain))
+    res, e = started(".word 0x50c0\n")              # a PULL with its ignored bit 6 set waits for good too
+    assert res.end < 200 and e.stalled
+
+
+LASTED = ".pin A 0\n.cfg START 1\n.cfg LAST 2\nNOP\nSETP PIN A, 1\nSETP PIN A, 0\nstop: PULL\n"
+
+
+def test_the_last_word_is_shown_and_set_by_its_name(capsys, tmp_path):
+    """START and LAST share a register. The command shows them as the assembler file names
+    them, and --cfg sets one without the other."""
+    file = tmp_path / "last.s"
+    file.write_text(LASTED)
+    run.main([str(file), "--time", "9"])
+    out = capsys.readouterr().out
+    assert "config: START = 1, LAST = 2." in out
+    res = run.main([str(file), "--time", "9"])
+    assert run.levels(res, 0, "out") == [(0, 0), (1, 1), (2, 0), (4, 1), (5, 0), (7, 1), (8, 0)]
+    res = run.main([str(file), "--time", "9", "--cfg", "START=0"])
+    assert run.levels(res, 0, "out") == [(0, 0), (2, 1), (3, 0), (5, 1), (6, 0), (8, 1), (9, 0)]
+    capsys.readouterr()
+    res = run.main([str(file), "--time", "9", "--cfg", "last=3"])
+    assert run.levels(res, 0, "out") == [(0, 0), (1, 1), (2, 0)]       # on to the PULL, which stays
+    assert "config: START = 1, LAST = 3." in capsys.readouterr().out
+
+
+def test_the_upper_half_of_the_polynomial(capsys, tmp_path):
+    """CRC ONES fills up to the top bit of POLYH and POLY, so SWAP brings ones down only with POLYH."""
+    file = tmp_path / "crc.s"
+    file.write_text(".cfg POLY 0x8320\n.cfg POLYH 0xEDB8\nCRC ONES\nCRC SWAP\nMOV X, CRCL\nstop: PULL\n")
+    run.main([str(file)])
+    out = capsys.readouterr().out
+    assert "config: POLY = 33568, POLYH = 60856." in out and "X = 255, " in out
+    run.main([str(file), "--cfg", "POLYH=0"])
+    assert "X = 0, " in capsys.readouterr().out
+
+
+def test_cfg_takes_what_a_cfg_line_takes():
+    for name, top in run.CFG_TOP.items():
+        asm.assemble(f".cfg {name} {top}\nNOP\n")
+        with pytest.raises(asm.AsmError):
+            asm.assemble(f".cfg {name} {top + 1}\nNOP\n")
+
+
 def test_trace_lists_what_was_executed():
     res, _ = started(".pin A 0\nSET X, 5\nMOV Y, ~X\nSETP PIN A, 1\nstop: PULL\n", trace=10)
     assert [(t, pc, x, y) for t, pc, _, x, y, _, _ in res.executed] == [(1, 0, 5, 0), (2, 1, 5, 250), (3, 2, 5, 250)]
@@ -386,6 +444,8 @@ def test_the_command(capsys, tmp_path):
     (["--push", "0b11"], "bad number"),
     (["--time", "soon"], "bad time"),
     (["--cfg", "CTRL=1"], "the registers are CLKDIV"),
+    (["--cfg", "START=256"], "START is 0 to 255"),
+    (["--cfg", "LAST=0"], "LAST is 1 to 255"),
     (["--show", "16"], "pin 16 does not exist"),
 ])
 def test_what_the_command_refuses(args, said):

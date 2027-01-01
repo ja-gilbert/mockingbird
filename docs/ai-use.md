@@ -2154,6 +2154,39 @@ I read this part and the entry in docs/decisions.md before they went in.
 Claude drafted this part and the entry in docs/decisions.md, and its script
 added them to the two files.
 
+## 01-01-2027
+
+The guest request again, for a public post and for the chip as it is on main. A
+research session of Claude's proposed on 12-31 to ask several people instead of
+one, to do it now, and to have at least three of them write without an AI
+assistant. I said yes to adding it. On 01-01 I decided to ask strangers on a
+message board and to let them use AI; that results with and without AI are
+counted apart is Claude's proposal. In a cloud session Claude changed the
+request, the form and the page on how a result is recorded, and brought the
+reading list up to date. In mockingbird/run.py it repaired the end of a run that
+stands at a WAIT with a limit and added the names LAST and POLYH, with 7 tests.
+It tried 15 one-change faults in its new lines. 13 were caught. One could not
+change what the command does, and Claude took those few characters out. For the
+other one it added a check.
+
+It ran its rough programs for the five protocols on the models of this chip, of
+the frame memory and of the USB line unit and compared the output. The programs
+are not in the repository. Claude also drafted the posts with which I ask.
+
+Another session of Claude reviewed the pull request before the change to a
+public post. From its report Claude gave the results a last day, added a
+question to the form and moved the entry in docs/decisions.md, which stood
+between two that refer to each other. A second one read the change to a public
+post. From its report Claude put a limit on the check of late results, gave the
+short answers a place and a number of their own, and said on the page that
+Claude wrote most of the documents.
+
+Claude drafted this entry and the one in docs/decisions.md and put them into the
+two files in its pull request.
+
+Totals: the 45 tests of tests/test_run.py pass. The other suites run on GitHub
+with the pull request.
+
 ## 12-31-2026
 
 The proofs for the WAIT with a limit, the change that the two parts after this

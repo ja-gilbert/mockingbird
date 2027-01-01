@@ -3708,6 +3708,37 @@
   No program in programs/ uses the limit yet, and the probe still lists
   gap D.
 
+## 01-01-2027 (the guest request on the chip as it is on main)
+
+- **Now, and in public.** The request of 12-29 waited for a later chip. If it
+  waits for the last change, no days are left for the guests. So they work on
+  the chip as it is on main, from a tag that I make after this is merged. I ask
+  on public boards, because I do not know enough people to ask. Nobody has been
+  asked yet.
+- **An AI assistant is allowed.** Claude had proposed at least three guests
+  without one, and I had said yes. Now I do not mind if they use one. The price
+  is a weaker claim: every result says "AI assistant: none", "used" or "not
+  stated", the kinds are counted apart, and a sentence about what people did on
+  their own counts only the first (docs/guest-program/record.md).
+- **The pages are for strangers.** A result comes by direct message or as an
+  issue, under the repository's license. The results go in together on January
+  12. A program that comes by January 10 gets the whole check, a later one what
+  time allows. The write-up says how many said they would try, how many sent a
+  program and how many only a place where they were lost, also if all are 0.
+- **The reading list follows the chip:** "The last word", "Far jump", a part of
+  "Sentences made exact" and, for who wants them, "WAIT with a limit" and "CRC
+  of 32 bits". Claude puts it at about an hour.
+- **One fault in mockingbird/run.py.** A run without --time took a WAIT with a
+  LIMIT for an engine that waits for good and ended while X was still counting.
+  The command also shows LAST and POLYH by their names and takes them with
+  --cfg. 7 more tests, 45 in all.
+- **The frame memory (pull request 64) and the USB line unit change nothing for
+  the five protocols.** A rough program of Claude's for each gives the same
+  output on the models of all three, in seven runs.
+- **Still not checked.** No person has tried the request or the new reading
+  list. Where the documents were thin in the trial of 12-29 is still held back
+  and not repaired.
+
 ## 12-31-2026 (the proofs with the limit of a WAIT)
 
 - **The engine proof is redone on my RTL of the limit** (7faeb4d). The formal
