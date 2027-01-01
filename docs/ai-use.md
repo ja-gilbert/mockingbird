@@ -2188,6 +2188,28 @@ two files in its pull request.
 Totals: the 45 tests of tests/test_run.py pass. The other suites run on GitHub
 with the pull request.
 
+Also on 01-01: the board's side of the tool that names a line, which I asked for
+on 12-28. That evening Claude wrote mockingbird/grab.py and tests/test_grab.py
+from the description of the driver, mockingbird/host.py, which was not in the
+repository yet, and the change waited for its turn. On 12-31 Claude put it on
+main, read the driver, and ran the command line for the first time through the
+driver and the stand-in serial port of the tests; no line of Grab had to change.
+It added a command that makes the table of the page from the repository, put 35
+one-line faults into grab.py, wrote nine more tests until 32 of the faults were
+noticed and only three were left that change nothing, and ran the 3,800 drawn
+lines and the 5,000 lines to refuse again, because the numbers of 12-28 were
+from an older version of the tool. "A host for a board" in
+docs/naming-a-signal.md has them. The figures for the FTDI chip are from FTDI's
+notes, which Claude read on 12-28. Nothing ran on a board, and the pauses of the
+serial link in the table are assumed. Claude also corrected a date in its
+entries on the header of capture.s, which said 01-01 for the evening of 12-31.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
+Totals: 19 new Python tests. 3,428 Python, 108 unit, 163 chip and 118 long tests
+pass, and so do the benches against outside models.
+
 ## 12-31-2026
 
 The proofs for the WAIT with a limit, the change that the two parts after this

@@ -3739,6 +3739,43 @@
   list. Where the documents were thin in the trial of 12-29 is still held back
   and not repaired.
 
+## 01-01-2027 (a host for naming a line on a board)
+
+- **mockingbird/grab.py is the board's side of the tool that names a line.**
+  Grab runs programs/capture.s on an engine behind a link of mockingbird/host.py
+  and gives mockingbird/identify.py its pieces; python -m mockingbird.grab PORT
+  prints the answer for the line at input 0. From the first status with RX_OVF
+  it keeps the next 15 bytes, or 16, which were pushed before the loss, and
+  starts the program again. Claude wrote it on 12-28 from the description of the
+  driver, which was not in the repository then, and it waited for its turn.
+- **Against the real driver, 12-31.** The driver has the link as Grab expected
+  it, and no line of Grab changed. The command line ran for the first time
+  through the driver and the port of tests/bridge_model.py, with the model of
+  the chip behind it: a UART line of 115,741 baud at input 0 is named, and the
+  port met nothing that the bridge does not promise.
+- **What a serial link costs.** The 3,800 drawn lines at 30 us a frame, 64
+  frames in a call: 2,884 right, 910 not named and 6 wrong with no pause between
+  two calls; 2,377, 1,419 and 4 with pauses of 1 to 3 ms; 1,467, 2,107 and 226
+  with 16 ms, the latency timer of an FTDI chip as delivered. Of 5,000 lines to
+  refuse, 75 get a name with 1 to 3 ms. The command line warns when every piece
+  ended at a lost byte: that stands under 211 of the 226. python -m
+  mockingbird.grab lines makes the table again. The numbers prepared on 12-28
+  were from the third version of the tool and are not used.
+- **Cost.** Nothing on the chip. The cures are the driver's, the latency timer
+  at its least or reading while it writes, or a deeper buffer; none is built
+  here.
+- **Still not checked.** No board and no real port: the two lines that open the
+  port have not run, and the pauses are assumed. On the Arty the time of a call
+  of 64 frames has to be measured, and the row with that pause put into the
+  table.
+- **Tests.** 19 in tests/test_grab.py. Of 35 one-line faults in grab.py they
+  notice 32, and the other three change nothing. The file names capture.s, so
+  the 71 wrong versions of that program ran again: all caught. 3,428 Python and
+  163 chip tests pass.
+- **A date corrected.** The entry of 12-28 on the header of capture.s and its
+  part in docs/ai-use.md said "On 01-01" of work done on the evening of 12-31;
+  they say 12-31 now.
+
 ## 12-31-2026 (the proofs with the limit of a WAIT)
 
 - **The engine proof is redone on my RTL of the limit** (7faeb4d). The formal
