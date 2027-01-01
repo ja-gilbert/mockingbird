@@ -3922,3 +3922,139 @@
 - **Not checked.** The macro itself: IHP's model stands in for it. A byte
   that was never written. The proofs do not know the memory yet. No program
   in programs/ needs it, and mockingbird/host.py has no methods for it yet.
+
+## 12-31-2026 (tests of the line unit, written before its RTL)
+
+- **The new instructions break five tests from the spec alone, and have
+  to.** Four chip tests ran opcodes 11 to 13 as reserved ones or quote a
+  sentence that the section rewrites, and the fallback test wrote registers
+  1 and 2 of engine 0's second bank as reserved ones. Each now leaves alone
+  what the unit took. Rows F17, W7 and D5 of docs/promises.md quote the
+  sentences as they read now.
+- **The section got its tests before the RTL existed,** as the frame memory
+  did. From the section's text alone Claude wrote
+  test/test_spec_only_line.py, 27 tests for 100 new rows of docs/promises.md
+  (U6 to U98, D8 to D14), put the unit, RECV, SEND and CRCB into the second
+  model, and froze the files with their sha256. It had not opened the design
+  note, the plan or what came with them, and was told no result of any RTL.
+- **What they hold, all through the pins:** a packet out and in, edge for
+  edge, at the section's three settings; stuffed bits; what begins and ends
+  a packet; a byte and an end that wait for RECV; bits of 7 to 10 clocks;
+  lines that cross with both low or both high for a moment; every value of
+  LINEDIV; the time before an answer; CRCB; a random run against the second
+  model.
+- **The receiver changed once before the RTL, and the tests with it.** The
+  first one read D+ alone. The one I chose reads both lines: a line that
+  falls sets the bit clock, and a bit compares a level that stays while both
+  lines are high. On 01-01 Claude wrote the second model's bit clock and
+  receiver again from the nine new passages and changed 9 of the 27 tests;
+  five had expectations that the new rules make different.
+- **No chip had run them.** They passed on the second model, and noticed
+  each of 230 places in which that model was then broken, one at a time.
+  Each such run first found breaks that no test noticed (16, then 3 of the
+  new rules); a check was added for each before the freeze. On the RTL
+  before the change all 27 fail, as they must.
+- **Ten places of the section could be read in more than one way or said
+  nothing.** All were asked about first, and the section says each now.
+- **Still not checked.** What the entry of 12-28 lists. A test that fails on
+  the RTL of the unit can be wrong itself; the sentence it quotes decides.
+
+## 12-31-2026 (line unit)
+
+- **The chip gets a line unit for USB.** One unit beside engine 0: the bit
+  clock, the receiver and the sender of a USB line, at full speed (12
+  Mbit/s) or low speed (1.5 Mbit/s). It gives a program whole bytes and
+  takes whole bytes from it, with the bit stuffing and the end of a packet
+  done on the way. The text is the section "Line unit" of docs/isa-v1.md.
+- **Why.** A full-speed bit is four clocks at 48 MHz, and an engine needs
+  several ticks for a bit, so no program can follow that line. In Claude's
+  survey the leading entries list full-speed USB. I chose on 12-31 to add
+  it, against Claude's advice to leave it out as catching up and not an
+  edge.
+- **The unit knows bits and bytes, the program knows packets.** PIDs,
+  addresses, CRCs and handshakes stay in programs, so the chip is still an
+  emulator that programs make into a device. A unit that knew packets would
+  have been a USB core beside the engines.
+- **One unit, on engine 0, on fixed pads.** D+ is uio[0] and D- is uio[1].
+  In Claude's scratch layouts on a scratch frame memory, one unit on fixed
+  pads routed clean at 65.3 % full with 5.59 ns to spare at 20 ns. One unit
+  on pads chosen by a register, and four units either way, did not route:
+  the chip with the frame memory is near its limit.
+- **Full speed is stated at 48 MHz, and the chip stays at 50.** The unit
+  counts clocks: INC 1 and MOD 4 make a bit of four. At 50 MHz a full-speed
+  bit would be 80 or 100 ns where the standard asks 83.33 ns within 0.25 %.
+  Low speed works at 50 MHz, with INC 3 and MOD 100: an edge is at most 13.4
+  ns from its place and a device may be 95 ns off.
+- **A bit for low speed.** LINECFG bit 1 swaps the idle level. Low-speed USB
+  is a stretch goal the competition's page names, and a program alone
+  reached it only in part.
+- **LINECFG has two bits, ON and LOW, and ON = 0 holds the unit in its reset
+  state.** So a host gets a clean unit with two writes and no frame of its
+  own. LINEDIV and LINECFG are registers 1 and 2 of engine 0's second bank;
+  no register that exists got a new bit.
+- **Three instructions.** RECV takes a byte, or jumps at the end of a
+  packet, or stalls. SEND gives OSR to the unit, or stalls while the byte
+  before is held. CRCB takes a whole byte into the CRC register over eight
+  ticks without stalling: a byte in one tick would have put eight XOR stages
+  in every engine. It has an opcode of its own, so CRC and its ignored bits
+  stay as they are. Opcodes 14 and 15 stay reserved.
+- **The ID byte stays 0x6D.** No chip with that byte has left the
+  repository's branches.
+- **Not the unit's:** the bus reset, the pull-up that tells a host the
+  speed, the host's side of a bus, high speed.
+- **The time before an answer is the program's.** The standard allows 2 to
+  6.5 bit times. The unit keeps none: a SEND right after the RECV that took
+  the end is on the line after 0.75 bit times at 48 MHz. A program counts 7
+  to 22 ticks there, 88 to 222 at low speed.
+- **The receiver reads both lines, each for itself.** The first draft read
+  D+ alone and fell short of two things the standard says a receiver must
+  do: with both lines low for the 14 ns allowed where they cross it read
+  edges 7 ns out of place, not 18.5, and it missed an end of 82 ns in about
+  one place of a hundred. On 01-01 I chose the fuller receiver, after a look
+  at how other entries receive and a layout of it beside the first. A line
+  that falls sets the bit clock, and the level is D+ except while both lines
+  are high. Measured on the model, it reads the standard's worst edges with
+  both lines low at every crossing, at 48 and 60 MHz and at low speed, and
+  takes every end of 63 ns or more. A sender from 3.5 % fast to 7 % slow is
+  read at four clocks a bit.
+- **What is left:** where the two kinds of crossing, J to K and K to J,
+  differ, the edges have half the difference less room. With both lines low
+  for 14 ns one way only, or both high one way only, it reads edges 12 ns
+  out of place at 48 MHz where the standard allows 18.5, 24 ns at 60 MHz,
+  and at low speed 125 ns, which covers what a device must read (75) and not
+  what a host must (152). With one line 14 ns late both ways, so both low
+  one way and both high the other, it reads 5 ns at 48 MHz, 17.5 at 60 MHz
+  and 25 at low speed. The standard gives its 14 ns for both lines low and
+  no time for both high. A sender within its own limits, as a port with no
+  hub before it, is read in all of these. The chip has no input that
+  compares the two lines, and a receiver that reads each four times a bit
+  has no better mark of a crossing than the line that falls. The section
+  says so.
+- **The tests were there before the RTL.** 94 tests of the model, 14 of the
+  engine alone with the bench in the unit's place, 23 at the chip's pins,
+  and both random tests with the new instructions and packets on the line.
+  Claude ran them on a scratch chip of its own and on 68 versions of it with
+  one fault each: the tests fail on 62, two of the others cannot happen, one
+  shows at no pin, and three show only in cases that none of these tests
+  builds (a cut SYNC at the first look after ON = 1, and a line that the far
+  end moves at the very edge at which the unit gives the pads back).
+- **Existing checks that changed.** Opcodes 11 to 13 are not reserved any
+  more: three tests and one fault of the model proof that used them as
+  reserved use 14 and 15. mockingbird/player.py counts the bit number of a
+  CRCB as state and passes over no clock while the unit is on. The random
+  chip test's default run is 260,000 clocks, was 199,000: with the line's
+  rounds no seed reached its first reset in the old length. Its seeds are
+  new, and eleven counts that had a minimum in the default run have none
+  now: the line's rounds take their share of a run, so the older rounds come
+  up less often, and none of 48 seeds reaches all of them. The commit names
+  the eleven, and the long run still requires each.
+- **Cost.** The chip bench simulates 20.8 ms more for the unit's tests at
+  the pins and 1.2 ms more in the random run, about 20 minutes more for the
+  gate-level job of every push (it took 107 minutes for 118.7 ms on the
+  frame memory's push).
+- **Not checked.** The pads' drivers, a cable, a real host or hub: the far
+  end of every test is code of Claude's that follows the standard's rules,
+  read by sigrok's decoders in one test. The standard's numbers are read in
+  USB 2.0 itself. The proofs do not know the three instructions yet, so the
+  formal job is red on this branch. The day this stops is January 9: if it
+  is not merged by then, the chip goes on without it.

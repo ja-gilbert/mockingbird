@@ -2307,3 +2307,48 @@ says how it was written and what help I had with it.
 
 Claude drafted this part and the two entries in docs/decisions.md, and its
 script added them to the two files.
+
+Line unit: what Claude wrote for it. On 12-31 Claude put five choices to
+me in a design note (how many units, fixed pads or chosen ones, the clock
+at which full speed is stated, a bit for low speed, the day it stops),
+with a recommendation for each, and I took all five. Three more it
+settled inside those answers and put in front of me in the brief: that
+LINECFG has two bits, that ON = 0 holds the unit in its reset state, and
+that CRCB takes eight ticks without stalling. A cloud session then wrote
+the section "Line unit" of docs/isa-v1.md, the model's part and the
+assembler's, a far end of the line and a listener for the tests,
+94 tests of the model, 14 tests of the engine, 23
+chip tests, the new instructions and the line's packets in both random
+tests, a brief that says what the RTL has to do and not how, and a review
+prompt. It tested them against a scratch version of its own, laid that
+version out to see whether it routes, and ran it against a USB host core
+it did not write. A second session reviewed all of it before it reached
+me, with the USB standard's numbers written down first from pages of
+revision 1.1 and from what it knew, and found the texts claiming more
+than the receiver does; Claude read USB 2.0 itself for the repair, and
+the section, the brief and the log entry were corrected and now give
+the limits as measured. That first receiver read D+ alone. Claude
+measured a second one that reads both lines and laid it out, I chose it
+on 01-01, and Claude rewrote the section, the model and the tests for
+it before any RTL. The same session reviewed that too and found the
+case left open wider than the texts said; they say it now as measured.
+
+For the line unit, Claude also changed five of its chip tests from the spec
+alone, which had used opcodes 11 to 13 and two registers as reserved ones,
+and wrote 27 more, test/test_spec_only_line.py, from the section's text and
+before the RTL of the unit was written. It added the unit and the three
+instructions to its second model and 100 rows to docs/promises.md. It asked
+about ten places of the section that could be read in more than one way or
+said nothing, and the section was reworded before a test took a reading.
+When I chose the receiver that reads both lines, Claude wrote that part of
+its second model again from the new text and changed nine of the tests,
+still before the RTL. No chip had run the tests when they were frozen.
+
+I have seen no scratch version and no RTL of Claude's for this change.
+
+These files were written and committed before the RTL of this change. The
+RTL is a commit of its own after them on this branch, and a later entry
+says how it was written and what help I had with it.
+
+Claude drafted this part and the entry in docs/decisions.md, and its
+script added them to the two files.
