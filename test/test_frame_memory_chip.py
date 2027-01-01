@@ -30,6 +30,7 @@ from mockingbird import asm, isa, model
 M = isa.MEM
 N = isa.MEM_BYTES
 SET = isa.MEM_SET
+FROM_WP = isa.MEM_FROM_WP
 VALID, FULL = isa.MS_VALID, isa.MS_FULL
 RUN = isa.CTRL_RUN
 RX_VALID, TX_FULL, RUNNING, STALLED, TX_EMPTY, RX_FULL, RX_OVF = (
@@ -54,6 +55,14 @@ next: MOV  ISR, X
 hang: JMP  hang
 """
 COUNTED = [255 - k % 256 for k in range(6 * 256)]
+# 255 down to 0, for ever: a byte every third clock, and two clocks more where it begins again.
+FREE = """
+top:  MOV  X, ~NULL
+next: MOV  ISR, X
+      PUSH
+      JMP  X--, next
+      JMP  top
+"""
 # One byte, with a pin that marks the tick before the PUSH.
 MARK = """
       MOV  ISR, ~NULL
@@ -176,19 +185,24 @@ async def bytes_come_back_in_order_and_every_reply_is_an_exact_answer(dut):
 
 @cocotb.test(timeout_time=2, timeout_unit="ms")
 async def a_pointer_frame_reads_and_with_bit_15_writes(dut):
-    """WP and RP are 13 bits. A frame with data[15] = 0 only reads; with 1 it
-    writes data[12:0], and its own reply is still the old value. data[14:13]
-    are ignored and bits 15:13 of the reply are 0."""
+    """WP and RP are 13 bits. A frame with data[15] = 0 only reads, whatever
+    bit 14 says; with 1 it writes data[12:0], and its own reply is still the
+    old value. data[13] is ignored, data[14] of a WP frame too, and bits
+    15:13 of the reply are 0. (Bit 14 of an RP frame that writes: the tests
+    of the RP write that counts from WP, below.)"""
     host, _ = await up(dut)
     await expect(host, "WP read with every bit below 15 set", "WP", 0, data=0x7FFF)
     await expect(host, "RP read with every bit below 15 set", "RP", 0, data=0x7FFF)
     await pointers(host, "after two reads with data 0x7FFF", 0, 0)
     await expect(host, "the reply of the frame that writes WP", "WP", 0, data=0xFFFF)
     await expect(host, "WP after 0xFFFF was written", "WP", 0x1FFF)
-    await expect(host, "the reply of the frame that writes RP", "RP", 0, data=SET | 0x6000 | 0x0155, eng=2)
-    await expect(host, "RP after 0x8000 + 0x6000 + 0x0155 was written", "RP", 0x0155)
-    await expect(host, "the reply of a second write to WP", "WP", 0x1FFF, data=SET | 0x0AAA)
-    await pointers(host, "after all three writes", 0x0AAA, 0x0155)
+    await expect(host, "the reply of the frame that writes RP", "RP", 0, data=SET | 0x2000 | 0x0155, eng=2)
+    await expect(host, "RP after 0x8000 + 0x2000 + 0x0155 was written", "RP", 0x0155)
+    await expect(host, "the reply of a second write to WP", "WP", 0x1FFF, data=SET | 0x4000 | 0x0AAA)
+    await pointers(host, "after all three writes, the last to WP with bit 14 set", 0x0AAA, 0x0155)
+    await expect(host, "an RP frame with bit 14 and without bit 15", "RP", 0x0155, data=FROM_WP | 0x0100)
+    await expect(host, "a WP frame with bit 14 and without bit 15", "WP", 0x0AAA, data=FROM_WP | 0x0100)
+    await pointers(host, "after two reads with bit 14 set", 0x0AAA, 0x0155)
 
 
 @cocotb.test(timeout_time=2, timeout_unit="ms")
@@ -744,3 +758,162 @@ async def a_reset_at_each_edge_of_a_byte_on_its_way_to_the_head(dut):
         got = await get(host, 1, f"{what}: the byte at address {a}")
         if got != [byte]:
             fail(f"{what}: the byte at address {a} is {got[0]:#04x}, not the {byte:#04x} of the PUT. {SPEC}, \"Reset\"")
+
+
+# ---- the RP write that counts from WP, and a loop right behind WP
+
+def stream(a, b):
+    """Bytes number a to b - 1 of what FREE pushes."""
+    return [255 - k % 256 for k in range(a, b)]
+
+
+async def recorded(host, start):
+    """Stops engine 1 and RECORD -> (WP, the bytes recorded since WP was start)."""
+    await host.cfg("CTRL", 0, 1)
+    await host.idle(8)
+    await mem(host, "ROUTE", 0)
+    wp = await mem(host, "WP")
+    return wp, (wp - start) % N
+
+
+@cocotb.test(timeout_time=3, timeout_unit="ms")
+async def an_rp_write_that_counts_from_wp_gives_the_last_bytes_of_a_partly_filled_memory(dut):
+    """RP <= WP + data[12:0] with bits 15 and 14: the number 8192 - 7 leaves
+    the 7 bytes before WP, and 0 leaves the memory empty. With bit 14 clear
+    the frame writes data[12:0] as before, bit 13 ignored."""
+    host, _ = await up(dut)
+    await host.load(asm.assemble(FREE), eng=1)
+    await mem(host, "ROUTE", isa.route(record=1))
+    await host.cfg("CTRL", RUN_CLR, 1)
+    await host.idle(600)
+    wp, count = await recorded(host, 0)
+    if not 150 < count < 700:
+        fail(f"{count} bytes were recorded in about 800 clocks: expected one every third clock. {SPEC}")
+    await expect(host, "the reply of the RP write that counts from WP", "RP", 0, data=SET | FROM_WP | (N - 7))
+    await pointers(host, "after RP <= WP + 8192 - 7", wp, wp - 7)
+    await same("the 7 bytes before WP", await get(host, 7), stream(count - 7, count))
+    await expect(host, "a GET after the last byte", "GET", 0)
+    await mem(host, "RP", SET | FROM_WP | 0x2000 | (N - 3))       # bit 13 is ignored here as well
+    await pointers(host, "after RP <= WP + 8192 - 3 with bit 13 set", wp, wp - 3)
+    await host.idle(4)                                           # a byte is in the head
+    await mem(host, "RP", SET | FROM_WP | 0)
+    await pointers(host, "after RP <= WP + 0", wp, wp)
+    await expect(host, "a GET from the memory that the number 0 emptied", "GET", 0)
+    await mem(host, "WP", SET | wp - 10)                         # so that the byte at WP + 1 is one that was written
+    await mem(host, "RP", SET | FROM_WP | 1)
+    await pointers(host, "after RP <= WP + 1", wp - 10, wp - 9)
+    r = await mem(host, "PUT", 0xEE)
+    if not r >> 8 & FULL:
+        fail(f"a PUT after RP <= WP + 1 was accepted (reply {r:#06x}): the number 1 leaves the memory full. {SPEC}")
+    await mem(host, "RP", SET | 0x2000 | 5)
+    await pointers(host, "after an RP write of 5 with bit 14 clear and bit 13 set", wp - 10, 5)
+    await same("bytes 5 to 8", await get(host, 4), stream(5, 9))
+
+
+async def from_wp_while_recording(dut, off, back=24):
+    """One run: RECORD writes a byte every third clock from address 8136 on,
+    and off clocks into it an RP frame asks for the last `back` bytes.
+    -> the bytes from RP to WP when RECORD is stopped, and the number of
+    bytes that lay below WP at the frame's command edge, which RP tells:
+    RECORD does not move it."""
+    host, _ = await up(dut)
+    await host.load(asm.assemble(FREE), eng=1)
+    start = N - 56
+    await mem(host, "WP", SET | start)
+    await mem(host, "RP", SET | start)
+    await mem(host, "ROUTE", isa.route(record=1))
+    await host.cfg("CTRL", RUN_CLR, 1)
+    await host.idle(off)
+    await mem(host, "RP", SET | FROM_WP | (N - back))
+    wp, count = await recorded(host, start)
+    rp = await mem(host, "RP")
+    held = (wp - rp) % N
+    if not rp > wp or not back <= held <= back + 160:
+        fail(f"offset {off}: WP is {wp} and RP {rp} after {count} recorded bytes, so {held} bytes lie from RP to WP: "
+             f"expected RP below address 0, and the {back} of the frame plus what was recorded after it. {SPEC}")
+    await same(f"offset {off}: the bytes from RP to WP, across address 8191", await get(host, held),
+               stream(count - held, count))
+    await expect(host, f"offset {off}: a GET after the last byte", "GET", 0)
+    return held, (rp + back - start) % N
+
+
+@cocotb.test(timeout_time=12, timeout_unit="ms")
+async def an_rp_write_that_counts_from_wp_while_record_writes_and_across_address_0(dut):
+    """The frame comes while RECORD writes a byte every third clock, at six
+    offsets, so its command edge is an edge with a written byte, the edge
+    before one and the edge after one, twice each. WP has gone round
+    address 0 and RP lands below it. Each time the bytes from RP to WP are
+    the last ones recorded, with none missing and none too many. And RP
+    follows WP: a frame that comes three clocks later finds one byte more
+    below WP and leaves RP one address higher, which a chip that takes the
+    number as an address does not do. Which of two neighbouring edges the
+    written byte belongs to is not decided here: the chip proof
+    (F11_rp_from_wp), the random chip test and the tests from the spec
+    alone hold that."""
+    seen, below = [], []
+    for off in range(6):
+        held, n = await from_wp_while_recording(dut, off)
+        seen.append(held)
+        below.append(n)
+    dut._log.info(f"by offset: bytes from RP to WP at the end {seen}, bytes below WP at the command edge {below}")
+    if below[3:] != [n + 1 for n in below[:3]] or not below[0] <= below[1] <= below[2] <= below[0] + 1:
+        fail(f"the bytes below WP at the command edge, as RP tells them, are {below} for the six offsets: expected one "
+             f"more for every three clocks, since RECORD writes a byte every third clock. {SPEC}")
+
+
+@cocotb.test(timeout_time=6, timeout_unit="ms")
+async def a_loop_right_behind_wp_refuses_every_write_and_plays_on(dut):
+    """While REPEAT is 1 and BEGIN is WP + 1: FULL reads 1, no PUT is
+    accepted at any phase of the loop, RECORD moves no byte, and the loop
+    goes on with the right bytes. When BEGIN moves away, writing goes on."""
+    host, pins = await up(dut)
+    data = [0x10 + 0x11 * k for k in range(12)]
+    await put(host, data)
+    await mem(host, "BEGIN", 3)
+    await mem(host, "END", 9)
+    await mem(host, "WP", SET | 2)                       # WP + 1 is BEGIN
+    await mem(host, "RP", SET | 3)
+    r = await mem(host, "PUT", 0xEE)                     # REPEAT is still 0, and RP = WP + 1: full as always
+    if not r >> 8 & FULL:
+        fail(f"a PUT with WP + 1 = RP was accepted: reply {r:#06x}. {SPEC}")
+    await mem(host, "RP", SET | 6)
+    await host.load(asm.assemble(SHOW), eng=2, SHIFT=OUT_RIGHT, CLKDIV=5)
+    await host.load(asm.assemble(FREE), eng=1)
+    await host.cfg("CTRL", RUN_CLR, 2)
+    k = len(pins.changes)
+    await mem(host, "ROUTE", isa.route(feed=2, repeat=True))
+    for n in range(40):                                  # PUTs at many phases of the loop
+        r = await mem(host, "PUT", 0xEE)
+        if not r >> 8 & FULL:
+            fail(f"PUT number {n + 1} with a loop right behind WP was accepted: reply {r:#06x}. {SPEC}, "
+                 f"\"A loop right behind WP\"")
+        await host.idle(n % 7)
+    await expect(host, "WP after 40 refused PUTs", "WP", 2)
+    await mem(host, "ROUTE", isa.route(record=1, feed=2, repeat=True))
+    await host.cfg("CTRL", RUN_CLR, 1)                   # engine 1 pushes, and RECORD has nowhere to write
+    await host.idle(400)
+    await expect(host, "WP while RECORD is on with a loop right behind WP", "WP", 2)
+    seen = [v for _, v in uio(pins, k)]
+    want = (data[6:10] + data[3:10] * 400)[:len(seen)]
+    if len(seen) < 300 or seen != want:
+        bad = next((i for i, (a, b) in enumerate(zip(seen, want)) if a != b), len(seen))
+        fail(f"the loop from 3 to 9 showed {len(seen)} bytes and differs at number {bad}: "
+             f"{bytes(seen[bad:bad + 10]).hex(' ')}, expected {bytes(want[bad:bad + 10]).hex(' ')}. {SPEC}")
+    await mem(host, "BEGIN", 4)                          # the loop moves off by one: room for one byte
+    await host.idle(60)
+    wp = await mem(host, "WP")
+    if wp != 3:
+        fail(f"WP is {wp} after BEGIN went from 3 to 4 with RECORD on: expected 3, one byte written and then "
+             f"the loop is right behind WP again. {SPEC}")
+    await mem(host, "ROUTE", isa.route(feed=2, repeat=True))
+    await mem(host, "BEGIN", 6)
+    r = await mem(host, "PUT", 0x77)
+    if r >> 8 & FULL:
+        fail(f"a PUT with BEGIN at WP + 3 was refused: reply {r:#06x}. {SPEC}")
+    await expect(host, "WP after that PUT", "WP", 4)
+    await mem(host, "BEGIN", 5)
+    await mem(host, "ROUTE", isa.route(feed=2))          # REPEAT off with BEGIN at WP + 1: nothing is refused
+    r = await mem(host, "PUT", 0x78)
+    if r >> 8 & FULL:
+        fail(f"a PUT with BEGIN at WP + 1 and REPEAT 0 was refused: reply {r:#06x}. {SPEC}")
+    await expect(host, "WP after the PUT with REPEAT 0", "WP", 5)
