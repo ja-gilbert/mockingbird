@@ -28,15 +28,21 @@ choice, with these files.
 - **result.md: my check,** described below.
 
 I ask several people. So that no guest reads the program of another first, the
-folders go into the repository together, when the last guest who is still at
-work has sent theirs or has stopped. The message I asked with goes in beside
-them.
+folders go into the repository together: on the day the last guest has sent
+theirs or has told me that they stopped, and on January 12, 2027, at the
+latest, with everything I have by then, whoever is still at work. A result that
+comes later is added when it comes, until I submit. The message I asked with
+goes in beside them.
 
 ## What the guest saw and what help they got
 
 The result file states both, from the form and from my own record:
 
-- whether I knew them before, and what I had told them about the chip;
+- whether I knew them before, and what I had told them about the chip.
+  Somebody who had read its documents or had it explained to them is not a
+  guest: what they send is published too, with that said, and not counted;
+- whether they picked the protocol or I suggested it;
+- whether they had seen anything of another guest's before they sent theirs;
 - the tag they worked from, and that the folder docs/guest-program at that
   tag and the message I asked with are everything I gave them;
 - which files they say they opened beyond the reading list, and above all
@@ -102,8 +108,9 @@ three further checks find is reported beside it and does not change it.
 
 Everything above, for every guest who does not take it back, whatever the
 result. If three people try and one program works, all three are in the
-repository and in the write-up. The write-up also says how many people I
-asked, when, and how many of them sent something. If nobody did, it says that.
+repository and in the write-up. The write-up also says when I asked and gives
+three numbers: how many people I asked, how many said yes, and how many sent
+something. If nobody sent anything, it says that.
 
 A guest can take their name off, or their whole result back, until the day I
 submit, January 18, 2027. A result that is taken back is still counted: the

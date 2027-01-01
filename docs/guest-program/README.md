@@ -35,9 +35,10 @@ withdrawal cannot undo.
    may read anything in the repository. If you had to open the Python model,
    the tests or the Verilog to find something out, that is a finding: the
    documents should have said it.
-3. **Ask me anything,** by message, the way I asked you, or in an issue on
-   this repository. Every question and every answer of mine is written down
-   and published with the result. A question is not a failure, it is data.
+3. **Ask me anything,** by message, the way I asked you. Other guests could
+   read an issue and its answer. Every question and every answer of mine is
+   written down and published with the result. A question is not a failure, it
+   is data.
 4. **Write it without an AI assistant if you can.** The question is what a
    person can do with these documents, and I need at least three guests who
    did it without one. That means no ChatGPT, Claude, Copilot or the like, for

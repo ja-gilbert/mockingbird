@@ -25,6 +25,8 @@ Name or handle to credit, or "anonymous":
    outside the repository about this chip)
 
 4. Help
+   Did you see another guest's program, questions or answers before you sent
+   this?
    Did you use an AI assistant for any part of this, also to explain the
    documents or the protocol? (no / yes)
    If yes: which one, what it did, and what you did yourself:
