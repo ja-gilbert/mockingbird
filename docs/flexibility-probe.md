@@ -266,6 +266,8 @@ generator, and read in them what sigrok's decoders read:
 | 52 | RC-5 infrared remote control receiver, behind a receiver module (version 1 chip) | Fits in 20 words: the 14 bits of a frame read from the edge in the middle of each, two bytes for the host, the second with a mark that says the frame was whole (note 52) | program and tests by Claude: model tests in `tests/test_rc5_rx.py`: 256 frames with every command of the extended protocol; a frame at the program's own rate; remote controls with half bits of 81 to 137 % and bursts 333 us shorter to 333 us longer, pinned from both sides, and both at once; when a frame is over; a burst of noise; a burst too long inside a frame; frames cut short after 1 to 13 bits; a line that stays low; a start in the middle of a frame; a host that does not pop; a CLR in a frame; the frames of row 42's transmitter through a simulated receiver module; sigrok's ir_rc5 decoder reading the line that the program reads; a chip-level test with two frames beside row 51, every pad as in the model on every clock; 98 versions of the program with one change each, 93 caught and 5 that still meet the header: two spare ticks, twice two instructions in an order that makes no difference, and a count that never runs out either way | proved |
 | 53 | USB Power Delivery packets on the CC line, 300 kbit/s biphase mark code (version 1 chip) | Fits in part. A sender of 29 words and a receiver of 29: the line code both ways, the start and the end of a packet, and frames of any length. The host makes and finds preamble, symbols and CRC, and it has to answer every message in time (note 53) | programs and tests by Claude: model tests in `tests/test_bmc_tx.py`: three packets, and frames of 1 to 40 and of 2048 bits, on every clock against the definition; the times around a packet; packets one after the other; a late byte; a CLR in a packet; how late the pad may read back, pinned from both sides; sigrok's usb_power_delivery decoder naming three packets with their CRC, and warning when one symbol is wrong; and in `tests/test_bmc_rx.py`: frames of 1 to 40 bits from a line that idles low and high; senders of 240 to 340 kbit/s and edges moved by up to 500 ns, pinned from both sides; the gap between packets; every single wrong bit after the preamble; a host that does not pop; a start inside a packet; what the sender sends; a chip-level test with a hard reset from a sender to a receiver, every pad as in the model on every clock; 132 versions of the sender with one change each, 129 caught and 3 that still meet the header: two spare ticks before the first frame and two instructions in an order that makes no difference; 140 of the receiver, 134 caught and 6 that still meet the header: four times two instructions in an order that makes no difference, a jump to the next word, and a spare tick before a frame's first edge is waited for; one version only a recorded Qi receiver notices (row 54) | proved, for the line code |
 | 54 | Qi wireless power, a power receiver's packets to its transmitter, 2 kbit/s (version 1 chip) | Fits in part, with row 53's two programs at another CLKDIV. The host makes and checks start bits, parity and checksum; the way from the transmitter to the receiver is another code and is not here (note 54) | programs and tests by Claude: model tests in the two files of row 53: a packet sent at CLKDIV 1042; packets read at CLKDIV 1650 from senders 4 % slow and fast, from either level of the line; the recordings of two Qi receivers, 42 packets, read as sigrok's qi decoder reads them; three packets with every single wrong bit, and the longest packets, whose preamble could be taken for a header, with every preamble; sigrok's qi decoder naming two packets that the sender sent and their checksums; a chip-level test with a signal strength packet from a sender to a receiver, beside row 53's | proved, for the line code |
+| 55 | I2C line check, for the bench (version 1 chip) | Fits in 135 words: the rise of SCL and of SDA counted in clocks, four looks at both wires that tell one fault from another, and a call of every address, once more with the two wires exchanged (note 55) | program and tests by Claude: model tests in `tests/test_i2c_line_check.py` on two wires that rise as UM10204's formula says: the count at RC 0 to 3 us and three input levels, and its last value from both sides; nobody pulls up, held low, a pull-up without power, stuck high, two wires that touch, each on either wire with its own bytes and the clocks of the test pulse; all 112 addresses against `mockingbird/i2c.py`'s decoder with five targets, in both orders of the wires; every time of the standard mode at rise times of 0, 300 and 1000 ns with 50 ns to spare; a target that holds the clock; a host that comes late; a CLR in a call; a chip-level test with a target on a right bus and on one with the wires exchanged, which sigrok's i2c decoder reads, and six faults; 599 versions of the program with one change each, 458 caught and 141 that pass, each with its reason in `verification/wrong-programs/passes/` | proved, on wires made by a formula |
+| 56 | DS18B20 check, for the bench (version 1 chip) | Fits in 72 words: the ROM code with its CRC, the length of the sensor's pulses, and the time of a conversion to 75 us. It can say that a sensor is not genuine and never that it is (note 56) | program and tests by Claude: model tests in `tests/test_ds18b20_check.py` with a strict sensor that notes every low outside the data sheet: its times at 16 corners; its pulses over their whole ranges; each time on the wire measured; the lowest and the highest CLKDIV; the end of a conversion on either side of a poll; the conversion times that a study gives for genuine parts and copies, and one without an end; no sensor, a short, two sensors, every wrong bit of a code; the codes and pulses of two sensors in a recording of sigrok's; a chip-level test with a whole session, which sigrok's 1-Wire decoders read, 289 polls, no sensor and a short; 321 versions of the program with one change each, 277 caught and 44 that pass, each with its reason in `verification/wrong-programs/passes/` | proved, with simulated sensors |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
 stays as recorded here. A dash marks a row that already fits. No row is marked for a chip change. The reasons are in `docs/decisions.md`. Rows 7 and 9 went from "leave" to "proved" on 12-22-2026: each now has paced tests of its program in the model and a test on the RTL, described in its note. Row 10 went from "leave" to "proved" on 12-27-2026, and the link pulse of row 13 with it; so did rows 11 and 12, each for a transmitter and a listener. Rows 21 to 54 were added the same day. The frames of row 13 followed on 12-28-2026, one direction at a time.
@@ -328,6 +330,8 @@ What each row needs from the chip:
 | 52 | 0 / 2 for a frame, 18 a second while a key is held | not used | the byte is lost and RX_OVF is set; the program goes on | CLKDIV 5556: a half bit of 888.96 us, where RC-5 has 888.89. A remote control's half bits may be 81 to 137 % of that | CLKDIV 6667: 888.93 us |
 | 53 | 2 bytes for a packet and 1 for 8 bits, 37 k a second inside a packet / 37 k a second and 1 for the end | between packets the line is let go; inside one a half bit stretches and the packet is lost | the byte is lost and RX_OVF is set; the program goes on | sender CLKDIV 7: 297.6 kbit/s, -0.8 %, where 270 to 330 are allowed. Receiver CLKDIV 10: 240 to 340 kbit/s are read | sender CLKDIV 8: 312.5 kbit/s; receiver CLKDIV 12 |
 | 54 | 2 bytes for a packet and 1 for 8 bits, 250 a second / 250 a second and 1 for the end | as row 53 | as row 53 | sender CLKDIV 1042: 1999.4 bit/s, -0.03 %; receiver CLKDIV 1650 | sender CLKDIV 1250: 2000 bit/s exactly; receiver CLKDIV 1980 |
+| 55 | 2 for a run, the address to begin with in each order / 4, then 1 for each address that answers and 2 zeros | the program waits after the first four bytes and after the first list, with both wires let go | the program waits with both wires let go and goes on when the host pops | CLKDIV 1: the count is in clocks of 20 ns. SCL 93 kHz on a wire that rises at once, standard mode | the count is in clocks of 16.7 ns, and the calls are too fast for the standard mode: SCL low 4.6 us, where 4.7 are asked for |
+| 56 | 0 / 14 for a run, which all fit in the FIFO | not used | not reached: a run pushes 14 bytes | CLKDIV 50: ticks of 1 us. 47 to 57 work | CLKDIV 60: the same times |
 
 ## Notes per row
 
@@ -2510,6 +2514,56 @@ own, and the receiver wants one that finds the envelope. The standard was not
 read: the coding is as Texas Instruments' page on the BQ51013C and NXP's
 AN4701 give it. No coil has been on the pins.
 
+**55, I2C line check.** Not a protocol of its own: a tool for the bench, on a
+bus that does not work. programs/i2c_line_check.s lets go of SCL after 5 us of
+low and counts the clocks until it is high, with the limit of a WAIT for a wire
+that never comes up, and then does the same with SDA. Four looks at both wires
+go with each count: at rest, pulled low, let go, and at the end. A wire that
+stayed low gets a test pulse before the last look: the chip drives it high for
+16 clocks, which I2C itself never does, lets go, and looks 5 us later. High
+says that nobody pulls it, low that something pulls it down. Then it calls the
+addresses from 119 to 8, and again with SDA as the clock and SCL as the data,
+so that a module with its two wires exchanged answers in the second list. On a
+right bus the calls of the second list look to a target like a START and a STOP
+with two clock pulses between them at most, so nobody is addressed.
+
+mockingbird/i2c_line.py has the wires with their faults and turns the bytes
+into words. The wires go up as 1 - exp(-t / RC), the formula of UM10204 section
+7.1, and the input switches at 0.3, 0.5 or 0.7 of the supply; the count is held
+to that formula on the clock, up to 253 clocks, 5.06 us. bus_times() of
+tests/test_i2c_rise.py, which is older than the program, measures the calls:
+at a rise time of 1000 ns the closest are STOP to START with 4.84 us where 4.7
+are asked for, and SCL high with 4.26 where it is 4.0. The shortfalls: no limit
+in the calls, so a wire that stays low hangs them, and the host has to read the
+first four bytes before it pushes an address; no second controller on the bus;
+the count is a time and not a resistance; a START with a STOP right after it
+goes out once, which the standard calls an illegal format; and on the Arty the
+FPGA's own weak pull-ups hide a missing resistor but for the count. No wire on a
+bench has been measured.
+
+**56, DS18B20 check.** Many temperature sensors with that name are copies.
+programs/ds18b20_check.s has one on the wire, sends Read ROM, reads the 64 bits
+through the CRC register, sends Convert T and asks every 75 us whether the
+conversion is over. The study of Chris Petrich (cpetrich/counterfeit_DS18B20 on
+GitHub) has 580 to 615 ms for genuine parts at 12 bits, six kinds of copies
+that are done after 11 to 525 ms, and two that take as long as a genuine one or
+longer. So a short time says "not genuine" and no time says "genuine"; the ROM
+code says it too when it is not 28-xx-xx-xx-xx-00-00-xx. mockingbird/ds18b20.py
+turns the 14 bytes into a report that keeps to this. A genuine part that is set
+to fewer bits is faster in proportion, and the report says so.
+
+tests/test_ds18b20_check.py has two sensors, one strict at the data sheet's
+times and one without code in common with it for the long conversions, and two
+real ones: the codes, presence pulses and zeros of tests/recordings/2xds18b20.sr
+are read from the recording, and the strict sensor then has them. The
+recording itself cannot be played into the program, because its master asks
+with other commands at other times. Its two codes are not of the genuine
+pattern. The bit is looked at 12.96 us after the wire fell and 7.96 us
+after the chip let go. The shortfalls: one sensor with its own supply; no
+temperature is read, and not the setting of the bits; a copy that cannot be
+asked gives no time. The times of copies are the study's; none has been
+measured here, and no sensor has been on the pins.
+
 ## Gap list
 
 Ranked by how many rows each one blocks or hurts.
@@ -2551,7 +2605,7 @@ also runs against the I2C controller program on another engine of the chip.
 
 ## Limits of this probe
 
-- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 53 and 54, which also have a chip-level test, and
+- Model only, except rows 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55 and 56, which also have a chip-level test, and
   rows 4 and 5, which `test/test_i2c_eeprom.py` runs on the RTL against
   Microchip's Verilog model of the 24LC256 where that file is present. The
   Python model matches the RTL clock for clock in the engine unit
