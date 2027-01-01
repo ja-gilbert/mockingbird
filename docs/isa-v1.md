@@ -825,5 +825,7 @@ what the frame does at its command edge and what its reply carries.
   the memory has room, and a write can make WP equal to RP again, until
   the host writes WP or RP. A host that writes bytes while a loop plays
   keeps WP + 1 away from BEGIN. In no other case is a byte written to a
-  full memory, and in no other case does the writing of a byte make WP
-  equal to RP.
+  full memory. The writing of a byte makes WP equal to RP in one case
+  more, and that one needs no REPEAT: RECORD writes a byte at the command
+  edge of an RP write whose value is WP + 1. WP moves on to the value the
+  host gave RP ("A pointer write wins"), and the memory counts as empty.
