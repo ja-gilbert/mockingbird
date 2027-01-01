@@ -43,7 +43,7 @@ good one, only a reader can tell.
 | bmc_rx.s | 140 | 134 | 6 |
 | capture.s | 71 | 71 | 0 |
 | eth_rx.s | 157 | 147 | 10 |
-| eth_tx.s | 234 | 215 | 19 |
+| eth_tx.s | 234 | 222 | 12 |
 | i2c_target.s | 282 | 220 | 62 |
 | link_pulse.s | 36 | 36 | 0 |
 | pdm_rx.s | 54 | 52 | 2 |

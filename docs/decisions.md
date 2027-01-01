@@ -3851,6 +3851,11 @@
 - **Checks that changed.** S1, S4, I2 and I3 know FEED and RECORD; without
   them they read as before. Broken designs that quote lines the memory
   changed are written again for the same fault. None is taken out.
+- **The list of programs/eth_tx.s is seven lines shorter.** These versions
+  begin a frame a clock later, and its own tests let that pass. The test that
+  sends its frames out of the memory counts the clocks between two frames and
+  catches them, so 222 of the 234 are caught now and not 215. The tool showed
+  it on the pull request, where it ran on this branch for the first time.
 - **Still not checked.** The wrong edits on this RTL. That FEED names an
   engine which a smaller Chip of the model lacks is left out of the model
   proof.

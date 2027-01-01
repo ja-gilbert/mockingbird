@@ -2267,8 +2267,9 @@ what the point says.
 
 A second cloud session took main in, ran the proofs and every suite again,
 brought the two READMEs of the proofs up to date and drafted this part and the
-entry in docs/decisions.md. It changed no statement, no broken design and no planted
-fault.
+entry in docs/decisions.md. It changed no statement, no broken design and no
+planted fault. It took seven lines out of the list of wrong versions of
+programs/eth_tx.s that may pass, because a test catches them now.
 
 Totals: one test was added. All 155 suites pass on the branch with main in it,
 3,941 tests, none failed, 14 skipped.
