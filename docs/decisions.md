@@ -3585,9 +3585,9 @@
   had an older count, 72 with 67 caught, and has this one now; the check of the
   numbers no longer lists the row as out of date. It was put on the main of
   12-31, after the chip's memory change; the tests of 12-28 passed on it as they
-  were. On 01-01 it was put on the main that has the WAIT with a limit, which
-  capture.s does not use, and everything ran again: 3,409 Python and 163 chip
-  tests pass.
+  were. Later on 12-31 it was put on the main that has the WAIT with a limit,
+  which capture.s does not use, and everything ran again: 3,409 Python and 163
+  chip tests pass.
 - **The review, 12-31.** A second Claude session that had not written this
   reviewed the pull request and found two things. The header said a pulse of 2
   ticks is seen "between longer phases"; that holds from 5 ticks on, and the

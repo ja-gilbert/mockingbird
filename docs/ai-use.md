@@ -1387,8 +1387,9 @@ into row 47 of the probe, which had an older one. Another session of Claude,
 which had not written this, reviewed the pull request. It found that the header
 said too much about a pulse of 2 ticks, and that one new test failed on a
 harmless change to the program, which made a count in the probe wrong by one.
-Claude corrected the sentence and the test. On 01-01, after the WAIT with a
-limit was merged, Claude put the change on that main and ran everything again.
+Claude corrected the sentence and the test. Later on 12-31, after the WAIT with
+a limit was merged, Claude put the change on that main and ran everything
+again.
 
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
