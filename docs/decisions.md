@@ -3934,6 +3934,36 @@
   have made versions only of the program in the tool's own test. Nothing has
   been played from the new recordings.
 
+## 01-01-2027 (two programs for the bench)
+
+- **What they are for.** On the board days, January 5 to 9, real parts hang on
+  the chip for the first time. programs/i2c_line_check.s says what is wrong with
+  the two wires of an I2C bus and who is on it, and programs/ds18b20_check.s
+  says whether a temperature sensor is a fast copy. Both by Claude, and nothing
+  in src/ changes.
+- **The I2C check drives a wire high once,** which the bus never does: for
+  0.32 us, and only on a wire that stayed low for 5 us after it was let go. That
+  tells "nobody pulls it up" from "something holds it low". Against a short it
+  is 16 mA through the 200 ohm on the Arty's connector JA.
+- **It calls every address twice,** the second time with the clock and the data
+  exchanged, because crossed wires are an easy mistake on a breadboard.
+  The test shows that on a right bus nobody is addressed by the second list.
+- **The sensor check never says "genuine".** The study of copies that it goes by
+  has two families that take as long as a genuine part. So the program reads the
+  ROM code too, and the report says "not genuine" or that nothing was found.
+- **On the Arty a missing pull-up looks like a slow one,** since
+  fpga/arty.xdc turns on the FPGA's weak pull-ups on JA. The header says to go
+  by the count there. The file stays as it is.
+- **Checked against what Claude did not write:** sigrok's i2c decoder reads the
+  calls, sigrok's 1-Wire decoders the session with the sensor, and two real
+  sensors' codes and pulse lengths come from sigrok's recording. The times of
+  genuine parts and copies are typed in from the study.
+- **Wrong versions:** of i2c_line_check.s 599, of which the tests notice
+  458; of ds18b20_check.s 321, of which they notice 277. Each of the others is
+  listed with its reason.
+- **Not proved.** That a real wire rises like the formula, and that the sensors
+  we buy take the times of the study. Only the bench shows that.
+
 ## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
 
 - **The RTL is in, and only src/engine.v changed** (7faeb4d, 12-30): 8 lines
