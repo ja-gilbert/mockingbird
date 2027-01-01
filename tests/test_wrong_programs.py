@@ -62,12 +62,93 @@ def test_the_crc_instruction_and_its_polynomial():
         assert what in whats, what
 
 
-@pytest.mark.parametrize("old, new", [("CRC  ZEROS", "CRC  SWAP"), (".cfg POLY 1", ".cfg POLY 0x1")])
+@pytest.mark.parametrize("old, new", [("CRC  ZEROS", "CRC  swap"), (".cfg POLY 1", ".cfg POLY 0x1"), (".cfg POLY 1", ".cfg POLY 1\n.cfg POLYH 0x1")])
 def test_a_crc_that_the_rules_do_not_know(old, new):
-    """asm.py makes a program of both. The rules have no wrong version of a SWAP, and would make none of a POLY in hex."""
+    """asm.py makes a program of each. The rules know a SWAP in capitals only, and would make no version of a POLY or a
+    POLYH in hex."""
     text = WITH_A_CRC.replace(old, new)
     asm.assemble(text)
     assert text != WITH_A_CRC
+    with pytest.raises(ValueError):
+        run.versions(text)
+
+
+# The forms of 2026-12-29 and 2026-12-31 (docs/isa-v1.md: "The last word", "Far jump", "CRC of 32 bits", "WAIT with a
+# limit"). The program does nothing useful.
+WITH_THE_NEW_FORMS = """.pin DAT 2
+.cfg JMPPIN 2
+.cfg POLY 33568
+.cfg POLYH 60856
+.cfg LAST 9
+idle:  WAIT PIN DAT, 0
+       SET  X, 120
+       WAIT PIN DAT, 1, LIMIT [3]
+       JMPF !X, idle
+       CRC  ONES
+       IN   PIN DAT, 8
+       CRC  ISR
+       CRC  SWAP
+       JMPF PIN, done
+done:  JMPF idle
+"""
+
+
+def versions_of(text, word):
+    """What is wrong in each version of one word, without the versions every instruction has."""
+    original, start = asm.assemble(text), f"word {word}, "
+    found = [what.split(": ", 1)[1] for what, new in run.versions(text) if what.startswith(start) and run.differs(new, original)]
+    return sorted(w for w in found if w != "becomes a NOP" and not w.startswith("changes places"))
+
+
+def test_the_forms_of_the_larger_memory_and_the_timed_wait():
+    """A WAIT with a limit gets the other level and a version without the limit, and keeps its delay in both. A JMPF
+    gets what a JMP gets but the delay, which it cannot have. A SWAP becomes a load of zeros. POLYH and LAST are one
+    off, up and down."""
+    assert versions_of(WITH_THE_NEW_FORMS, 0) == ["0 becomes 1", "one tick more"]                 # without LIMIT: as before
+    assert versions_of(WITH_THE_NEW_FORMS, 2) == ["1 becomes 0", "one tick less", "one tick more", "without LIMIT"]
+    assert versions_of(WITH_THE_NEW_FORMS, 3) == ["condition !X becomes always", "goes to done"]
+    assert versions_of(WITH_THE_NEW_FORMS, 7) == ["SWAP becomes ZEROS", "one tick more"]
+    assert versions_of(WITH_THE_NEW_FORMS, 8) == ["condition PIN becomes !PIN", "goes to idle"]
+    assert versions_of(WITH_THE_NEW_FORMS, 9) == ["goes to done"]
+    texts = dict(run.versions(WITH_THE_NEW_FORMS))
+    original = asm.assemble(WITH_THE_NEW_FORMS)
+    for what, word, right in (("word 2, WAIT PIN DAT, 1, LIMIT: 1 becomes 0", 2, "WAIT PIN 2, 0, LIMIT [3]"),
+                              ("word 2, WAIT PIN DAT, 1, LIMIT: without LIMIT", 2, "WAIT PIN 2, 1 [3]"),
+                              ("word 3, JMPF !X, idle: condition !X becomes always", 3, "JMPF 0"),
+                              ("word 3, JMPF !X, idle: goes to done", 3, "JMPF !X, 9"),
+                              ("word 7, CRC SWAP: SWAP becomes ZEROS", 7, "CRC ZEROS")):
+        words = asm.assemble(texts[what]).words
+        assert words[word] == asm.assemble(right).words[0], what
+        assert words[:word] + words[word + 1:] == original.words[:word] + original.words[word + 1:], what
+    for what, cfg, cfg2 in ((".cfg POLYH 60856 becomes 60857", original.cfg, {"POLYH": 60857}),
+                            (".cfg POLYH 60856 becomes 60855", original.cfg, {"POLYH": 60855}),
+                            (".cfg LAST 9 becomes 10", {**original.cfg, "START": 10 << 8}, original.cfg2),
+                            (".cfg LAST 9 becomes 8", {**original.cfg, "START": 8 << 8}, original.cfg2)):
+        new = asm.assemble(texts[what])
+        assert (new.words, new.cfg, new.cfg2) == (original.words, cfg, cfg2), what
+        assert run.differs(texts[what], original), what
+
+
+def test_every_word_of_a_program_with_the_new_forms():
+    """What test_every_word_of_every_program asks of the programs in programs/, of which none has these forms yet."""
+    words = {what.split(",")[0] for what, _ in run.versions(WITH_THE_NEW_FORMS) if what.startswith("word ")}
+    assert words == {f"word {n}" for n in range(10)}
+
+
+@pytest.mark.parametrize("old, new", [
+    ("JMPF !X, idle", "jmpf !X, idle"),              # the mnemonic in small letters
+    ("JMPF !X, idle", "JMPF !x, idle"),              # the condition
+    ("1, LIMIT", "1, limit"),
+    (".cfg LAST 9", ".cfg LAST 0x9"),
+    (".cfg LAST 9", ".cfg last 9"),
+    (".cfg LAST 9", ".cfg LAST 9\n.cfg START 0\n.cfg START 0"),      # a setting twice
+])
+def test_new_forms_that_the_rules_do_not_know(old, new):
+    """asm.py makes the same program of each. The rules would find fewer places in it, so run.py refuses."""
+    text = WITH_THE_NEW_FORMS.replace(old, new)
+    assert text != WITH_THE_NEW_FORMS
+    there, here = asm.assemble(text), asm.assemble(WITH_THE_NEW_FORMS)
+    assert (there.words, there.cfg, there.cfg2) == (here.words, here.cfg, here.cfg2)
     with pytest.raises(ValueError):
         run.versions(text)
 

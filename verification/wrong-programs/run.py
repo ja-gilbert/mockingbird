@@ -31,12 +31,14 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO))
 from mockingbird import asm  # noqa: E402
 
-CODE = re.compile(r"^(\s*(?:\w+:)?\s*)(JMP|WAIT|IN|OUT|PUSH|PULL|MOV|SETP|SET|NOP|CRC)\b([^;\[]*)(?:\[(\d+)\])?(.*)$")
+CODE = re.compile(r"^(\s*(?:\w+:)?\s*)(JMPF|JMP|WAIT|IN|OUT|PUSH|PULL|MOV|SETP|SET|NOP|CRC)\b([^;\[]*)(?:\[(\d+)\])?(.*)$")
 SETTING = re.compile(r"^(\.(?:cfg|pin)\s+(\w+)\s+)(\d+)(?!\w)(.*)$")
 CONDITIONS = (("!PIN,", "PIN,"), ("PIN,", "!PIN,"), ("!X,", ""), ("!Y,", ""), ("X--,", ""), ("Y--,", ""), ("X!=Y,", ""))
 VALUES = {"CLKDIV": lambda v: (v + 1, v - 1), "JMPPIN": lambda v: (v + 1, v - 1), "SHIFT": lambda v: (v ^ 1, v ^ 2), "START": lambda v: (v + 1,),
-          "POLY": lambda v: (v + 1, v - 1)}
-CRC = {"ZEROS": "ONES", "ONES": "ZEROS", "OSR": "ISR", "ISR": "OSR", "PIN": "SHIFT", "SHIFT": "PIN"}  # what a CRC takes, and what the wrong one takes
+          "POLY": lambda v: (v + 1, v - 1), "POLYH": lambda v: (v + 1, v - 1), "LAST": lambda v: (v + 1, v - 1)}
+# what a CRC takes, and what the wrong one takes. A SWAP that loses its bit is a load of zeros
+CRC = {"ZEROS": "ONES", "ONES": "ZEROS", "SWAP": "ZEROS", "OSR": "ISR", "ISR": "OSR", "PIN": "SHIFT", "SHIFT": "PIN"}
+JUMPS = ("JMP", "JMPF")
 SHARED = 4  # a changed test file or decoder that more programs use than this is named in the report, and none is run
 LATE = "the time limit"
 
@@ -49,12 +51,15 @@ def read(text):
     settings = [(i, *m.groups()) for i, line in lines if (m := SETTING.match(line))]
     for i, _, op, args, _, _ in code:
         words = [w for w in re.findall(r"\w+", args) if w not in program.labels and w not in program.pins]
-        condition = args.split(",")[0].strip() + "," if op == "JMP" and "," in args else "PIN,"
+        condition = args.split(",")[0].strip() + "," if op in JUMPS and "," in args else "PIN,"
         known = args.strip() in CRC if op == "CRC" else condition in dict(CONDITIONS)
         if not all(re.fullmatch(r"[A-Z]+|\d+", w) for w in words) or not known:
             raise ValueError(f"line {i + 1} is not written the way the rules know: {op}{args}")
-    if len(code) != len(program.words) or sorted(s[2] for s in settings) != sorted([*program.cfg, *program.pins]):
-        raise ValueError(f"asm.py finds {len(program.words)} words and {len(program.cfg) + len(program.pins)} settings, "
+    # LAST is written into START, and POLYH is the second bank's
+    written = sorted({"START" if s[2] == "LAST" else s[2] for s in settings})
+    found = sorted([*program.cfg, *program.cfg2, *program.pins])
+    if len(code) != len(program.words) or written != found or len({s[2] for s in settings}) != len(settings):
+        raise ValueError(f"asm.py finds {len(program.words)} words and {len(found)} settings, "
                          f"the rules {len(code)} and {len(settings)}")
     return code, settings, list(program.labels)
 
@@ -81,9 +86,11 @@ def versions(text):
             put(f"{name}: {what}", (i, write(lead, op, args, delay, rest)))
 
         def number(*values):
-            before, last = re.fullmatch(r"(.*,\s*)(\d+)", args).groups()
+            before, last, limit = re.fullmatch(r"(.*,\s*)(\d+)((?:\s*,\s*LIMIT)?)", args).groups()
             for value in values:
-                edit(f"{last} becomes {value(int(last))}", args=f"{before}{value(int(last))}")
+                edit(f"{last} becomes {value(int(last))}", args=f"{before}{value(int(last))}{limit}")
+            if limit:
+                edit("without LIMIT", args=f"{before}{last}")
 
         if op != "NOP":
             edit("becomes a NOP", op="NOP", args="")
@@ -91,7 +98,7 @@ def versions(text):
             edit("one tick more", delay=delay + 1)
         if delay > 0:
             edit("one tick less", delay=delay - 1)
-        if op == "JMP":
+        if op in JUMPS:
             for old, new in CONDITIONS:
                 if re.search(r"(^|\s)" + re.escape(old), args):
                     edit(f"condition {old[:-1]} becomes {new[:-1] or 'always'}", args=re.sub(r"(^|\s)" + re.escape(old), r"\1" + new, args, count=1))
@@ -134,7 +141,7 @@ def differs(text, original):
         new = asm.assemble(text)
     except asm.AsmError:
         return False
-    return (new.words, new.cfg) != (original.words, original.cfg)
+    return (new.words, new.cfg, new.cfg2) != (original.words, original.cfg, original.cfg2)
 
 
 def tests_of(name):

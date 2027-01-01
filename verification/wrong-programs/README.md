@@ -14,13 +14,16 @@ record.
 
 **The faults** are made by rule, so that nobody chooses which ones the tests
 are asked to catch. An instruction becomes a NOP, takes one tick more or
-less, or changes places with the next one. A jump loses or turns its
-condition, or goes to the next label. A number is one off, a level is the
-other one, a PUSH or PULL waits or stops waiting, a MOV is inverted or loses
-its inversion. A CRC loads ones for zeros or zeros for ones, or takes its bit
-from the other shift register, or from itself for the pin and the other way
-round. A .cfg or .pin value is one off. A version that does not assemble, or
-gives the same words as the program, is not counted.
+less, or changes places with the next one. A jump, far or not, loses or
+turns its condition, or goes to the next label. A number is one off, a level
+is the other one, a WAIT with a limit loses the limit, a PUSH or PULL waits
+or stops waiting, a MOV is inverted or loses its inversion. A CRC loads ones
+for zeros or zeros for ones, or zeros where its halves should change places,
+or takes its bit from the other shift register, or from itself for the pin
+and the other way round. A .cfg or .pin value is one off, the last word and
+the upper half of the polynomial among them. A version that does not
+assemble, or gives the same words and settings as the program, is not
+counted.
 
 **Caught** means that pytest has named a test or a file that failed. Tests
 that take ten times as long as on the right program count too, and the report
