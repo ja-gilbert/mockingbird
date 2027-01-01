@@ -125,6 +125,99 @@ def test_the_shortest_phase():
     assert missed, "phases of 4 ticks were all seen: the header says too little"
 
 
+def test_a_row_of_short_phases():
+    """From 5 ticks a phase, a row of any length is counted: 300 phases of
+    95 clocks, wherever the first edge falls. A shorter phase sets the
+    program back by what it lacks of 5 ticks: six of 86 clocks in a row
+    are all seen and three of 76, and of seven and of four some are not.
+    A longer phase gives the time back: after four of 86 clocks one of
+    7 ticks, twelve times over, and all are seen. What is counted here is
+    every PUSH, so the host's pops play no part."""
+    def pushes(lengths, offset):
+        r = run(phases([300 + offset, *lengths, 300]), pop=False)
+        return sum(name == "PUSH" for _, name, _ in r.seen) - 2
+
+    for offset in range(38):
+        assert pushes([95] * 300, offset) == 300, offset
+    for length, n in ((86, 6), (76, 3)):
+        assert all(pushes([length] * n, offset) == n for offset in range(38)), (length, n)
+        assert any(pushes([length] * (n + 1), offset) != n + 1 for offset in range(38)), (length, n)
+    assert all(pushes(([86] * 4 + [7 * DIV]) * 12, offset) == 60 for offset in range(38))
+
+
+def test_a_pulse_of_two_ticks():
+    """A single pulse of 38 clocks, 2 ticks, between two long phases is
+    seen wherever it falls, with a count of 0, and so is one between two
+    phases of 95 clocks, 5 ticks. Between two phases of 76 clocks, 4
+    ticks, it is not: of those seven phases five are counted, at every
+    place. A pulse of 37 clocks between long phases is missed at one
+    place of a look, and then the three phases are one byte."""
+    for offset in range(38):
+        r = run(phases([300 + offset, 600, 38, 600, 600]))
+        assert len(r.rx) == 5 and r.rx[2] == 0, (offset, r.rx)
+        r = run(phases([300 + offset, 600, 95, 38, 95, 600, 600]))
+        assert len(r.rx) == 7 and r.rx[3] == 0, (offset, r.rx)
+        assert len(run(phases([300 + offset, 600, 76, 38, 76, 600, 600])).rx) == 5, offset
+    shorter = [run(phases([300 + offset, 600, 37, 600, 600])).rx for offset in range(38)]
+    assert sorted(len(rx) for rx in shorter) == [3] + [5] * 37
+    one = next(rx for rx in shorter if len(rx) == 3)
+    assert abs(capture.ticks(one[1]) * DIV - 1237) < 2 * DIV, one
+
+
+def test_a_missed_phase_does_not_swap_low_and_high():
+    """Random lines full of phases shorter than 5 ticks, with some that
+    are too long to count. Every byte is pushed after a look that found
+    the line at the other level, as it was 2 clocks before: high after
+    the first byte, low after the second, and so on. So a phase that is
+    not seen is part of the phase around it, and the bytes stay low,
+    high, low, whatever the line does."""
+    rng, n, short, long = random.Random(5), 0, 0, 0
+    for k in range(30):
+        div = rng.choice([1, 2, 5, 19])
+        lengths = []
+        while sum(lengths) < 20000 * div:
+            ticks = rng.choice([rng.uniform(0.3, 5)] * 12 + [rng.uniform(5, 40)] * 3 + [600])
+            lengths.append(max(1, int(ticks * div)))
+        levels = phases(lengths, lead=40 * div)
+        r = Run(SOURCE, CLKDIV=div, idle={SIG: 1})
+        first = len(r.chip.trace)
+        r.clock(len(levels), levels={SIG: levels})
+        ends = [i for i, (_, name, _) in enumerate(r.seen) if name == "PUSH"]
+        for j, i in enumerate(ends):
+            look, name, _ = next(seen for seen in reversed(r.seen[:i]) if seen[1] in ("JMP", "WAIT"))   # the last look
+            long += name == "WAIT"
+            assert levels[look - first - 2] == 1 - j % 2, (k, div, j)
+        n, short = n + len(ends), short + sum(length < 5 * div for length in lengths)
+    assert n > 5000 and short > 8000 and long > 500, (n, short, long)
+
+
+@pytest.mark.parametrize("div", [1, 2, 3, 8])
+def test_the_same_at_other_clkdivs(div):
+    """The header counts in ticks, and the three tests above run at the
+    program's own CLKDIV, 19. At CLKDIV 1, 2, 3 and 8, with the first edge
+    at every clock of a look: 300 phases of 5 ticks in a row are all
+    counted; three phases of 4 ticks in a row are all seen and of four
+    some are not; a pulse of 2 ticks is seen, with a count of 0, between
+    long phases and between phases of 5 ticks, and not between phases of
+    4 ticks."""
+    def line(lengths, offset, pop):
+        return run(phases([30 * div + offset, *lengths, 30 * div], lead=40 * div), div=div, pop=pop)
+
+    def pushes(lengths, offset):
+        return sum(name == "PUSH" for _, name, _ in line(lengths, offset, False).seen) - 2
+
+    places = range(2 * div)
+    assert all(pushes([5 * div] * 300, offset) == 300 for offset in places)
+    assert all(pushes([4 * div] * 3, offset) == 3 for offset in places)
+    assert any(pushes([4 * div] * 4, offset) != 4 for offset in places)
+    for offset in places:
+        rx = line([30 * div, 2 * div, 30 * div], offset, True).rx
+        assert len(rx) == 5 and rx[2] == 0, (offset, rx)
+        rx = line([30 * div, 5 * div, 2 * div, 5 * div, 30 * div], offset, True).rx
+        assert len(rx) == 7 and rx[3] == 0, (offset, rx)
+        assert len(line([30 * div, 4 * div, 2 * div, 4 * div, 30 * div], offset, True).rx) == 5, offset
+
+
 # ---- SENT
 
 def messages(n, seed, data=6):
