@@ -7,6 +7,12 @@ December 29, 2026, and changed on January 1, 2027: I now ask in public and not
 one person, and results with and without an AI assistant are counted apart. Both
 were before anybody was asked.
 
+Later on January 1, after the first post, I made the request much shorter and
+gave it a picture, because a reader had stopped at its rules. What I keep and
+what I claim did not change. The request is now read on the main branch, and
+everything it asks a guest to read is still at the tag. The longer one is there
+too.
+
 ## What is kept
 
 Each guest gets a folder, docs/guest-program/results/ and a name of their
@@ -52,9 +58,10 @@ The result file states both, from the form and from my own record:
 - where they found the request, and whether they picked the protocol or I
   suggested it;
 - whether they had seen anything of another guest's before they sent theirs;
-- the tag they worked from, and that the folder docs/guest-program at that
-  tag, the post they answered and my public answers up to the day they sent
-  theirs are everything I gave them, apart from my answers to them;
+- the tag they worked from, and that the request, the folder
+  docs/guest-program at that tag, the post they answered and my public answers
+  up to the day they sent theirs are everything I gave them, apart from my
+  answers to them;
 - which files they say they, or an assistant of theirs, opened beyond the
   reading list, and above all whether the model, the tests or the Verilog were
   read to find something out;
