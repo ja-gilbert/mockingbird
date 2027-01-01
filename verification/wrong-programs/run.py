@@ -56,10 +56,12 @@ def read(text):
         known = args.strip() in CRC if op == "CRC" else condition in dict(CONDITIONS)
         if not all(re.fullmatch(r"[A-Z]+|\d+", w) for w in words) or not known:
             raise ValueError(f"line {i + 1} is not written the way the rules know: {op}{args}")
-    # LAST is written into START, and POLYH is the second bank's
+    # LAST is written into START, and POLYH is the second bank's. So the names alone do not show that the rules
+    # read every setting: START can stand for a LAST they missed. The lines that asm.py takes for settings do
     written = sorted({"START" if s[2] == "LAST" else s[2] for s in settings})
     found = sorted([*program.cfg, *program.cfg2, *program.pins])
-    if len(code) != len(program.words) or written != found or len({s[2] for s in settings}) != len(settings):
+    there = sum(bool(re.match(r"\s*(?:\w+:)?\s*\.(?:cfg|pin)(?!\w)", line)) for _, line in lines)
+    if len(code) != len(program.words) or written != found or len({s[2] for s in settings}) != len(settings) or there != len(settings):
         raise ValueError(f"asm.py finds {len(program.words)} words and {len(found)} settings, "
                          f"the rules {len(code)} and {len(settings)}")
     return code, settings, list(program.labels)

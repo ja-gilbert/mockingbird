@@ -135,6 +135,14 @@ def test_every_word_of_a_program_with_the_new_forms():
     assert words == {f"word {n}" for n in range(10)}
 
 
+def test_a_first_word_and_a_last_word_together():
+    """START and LAST share a register. Written so that the rules read both, each gets its wrong versions."""
+    text = WITH_THE_NEW_FORMS.replace(".cfg LAST 9", ".cfg START 0\n.cfg LAST 9")
+    assert asm.assemble(text).cfg == asm.assemble(WITH_THE_NEW_FORMS).cfg
+    settings = [what for what, _ in run.versions(text) if what.startswith(".cfg START") or what.startswith(".cfg LAST")]
+    assert settings == [".cfg START 0 becomes 1", ".cfg LAST 9 becomes 10", ".cfg LAST 9 becomes 8"]
+
+
 @pytest.mark.parametrize("old, new", [
     ("JMPF !X, idle", "jmpf !X, idle"),              # the mnemonic in small letters
     ("JMPF !X, idle", "JMPF !x, idle"),              # the condition
@@ -142,6 +150,12 @@ def test_every_word_of_a_program_with_the_new_forms():
     (".cfg LAST 9", ".cfg LAST 0x9"),
     (".cfg LAST 9", ".cfg last 9"),
     (".cfg LAST 9", ".cfg LAST 9\n.cfg START 0\n.cfg START 0"),      # a setting twice
+    # LAST is written into START. With both in the text, one that the rules cannot read must not hide behind the other
+    (".cfg LAST 9", ".cfg START 0\n.cfg LAST 0x9"),
+    (".cfg LAST 9", ".cfg START 0x0\n.cfg LAST 9"),
+    (".cfg LAST 9", ".cfg START 0\n.cfg last 9"),
+    (".cfg LAST 9", ".cfg START 0\n  .cfg LAST 9"),                # a setting that does not begin its line
+    (".cfg LAST 9", "  .cfg START 0\n.cfg LAST 9"),
 ])
 def test_new_forms_that_the_rules_do_not_know(old, new):
     """asm.py makes the same program of each. The rules would find fewer places in it, so run.py refuses."""
