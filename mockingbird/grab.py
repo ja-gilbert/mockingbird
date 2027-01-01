@@ -2,15 +2,27 @@
 behind a link, and the pieces that identify.search() asks for. Written by
 Claude; see docs/ai-use.md.
 
-    python -m mockingbird.grab PORT [engine]
+    python -m mockingbird.grab PORT [engine] [quiet=0.25]
 
 runs the search on the line at input 0 of the chip behind the serial port of
-the Arty wrapper, and prints the answer. The port is opened by
-mockingbird/host.py. Grab itself needs only a link, which is what host.py
-calls one: link.frames(list of 24-bit numbers) sends the frames back to back
-and gives (id, status, rx_head) of each, in order. The bridge of the wrapper
-takes 64 in a row, a frame in 30 us at 1,000,000 baud, and the replies are
-read after the last was sent. Nothing is known of the chip between two calls.
+the Arty wrapper, and prints the answer. On the Arty input 0 is jc[0] while
+sw[1] is down (docs/arty-brief.md). The engine is 0 to 3, and 0 if none is
+named. The port is opened by mockingbird/host.py. Grab itself needs only a
+link, which is what host.py calls one: link.frames(list of 24-bit numbers)
+sends the frames back to back and gives (id, status, rx_head) of each, in
+order. The bridge of the wrapper takes 64 in a row, a frame in 30 us at
+1,000,000 baud, and the replies are read after the last was sent. Nothing is
+known of the chip between two calls.
+
+A capture ends when the line has rested for `quiet` seconds, 0.25 if not
+said. So a line that sends short messages with longer rests between them
+gives one message to a capture, and that may be too little for a name: say
+quiet=SECONDS with more than the rest. On a line where nothing moves there is
+no answer before four captures of 10 s, counted in frames: 40 s on a link
+that never pauses, and over 6 minutes when the PC gets the replies of a call
+16 ms late. The command ends with 0 after an answer, also "cannot tell",
+with 1 when the link or the chip did not answer as they must, and with 2
+when the port could not be opened.
 
     python -m mockingbird.grab lines SEED EACH known|nothing [pause=LO:HI] [frame=1500] [window=64] [rows.jsonl]
 
@@ -25,8 +37,8 @@ FIFO was full at the loss. So from the first status with RX_OVF on, the next
 the FIFO empty. The host keeps those and starts the program again with CLR:
 that is a piece, with nothing lost inside. This holds however long the frames
 take and however long the link is silent between two calls. A slow link gets
-short pieces of a fast line: 16 to 20 bytes where the fastest host gets as
-many as it pops meanwhile.
+short pieces of a fast line: the bytes that it popped before it learned of
+the loss, and the 15 or 16 after them.
 
 When the FIFO has been empty for 520 ticks and more, the line is in a phase
 too long to count. The host adds the 255 that the program would push at the
@@ -52,6 +64,7 @@ from mockingbird.capture import LONG
 CAPTURE = Path(__file__).resolve().parent.parent / "programs" / "capture.s"
 POP = isa.CMD_POP << 21
 QUIET = 520                             # ticks without a byte: capture.s is in a phase that it will push as 255
+ENGINES = 4
 
 
 class GrabError(Exception):
@@ -67,16 +80,21 @@ class Grab:
 
     frame: the seconds that the link takes for a frame, and window: the frames it takes in one call. A capture ends
     after `seconds` of frames, `most` bytes or `pieces` pieces, or when bytes have come and then none for `quiet`
-    seconds: then the line is at rest. Time is counted in frames, so a link that is silent between two calls makes a
-    capture longer than this says."""
+    seconds: then the line is at rest, and .rested[clkdiv] is True. lines.grab(), the host of the tests of the tool,
+    goes on after a rest; this one gets only the first message of a line that rests for longer between two. Time is
+    counted in frames, so a link that is silent between two calls makes a capture longer than this says. eng: 0 to 3,
+    GrabError for another, before a frame is sent."""
 
     def __init__(self, link, eng=0, program=None, window=64, frame=30e-6, hz=50e6, seconds=10.0, quiet=0.25, most=4000,
                  pieces=32):
+        if not isinstance(eng, int) or eng not in range(ENGINES):   # 4 would make a PEEK of every POP
+            raise GrabError(f"engine {eng!r}: the chip has engines 0 to {ENGINES - 1}")
         self.link, self.eng, self.window, self.frame, self.hz = link, eng, window, frame, hz
         self.seconds, self.quiet, self.most, self.pieces = seconds, quiet, most, pieces
         self.program = program or asm.assemble(CAPTURE.read_text())
         self.loaded = False
         self.cut = {}                       # CLKDIV -> (pieces of its last capture, how many ended at a lost byte)
+        self.rested = {}                    # CLKDIV -> did its last capture end because the line was at rest
 
     def frames(self, words):
         """No more than `window` frames in a call of the link"""
@@ -109,7 +127,7 @@ class Grab:
             self.load()
         e, limit = self.eng, int(self.seconds / self.frame)
         rest = max(int(self.quiet / self.frame), int(QUIET * clkdiv / self.hz / self.frame) + 2)
-        out, n, sent, cut = [], 0, 0, 0
+        out, n, sent, cut, at_rest = [], 0, 0, 0, False
         first = [cfg(e, "CTRL", 0), cfg(e, "CLKDIV", clkdiv)]                       # CLKDIV only while it is stopped
         while n < self.most and len(out) < self.pieces and sent < limit:
             head = first + [cfg(e, "CTRL", isa.CTRL_RUN | isa.CTRL_CLR)]            # a new piece from the next fall on
@@ -140,14 +158,14 @@ class Grab:
                 cut += more == 0
             if at_rest:
                 break
-        self.cut[clkdiv] = len(out), cut
+        self.cut[clkdiv], self.rested[clkdiv] = (len(out), cut), at_rest
         return out
 
-    def fragments(self, clkdiv):
-        """Did the last capture at this CLKDIV follow the line nowhere? Every piece, or every one but the last, ended
-        at a lost byte: the link is too slow for this line, and the tool had rows of 16 lengths and little more."""
-        pieces, cut = self.cut.get(clkdiv, (0, 0))
-        return pieces > 1 and cut >= pieces - 1
+    def lost(self, clkdiv):
+        """Was a byte lost in the last capture at this CLKDIV? Then the link was too slow for the line, and what the
+        tool had is pieces that end where a byte was lost. A piece that did not end so is the last of its capture,
+        so this is every capture of two pieces and more, and one of a single piece that ended at a loss."""
+        return self.cut.get(clkdiv, (0, 0))[1] > 0
 
 
 class OnALine:
@@ -213,22 +231,26 @@ class OnALine:
         return out
 
 
-WARNING = ("Every piece of this capture ended at a lost byte: the link is too slow for this line, and an answer "
-           "from such pieces is wrong more often. See \"A host for a board\" in docs/naming-a-signal.md.")
+WARNING = ("Bytes were lost in this capture: the link is too slow for this line. The tool had pieces that end "
+           "where a byte was lost, and an answer from such pieces is wrong more often. See \"A host for a board\" in "
+           "docs/naming-a-signal.md.")
+RESTED = ("The line rested for {quiet:g} s and the capture ended there. If it sends short messages with longer rests "
+          "between them, say quiet=SECONDS with more than the rest.")
+WAIT = ("Looking at input 0 through engine {eng}. On a line where nothing moves this takes 40 s, and minutes on a link "
+        "that pauses between two calls.")
 
 
 def on_a_board(link, eng=0, **settings):
     """The search on the line at input 0 of the chip behind this link, one of mockingbird/host.py. settings are
-    Grab's. -> the lines to print"""
-    from mockingbird import host, identify
-    try:
-        link.reset()
-        grab = Grab(link, eng, **settings)
-        answer = identify.search(grab)
-        grab.stop()
-    except (host.HostError, GrabError) as error:
-        return [str(error)]
-    return ([answer.text] + [WARNING] * grab.fragments(answer.clkdiv)
+    Grab's. -> the lines to print. host.HostError or GrabError when the link or the chip did not answer as they
+    must; for an engine that the chip does not have, before anything is sent."""
+    from mockingbird import identify
+    grab = Grab(link, eng, **settings)
+    link.reset()
+    answer = identify.search(grab)
+    grab.stop()
+    return ([answer.text] + [WARNING] * grab.lost(answer.clkdiv)
+            + [RESTED.format(quiet=grab.quiet)] * (answer.family is None and any(grab.rested.values()))
             + [f"{answer.bits:.0f} bits of evidence, where a name takes {identify.NEED}; CLKDIV {answer.clkdiv}, tried "
                f"{', '.join(map(str, answer.tried))}"])
 
@@ -248,7 +270,7 @@ def one(job):
     answer = identify.search(grab)
     verdict, note = lines.verdict(line, truth, answer)
     return dict(row, verdict=verdict, note=note, family=answer.family, text=answer.text, bits=round(answer.bits, 1),
-                clkdiv=answer.clkdiv, cut=grab.cut.get(answer.clkdiv), warned=grab.fragments(answer.clkdiv))
+                clkdiv=answer.clkdiv, cut=grab.cut.get(answer.clkdiv), warned=grab.lost(answer.clkdiv))
 
 
 def pause(text):
@@ -259,7 +281,7 @@ def pause(text):
 
 def drawn(argv):
     """python -m mockingbird.grab lines ...: the table, a line for each kind, and under how many answers the warning
-    of too slow a link stands"""
+    of lost bytes stands"""
     named = dict(frame="1500", window="64", pause="0:0")
     named.update(x.split("=", 1) for x in argv if "=" in x)
     argv = [x for x in argv if "=" not in x]
@@ -286,15 +308,40 @@ def drawn(argv):
 
 
 def main(argv, **settings):
-    """settings: Grab's, for a test that cannot wait for 4,000 lengths"""
+    """settings: Grab's, for a test that cannot wait for 4,000 lengths. -> the exit code: 0 after an answer, 1 when
+    the link or the chip did not answer as they must, 2 when the port could not be opened"""
     if len(argv) > 1 and argv[1] == "lines":
         return drawn(argv[2:])
-    if len(argv) not in (2, 3):
+    named = [x.split("=", 1) for x in argv[1:] if "=" in x]
+    argv = [x for x in argv if "=" not in x]
+    try:
+        eng = int(argv[2]) if len(argv) == 3 else 0
+        settings = {**settings, **{key: float(value) for key, value in named}}
+    except ValueError:
+        sys.exit(__doc__)
+    if len(argv) not in (2, 3) or eng not in range(ENGINES) or any(key != "quiet" for key, _ in named):
+        sys.exit(__doc__)
+    if not all(0 < settings[key] < float("inf") for key, _ in named):
         sys.exit(__doc__)
     from mockingbird import host
-    link = host.SerialLink(host.open_serial(argv[1]))
-    print(*on_a_board(link, int(argv[2]) if len(argv) == 3 else 0, **settings), sep="\n")
+    try:
+        port = host.open_serial(argv[1])
+    except ImportError:
+        print("pyserial is not installed in this Python: pip install pyserial")
+        return 2
+    except OSError as error:
+        print(f"cannot open {argv[1]}: {error}")
+        return 2
+    print(WAIT.format(eng=eng), file=sys.stderr)
+    try:
+        print(*on_a_board(host.SerialLink(port), eng, **settings), sep="\n")
+    except (host.HostError, GrabError) as error:
+        print(error)
+        return 1
+    finally:
+        port.close()
+    return 0
 
 
 if __name__ == "__main__":
-    main(sys.argv)
+    sys.exit(main(sys.argv))

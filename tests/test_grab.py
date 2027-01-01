@@ -14,8 +14,10 @@ time of the Arty wrapper, 30 us.
 The last tests are of the command line. It goes through the driver of the
 Arty wrapper, mockingbird/host.py, and a serial port: here the port of
 tests/bridge_model.py, which behaves as docs/arty-brief.md says the bridge
-does and has the model of the chip behind it. No test here has a real port
-or a board.
+does and has the model of the chip behind it. The tests after those count
+frames: a link that answers what the test tells it shows when a capture
+ends, after 10 s of frames or after 0.25 s of a line at rest, and which
+engine numbers Grab takes. No test here has a real port or a board.
 """
 import json
 import random
@@ -195,21 +197,34 @@ def test_a_slow_link_gets_shorter_pieces_and_no_wrong_byte(frame, window, most):
     assert n > 1000 and short > 20 and closed > 5, (n, short, closed)
 
 
-def test_grab_says_when_it_saw_only_fragments():
+def test_grab_says_when_a_byte_was_lost():
     """A line that the link cannot follow, a phase every 100 clocks with a
-    frame every 1,500: every piece ends at a lost byte, and fragments() says
-    so. A line with a phase every 4,000 clocks comes as one piece, from its
-    second fall to the 255 for the level it rests at."""
+    frame every 1,500: every piece ends at a lost byte, and lost() says so.
+    It says so as well of 60 such phases and then none, which is a single
+    piece that ended at a loss, and of the same 60 with slow phases after
+    them, which the link follows: two pieces, and only the first ended at a
+    loss. A line with a phase every 4,000 clocks comes as one piece, from
+    its second fall to the 255 for the level it rests at, and nothing was
+    lost."""
     fast = lines.Line(1, range(1000, 3_000_000, 100))
     host = grab.Grab(grab.OnALine(fast, 3_100_000, frame=1500), quiet=0.001)
     got = host(1)
-    assert host.cut[1] == (32, 32) and host.fragments(1) and all(16 <= len(piece) <= 18 for piece in got), host.cut
+    assert host.cut[1] == (32, 32) and host.lost(1) and all(16 <= len(piece) <= 18 for piece in got), host.cut
+    burst = lines.Line(1, range(1000, 7000, 100))
+    host = grab.Grab(grab.OnALine(burst, 200_000, frame=1500), quiet=0.001)
+    got, = host(1)
+    assert host.cut[1] == (1, 1) and host.lost(1) and 16 <= len(got) <= 18, (host.cut, got)
+    both = lines.Line(1, [*range(1000, 7000, 100), *range(50_000, 2_000_000, 4000)])
+    host = grab.Grab(grab.OnALine(both, 2_100_000, frame=1500), quiet=0.001)
+    first, second = host(19)
+    assert host.cut[19] == (2, 1) and host.lost(19) and second[-1] == lines.LONG, host.cut
+    assert len(second) > 450 and set(second[1:-1]) <= {102, 103}, (len(second), set(second))
     slow = lines.Line(1, range(1000, 3_000_000, 4000))
     host = grab.Grab(grab.OnALine(slow, 3_100_000, frame=1500), quiet=0.001)
     got, = host(19)
-    assert host.cut[19] == (1, 0) and not host.fragments(19), host.cut
+    assert host.cut[19] == (1, 0) and not host.lost(19), host.cut
     assert len(got) == len(slow.edges) - 2 and set(got[:-1]) <= {102, 103}, (len(got), set(got))
-    assert got[-1] == lines.LONG
+    assert got[-1] == lines.LONG and not host.lost(64), "a CLKDIV with no capture"
 
 
 def test_what_grab_does_with_a_wrong_answer():
@@ -316,10 +331,10 @@ def test_a_pause_of_16_ms_costs_a_frame_its_beginning_and_the_warning_says_so():
     docs/naming-a-signal.md counts 200. With no pause between two calls the
     link follows it in one piece, and it is named. With 16 ms after every
     call of 64 frames, the latency timer of an FTDI chip as delivered, every
-    piece is what the FIFO held after a pause: the tool sees the half bits
-    and no frame, says "Manchester or biphase mark code", which is wrong by
-    the rule of the table, and the warning of a link too slow stands under
-    it."""
+    piece ends at a lost byte, most of them in the middle of a frame: the
+    tool sees the half bits and too few whole frames, says "Manchester or
+    biphase mark code", which is wrong by the rule of the table, and the
+    warning of lost bytes stands under it."""
     fast = grab.one(("grab", "dali_", 0, 1500, 64, 0, 0))
     slow = grab.one(("grab", "dali_", 0, 1500, 64, 800000, 800000))
     assert (fast["verdict"], fast["cut"], fast["warned"]) == ("right", (1, 0), False), fast
@@ -384,8 +399,10 @@ def test_the_command_line_names_a_line_through_the_driver_and_a_port(monkeypatch
     Sender(port, line.edges[1:], line.edges[-1] + 40000)
     monkeypatch.setattr(host, "open_serial", lambda name: {"COM7": port}[name])
     monkeypatch.setattr(time, "sleep", port.sleep)          # the driver's wait after a break, on the model's clock
-    grab.main(["grab", "COM7", "2"], most=300)
-    out = capsys.readouterr().out.splitlines()
+    assert grab.main(["grab", "COM7", "2"], most=300) == 0
+    said = capsys.readouterr()
+    out = said.out.splitlines()
+    assert said.err.startswith("Looking at input 0 through engine 2.") and len(said.err.splitlines()) == 1, said.err
     assert len(out) == 2 and out[0] == "UART 115200 baud, 8E with one or more stop bits", out
     assert "bits of evidence" in out[1] and "tried 1, 24" in out[1], out
     assert port.breaks == 1 and port.most_in_flight == 64, (port.breaks, port.most_in_flight)
@@ -403,18 +420,54 @@ def test_the_command_line_warns_when_the_link_is_too_slow_for_the_line(monkeypat
     Sender(port, range(0, 20000, 100), 20000)
     monkeypatch.setattr(host, "open_serial", lambda name: port)
     monkeypatch.setattr(time, "sleep", port.sleep)
-    grab.main(["grab", "COM7"], pieces=6)
-    out = capsys.readouterr().out.splitlines()
+    assert grab.main(["grab", "COM7"], pieces=6) == 0
+    said = capsys.readouterr()
+    out = said.out.splitlines()
+    assert said.err.startswith("Looking at input 0 through engine 0."), said.err
     assert len(out) == 3 and out[0] == "clock 250 kHz, high for 50 % of the time" and out[1] == grab.WARNING, out
     assert {eng for eng, _ in port.popped} == {0} and not port.chip.engines[0].run
+
+
+def test_the_command_line_takes_the_rest_that_ends_a_capture(monkeypatch, capsys):
+    """quiet=SECONDS on the command line, before or after the engine, is
+    Grab's setting of that name for the search, and nothing else is: the
+    search gets the link of the port, the engine and that number. What the
+    search returns is printed, the port is closed, and the end is 0."""
+    asked = []
+
+    class Port:
+        def close(self):
+            asked.append("closed")
+
+    def search(link, eng, **settings):
+        asked.append((type(link), type(link.port), eng, settings))
+        return ["cannot tell", "and why"]
+
+    monkeypatch.setattr(host, "open_serial", lambda name: Port())
+    monkeypatch.setattr(grab, "on_a_board", search)
+    for argv, eng, settings in ((["grab", "COM7", "quiet=0.4", "3"], 3, {"quiet": 0.4}),
+                                (["grab", "COM7", "1", "quiet=2"], 1, {"quiet": 2.0}),
+                                (["grab", "COM7", "quiet=1e-3"], 0, {"quiet": 0.001}), (["grab", "COM7"], 0, {})):
+        assert grab.main(argv) == 0
+        assert asked == [(host.SerialLink, Port, eng, settings), "closed"], asked
+        assert capsys.readouterr().out == "cannot tell\nand why\n"
+        asked.clear()
+    assert grab.main(["grab", "COM7", "quiet=0.4"], most=300) == 0 and asked[0][3] == {"most": 300, "quiet": 0.4}
 
 
 def test_the_command_line_says_what_the_port_did_not_do(monkeypatch, capsys):
     """A port that answers nothing, as with no bitstream loaded or a switch
     up: the command line prints the driver's message, with what to check on
-    the board, and no answer about a line."""
+    the board, and no answer about a line, closes the port and ends with 1.
+    The same for a port that answers every byte with 0, which the driver
+    takes and Grab does not: no reply has the chip's ID. A port that cannot
+    be opened, or a Python without pyserial, ends with 2 and one line. A
+    command line that is not understood, or an engine that the chip does
+    not have, ends with the text of the module and opens no port."""
 
     class Silent:
+        closed = 0
+
         def write(self, data):
             return len(data)
 
@@ -427,15 +480,42 @@ def test_the_command_line_says_what_the_port_did_not_do(monkeypatch, capsys):
         def reset_input_buffer(self):
             pass
 
-    monkeypatch.setattr(host, "open_serial", lambda name: Silent())
+        def close(self):
+            self.closed += 1
+
+    class Zeros(Silent):
+        def read(self, n):
+            return bytes(n)
+
     monkeypatch.setattr(time, "sleep", lambda seconds: None)
-    grab.main(["grab", "COM7", "2"])
-    out = capsys.readouterr().out
-    assert "answered 0 of 3 bytes" in out and host.BOARD_CHECKS in out and len(out.splitlines()) == 1, out
+    for port, said in ((Silent(), "answered 0 of 3 bytes"), (Zeros(), "22 frames sent, 22 answered, 0 of them")):
+        monkeypatch.setattr(host, "open_serial", lambda name: port)
+        assert grab.main(["grab", "COM7", "2"]) == 1
+        out = capsys.readouterr().out
+        assert said in out and len(out.splitlines()) == 1 and port.closed == 1, out
+        assert (host.BOARD_CHECKS in out) == isinstance(port, Silent) - isinstance(port, Zeros), out
+
+    def missing(error):
+        def open_serial(name):
+            raise error
+        return open_serial
+
+    for error, said in ((OSError("no such port"), "cannot open COM7: no such port\n"),
+                        (ImportError("No module named 'serial'"),
+                         "pyserial is not installed in this Python: pip install pyserial\n")):
+        monkeypatch.setattr(host, "open_serial", missing(error))
+        assert grab.main(["grab", "COM7", "2"]) == 2
+        assert capsys.readouterr() == (said, ""), said
+    monkeypatch.setattr(host, "open_serial", missing(AssertionError("no port is opened for this")))
     for argv in (["grab"], ["grab", "COM7", "0", "1"], ["grab", "lines", "12", "1"],
-                 ["grab", "lines", "12", "1", "some"], ["grab", "lines", "12", "1", "known", "gap=3"]):
-        with pytest.raises(SystemExit):
+                 ["grab", "lines", "12", "1", "some"], ["grab", "lines", "12", "1", "known", "gap=3"],
+                 ["grab", "COM7", "4"], ["grab", "COM7", "-1"], ["grab", "COM7", "two"], ["grab", "COM7", "1.0"],
+                 ["grab", "COM7", "quiet=long"], ["grab", "COM7", "2", "seconds=3"], ["grab", "COM7", "pause=3"],
+                 ["grab", "COM7", "quiet=0"], ["grab", "COM7", "quiet=-1"], ["grab", "COM7", "quiet=inf"],
+                 ["grab", "COM7", "2", "quiet=nan"]):
+        with pytest.raises(SystemExit) as stopped:
             grab.main(argv)
+        assert stopped.value.code == grab.__doc__, argv
 
 
 def test_the_table_of_drawn_lines_through_a_link(tmp_path, capsys):
@@ -443,8 +523,8 @@ def test_the_table_of_drawn_lines_through_a_link(tmp_path, capsys):
     through Grab, with a frame every 1,500 clocks and 1 to 3 ms between two
     calls, which are 50,000 to 150,000 clocks, as the second row of the
     table in docs/naming-a-signal.md has 200 of each. The table counts every
-    line once, the rows that it writes are those it counts, and a line under
-    which the warning stands has lost a byte in every piece but the last."""
+    line once, the rows that it writes are those it counts, and the warning
+    stands under a line when a piece of its capture ended at a lost byte."""
     assert [grab.pause(text) for text in ("1:3", "16", "0.5", "0:0")] == [(50000, 150000), (800000, 800000),
                                                                           (25000, 25000), (0, 0)]
     rows = tmp_path / "rows.jsonl"
@@ -461,4 +541,141 @@ def test_the_table_of_drawn_lines_through_a_link(tmp_path, capsys):
     assert 0 < sum(warned) < 19, out[-1]
     for row in written:
         pieces, cut = row["cut"]
-        assert row["warned"] == (pieces > 1 and cut >= pieces - 1), row
+        assert row["warned"] == (cut > 0) and cut >= pieces - 1, row
+
+
+class Counted:
+    """A link with no chip and no line behind it. Every frame is answered with the chip's ID; a POP with the status
+    and the byte that `pops` gives for its number, counted from 0, and any other frame with `status`. .n is the
+    number of POP frames so far, .other that of the other frames, .sent the engines that frames were for."""
+
+    def __init__(self, pops, status=0):
+        self.pops, self.status, self.n, self.resets, self.other, self.sent = pops, status, 0, 0, 0, set()
+
+    def reset(self):
+        self.resets += 1
+
+    def frames(self, words):
+        out = []
+        for word in words:
+            pop = word >> 21 == isa.CMD_POP
+            out.append((isa.HOST_ID, *(self.pops(self.n) if pop else (self.status, 0))))
+            self.n, self.other = self.n + pop, self.other + (not pop)
+            self.sent.add(word >> 19 & 3)
+        return out
+
+
+EMPTY, BYTE = (isa.ST_RUNNING, 0), (isa.ST_RUNNING | isa.ST_RX_VALID, 7)
+
+
+def test_a_capture_takes_ten_seconds_of_frames_and_no_more():
+    """What a capture costs when nothing ends it, with Grab as the command
+    line makes it: 10 s of frames of 30 us, which are 333,333, to the end of
+    the call that passes them. So it is on a line that brings a byte every
+    100 frames and never rests, which gives one piece that did not end at a
+    loss or at a rest, and on a line where nothing moves, which gives no
+    piece."""
+    limit = 333_333
+    link = Counted(lambda n: EMPTY if n % 100 else BYTE)
+    host = grab.Grab(link)
+    got, = host(1)
+    assert limit <= link.n < limit + 64 and len(got) == (link.n - 1) // 100 + 1 and set(got) == {7}, (link.n, len(got))
+    assert host.cut[1] == (1, 0) and not host.rested[1]
+    link = Counted(lambda n: EMPTY)
+    host = grab.Grab(link)
+    assert host(1) == [] and limit <= link.n < limit + 64, link.n
+    assert host.cut[1] == (0, 0) and not host.rested[1] and not host.lost(1)
+
+
+@pytest.mark.parametrize("clkdiv, rest", [(1, 8333), (24000, 8333), (60000, 20800)])
+def test_a_line_is_at_rest_after_a_quarter_of_a_second_without_a_byte(clkdiv, rest):
+    """Ten bytes and then none: the capture ends when 0.25 s of frames have
+    found the FIFO empty, which are 8,333 frames of 30 us, and the piece
+    gets the 255 of the phase that the line is in. At a CLKDIV of 60,000
+    that takes the 520 ticks in which capture.s may still push: 0.624 s,
+    20,800 frames and the two that a status is old. Fewer empty frames in
+    a row do not end it: after 8,000 of them more bytes come."""
+    link = Counted(lambda n: BYTE if n < 10 else EMPTY)
+    host = grab.Grab(link)
+    assert host(clkdiv) == [[7] * 10 + [lines.LONG]] and host.rested[clkdiv] and host.cut[clkdiv] == (1, 0)
+    assert rest <= link.n - 10 < rest + 3 + 64, link.n
+    link = Counted(lambda n: BYTE if n < 10 or 8010 <= n < 8020 else EMPTY)
+    host = grab.Grab(link)
+    assert host(1) == [[7] * 20 + [lines.LONG]] and 8333 <= link.n - 8020 < 8333 + 64, link.n
+
+
+def test_an_engine_that_the_chip_does_not_have_is_refused_before_a_frame_is_sent():
+    """Grab builds its frames itself, and an engine number of 4 would run
+    over into the command: a POP would go out as a PEEK, which reads the
+    program memory. So Grab takes 0 to 3 and nothing else, and the search
+    on a board refuses another number before the chip is reset."""
+    link = Counted(lambda n: EMPTY)
+    for eng in (4, -1, 7, 65536, "2", 1.0, None):
+        with pytest.raises(grab.GrabError, match="the chip has engines 0 to 3"):
+            grab.Grab(link, eng)
+        with pytest.raises(grab.GrabError, match="the chip has engines 0 to 3"):
+            grab.on_a_board(link, eng)
+    assert (link.n, link.other, link.resets) == (0, 0, 0)
+    for eng in range(4):
+        link = Counted(lambda n: EMPTY)
+        grab.Grab(link, eng, seconds=0.01)(1)
+        assert link.n and link.sent == {eng}, (eng, link.sent)
+
+
+def test_an_engine_that_does_not_stop_is_not_captured_from():
+    """The first frame of a load stops the engine, and its own reply still
+    has the status from before. If a later reply of the load says that the
+    engine runs, the program memory was written under a running program:
+    GrabError, and no capture. An engine that ran until then is loaded."""
+    link = Counted(lambda n: EMPTY, isa.ST_RUNNING)
+    with pytest.raises(grab.GrabError, match="the engine did not stop, so the program is not loaded"):
+        grab.Grab(link)(1)
+    assert link.n == 0 and link.other == 22, (link.n, link.other)
+
+    class RanBefore(Counted):
+        def frames(self, words):
+            first, self.status = self.status, 0
+            return [(isa.HOST_ID, first, 0)] + super().frames(words)[1:]
+
+    link = RanBefore(lambda n: EMPTY, isa.ST_RUNNING)
+    assert grab.Grab(link, seconds=0.01)(1) == [] and link.n >= 333
+
+
+def messages(period, count=12, baud=9600):
+    """A UART line, 8N1, high at rest: `count` short messages, one every `period` seconds"""
+    bit, edges, level = lines.HZ / baud, [], 1
+    for k in range(count):
+        t = 50000 + k * period * lines.HZ
+        for byte in b"%d\r\n" % (k * 37 + 12):
+            for now in (0, *(byte >> i & 1 for i in range(8)), 1):
+                if now != level:
+                    edges.append(round(t))
+                    level = now
+                t += bit
+    return lines.Line(1, edges)
+
+
+class Rests(grab.OnALine):
+    def reset(self):
+        pass
+
+
+def test_a_line_of_short_messages_needs_a_rest_setting_above_its_rests():
+    """Twelve messages of four or five characters at 9600 baud. With 0.2 s
+    between them the capture goes on over the rests and the line is named.
+    With 0.3 s the capture ends after the first message, which is too
+    little: "cannot tell", and the search says that the line rested, with
+    the setting to use. With quiet at 0.4 s the same line is named, and one
+    with 0.5 s between two messages is not, which the search says with the
+    0.4 s that it was given. lines.grab(), the host of the tests of the
+    tool, goes on after every rest and names all of them."""
+    named = "UART 9600 baud, 8N1"
+    for period, quiet, text in ((0.2, 0.25, named), (0.3, 0.25, "cannot tell"), (0.3, 0.4, named),
+                                (0.5, 0.4, "cannot tell")):
+        line = messages(period)
+        end = line.edges[-1] + 2 * lines.HZ
+        out = grab.on_a_board(Rests(line, end), **({} if quiet == 0.25 else {"quiet": quiet}))
+        assert out[0].startswith(text) and len(out) == 2 + (text != named), (period, quiet, out)
+        assert out[1:-1] == [grab.RESTED.format(quiet=quiet)] * (text != named), out
+        assert identify.search(lines.grab(line, end)).text == named
+    assert grab.RESTED.format(quiet=0.4).startswith("The line rested for 0.4 s and the capture ended there.")
