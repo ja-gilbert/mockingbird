@@ -47,6 +47,7 @@ OWN = os.environ.get("ARTY_OWN", "").split()
 WRITTEN = HAVE and "RM_IHPSG13_1P_256x16_c2_bm_bist" in OWN
 ENGINES = range(4)
 BUTTON = HAVE and hasattr(TOP.board.dut, "btn")     # the wrapper has the push buttons
+READS = 2000                # reads of a dead block at a word that was loaded
 PRESS = 200                 # clocks that a button is held: short for a finger, long for two flip-flops
 DEAD_WITHIN = 1000          # clocks from the button let go until the memory is dead
 # For a wrapper that passes the button on as a host frame (the brief, "How the news gets to the memory"): C6DEAD, which
@@ -346,28 +347,35 @@ async def m2_only_btn_0_kills_and_it_does_while_four_engines_run(b):
     await dead(b)
     await clear(b)
     lines = await outputs(b, 4000)
-    noise(2)
+    noise(2, 0)
     for eng in ENGINES:
         if steady(lines[eng], period(eng)):
             fail(2, "after the kill engine %d still runs its program: output %d kept its period of %d clocks."
                  % (eng, eng, period(eng)))
 
+    await b.run(host.reset)                             # the engines stop, and every block is read at word 0: a wave's first
+    await clear(b)
+    await Timer(READS * CHIP_NS, "ns")
+    noise(2, READS)
 
-def noise(req):
+
+def noise(req, least):
     """Since the last clear() the four program memories were dead: wrong words, new ones all the time, never an x.
-    An engine on noise soon leaves the three words that were loaded, so how many reads can be compared is chance, and
-    may be none. The new word in every clock is there either way: a block is read in every clock that does not write."""
+    A block is read in every clock that does not write, but only a word that was loaded can be compared. A running
+    engine on noise soon leaves those, so then the number compared is chance and least is 0. A stopped one stays at its
+    word. By chance a word is right once in 65,536 reads."""
     for eng in ENGINES:
         w = TOP.engine[eng].watch
         clocks, reads, faults = (count(w, n) for n in ("clocks", "checked", "faults"))
         assert count(w, "reads") > clocks * 9 // 10, "the bench: engine %d's block was not read" % eng
+        assert reads >= least, "the bench: engine %d's block was compared on %d words, not %d" % (eng, reads, least)
+        if reads - faults > 3:
+            fail(req, "a dead memory has forgotten its words. After the kill engine %d's block still gave the "
+                 "right one in %d of %d reads." % (eng, reads - faults, reads))
         if count(w, "unknown"):
             fail(req, "a dead memory gives a level on every bit. A_DOUT of engine %d had an x in %d of %d clocks: does "
                  "its noise start from a value, and does it stay dead when the button is let go?"
                  % (eng, count(w, "unknown"), clocks))
-        if reads - faults > 1 + reads // 100:
-            fail(req, "a dead memory has forgotten its words. After the kill engine %d's block still gave the "
-                 "right one in %d of %d reads." % (eng, reads - faults, reads))
         if count(w, "news") < clocks * 9 // 10:
             fail(req, "a dead memory gives a new word in every clock. A_DOUT of engine %d changed in %d of %d clocks."
                  % (eng, count(w, "news"), clocks))
@@ -376,11 +384,18 @@ def noise(req):
 @memory(6, kill=True)
 async def m2_the_noise_has_every_bit_and_few_words_twice(b):
     """2,000 clocks of each block's output: each of the 16 bits is 1 in a quarter to three quarters of them, and more
-    than half of the words are different. A counter, or two words in turn, is not noise: half of its bits stand still."""
+    than half of the words are different. A counter, or two words in turn, is not noise: half of its bits stand still.
+    The engines are stopped at a word that was loaded after the kill, and it never comes out."""
+    host = Host(b.button_link)
     await dead(b)
+    await b.run(host.reset)
+    for eng in ENGINES:
+        await b.run(host.cfg, "PTR", 0, eng)
+        await b.run(host.xfer, isa.CMD_PROG, eng, 0, 0xA53C ^ 0x1111 * eng)
+    await clear(b)
     seen = [[] for _ in ENGINES]
     blocks = [b.chip.g[e].sram.A_DOUT for e in ENGINES]
-    for _ in range(2000):
+    for _ in range(READS):
         await FallingEdge(b.chip.clk)
         for eng in ENGINES:
             seen[eng].append(str(blocks[eng].value))
@@ -389,10 +404,11 @@ async def m2_the_noise_has_every_bit_and_few_words_twice(b):
             ones = sum(w[15 - bit] == "1" for w in words)
             if not 500 <= ones <= 1500:
                 fail(3, "every bit of the noise is 1 about half of the time. Bit %d of engine %d's A_DOUT was 1 in %d "
-                     "of 2,000 clocks." % (bit, eng, ones))
+                     "of %d clocks." % (bit, eng, ones, READS))
         if len(set(words)) <= 1000:
-            fail(3, "the noise does not repeat itself soon. Engine %d's A_DOUT had %d different words in 2,000 clocks."
-                 % (eng, len(set(words))))
+            fail(3, "the noise does not repeat itself soon. Engine %d's A_DOUT had %d different words in %d clocks."
+                 % (eng, len(set(words)), READS))
+    noise(3, READS)
 
 
 @memory(14, kill=True)
