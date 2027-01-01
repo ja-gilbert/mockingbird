@@ -3922,3 +3922,76 @@
 - **Not checked.** The macro itself: IHP's model stands in for it. A byte
   that was never written. The proofs do not know the memory yet. No program
   in programs/ needs it, and mockingbird/host.py has no methods for it yet.
+
+## 01-01-2027 (two pointer rules of the frame memory, before the RTL)
+
+- **The two corners of the frame memory go out of the chip.** The proofs
+  of 12-31 found that a byte could be written to a full memory while a loop
+  plays, and the review of those proofs found a second case, a byte of
+  RECORD at the command edge of an RP write of WP + 1. Each left WP equal
+  to RP with the bytes still in the memory, so it counted as empty. The
+  spec described both. I did not accept that wording and change the RTL.
+- **Rule 1, a loop right behind WP.** While REPEAT is 1 and BEGIN is
+  WP + 1 nothing is written: RECORD moves no byte, FULL reads 1 and no PUT
+  is accepted. The narrower fix, refusing a write only at the edge at which
+  the byte at END is taken, would put the take's condition in front of the
+  macro's pins. The rule costs a host one thing: it cannot write while the
+  loop that plays begins at the byte after the next one written.
+- **Rule 2, an RP write that counts from WP.** An RP frame with bits 15
+  and 14 writes RP <= WP + data[12:0], with WP as it stands after the
+  command edge. A host that moves RP while RECORD is on could not know WP
+  at that edge; now it does not have to. The write with a value of its own
+  stays as it was, and the spec says that it can still meet a byte of
+  RECORD.
+- **Bit 14 had no free meaning.** Every unused bit of a MEM frame was
+  specified as ignored and held to that by tests. The host code there is,
+  the model's and the tests' helpers and the USB device host that is in
+  work, writes RP with bits 14 and 13 clear, so it sees no change. Only
+  tests of "ignored" set bit 14 in an RP write. Bit 13, and bit 14 of a WP
+  frame and of a frame that only reads, stay ignored and stay tested.
+- **Measured before I decided.** Claude laid out the chip as it is and a
+  scratch chip of its own with both rules, side by side on one machine:
+  63.90 % and 63.04 % full, +5.05 and +4.93 ns of slack at 20 ns in the
+  slow corner, both routed clean, no flip-flop more. Two layouts of one
+  netlist differ by more than that. In the scratch layout the slowest path
+  into RP ran from the lowest bit of WP through the new sum to the highest
+  bit of RP and took 10.86 ns of the 20; the slowest path of the chip took
+  15.74.
+- **Written before my RTL:** the spec's points, the model with 11 tests
+  more, 3 chip tests, the random chip test with both situations, and the
+  statements of the chip proof: nothing is written to a full memory or
+  behind such a loop, FULL, the sum of rule 2 with WP after the edge, and
+  when a written byte can leave WP equal to RP. 13 planted faults of the
+  model are new. Claude ran all of it on its scratch chip: every proof
+  passed, every planted fault and 13 broken versions of that chip were
+  noticed, and every suite passed.
+- **The checks that changed, and what they are worth now.** I allowed
+  checks to change for the new text if they check as much or more, and
+  each commit names the ones it changes on a line "Changes a check:". The
+  proof is stronger: "nothing is ever written to a full memory" holds for
+  every write again, and the flag that switched three statements off
+  after a PUT to a full memory is gone. The tests that held "bit 14 of an
+  RP write is ignored" now hold bit 13, and bit 14 where it still says
+  nothing. The random chip test runs two seeds by default where it ran
+  one and misses 4 of its 223 counts where it missed 9 of 214; its long
+  run reaches every count, as before. One part of a test from the spec
+  alone has no successor, two PUTs in a row to a full memory: no PUT is
+  accepted there now, and the proof says so.
+- **The tests from the spec alone were made again before my RTL.** Claude
+  wrote them from the section as it reads for this change, and they were
+  frozen at 12:25 PM on 01-01, before my RTL for the change existed. Claude
+  had a scratch chip of the change for the trial layout; the session that
+  wrote these tests had not opened it and was told no result of it.
+  test_a_loop_right_behind_wp takes the place of
+  test_a_write_while_a_loop_plays, with the same loop and the same edges.
+  test_a_recorded_byte_at_the_edge_of_an_rp_write keeps its four cases and
+  has four more, and test_an_rp_write_that_counts_from_wp is new. Rows K75
+  to K86 of docs/promises.md replace K66 to K74. The second model was
+  broken in 192 places and the tests noticed each. One sentence of the
+  section did not hold at the first edge of a reset and was corrected
+  before a test quoted it.
+- **Still not checked.** My RTL, which is the next commit. Its layout,
+  Tiny Tapeout's precheck, the gate-level run and the path through the new
+  sum on it. The broken chips and the wrong edits against the new lines,
+  and the READMEs of the proofs, which still describe the statements as
+  they were.

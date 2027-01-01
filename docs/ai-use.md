@@ -2307,3 +2307,33 @@ says how it was written and what help I had with it.
 
 Claude drafted this part and the two entries in docs/decisions.md, and its
 script added them to the two files.
+
+## 01-01-2027
+
+The two pointer rules of the frame memory: what Claude wrote for them. I
+asked Claude whether hardware could close the race between RECORD and an
+RP write for good, and not move it by a clock. It proposed both rules in
+words, said what they would cost, and on my word laid out a scratch chip
+of its own beside the chip as it is and gave me the measured figures. I
+decided on those.
+
+A cloud session then changed the section "Frame memory" of docs/isa-v1.md,
+the model and 11 tests of it, wrote 3 chip tests, put both situations
+into the random chip test and chose its seeds and minimums again, changed
+the statements of the chip proof and added 13 planted faults to the model
+proof. It ran all of that on its scratch chip. Claude also made the frame
+memory's tests from the spec alone again for this change: it rewrote one
+test for the new rule, added cases to a second and wrote a third, with
+twelve new rows, from the section's text, before my RTL for the change
+existed and without opening the scratch chip of the change that Claude
+had made for the trial layout. Claude also wrote the brief, which says
+what the RTL has to do and not how.
+
+I have seen no scratch chip and no RTL of Claude's for this change.
+
+These files were written and committed before the RTL of this change. The
+RTL is a commit of its own after them on this branch, and a later entry
+says how it was written and what help I had with it.
+
+Claude drafted this part and the entry in docs/decisions.md, and its
+script added them to the two files.
