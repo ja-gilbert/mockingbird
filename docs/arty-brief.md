@@ -384,9 +384,9 @@ to a file, and `write_bitstream`. Everything the script writes goes into
 
 The script of 12-28 reads every `.v` file of `src/` and of `fpga/` only
 `arty_top.v`. For today's chip that is wrong in two places. `src/sram_bb.v` is
-new since then and declares the macro as an empty module, and the file that
-stands in for the macro has to be read too. `docs/arty-memory-brief.md`, "On
-the board", says more about both.
+new since then and declares the chip's macros as empty modules, and the file
+that stands in for them has to be read too. `docs/arty-memory-brief.md`, "On the
+board", says more about both.
 
 Vivado's free edition covers this FPGA: the reference manual says no
 licence is required. Not checked: whether Vivado on Windows reads sources
