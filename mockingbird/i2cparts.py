@@ -130,7 +130,9 @@ class Lm75(Part):
 
     def take(self, byte):
         register = self.registers[self.pointer]
-        if self.pointer and self.at < len(register):
+        if self.pointer == 1:
+            register[0] = byte                          # of two, the second counts
+        elif self.pointer and self.at < len(register):
             register[self.at] = byte
         self.at += 1
         return True
@@ -146,7 +148,8 @@ class Ds1307(Part):
     BCD at 0 to 6, control at 7, RAM from 8 to 0x3F; the pointer moves on
     and comes back to 0 after 0x3F. A read gets the time as it was at its
     START. second() lets one second pass, unless CH, bit 7 of the seconds,
-    stops the clock, as it does when the part first gets power."""
+    stops the clock, as it does when the part first gets power. It knows
+    the 24-hour mode only."""
 
     def __init__(self):
         super().__init__(0x68)
@@ -174,6 +177,7 @@ class Ds1307(Part):
         m = self.memory
         if m[0] & 0x80:
             return
+        assert not m[2] & 0x40, "the 12-hour mode is not simulated"
         plain = [(b >> 4) * 10 + (b & 15) for b in m[:7]]
         now = datetime.datetime(2000 + plain[6], plain[5], plain[4], plain[2], plain[1], plain[0]) + datetime.timedelta(seconds=1)
         day = plain[3] % 7 + 1 if now.hour == now.minute == now.second == 0 else plain[3]
@@ -242,14 +246,14 @@ class Mlx90614(Part):
 
 class Edid(Part):
     """A monitor's 128 bytes on the DDC lines of VGA, DVI and HDMI: a
-    memory at address 0x50 whose pointer moves on with every byte read."""
+    memory at address 0x50 whose pointer moves on with every byte read. It
+    is write protected: a byte written is acknowledged, as Microchip's
+    AT24C02C does it, and changes nothing. Other makers may not
+    acknowledge."""
 
     def __init__(self, data):
         super().__init__(0x50)
         self.data = bytes(data)
-
-    def take(self, byte):
-        return False                                    # write protected
 
     def give(self):
         value = self.data[self.pointer % len(self.data)]

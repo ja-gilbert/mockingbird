@@ -142,6 +142,8 @@ def test_lm75_limits_and_configuration():
     assert i2cparts.Lm75.celsius(*b.read(3, 2)) == 80 and i2cparts.Lm75.celsius(*b.read(2, 2)) == 75
     assert b.write(3, *i2cparts.Lm75.code(30.5)) == b.write(2, *i2cparts.Lm75.code(-3)) == [True] * 4 and b.write(1, 0x04) == [True] * 3
     assert i2cparts.Lm75.celsius(*b.read(3, 2)) == 30.5 and i2cparts.Lm75.celsius(*b.read(2, 2)) == -3 and b.read(1, 1) == [0x04]
+    b.write(1, 0x01, 0x06)
+    assert b.read(1, 1) == [0x06]                           # of two configuration bytes the second counts
     b.write(0, 0x55, 0x55)
     assert b.go("S", 0x91, "ack", "nack", "P") == ([True], [20, 0])
 
@@ -209,13 +211,14 @@ def test_sigrok_reads_the_ds1307(tmp_path):
 def test_tca6408a_outputs_inputs_and_polarity():
     """After power-up all eight pins are inputs. Four become outputs with
     a pattern set before, so that no pin shows another level first; the
-    others are read, plain and inverted."""
+    others are read, plain and inverted. The polarity is set for all eight
+    and turns over only those that are inputs."""
     b = Bench(i2cparts.Tca6408a(outside=0xA7))
     assert b.read(3, 1) == [0xFF] and b.read(0, 1) == [0xA7]
     assert b.write(1, 0x05) == [True] * 3 and b.part.pins == 0xA7
     b.write(3, 0xF0)
     assert b.part.pins == 0xA5 and b.read(0, 1) == [0xA5] and b.read(1, 1) == [0x05]
-    b.write(2, 0xF0)
+    b.write(2, 0xFF)
     assert b.read(0, 1) == [0x55]
 
 
@@ -291,13 +294,15 @@ def edid():
 
 
 def test_edid_in_one_read():
-    """128 bytes in one transfer; they add up to 0 modulo 256."""
+    """128 bytes in one transfer; they add up to 0 modulo 256. A write
+    changes none of them."""
     data = edid()
     assert len(data) == 128
     b = Bench(i2cparts.Edid(data))
     got = b.read(0, 128)
     assert got == data and sum(got) % 256 == 0 and bytes(got[77:88]) == b"MOCKINGBIRD"
-    assert b.go("S", 0xA0, 0, 0x55, "P") == ([True, True, False], [])
+    b.write(8, 0x55)
+    assert b.read(0, 128) == data
 
 
 @sigrok
