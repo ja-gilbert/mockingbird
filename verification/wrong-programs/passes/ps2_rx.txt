@@ -5,5 +5,4 @@ word 9, WAIT PIN CLK, 0: one tick more | three ticks from the parity bit's edge 
 word 10, WAIT PIN CLK, 1: one tick more | three ticks from the parity bit's edge to the next, where a data bit takes four
 word 11, WAIT PIN CLK, 0: one tick more | back at the first word a tick later: the next start bit comes 80 us or more after the stop bit's edge and lasts 35 us
 word 12, PUSH NOBLOCK: one tick more | back at the first word a tick later: the next start bit comes 80 us or more after the stop bit's edge and lasts 35 us
-word 13, JMP start: becomes a NOP | caught on the chip by test/test_ps2_inhibit_chip.py: after its last word the model jumps to word 0, and the chip runs what was there before
 word 13, JMP start: one tick more | back at the first word a tick later: the next start bit comes 80 us or more after the stop bit's edge and lasts 35 us

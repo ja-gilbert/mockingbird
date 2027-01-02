@@ -51,11 +51,11 @@ good one, only a reader can tell.
 | eth_tx.s | 234 | 215 | 19 |
 | i2c_line_check.s | 599 | 458 | 141 |
 | i2c_target.s | 282 | 220 | 62 |
-| ir_nec_rx.s | 149 | 131 | 18 |
+| ir_nec_rx.s | 149 | 132 | 17 |
 | link_pulse.s | 36 | 36 | 0 |
 | manchester_rx.s | 86 | 82 | 4 |
 | pdm_rx.s | 54 | 52 | 2 |
-| ps2_rx.s | 66 | 58 | 8 |
+| ps2_rx.s | 66 | 59 | 7 |
 | ps2_rx_parity.s | 149 | 136 | 13 |
 | ps2_rx_timeout.s | 155 | 147 | 8 |
 | ps2_tx.s | 141 | 113 | 28 |

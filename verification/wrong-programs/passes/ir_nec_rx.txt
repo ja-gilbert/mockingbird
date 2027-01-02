@@ -9,7 +9,6 @@ word 14, JMP Y--, long: one tick more | in a leader of 9 ms, of which the progra
 word 15, JMP lchk: one tick more | in a leader of 9 ms, of which the program needs 3
 word 18, JMP PIN, one: one tick more | the next thing is a wait for the line, which has not moved yet
 word 23, JMP lchk: one tick more | after a frame's last bit, in the silence between two frames
-word 23, JMP lchk: goes to lead | hole: X is 0 there, so any burst counts as a leader. When the host pops late and the PUSH of a frame's last byte ends inside a burst of a later frame, the host gets a repeat code that nobody sent: at 20 of 62 places tried. No test has the program wait at that PUSH
 word 26, SET Y, 2: one tick more | in the last burst of a repeat code, 100 ms before the next
 word 27, PUSH: one tick more | in the last burst of a repeat code, 100 ms before the next
 word 28, JMP Y--, zero: one tick more | in the last burst of a repeat code, 100 ms before the next
