@@ -11,11 +11,12 @@ jobs:
       - name: Install the proof tools
         run: sh verification/formal/install-tools.sh
 
-      # four full proofs by induction of src/, see verification/formal/README.md
-      - name: Prove the FIFO, the engine, the chip's byte handoffs and the host port
+      # five full proofs by induction of src/, see verification/formal/README.md
+      - name: Prove the FIFO, the engine, the line unit, the chip's byte handoffs and the host port
         run: make -C verification/formal prove
 
       # a proof about situations that cannot happen would be empty, and so would one that needs no rule for the host
+      # or, for the line unit, no promise of engine 0
       - name: Show that the situations are reachable and that the host's rules are needed
         run: make -C verification/formal reach rules
 
@@ -28,6 +29,7 @@ jobs:
             verification/formal/*_prove/logfile.txt
             verification/formal/*_cover/logfile.txt
             verification/formal/*_peek/logfile.txt
+            verification/formal/*_open/logfile.txt
             verification/formal/*_prove/engine_0/*.vcd
 
       # see verification/model/README.md
