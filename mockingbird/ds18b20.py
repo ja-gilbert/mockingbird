@@ -62,7 +62,8 @@ class Sensor(ow.Device):
 @dataclass(frozen=True)
 class Reading:
     """The fourteen bytes, in units. after, pulse, zero: us. ms: the conversion,
-    from the end of the command to the first slot with a 1, so up to 77 us too long."""
+    from the end of the command to the first slot with a 1, so up to 77 us too long.
+    least: to the slot before, the last with a 0, when it was still at work."""
     after: float
     pulse: float
     rom: bytes
@@ -71,10 +72,16 @@ class Reading:
     polls: int
     tick: float = 1
 
+    def slot(self, n):
+        return ((FIRST_US - ZERO + POLL_US * n + ROUND_US * (n >> 8)) * self.tick + self.zero) / 1000
+
     @property
     def ms(self):
-        ticks = FIRST_US - ZERO + POLL_US * self.polls + ROUND_US * (self.polls >> 8)
-        return (ticks * self.tick + self.zero) / 1000
+        return self.slot(self.polls)
+
+    @property
+    def least(self):
+        return self.slot(self.polls - 1) if self.polls else 0
 
 
 def read(data, tick=1):
@@ -113,7 +120,7 @@ def report(data, tick=1):
         elif r.ms < TOO_FAST:
             out.append("this counts only if its supply pin is connected, and if a part known to be genuine is slower on the same bench")
             why.append(f"it converts too fast, in less than {TOO_FAST:.0f} ms")
-    if r.polls == 0x3FFF or r.ms > LONGEST_MS:
+    if r.polls == 0x3FFF or r.least > LONGEST_MS:
         why.append(f"the data sheet allows {LONGEST_MS} ms")
     if r.polls == 0 and not why:
         return out + ["no verdict: the ROM code has the pattern of a genuine part, and so have some copies"]

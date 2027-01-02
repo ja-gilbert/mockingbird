@@ -307,6 +307,15 @@ def test_the_limit_and_the_bands_of_the_header():
         assert ds.report(bytes_of(GENUINE, ms))[-1].startswith("not genuine: it converts too fast") == copy, ms
 
 
+def test_a_sensor_that_takes_all_of_the_750_ms():
+    """It may be seen at work just before 750 ms and done just after: that is not too slow. Seen at work after 750 ms, it is."""
+    allowed = [20, 110, *GENUINE, 0, 17, 192 | 230, 253]
+    late = [*allowed[:13], 254]
+    assert ds.read(allowed).least < 750 < ds.read(allowed).ms and 750 < ds.read(late).least
+    assert "not genuine" not in " ".join(ds.report(allowed))
+    assert ds.report(late)[-1] == "not genuine: the data sheet allows 750 ms"
+
+
 @pytest.mark.parametrize("clkdiv", [47, 57])
 def test_the_report_at_another_clkdiv(clkdiv):
     """The times come out right when report() is given the tick: of a strict sensor, and of 600 ms, which ticks of 1 us

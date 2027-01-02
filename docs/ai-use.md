@@ -2329,11 +2329,15 @@ another CLKDIV, and by a limit that it did not name. Claude checked each point,
 repaired it, and added 8 tests. One number came out otherwise than in the
 review, 504 STOPs where that had 505, and a test holds it now.
 
+Codex reviewed it as well and found one more: a sensor that takes all of the
+750 ms the data sheet allows could be called too slow, since the program asks
+only every 75 us. Claude checked that, repaired it and added a test.
+
 Claude drafted this part and the entry in docs/decisions.md. Nothing has run on
 a board yet.
 
-Totals: 98 new model tests, 7 runs of them with late edges, and 5 chip tests.
-All 159 suites pass on the branch, with 4,050 tests, none failed.
+Totals: 99 new model tests, 7 runs of them with late edges, and 5 chip tests.
+All 159 suites pass on the branch, with 4,051 tests, none failed.
 
 ## 12-31-2026
 
