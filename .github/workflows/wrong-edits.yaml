@@ -44,7 +44,8 @@ jobs:
       fail-fast: false
       max-parallel: 10          # the account has 20 machines at once, and other work goes on
       matrix:
-        part: [control, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+        part: [control, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+               19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
@@ -59,7 +60,7 @@ jobs:
           EDITS: ${{ inputs.edits || '--all' }}
           PART: ${{ matrix.part }}
         run: |
-          if [ "$PART" = control ]; then set -- NONE; else set -- $EDITS --shard "$PART/18"; fi
+          if [ "$PART" = control ]; then set -- NONE; else set -- $EDITS --shard "$PART/36"; fi
           python verification/wrong-edits/run_edits.py --sort --jobs 4 --out "part-$PART.jsonl" "$@"
       - uses: actions/upload-artifact@v7
         if: always()
