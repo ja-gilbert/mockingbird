@@ -18,7 +18,7 @@ same pins, and has two parts:
 
 So the two differ at no pin from the first reset on, for ever. "The same"
 leaves out what a frame sets before it uses it: bits of the shift register
-that it has not filled yet, and until its 8th bit the engine number, the two
+that it has not filled yet, and until its 8th bit the engine number, the four
 accept flags and the low bits of the reply, and the engine of a read-back
 while no word is on its way. The proof carries four more facts along: the bit
 counter of a frame stops at 24, the reply is loaded (`latch`) only when 8 bits
@@ -57,7 +57,7 @@ sys.path.insert(0, str(HERE.parent / "netlist"))
 import prove as netlist             # noqa: E402  from Verilog to AND gates
 from run_edits import EDITS, READ, REPO, SRC, outside          # noqa: E402
 
-FRAME = re.compile(r"host\.(cnt|sck_d|latch|cmd_valid|sh_in|sh_out|eng|accept_push|accept_pop)\b")     # for unused()
+FRAME = re.compile(r"host\.(cnt|sck_d|latch|cmd_valid|sh_in|sh_out|eng|accept_push|accept_pop|accept_put|accept_get)\b")     # for unused()
 # opt_dff opens a latch that never shuts. -mem2reg has made the registers already, so there is no memory to map.
 SCRIPT = netlist.RTL.replace("read_verilog", READ).replace("memory_map", "opt_expr -fine\nopt_dff t:$dlatch")
 MEMORY = re.compile(r"\.(ff_mem|m\d+)\[")               # the registers without a reset: engine 0's program copy and FIFO bytes
@@ -158,7 +158,8 @@ def unused(h, name, at):
     reg, bit = re.fullmatch(r"(.*?)(?:\[(\d+)\])?", name).groups()
     if reg == "peek_engine":
         return at["peek_pending"] ^ 1
-    if reg not in ("host.sh_in", "host.sh_out", "host.eng", "host.accept_push", "host.accept_pop"):
+    if reg not in ("host.sh_in", "host.sh_out", "host.eng", "host.accept_push", "host.accept_pop", "host.accept_put",
+                   "host.accept_get"):
         return 0
     bit, command, latch = int(bit or 0), at["host.cmd_valid"], at["host.latch"]
     count = counts(h, at)
