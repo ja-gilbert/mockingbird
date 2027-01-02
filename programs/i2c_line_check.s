@@ -25,7 +25,8 @@
 ; stays high, one that somebody pulls down falls again. When a device or a
 ; short holds the wire low, the two drive against each other for that time. At
 ; 3.3 V with the 200 ohm that the Arty has in series on JA that is 16 mA;
-; without a resistor it is what the pad can give.
+; without a resistor it is what the pad can give. An engine that the host stops
+; (RUN 0) inside those 0.32 us leaves the pad driving high until it runs again.
 ;
 ; The count as a time. With a pull-up R and the capacitance C of the wire the
 ; level is 1 - exp(-t / RC) of the supply, so at an input that switches in the
@@ -49,9 +50,14 @@
 ; pushes the address byte of each that answers, and a 0 at the end. With a
 ; second byte pushed it does it all again with SDA as the clock and SCL as the
 ; data, and pushes a 0 at the end of that too. So with the wires of a module
-; exchanged its address comes after the first 0 and not before it. On a bus
-; that is right no target sees more than two clock pulses between a START and
-; the next START or STOP in the second list, so nobody is addressed.
+; exchanged its address comes after the first 0 and not before it.
+;
+; Push the second byte only when nobody answered in the first list. On a bus
+; that is right the second list addresses nobody: no target sees more than two
+; clock pulses after a START before a STOP comes. But it sees 504 STARTs and 504
+; STOPs for the 112 addresses, and 156 times a STOP comes right after a START.
+; UM10204 calls that an illegal format, which many devices take all the same.
+; The last thing it sees is a START, and it listens from there until the next.
 ;
 ; The times, at CLKDIV 1 and 50 MHz. SCL is low for 5.5 us and high for 5.2 us
 ; or more, START and STOP are held for 5.1 us or more, and between STOP and
@@ -63,13 +69,14 @@
 ; What it does not do. It has no time limit in the calls: a target may hold SCL
 ; for as long as it likes, and a byte pushed with a wire that stays low hangs
 ; the program until a CLR. It is the only controller on the bus and does not
-; look for another. The first address byte has to be even, from 16 to 238: an
-; odd one is a read, and a target that answers may then hold SDA. A target that
-; is busy does not answer (an EEPROM that writes), so nobody there means nobody
-; there now. The check of SDA makes a START with a STOP right after it, which
-; UM10204 calls an illegal format and which many devices take all the same. And
-; a wire that is pulled down so weakly that it falls with an RC of more than 4
-; us passes for one that nobody pulls.
+; look for another. The first address byte has to be even, from 16 to 238, as
+; first_byte() of mockingbird/i2c_line.py makes it: the list goes down by 2 and
+; ends at 14. From an odd byte, or from one below 16, it goes on to address 0,
+; the general call, and never ends, until a CLR. A target that is busy does not
+; answer (an EEPROM that writes), so nobody there means nobody there now. The
+; check of SDA makes a START with a STOP right after it as well, once. And a
+; wire that is pulled down so weakly that it falls with an RC of more than 4 us
+; passes for one that nobody pulls.
 ;
 ; What only the bench can show: that real wires rise as the formula says, and
 ; the counts that go with its resistors.

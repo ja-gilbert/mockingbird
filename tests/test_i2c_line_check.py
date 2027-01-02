@@ -12,6 +12,7 @@ table 11, both written before this program.
 What no test here can show is that a real wire with a real resistor rises like
 that. That is for the bench."""
 import math
+from collections import Counter
 from functools import lru_cache
 
 import pytest
@@ -203,16 +204,22 @@ def test_every_address_is_called_once_and_the_reserved_ones_never():
     assert called == [[(a << 1, a in (0x08, 0x31, 0x50, 0x76, 0x77))] for a in range(119, 7, -1)]
 
 
-def bits_between_start_and_stop(sda, scl):
-    """-> the most clock pulses that a target counts after a START and before the next START or STOP."""
-    most = count = 0
+def formats(sda, scl):
+    """-> what a target sees, counted: {(START or STOP, clock pulses, the START or STOP that comes next): how often}."""
+    seen, last, count = Counter(), None, 0
     for was, now in zip(zip(sda, scl), zip(sda[1:], scl[1:])):
         if was[1] and now[1] and was[0] != now[0]:
-            count = 0
+            mark = "STOP" if now[0] else "START"
+            seen[last, count, mark] += last is not None
+            last, count = mark, 0
         elif now[1] and not was[1]:
             count += 1
-            most = max(most, count)
-    return most
+    return +seen
+
+
+def bits_between_start_and_stop(sda, scl):
+    """-> the most clock pulses that a target counts after a START and before the next START or STOP."""
+    return max(bits for (mark, bits, _) in formats(sda, scl) if mark == "START")
 
 
 def test_the_calls_with_the_wires_exchanged_reach_nobody_on_a_right_bus():
@@ -224,7 +231,40 @@ def test_the_calls_with_the_wires_exchanged_reach_nobody_on_a_right_bus():
     assert i2c_line.report(got)[2:] == ["answers: none", "answers with the two wires exchanged: 0x77 0x76 0x50 0x31 0x08"]
     assert bits_between_start_and_stop(wires.scl[first:second], wires.sda[first:second]) == 2     # as a target has them
     _, wires, (first, second, end) = every_address(False)
-    assert bits_between_start_and_stop(wires.sda[second:end], wires.scl[second:end]) == 2
+    begin = second + 200                                                # after the last STOP of the first list
+    assert bits_between_start_and_stop(wires.sda[begin:end], wires.scl[begin:end]) == 2
+    seen = formats(wires.sda[begin:end], wires.scl[begin:end])
+    assert {bits: n for (mark, bits, _), n in seen.items() if mark == "START"} == {0: 156, 1: 236, 2: 111}
+    assert {bits: n for (mark, bits, _), n in seen.items() if mark == "STOP"} == {0: 504}
+    # by turns, and a STOP is the first: so 504 STOPs and 504 STARTs, and the last START has no STOP after it
+    assert all(mark != after for mark, _, after in seen)
+
+
+@pytest.mark.parametrize("byte", [5, 14])
+def test_a_first_byte_that_the_header_forbids(byte):
+    """From an odd byte and from one below 16 the list goes on to address 0 and does not end. first_byte() makes neither."""
+    wires = Wires(rc=0)
+    run = go(wires, byte, clocks=12 * CALL)
+    begin, end = [t - 4 for t, name, _ in run.seen if name == "PULL"][0], len(wires.sda)
+    stops = [t for t in range(begin + 1, end) if wires.scl[t] and wires.scl[t - 1] and wires.sda[t] and not wires.sda[t - 1]]
+    called = [frame[0][0] for frame in i2c.decode(wires.sda[begin:stops[-1] + 9], wires.scl[begin:stops[-1] + 9])]
+    assert len(called) >= 11 and called[-2:] == [0, 0] and run.rx[4:] == []
+    assert byte not in [i2c_line.first_byte(a) for a in range(8, 120)]
+
+
+def test_the_bytes_that_the_host_pushes():
+    assert [i2c_line.first_byte(), i2c_line.first_byte(8), i2c_line.first_byte(0x50)] == [238, 16, 0xA0]
+    for address in (0, 7, 120, 127):
+        with pytest.raises(ValueError):
+            i2c_line.first_byte(address)
+
+
+def test_the_report_after_the_first_list_alone():
+    """The second list is the host's choice: without it the bytes end with the first 0."""
+    wires = Wires(i2c.Target(0x50), rc=RC)
+    got = go(wires, i2c_line.first_byte(0x51), clocks=75 * CALL).rx
+    assert got[4:] == [0xA0, 0] and i2c_line.report(got)[2:] == ["answers: 0x50"]
+    assert i2c_line.report([*got, 0])[2:] == ["answers: 0x50"] and i2c_line.calls([0]) == ([], None)
 
 
 def test_the_host_says_where_to_begin_and_when():

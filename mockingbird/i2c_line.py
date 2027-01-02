@@ -88,10 +88,20 @@ def wire(name, byte, count):
 
 def calls(data):
     """The bytes after the first four -> the 7-bit addresses that answered
-    with the wires as they are named, and with the wires exchanged."""
+    with the wires as they are named, and with the wires exchanged, or None
+    for these when the host did not ask for the second list."""
     first = data.index(0)
-    assert data[-1] == 0 and data.count(0) == 2, "a 0 ends each list"
-    return [byte >> 1 for byte in data[:first]], [byte >> 1 for byte in data[first + 1:-1]]
+    assert data[-1] == 0 and data.count(0) in (1, 2), "a 0 ends each list"
+    exchanged = [byte >> 1 for byte in data[first + 1:-1]] if data.count(0) == 2 else None
+    return [byte >> 1 for byte in data[:first]], exchanged
+
+
+def first_byte(address=119):
+    """What the host pushes to have a list begin at this 7-bit address and go
+    down to 8. From an odd byte, or from one below 16, the list never ends."""
+    if not 8 <= address <= 119:
+        raise ValueError(f"address {address:#04x} is reserved: a list begins at 0x08 to 0x77")
+    return address << 1
 
 
 def report(data):

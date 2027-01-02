@@ -68,7 +68,7 @@ word 59, SET Y, 8: one tick more | SCL is low a tick longer, where the standard 
 word 60, OUT DIR SDA, 1: one tick more | SCL is low a tick longer, where the standard has no longest time
 word 60, OUT DIR SDA, 1: changes places with word 61 | SDA moves a tick later, still 5 us before SCL is let go
 word 61, SET X, 15: one tick more | SCL is low a tick longer, where the standard has no longest time
-word 63, SETP DIR SCL, 0: one tick more | SCL is low a tick longer, where the standard has no longest time
+word 63, SETP DIR SCL, 0: one tick more | SCL is let go and high a tick longer, where the standard has no longest time
 word 64, WAIT PIN SCL, 1: one tick more | SCL is high a tick longer, where the standard has no longest time
 word 64, WAIT PIN SCL, 1: changes places with word 65 | X is loaded before the wait for SCL and not after it: nothing reads it in between
 word 65, SET X, 15: one tick more | SCL is high a tick longer, where the standard has no longest time
@@ -81,7 +81,7 @@ word 72, SETP DIR SDA, 1: one tick more | SCL is low longer before the STOP, whe
 word 72, SETP DIR SDA, 1: changes places with word 73 | X is loaded before SDA is pulled low and not after it: both while SCL is low
 word 73, SET X, 15: one tick more | SCL is low longer before the STOP, where the standard has no longest time
 word 73, SET X, 15: 15 becomes 16 | SCL is low longer before the STOP, where the standard has no longest time
-word 75, SETP DIR SCL, 0: one tick more | SCL is low longer before the STOP, where the standard has no longest time
+word 75, SETP DIR SCL, 0: one tick more | SCL is let go and high a tick longer, where the standard has no longest time
 word 76, WAIT PIN SCL, 1: changes places with word 77 | X is loaded before the wait for SCL and not after it: nothing reads it in between
 word 79, SETP DIR SDA, 0: one tick more | the time before the STOP is a tick longer, where the standard has no longest time
 word 80, JMPF !Y, next: changes places with word 81 | OSR gets the address also when nobody answered, and it is loaded again before the next call
@@ -110,7 +110,7 @@ word 101, SET Y, 8: one tick more | SDA is low a tick longer, where the standard
 word 102, OUT DIR SCL, 1: one tick more | SDA is low a tick longer, where the standard has no longest time
 word 102, OUT DIR SCL, 1: changes places with word 103 | SCL moves a tick later, still 5 us before SDA is let go
 word 103, SET X, 15: one tick more | SDA is low a tick longer, where the standard has no longest time
-word 105, SETP DIR SDA, 0: one tick more | SDA is low a tick longer, where the standard has no longest time
+word 105, SETP DIR SDA, 0: one tick more | SDA is let go and high a tick longer, where the standard has no longest time
 word 106, WAIT PIN SDA, 1: one tick more | SDA is high a tick longer, where the standard has no longest time
 word 106, WAIT PIN SDA, 1: changes places with word 107 | X is loaded before the wait for SDA and not after it: nothing reads it in between
 word 107, SET X, 15: one tick more | SDA is high a tick longer, where the standard has no longest time
@@ -123,7 +123,7 @@ word 114, SETP DIR SCL, 1: one tick more | SDA is low longer before the STOP, wh
 word 114, SETP DIR SCL, 1: changes places with word 115 | X is loaded before SCL is pulled low and not after it: both while SDA is low
 word 115, SET X, 15: one tick more | SDA is low longer before the STOP, where the standard has no longest time
 word 115, SET X, 15: 15 becomes 16 | SDA is low longer before the STOP, where the standard has no longest time
-word 117, SETP DIR SDA, 0: one tick more | SDA is low longer before the STOP, where the standard has no longest time
+word 117, SETP DIR SDA, 0: one tick more | SDA is let go and high a tick longer, where the standard has no longest time
 word 118, WAIT PIN SDA, 1: changes places with word 119 | X is loaded before the wait for SDA and not after it: nothing reads it in between
 word 121, SETP DIR SCL, 0: one tick more | the time before the STOP is a tick longer, where the standard has no longest time
 word 122, JMPF !Y, next2: changes places with word 123 | OSR gets the address also when nobody answered, and it is loaded again before the next call
