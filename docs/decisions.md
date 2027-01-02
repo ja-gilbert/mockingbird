@@ -3981,7 +3981,7 @@
   nothing that can come or show, and pass as they must. Three of the 104 had
   passed every suite when the pull request of the unit was reviewed. Of 127 new
   faults in the model the model proof notices 126, and the last changes nothing.
-  It also notices 2,315 changes of one register in one case; 91 more need not be
+  It also notices 2,106 changes of one register in one case; 91 more need not be
   noticed, each for a reason that is listed.
 - **What the RTL does and the section does not say.** It sets registers to 0
   that nobody can read at the time, such as BYTE while none waits. And a SEND
@@ -3991,7 +3991,17 @@
   that completes, for E1 to E13 too, and RECV and SEND count among what can
   stall. E10 covers the three new strobes. Thirteen broken designs quote lines
   that the unit changed and are written again with the same fault; one used
-  opcode 11 as a reserved one and uses 14. None is taken out.
+  opcode 11 as a reserved one and uses 14. None is taken out. In the proof of
+  the model one planted fault quotes its line of src/project.v as it reads now,
+  and a fault of the model in the frame memory's part runs that part only. The
+  gap check flips the place in the end of a packet only while the unit sends.
+- **The gap check had counted its own errors.** Its first run with the unit
+  counted 357 tries as noticed that had stopped with an error. 209 could test
+  nothing and are gone, 81 were one wrong call, there since the frame memory, 3
+  were in Chip.clock(), and 64 are guards that the proof raises on purpose and
+  still count. Now every job has to pass with nothing changed first, and any
+  other error is reported as wrong. The whole list ran again. No planted fault
+  and no proof was affected.
 - **The wrong edits had stopped working** on any RTL with the frame memory: the
   proof that an edit changes nothing stopped at its macro, and the list was
   main's. Claude repaired the tool and made the list again, 4,327 edits, 742 of

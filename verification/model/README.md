@@ -273,20 +273,26 @@ other eight show only when test_random runs on its own
 each.
 
 **Every register, every case** (gaps.py). A fault that nobody thinks of is
-not in that list. So this program goes through both sides without choosing.
-In the RTL it flips one bit of a register's next value, or of a signal
-between two modules, in one case only (reset, CLR, a command, no tick, a
-delay, an instruction, and so on). In the model it sets one field to 0 or to
-all ones after a method has done its work. A part has to fail each time.
-2,315 of these changes are noticed. 91 are not and need not be, such as the
-bytes of a FIFO that is empty; the program lists them with the reason. It
-draws one bit for each register and case, takes one engine for each
-register, four of the 256 program words of IHP's model, the first and the
-last word of its larger one, and four words of engine 0's copy. Every
-register of the line unit is taken in five cases: reset, ON = 0, sending, a
-byte held, receiving. The place in the end of a packet is flipped only while
-the unit sends, because it counts for nothing in an idle one. The registers
-of the host port outside reset belong to host.sby and are left out.
+not in that list. So this program goes through both sides without
+choosing. In the RTL it flips one bit of a register's next value, or of a
+signal between two modules, in one case only (reset, CLR, a command, no
+tick, a delay, an instruction, and so on). In the model it sets one field
+to 0 or to all ones after a method has done its work. A part has to fail
+each time. 2,106 of these changes are noticed. 91 are not and need not be,
+such as the bytes of a FIFO that is empty; the program lists them with the
+reason. Before the first change every part that can be given one runs with
+nothing changed and has to pass (`--control` runs only these). A change
+that makes the proof stop with an error counts as noticed only if the
+proof raises that error on purpose, when a method touches what it has no
+business with: 81 of the 2,106. Any other error is reported as wrong. The
+program draws one bit for each register and case, takes one engine for
+each register, four of the 256 program words of IHP's model, the first and
+the last word of its larger one, and four words of engine 0's copy. Every
+register of the line unit is taken in five cases: reset, ON = 0, sending,
+a byte held, receiving. The place in the end of a packet is flipped only
+while the unit sends, because it counts for nothing in an idle one. The
+registers of the host port outside reset belong to host.sby and are left
+out.
 
 These checks and a review by a second Claude session found holes in earlier
 versions of the proof, and none in the RTL or the model. In the first, no
