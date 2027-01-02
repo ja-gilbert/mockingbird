@@ -67,7 +67,11 @@ def page():
                         ('<script type="module" src="main.js"></script>', f'<script type="module">\n{script}</script>')):
         assert html.count(tag) == 1, tag
         html = html.replace(tag, inside)
-    (DIST / "index.html").write_text(html)
+    commit = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, check=True, capture_output=True,
+                            text=True).stdout.strip()
+    note = (f"<!-- Built by playground/build.py of https://github.com/ja-gilbert/mockingbird at {commit}. The fonts in it, "
+            "Archivo and Martian Mono, are under the SIL Open Font License 1.1: playground/web/fonts. -->")
+    (DIST / "index.html").write_text(html.replace("<html", f"{note}\n<html", 1))
     print(f"playground/dist/index.html, {len(html.encode()) // 1000} kB")
 
 
