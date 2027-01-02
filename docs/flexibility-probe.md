@@ -152,10 +152,10 @@ wrong. In simulation, with a clock of 60 MHz, `programs/eth_tx.s` sends whole
 frames of up to 108 bytes: two engines take turns on one pin, and the queue that
 feeds them is full before a frame begins. `programs/eth_rx.s` receives frames of
 up to 150 bytes, and one chip with both programs takes turns. The chip is
-constrained and signed off at 50 MHz, and nothing has run at 60 yet at gate
-level or on a board. Row 13 and its note, the second table, gaps A and K and the
-end of note 20 now say what fits and what does not. Claude found this and wrote
-the programs and their tests at my request; see docs/ai-use.md.
+constrained and signed off at 50 MHz; note 13 says what has run at 60. Row 13
+and its note, the second table, gaps A and K and the end of note 20 now say what
+fits and what does not. Claude found this and wrote the programs and their tests
+at my request; see docs/ai-use.md.
 
 *Note, 2026-12-28, naming a line.* No row is new. Row 47 measures a line, and
 mockingbird/identify.py now takes those bytes from a line that nobody has
@@ -1189,12 +1189,15 @@ Every pad is the model's on every clock, and sigrok's ook decoder reads all five
 frames from the lines. Of 157 versions of the receiver with one fault 147 are
 caught.
 
-The clock. The chip is constrained and signed off at 50 MHz. The slow corner of
-its layout is 88.05 MHz (GitHub run 52336112353). Nothing has run at 60 MHz
-yet, neither at gate level nor on a board. At 50 MHz the same words make 8.3
-Mbit/s, which is no Ethernet. A trial by Claude, not in the repository, had
-halves of 60 and 40 ns there, with every edge 5 ns off its place: a chip-level
-test sent frames of 64 and 92 bytes.
+The clock. The chip is constrained and signed off at 50 MHz, and nothing here
+shows that it is fast enough for 60. The three chip tests, one of the sender and
+two with the receiver, also passed at gate level with a clock of 60 MHz, on the
+netlist of GitHub run 53060806218 (2026-12-31, commit 14aba39). That simulation
+leaves out the delays of the gates and wires, so it shows that the gates do what
+the RTL does and nothing about speed. Nothing has run at 60 MHz on a board. At
+50 MHz the same words make 8.3 Mbit/s, which is no Ethernet. A trial by Claude,
+not in the repository, had halves of 60 and 40 ns there, with every edge 5 ns
+off its place: a chip-level test sent frames of 64 and 92 bytes.
 
 The shortfalls. A frame of the standard can have 1518 bytes, and here one that
 goes out has 108 at most and one that comes in 107, or 150 without the sender.
@@ -2631,12 +2634,12 @@ also runs against the I2C controller program on another engine of the chip.
   row 7 delay TDO, by whole clocks in the model and by nanoseconds on the
   RTL; the older JTAG loopback in `tests/test_probe.py` has no delay.
 - Every 60 MHz figure assumes the chip is clocked at 60 MHz. The design is
-  hardened for 50 MHz. A trial run of the same sources closed timing at 60 MHz
-  (`docs/decisions.md`, 12-03-2026), and 60 MHz has not been adopted. The sender
-  and the receiver of row 13 are the only programs that need it. The layout of
-  12-28 is constrained and signed off at 50 MHz; its slow corner is 88.05 MHz
-  (GitHub run 52336112353). Nothing has run at 60 MHz yet at gate level or on a
-  board.
+  hardened for 50 MHz. A trial run of the sources of 12-03 closed timing at 60
+  MHz (`docs/decisions.md`, 12-03-2026), which says nothing about today's chip,
+  and 60 MHz has not been adopted. The sender and the receiver of row 13 are the
+  only programs that need it. Their chip tests have passed with a 60 MHz clock
+  on the RTL and at gate level without delays (note 13). Nothing has run at 60
+  MHz on a board.
 - Paper rows are estimates. A row is not settled until a program runs.
 
 ## Rerun

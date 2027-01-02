@@ -2,9 +2,10 @@
 ; Written by Claude; see docs/ai-use.md.
 ;
 ; Half a bit is 50 ns: 3 clocks of 60 MHz, but 2.5 of 50 MHz. The chip is
-; constrained and signed off at 50 MHz. The slow corner of its layout is 88.05
-; MHz (GitHub run 52336112353), but nothing has run at 60 MHz yet, neither at
-; gate level nor on a board. Row 13 of docs/flexibility-probe.md says more.
+; constrained and signed off at 50 MHz. With a clock of 60 MHz the chip tests
+; pass on the RTL and at gate level without delays (GitHub run 53060806218),
+; which says nothing about speed. Nothing has run at 60 MHz on a board. Note 13
+; of docs/flexibility-probe.md says more.
 ;
 ; Coding a bit and fetching the next byte do not both fit in the 6 clocks of
 ; a bit, so two engines share the pin. One sends the first half of every bit,

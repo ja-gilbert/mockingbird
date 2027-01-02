@@ -2,9 +2,10 @@
 ; Written by Claude; see docs/ai-use.md.
 ;
 ; A bit is 6 clocks of 60 MHz. The chip is constrained and signed off at 50
-; MHz. The slow corner of its layout is 88.05 MHz (GitHub run 52336112353),
-; but nothing has run at 60 MHz yet, neither at gate level nor on a board.
-; Row 13 of docs/flexibility-probe.md says more.
+; MHz. With a clock of 60 MHz the chip tests pass on the RTL and at gate level
+; without delays (GitHub run 53060806218), which says nothing about speed.
+; Nothing has run at 60 MHz on a board. Note 13 of docs/flexibility-probe.md
+; says more.
 ;
 ; The level after the edge in the middle of a bit is the bit. The program
 ; times every byte from that edge in its first bit. Counted from the clock at
