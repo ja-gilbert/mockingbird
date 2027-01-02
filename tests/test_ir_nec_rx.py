@@ -299,6 +299,24 @@ def test_a_full_fifo_and_a_frame_that_breaks_off():
     print(found)
 
 
+def test_a_late_host_gets_no_repeat_code_that_nobody_sent():
+    """The FIFO has room for three bytes of a frame, so the program waits
+    with the fourth. The host pops at some place of a later frame, inside a
+    burst or not: the rest of that frame is not taken for a repeat code."""
+    for wait in range(0, 6000, 291):
+        r = received([("frame", f, 20000.0) for f in FRAMES[:4]], pop=False, after=100)
+        for _ in range(3):
+            r.e.pop()
+        r.clock(levels={IR: nec.module([("frame", KEY, 20000.0)], US) + [1] * 500})
+        assert len(r.e.rx) == isa.FIFO_DEPTH
+        late = nec.module([("frame", KEY, 40000.0)], US) + [1] * 6000
+        cut = len(late) // 8 + wait
+        r.clock(levels={IR: late[:cut]})
+        r.host.pop = True
+        r.clock(levels={IR: late[cut:]})
+        assert ("repeat",) not in [group[:1] for group in nec.groups(r.rx[13:])], f"popped after {cut} clocks: {r.rx[13:]}"
+
+
 def test_a_clr_in_the_middle_of_a_frame():
     """CLR after 20 bursts of a frame, two of its bytes pushed: the bits
     of the third are gone, and the next frame is read from its leader."""

@@ -3970,6 +3970,48 @@
 - **Not proved.** That a real wire rises like the formula, and that the sensors
   we buy take the times of the study. Only the bench shows that.
 
+## 01-01-2027 (tests for what the wrong versions got past)
+
+- **29 holes.** On 12-28 Claude had run every one-fault version of the 59
+  programs of that day, 6,343 of them. In 29, in 16 programs, something goes
+  wrong for a user who keeps to the header, and no test failed. Each is a hole
+  in the tests, not a fault of the program. The new header of
+  programs/quadrature.s settled one on 12-28. Three more, two of
+  programs/i2c_target.s and one of programs/ps2_tx.s, were closed by tests that
+  came with their lists. These tests close the other 25.
+- **One check on every program.** tests/test_every_program.py starts each of the
+  64 programs on pads that another one left high, low or driven. Soon after the
+  start they have to be as after a reset. It also asks that no program can run
+  or jump past its last word, because program memory is not cleared. It catches
+  10 of the 25. The data pins that a program leaves alone until it has a bit for
+  them are listed in the file.
+- **A new program goes into that file's list by name.**
+  verification/wrong-programs/run.py finds a program's tests by its name, so a
+  list made from the folder would not do. A test fails while a name is missing.
+- **Hosts that come late.** tests/test_late_host.py fills the RX FIFO of
+  i2c_master.s, the SPI masters and swd.s, which have to wait and lose nothing,
+  and of can_tx.s, which has to go on and set RX_OVF. It also holds back a
+  frame's last byte from mdio_controller.s. The NEC receiver's case is in its
+  own test file.
+- **Four in the programs' own files.** After a frame MDC stays low until the
+  next one. The SPI target takes its first byte when CS falls. From reset, where
+  CS is low, an SPI master raises CS before it moves SCK for the first time. SWD
+  writes with every T but 0 and 1.
+- **Two lists of wrong versions get shorter.** The last reason that began with
+  "hole:" is gone from the list of ir_nec_rx.s, which now has 17 versions. In
+  the list of ps2_rx.s a version that only a chip test had caught is caught by
+  the model tests now: 7 are left.
+- **Two rows of the probe were wrong.** Row 4 said that the I2C master does not
+  use the RX FIFO. It pushes 0xFF after a NACK, and with a full FIFO it waits
+  with SCL low. Row 11 counted the can_tx.s that waits with its result among the
+  versions that meet the header; it says 344 caught and 43 now.
+- **Tests.** 147 more, on the model alone. No word of a program changed. 161
+  suites, 4,198 tests pass.
+- **Still not checked.** In the run of 12-28, 121 more versions passed that
+  would make a number in a header or in the probe wrong, while devices that keep
+  to their protocol still work. The lists of the 44 programs that have none yet
+  are still owed.
+
 ## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
 
 - **The RTL is in, and only src/engine.v changed** (7faeb4d, 12-30): 8 lines

@@ -16,9 +16,9 @@ finds the bit before on the line. At 50 MHz and the shipped CLKDIV 1 the
 limits are 60 ns and 40 ns, before any pad or board delay: the model has
 neither.
 
-Not covered: the time from reset until a program has put CS high. All outputs
-are 0 from reset, which reads as CS selected. The device is put on the bus at
-the first clock that finds CS high.
+All outputs are 0 from reset, which reads as CS selected, until a program has
+put CS high. The device is put on the bus at the first clock that finds CS
+high. Of the time before it one test looks at SCK, and none at MOSI.
 
 Run alone:   python -m pytest tests/test_spi_master_miso.py -q
 """
@@ -136,3 +136,19 @@ def test_sck_is_active_for_three_ticks_and_idle_for_at_least_three(mode, div):
     assert active == [SCK_ACTIVE_TICKS * div] * (8 * len(SENT)), active
     shortest = min(n for level, n in levels if level == idle)
     assert shortest >= SCK_IDLE_TICKS * div, shortest
+
+
+@pytest.mark.parametrize("mode", PROGRAMS)
+def test_from_reset_sck_moves_only_with_cs_high(mode):
+    """All outputs are 0 from reset, so a device is selected before the
+    program has run. CS goes high before SCK goes to its idle level: the
+    device sees no clock edge. The other tests put the device on the bus
+    only then."""
+    prog = asm.assemble((PROGS / f"{PROGRAMS[mode]}.s").read_text())
+    chip = model.Chip()
+    chip.load(prog)
+    chip.start()
+    chip.clock(50)
+    cs, sck = ([0, *chip.pin_trace(prog.pins[pin])] for pin in ("CS", "SCK"))      # 0 from reset
+    moved = [t for t in range(1, 51) if sck[t] != sck[t - 1]]
+    assert cs[-1] and sck[-1] == mode >> 1 and all(cs[t - 1] and cs[t] for t in moved)

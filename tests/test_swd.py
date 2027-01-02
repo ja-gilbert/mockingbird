@@ -366,6 +366,16 @@ def test_edge_counts(kind):
         fail(f"{name} has {want} rising edges of SWCLK from {counted}. This one has {got}")
 
 
+@pytest.mark.parametrize("t", [2, 3, 255])
+def test_every_t_but_0_and_1_writes(monkeypatch, t):
+    """The program's header: T = 0 ends the command, T = 1 reads, any other
+    T writes. The other tests write with T = 5."""
+    monkeypatch.setitem(globals(), "T_WRITE", t)
+    plan = after_dpidr().write(W_CTRL, 0x50000000).read(R_RDBUFF, 0)
+    b = Bench(swd.DebugPort(ID)).go(*plan.cmds)
+    assert not problems(b, plan)
+
+
 PAIRS = {
     "read then read": lambda p: p.read(R_CTRL, 0).read(R_DPIDR, ID),
     "read then write": lambda p: p.read(R_CTRL, 0).write(W_CTRL, 0x10000000).read(R_CTRL, 0x30000000),
