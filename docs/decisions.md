@@ -3986,12 +3986,12 @@
 - **The ENC28J60's published faults count.** Claude wrote these tests on 12-27
   without Microchip's errata. Read now, they showed that the tests' host gave
   the receive buffer back up to an even address, which spoils it on the real
-  part. The host goes around the three faults that touch these transfers, and
-  the simulated part reports an even address.
+  part. The host goes around three faults that touch these transfers. A fourth
+  it cannot: revisions B1 and B4 want SCK at 8 MHz or more for some registers,
+  so the part has to be a B5 or later.
 - **CLKDIV 3 is the fastest for that part.** It wants CS low for 210 ns after
   the last clock at some registers; the program gives 240 ns at CLKDIV 3 and 160
-  at CLKDIV 2. The 210 ns are from comments in Microchip's own driver and
-  others, because the table of the data sheet could not be read.
+  at CLKDIV 2. CLKDIV 1, the only one above 8 MHz, gives 80.
 - **Wrong versions.** The three programs did not change, so no list is due.
   Against the new tests alone, 77 of the 86 of manchester_tx.s, 81 of the 138 of
   i2c_pump.s and 51 of the 77 of spi_master.s are caught; the programs' own

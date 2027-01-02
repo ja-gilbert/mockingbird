@@ -2357,14 +2357,25 @@ table.
 
 That changed the tests in six places: the host goes around three published
 faults of the ENC28J60 and takes the steps that its data sheet lists for half
-duplex, the radio is in standby while its payload is read, the monitor's data
-has the limits that the standard asks for, the MLX90614 has the reading of its
-data sheet, the expander inverts inputs only, and the tag is also sent the other
-way round.
+duplex in the MAC, the radio is in standby while its payload is read, the
+monitor's data has the limits that the standard asks for, the MLX90614 has the
+reading of its data sheet, the expander inverts inputs only, and the tag is also
+sent the other way round.
+
+A third Claude session, which had not written any of this, reviewed the pull
+request once. It wrote down from the makers' documents what the parts do before
+it opened the tests, and reported ten points, none in a program. In two the
+simulated part and its test were wrong together, so that the test passed and
+would have failed on the real part: the place of the bit that says a frame was
+sent by the ENC28J60, and the radio, which wants its CE pin low and high before
+it tries a payload again. Others were a fourth published fault, which rules out
+two old revisions of the ENC28J60, the steps for its PHY, which were missing, a
+monitor's lines at 5 V, and checks that no wrong part would have failed. Claude
+checked each point and repaired all ten.
 
 Claude drafted this part and the entry in docs/decisions.md.
 
-Totals: 50 new Python tests. All 162 suites pass on the branch, with 4,101
+Totals: 51 new Python tests. All 162 suites pass on the branch, with 4,102
 tests, none failed.
 
 ## 12-31-2026

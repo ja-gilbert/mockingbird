@@ -275,7 +275,7 @@ generator, and read in them what sigrok's decoders read:
 | 55 | I2C line check, for the bench (version 1 chip) | Fits in 135 words: the rise of SCL and of SDA counted in clocks, four looks at both wires that tell one fault from another, and a call of every address, once more with the two wires exchanged (note 55) | program and tests by Claude: model tests in `tests/test_i2c_line_check.py` on two wires that rise as UM10204's formula says: the count at RC 0 to 3 us and three input levels, and its last value from both sides; nobody pulls up, held low, a pull-up without power, stuck high, two wires that touch, each on either wire with its own bytes and the clocks of the test pulse; all 112 addresses against `mockingbird/i2c.py`'s decoder with five targets, in both orders of the wires; every time of the standard mode at rise times of 0, 300 and 1000 ns with 50 ns to spare; a target that holds the clock; a host that comes late; a CLR in a call; a chip-level test with a target on a right bus and on one with the wires exchanged, which sigrok's i2c decoder reads, and six faults; 599 versions of the program with one change each, 458 caught and 141 that pass, each with its reason in `verification/wrong-programs/passes/` | proved, on wires made by a formula |
 | 56 | DS18B20 check, for the bench (version 1 chip) | Fits in 72 words: the ROM code with its CRC, the length of the sensor's pulses, and the time of a conversion to 75 us. It can say that a sensor is not genuine and never that it is (note 56) | program and tests by Claude: model tests in `tests/test_ds18b20_check.py` with a strict sensor that notes every low outside the data sheet: its times at 16 corners; its pulses over their whole ranges; each time on the wire measured; the lowest and the highest CLKDIV; the end of a conversion on either side of a poll; the conversion times that a study gives for genuine parts and copies, and one without an end; no sensor, a short, two sensors, every wrong bit of a code; the codes and pulses of two sensors in a recording of sigrok's; a chip-level test with a whole session, which sigrok's 1-Wire decoders read, 289 polls, no sensor and a short; 321 versions of the program with one change each, 277 caught and 44 that pass, each with its reason in `verification/wrong-programs/passes/` | proved, with simulated sensors |
 | 57 | I2C parts: LM75 thermometer, DS1307 clock, TCA6408A port expander, MLX90614 infrared thermometer (SMBus), a monitor's EDID | Fit with the shipped controller of row 5 and no new program (note 57) | tests by Claude in `tests/test_i2c_parts.py` with the five parts simulated: the seven temperatures of the LM75's data sheet, its limits and configuration; the clock set, started and read across the end of a year, its 56 bytes of RAM, a second that passes during a read; outputs, inputs and polarity of the expander; two temperatures with SMBus's error code, the reading that its data sheet draws, byte for byte, the code held to that one and four more of the maker's, every single wrong bit; 128 bytes of EDID in VESA's layout in one read; an address where nobody is; SCL against the 100 kHz limits. sigrok's lm75, ds1307, tca6408a and edid decoders name what is on the bus. Model only | proved in the model |
-| 58 | nRF24L01+ 2.4 GHz radio and ENC28J60 Ethernet controller | Fit with the shipped mode 0 controller of row 3 and no new program: an instruction of either is one of its frames (note 58) | tests by Claude in `tests/test_net_parts.py` with both parts simulated, at CLKDIV 3. The radio: the registers after power-up, payloads of 1, 7 and 32 bytes from one radio to another with the flags of both, nobody listening. The controller: its revision and a register of its PHY, frames of 42, 300 and 1514 bytes sent, two frames received and the buffer given back, by the steps that the maker's errata ask for; CS after the last clock at CLKDIV 2 and 3. sigrok's nrf24l01 and enc28j60 decoders name the instructions and give no warning. Model only | proved in the model |
+| 58 | nRF24L01+ 2.4 GHz radio and ENC28J60 Ethernet controller | Fit with the shipped mode 0 controller of row 3 and no new program: an instruction of either is one of its frames (note 58) | tests by Claude in `tests/test_net_parts.py` with both parts simulated, at CLKDIV 3. The radio: the registers after power-up, payloads of 1, 7 and 32 bytes from one radio to another with the flags of both, nobody listening, and the second try that wants CE low and high. The controller: its revision and a register of its PHY, frames of 42, 300 and 1514 bytes sent with the status that the part writes, a frame for another address left alone, two frames received and the buffer given back, by the steps that the maker's errata ask for; CS after the last clock at CLKDIV 2 and 3. sigrok's nrf24l01 and enc28j60 decoders name the instructions and give no warning. Model only | proved in the model |
 | 59 | EM4100 RFID tag, the tag's side | Fits with the shipped Manchester transmitter of row 20 and no new program: the tag's 64 bits, up to 32 times in a frame without a gap (note 59) | tests by Claude in `tests/test_em4100.py`: the 64 bits by hand; three numbers, three times each on the line; the longest frame; one tag at its own rate, every half bit 256 us; two frames and the pause between them; every single wrong bit refused; the same tag with its half bits exchanged; sigrok's em4100 decoder reading the number both ways. Model only | proved in the model |
 
 The v1 column was added on 11-29-2026. "prove" means the row is expected to work on the chip as is, and will be shown with a program and paced test. "proved" means that has been done. "leave" means the row 
@@ -2609,8 +2609,9 @@ temperature, the date and time, the expander's registers and the monitor's name
 and mode; its decoder for the MLX90614 waits for a write where the part has a
 read, so it was not used. The shortfalls: model only, on a program whose own
 chip tests are those of row 5; the parts are simulated by Claude from the
-makers' pages; a conversion's time and power-up times are the host's; and none
-of the parts has been on the pins.
+makers' pages; a conversion's time and power-up times are the host's; the DS1307
+is simulated in its 24-hour mode only; and none of the parts has been on the
+pins.
 
 **58, a radio and an Ethernet controller.** No new program. Each instruction of
 the two parts is one frame of programs/spi_master.s: a count, the instruction
@@ -2620,30 +2621,33 @@ answers every instruction with its status byte. One host sets a radio to listen
 and another sets one to send, with a channel, an address of five bytes and a
 payload width; payloads of 1, 7 and 32 bytes go over; the sender's host sees the
 flag of an acknowledged payload, the listener's reads the payload in standby. On
-another channel the sender gives up and says so. The ENC28J60 is an Ethernet
-port with its own buffer of 8 KiB. The host reads its revision and, through the
-MII registers, one of its PHY; registers of the MAC and the MII come one byte
-late, which the host has to know. An ARP request of 42 bytes and frames of 300
-and 1514 bytes, the longest of Ethernet, are written in instructions of up to
-256 bytes and sent; the part pads and adds the CRC. Two frames that come in are
-found, checked and given back. This is not row 13: the 10 Mbit line is the
-part's work, and the chip talks to the part.
+another channel the sender gives up and says so, and tries again once the flag
+is cleared and CE has been low. The ENC28J60 is an Ethernet port with its own
+buffer of 8 KiB. The host reads its revision and, through the MII registers, one
+of its PHY; registers of the MAC and the MII come one byte late, which the host
+has to know. An ARP request of 42 bytes and frames of 300 and 1514 bytes, the
+longest of Ethernet, are written in instructions of up to 256 bytes and sent;
+the part pads and adds the CRC. Two frames that come in are found, checked and
+given back, and one for another address is left alone. This is not row 13: the
+10 Mbit line is the part's work, and the chip talks to the part.
 
 Microchip's errata list faults of the ENC28J60's silicon that its data sheet
-does not have, and the tests' host goes around the three that touch these
-transfers: the receive buffer begins at 0, it is given back up to an odd address
-only, and the transmit logic is reset before every frame. The part also wants CS
-low for 210 ns after the last clock when the register is one of the MAC or the
-MII. The program gives 240 ns at CLKDIV 3 and 160 at CLKDIV 2, so CLKDIV 3 is
-the fastest for this part, although it takes 20 MHz. sigrok's nrf24l01 and
-enc28j60 decoders name the instructions, follow the register banks, and give no
-warning. The shortfalls: model only, on a program whose chip tests are those of
-row 3; the radio's CE pin is not on the SPI port, so it wants a wire from the
-host or a second engine, and the tests set it themselves; the interrupt pins are
-not used, the host asks for the flags; the waits are the host's, 1.5 ms after
-the radio's power-up, 10 us of CE for a payload, 1 ms after the controller's
-reset and 10.24 us for a PHY register, and the simulated parts check only the
-last; and neither part has been on the pins.
+does not have, and the tests' host goes around three that touch these transfers:
+the receive buffer begins at 0, it is given back up to an odd address only, and
+the transmit logic is reset before every frame. A fourth cannot be gone around
+here: in revisions B1 and B4 the registers of the MAC are unreliable when SCK is
+slower than 8 MHz, so the part has to be a B5 or later, which its revision
+register tells. The part also wants CS low for 210 ns after the last clock when
+the register is one of the MAC or the MII. The program gives 240 ns at CLKDIV 3
+and 160 at CLKDIV 2, so CLKDIV 3 is the fastest for this part, although it takes
+20 MHz. sigrok's nrf24l01 and enc28j60 decoders name the instructions, follow
+the register banks, and give no warning. The shortfalls: model only, on a
+program whose chip tests are those of row 3; the radio's CE pin is not on the
+SPI port, so it wants a wire from the host or a second engine, and the tests set
+it themselves; the interrupt pins are not used, the host asks for the flags; the
+waits are the host's, 1.5 ms after the radio's power-up, 10 us of CE for a
+payload, 1 ms after the controller's reset and 10.24 us for a PHY register, and
+the simulated parts check only the last; and neither part has been on the pins.
 
 **59, EM4100.** No new program. An EM4100 tag in the field of a reader sends the
 same 64 bits over and over: nine ones, ten rows of four bits with a parity bit,
