@@ -15,6 +15,11 @@
   "//": "Users have reported that values up to 80 worked well for them.",
   "PL_TARGET_DENSITY_PCT": 60,
 
+  "//": "SYNTH_STRATEGY - Synthesis aims at small logic. The flow's default is DELAY 4, which aims at speed:",
+  "//": "with it the chip with the line unit was 65.5 % full and did not route. With AREA 0 it is 62.1 % full.",
+  "//": "docs/decisions.md, 2027-01-02, says what was measured.",
+  "SYNTH_STRATEGY": "AREA 0",
+
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
   "CLOCK_PERIOD": 20,
