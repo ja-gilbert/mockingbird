@@ -45,6 +45,7 @@ sudo apt-get install yosys                                            # brings t
 python verification/netlist/prove.py --run 52049223986                # a run of gds.yaml, fetched with gh
 python verification/netlist/prove.py --submission FOLDER              # its artifact tt_submission, unpacked by hand
 python verification/netlist/faults.py --submission FOLDER             # planted faults, see below
+python verification/netlist/cases.py                                  # small chips, a few seconds
 ```
 
 The workflow netlist.yaml does it too, always with src/ as it was at the
@@ -73,20 +74,26 @@ the host port's reply. They are always 0, and synthesis left them out.
 and gives their states new numbers. The first one is tx_eop in the USB line unit
 (src/usb_line.v on isa/usb). It has two bits and four states, and the netlist
 has four flip-flops for it, of which one is 1 (0 is 0001, 1 is 0100, 2 is 0010,
-3 is 1000). None of the four behaves like a bit of tx_eop. The program sees such
-a register by a flip-flop whose name has a bit number that src/ does not have,
-here tx_eop[2]. One clock with rst_n low shows the code of the reset state. From
-there it goes on: where src/ goes from a state whose code is known, the four
-flip-flops go too, and that is the next code. Each of the four then has a
-partner in src/ that is no register but a function of one, such as "tx_eop holds
-2". The step and the reset are proven with that function as with a register. So
-the codes need no trust, and Yosys's log is not needed for them: a wrong code
-makes the proof fail, and from the first reset on no other content of the four
-can occur. The codes that it finds here are those in the log of the synthesis.
+3 is 1000). None of the four behaves like a bit of tx_eop.
 
-Two cases stop the proof, though the netlist may be right: a state that src/
-never enters from the reset, because nothing shows its code, and a new code with
-no more bits than the register has, because then the names mislead.
+The program looks for such a register only when a flip-flop behaves like no
+register of src/, so a netlist without one is proven as before. It knows the
+register by a flip-flop whose name has a bit number that src/ does not have,
+here tx_eop[2]. Copies of these flip-flops that synthesis made belong to the
+code too. One clock with rst_n low shows the code of the reset state. From there
+it goes on: where src/ goes from a state whose code is known, the flip-flops go
+too, and that is the next code. Each of the flip-flops then has a partner in
+src/ that is no register but a function of one, such as "tx_eop holds 2". The
+step and the reset are proven with that function as with a register. So the
+codes need no trust, and Yosys's log is not needed for them: a wrong code makes
+the proof fail, and from the first reset on no other content of the four can
+occur. The codes that it finds here are those in the log of the synthesis.
+
+Some netlists are refused though they may be right. That is so when src/ never
+enters one of the states from the reset, because nothing shows its code; when
+the new code has no more bits than the register, because then the names mislead;
+when a flip-flop of the code has lost its name; and when the register has no
+reset value.
 
 **The step.** Suppose that every pair holds the same value now, and that the
 seven registers hold 0. The solver ABC proves that then all outputs are the
@@ -149,6 +156,11 @@ the codes of two states swapped, and one bit of one code inverted. In the
 netlist of 4ced751 all 84 faults were noticed, 16 of them at the four flip-flops
 of tx_eop, and all 22 wrong codes.
 
+cases.py has the other half of the question: is a right netlist proven? It holds
+small chips for which the answer is known, and wrong versions of them. Most came
+from a review that found right netlists refused. All 17 answers are right. The
+netlist job runs it first.
+
 Two more trials used netlists that Yosys alone made from a changed copy of
 src/usb_line.v. One copy skips the second state of the end of a packet, one the
 first, and the proof against the real src/ failed for both. A copy in which only
@@ -184,3 +196,4 @@ session. The first version of the proof took an input connected to nothing for
 
 - prove.py: the proof.
 - faults.py: the planted faults.
+- cases.py: small chips, right and wrong, for which the answer is known.
