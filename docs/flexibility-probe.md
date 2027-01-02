@@ -2524,45 +2524,53 @@ stayed low gets a test pulse before the last look: the chip drives it high for
 says that nobody pulls it, low that something pulls it down. Then it calls the
 addresses from 119 to 8, and again with SDA as the clock and SCL as the data,
 so that a module with its two wires exchanged answers in the second list. On a
-right bus the calls of the second list look to a target like a START and a STOP
-with two clock pulses between them at most, so nobody is addressed.
+right bus a target sees the second list as 504 STARTs and 504 STOPs with two
+clock pulses after a START at most, so nobody is addressed; 156 of those STARTs
+have a STOP right after them, which the standard calls an illegal format. So
+the second list is for a first one that nobody answers.
 
 mockingbird/i2c_line.py has the wires with their faults and turns the bytes
 into words. The wires go up as 1 - exp(-t / RC), the formula of UM10204 section
 7.1, and the input switches at 0.3, 0.5 or 0.7 of the supply; the count is held
 to that formula on the clock, up to 253 clocks, 5.06 us. bus_times() of
-tests/test_i2c_rise.py, which is older than the program, measures the calls:
-at a rise time of 1000 ns the closest are STOP to START with 4.84 us where 4.7
-are asked for, and SCL high with 4.26 where it is 4.0. The shortfalls: no limit
-in the calls, so a wire that stays low hangs them, and the host has to read the
+tests/test_i2c_rise.py, which is older than the program, measures the calls: at
+a rise time of 1000 ns the closest are STOP to START with 4.84 us where 4.7 are
+asked for, and SCL high with 4.26 where it is 4.0. The shortfalls: no limit in
+the calls, so a wire that stays low hangs them, and the host has to read the
 first four bytes before it pushes an address; no second controller on the bus;
-the count is a time and not a resistance; a START with a STOP right after it
-goes out once, which the standard calls an illegal format; and on the Arty the
-FPGA's own weak pull-ups hide a missing resistor but for the count. No wire on a
-bench has been measured.
+the count is a time and not a resistance; the check of SDA makes a START with a
+STOP right after it too; a first byte that is odd or below 16 begins a list
+without an end; a host that stops the engine in the 0.32 us of the test pulse
+leaves the pad driving high; and on the Arty the FPGA's own weak pull-ups hide
+a missing resistor but for the count. No wire on a bench has been measured.
 
 **56, DS18B20 check.** Many temperature sensors with that name are copies.
 programs/ds18b20_check.s has one on the wire, sends Read ROM, reads the 64 bits
 through the CRC register, sends Convert T and asks every 75 us whether the
 conversion is over. The study of Chris Petrich (cpetrich/counterfeit_DS18B20 on
-GitHub) has 580 to 615 ms for genuine parts at 12 bits, six kinds of copies
-that are done after 11 to 525 ms, and two that take as long as a genuine one or
-longer. So a short time says "not genuine" and no time says "genuine"; the ROM
-code says it too when it is not 28-xx-xx-xx-xx-00-00-xx. mockingbird/ds18b20.py
-turns the 14 bytes into a report that keeps to this. A genuine part that is set
-to fewer bits is faster in proportion, and the report says so.
+GitHub) has 580 to 615 ms for genuine parts at 12 bits and 5 V, six kinds of
+copies that are done after 11 to 525 ms, and two that take as long as a genuine
+one or longer. So a time under 551 ms says "not genuine" and no time says
+"genuine"; that limit is ours, since the data sheet has no shortest time. The
+ROM code says it too when it is not 28-xx-xx-xx-xx-00-00-xx.
+mockingbird/ds18b20.py turns the 14 bytes into a report that keeps to this. A
+genuine part that is set to fewer bits is faster in proportion, and a copy in
+one of those bands, as some of those with 226 to 320 ms are, gets no verdict.
+Nor does a sensor that says at once that it is done, which a genuine part with
+a loose supply wire can do.
 
 tests/test_ds18b20_check.py has two sensors, one strict at the data sheet's
 times and one without code in common with it for the long conversions, and two
-real ones: the codes, presence pulses and zeros of tests/recordings/2xds18b20.sr
-are read from the recording, and the strict sensor then has them. The
-recording itself cannot be played into the program, because its master asks
-with other commands at other times. Its two codes are not of the genuine
-pattern. The bit is looked at 12.96 us after the wire fell and 7.96 us
-after the chip let go. The shortfalls: one sensor with its own supply; no
-temperature is read, and not the setting of the bits; a copy that cannot be
-asked gives no time. The times of copies are the study's; none has been
-measured here, and no sensor has been on the pins.
+real ones: the codes, presence pulses and zeros of
+tests/recordings/2xds18b20.sr are read from the recording, and the strict
+sensor then has them. The recording itself cannot be played into the program,
+because its master asks with other commands at other times. Its two codes are
+not of the genuine pattern. The bit is looked at 12.96 us after the wire fell
+and 7.96 us after the chip let go. The shortfalls: one sensor with its own
+supply; no temperature is read, and not the setting of the bits; a copy that
+cannot be asked gives no time. The times are the study's, at 5 V; nobody here
+has measured a genuine part at the 3.3 V of the Arty, or any sensor, so one
+that is known to be genuine has to be timed first.
 
 ## Gap list
 
