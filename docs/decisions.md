@@ -3993,13 +3993,18 @@
   and of can_tx.s, which has to go on and set RX_OVF. It also holds back a
   frame's last byte from mdio_controller.s. The NEC receiver's case is in its
   own test file.
-- **Four in the programs' own files.** MDC is low between two frames. The SPI
-  target takes its first byte when CS falls. An SPI master moves SCK only with
-  CS high, from the first clock on. SWD writes with every T but 0 and 1.
+- **Four in the programs' own files.** After a frame MDC stays low until the
+  next one. The SPI target takes its first byte when CS falls. From reset, where
+  CS is low, an SPI master raises CS before it moves SCK for the first time. SWD
+  writes with every T but 0 and 1.
 - **Two lists of wrong versions get shorter.** The last reason that began with
   "hole:" is gone from the list of ir_nec_rx.s, which now has 17 versions. In
   the list of ps2_rx.s a version that only a chip test had caught is caught by
   the model tests now: 7 are left.
+- **Two rows of the probe were wrong.** Row 4 said that the I2C master does not
+  use the RX FIFO. It pushes 0xFF after a NACK, and with a full FIFO it waits
+  with SCL low. Row 11 counted the can_tx.s that waits with its result among the
+  versions that meet the header; it says 344 caught and 43 now.
 - **Tests.** 147 more, on the model alone. No word of a program changed. 161
   suites, 4,198 tests pass.
 - **Still not checked.** In the run of 12-28, 121 more versions passed that

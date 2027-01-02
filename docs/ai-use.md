@@ -2356,6 +2356,13 @@ the new tests all 28 versions are caught. It then tried every version in the 20
 lists of the repository against the new tests, and took out the two that are
 caught now.
 
+A fourth session, which had written none of it, reviewed the pull request once,
+going by the protocols before it opened the programs. It found no fault in a
+program and seven in the rest. One check in the new test of MDC could never
+fail, so it would have let a clock too many pass; it counts the clocks now. The
+others were sentences: two rows of the probe, three comments in the tests, and
+one in the log. Claude repaired all seven.
+
 Claude wrote all of the tests and changed none that was there. It drafted this
 part and the entry in docs/decisions.md.
 
