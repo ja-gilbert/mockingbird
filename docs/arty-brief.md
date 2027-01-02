@@ -68,6 +68,7 @@ where a line says otherwise.
 
 The port names of `arty_top` are fixed, because the bench connects to them
 by name. Where Digilent's pin file has a name, it is that name.
+`docs/arty-memory-brief.md` adds one port later, `btn[3:0]`.
 
 | Port | Direction | FPGA pin | On the board |
 |---|---|---|---|
@@ -294,10 +295,13 @@ clocks long. Nothing is ever sent that is not a reply.
 - Vivado knows `CLK100MHZ` is a clock only when the constraints file says
   so, and it does not follow a clock through a flip-flop: it has to be told
   about your 50 MHz clock too (see below).
-- The chip's program memories have no reset and are read without a clock.
-  Vivado builds those from the lookup tables themselves ("distributed
-  RAM"). Yosys did the same in a trial here. Expect a line "LUT as
-  Distributed RAM" in the utilization report and no block RAM.
+- The chip's program memories are macros of the ASIC process, which an FPGA
+  does not have. Without a file that stands in for them the build has no
+  program memory; `docs/arty-memory-brief.md` is about that file. They are
+  read with a clock, so Vivado can use block RAM for them. Engine 0's second
+  copy of 32 words has no reset and is read without a clock: that one fits
+  the lookup tables themselves ("LUT as Distributed RAM" in the utilization
+  report).
 - Nobody has run this design through Vivado. The ASIC flow closes 50 MHz
   with room (74 MHz at the slow corner). On 12-03, with the smaller
   memories and FIFOs of that day, a local synthesis for a small Lattice
@@ -462,7 +466,8 @@ Then Vivado. In the reports of `fpga/build/`:
 - timing summary: the worst slack of the 50 MHz clock is positive, and the
   number of endpoints it covers is in the thousands;
 - `check_timing`: no register without a clock;
-- utilization: lookup tables, flip-flops, distributed RAM, no block RAM;
+- utilization: lookup tables, flip-flops, distributed RAM, and the program
+  memories, as `docs/arty-memory-brief.md` says under "What to expect";
 - `report_io`: every port on the pin the table gives it;
 - DRC: no error, and you can say what each warning is.
 

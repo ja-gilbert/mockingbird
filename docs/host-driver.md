@@ -124,6 +124,11 @@ function that returns `(ok, data, verdict)` and prints nothing.
 - `phy` runs `mdio_controller.s` and reads registers 2 and 3 of the PHY at
   address 1. The expected values of `flash` and `phy` are the brief's.
 
+The memory of the board build has steps of its own in
+`mockingbird/board_memory.py`: `check`, `dead` and `flash`, with the same
+`--port NAME`. `docs/arty-memory-brief.md` says what each needs. The memory
+itself, and the button that kills it, are not in `fpga/` yet.
+
 ## Not there yet
 
 - Calls that read the program memory back and set FALLBACK for engine 0

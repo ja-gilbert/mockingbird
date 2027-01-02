@@ -3802,6 +3802,48 @@
   part in docs/ai-use.md said "On 01-01" of work done on the evening of 12-31;
   they say 12-31 now.
 
+## 01-01-2027 (a bench for the memory of the board)
+
+- **What it is for.** An FPGA has no memory macro of IHP's process, so the board
+  needs a file in fpga/ with a module of the macro's name. I write it in the
+  first week of January. Claude wrote the page that says what it has to do
+  (docs/arty-memory-brief.md, in words), the bench and the PC's side.
+- **The kill is a push button,** my decision of 01-01: btn[0] on the Arty makes
+  the program memories of all four engines dead until the FPGA is configured
+  again. Engine 0 then runs from its flip-flop copy once the PC has stopped it,
+  set FALLBACK and started it again. Nothing in src/ changes. A command
+  of the PC was the other way.
+- **The reference is IHP's.** make UNIT=artymem puts IHP's model of the macro
+  beside each block, on the same pins, and compares the two in every clock in
+  which the chip looks. So the bench holds no second memory of its own.
+- **What it checks.** All 1,024 words run as instructions, and 16 of them are
+  read back; a second load; on a chip with the frame memory also each half of a
+  word. Then: RESET, a break, the other three buttons and 30 frames do not kill;
+  btn[0] does, with four engines running; the output is noise and stays noise
+  through RESET, a break and new writes; engine 0 reads the flash's ID from its
+  copy.
+- **Tried on memories that are not in the repository.** Claude wrote 11 correct
+  ones, which differ in how the button reaches the memory and where the noise
+  starts, and 63 wrong ones, 8 of them in the frame memory of branch isa/frame.
+  The correct ones pass and the wrong ones are caught. One correct memory had
+  failed by chance: an engine on noise soon leaves its program, and the check
+  wanted 500 reads of it.
+- **One review, 1-1,** by a Claude session that had not written it: five things
+  to repair, all of them so. One was in the bench. A dead memory that now and
+  then still gives the right word could pass, because a running engine leaves
+  the words that can be compared. Now the engines are also stopped at a loaded
+  word for 2,000 reads, and 8 memories that leak are caught, down to one read in
+  128. The others were sentences: the page had left out FALLBACK and a frame
+  that may kill, docs/arty-brief.md still said that the program memory is read
+  without a clock, and this entry had all 1,024 words read back.
+- **Two things for the board.** With sw[1] up, an engine on a dead memory drives
+  the flash at random and could send it a write, so the steps of the PC reset
+  the chip before they ask for the switch. And engines 1 to 3 on dead memories
+  write engine 0's pins too, so they are stopped before engine 0 goes on alone.
+- **Not shown.** No memory is in fpga/ yet: on main the bench runs on IHP's
+  model and skips the four tests of the kill. Whether Vivado takes a name that
+  reaches from the wrapper into the chip is open; the page names another way.
+
 ## 12-31-2026 (the proofs with the limit of a WAIT)
 
 - **The engine proof is redone on my RTL of the limit** (7faeb4d). The formal
