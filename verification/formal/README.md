@@ -22,16 +22,18 @@ src/ byte for byte.
 | `chip.sby prove` | the whole chip with 4 engines: no FIFO is ever pushed while full or popped while empty; the host's accept flags are always right; a link never copies or loses a byte; a dropped byte always sets RX_OVF; the tick divider always ticks; each program memory macro is asked for the word at PC in every clock in which its engine runs and is written only by a PROG frame to a stopped engine; PTR, the read-back register and FALLBACK change only as the spec says; the frame memory writes, reads ahead, gives its bytes and moves its pointers at the edges the spec names and at no others | 13 s |
 | `host.sby prove` | src/host_port.v from the pins: for a host that keeps the timing rules, at any phase to the core clock, every frame of 24 bits gives its command once with the bits the host sent, and the host reads the right reply on MISO, which in a PEEK frame is the read-back register and in a MEM frame what its reg field asks for | 2 s |
 
-All four pass on isa/frame at f646e0c (2026-12-31), the RTL with the frame
-memory (docs/isa-v1.md, "Frame memory"). That change is in src/project.v and
-src/host_port.v, so the chip proof and the proof of the host port had to
-follow it: the chip proof has a section F of its own, and the statements
-about who uses a FIFO know RECORD and FEED. The FIFO proof and the engine
-proof are as they were. The RTL before it passed too: the first three proofs
-on 2026-12-22, all four with the CRC instruction on 2026-12-28, with the
-program memory in four macros of 256 words each on 2026-12-30, and with the
-limit of a WAIT on 2026-12-31. Times are from a 4-core cloud machine with
-Yosys 0.33, SymbiYosys at tag yosys-0.33 and Yices 2.6.5.
+All four pass on isa/pointers at 1711558 (2027-01-01), the RTL with the frame
+memory and its two pointer rules (docs/isa-v1.md, "Frame memory"). The frame
+memory is in src/project.v and src/host_port.v, so the chip proof and the proof
+of the host port had to follow it: the chip proof has a section F of its own,
+and the statements about who uses a FIFO know RECORD and FEED. The two rules
+are in src/project.v alone and changed section F. The FIFO proof and the engine
+proof are as they were. The RTL before it passed too: the first three proofs on
+2026-12-22, all four with the CRC instruction on 2026-12-28, with the program
+memory in four macros of 256 words each on 2026-12-30, with the limit of a WAIT
+on 2026-12-31, and with the frame memory before the two rules, at f646e0c, on
+the same day. Times are from a 4-core cloud machine with Yosys 0.33, SymbiYosys
+at tag yosys-0.33 and Yices 2.6.5.
 
 No fault was found in the RTL. What the proofs did turn up, among it a
 sentence of the spec that was not true, is in "What the proofs turned up"
@@ -308,7 +310,7 @@ clock, and compares the chip with that. The macro's pins and its use:
 |---|---|
 | F1 | the macro has one port on the chip's clock with the self-test off, and never writes and reads in one clock |
 | F2 | it writes exactly when a PUT is accepted or RECORD moves a byte, never both in one clock: the byte of the frame, or the head of the RX FIFO, at WP, in the low half of its word for an even address, with the other half masked. Also in a reset clock |
-| F3 | RECORD never writes to a full memory. A PUT does so only in the case of "A write while a loop plays": the first one since a reset or a pointer write finds REPEAT and FEED on and RP at BEGIN. Until such a PUT the head holds a byte, or a read is under way, only while RP is not WP. A byte that is written leaves WP equal to RP in two cases only: with REPEAT on and BEGIN at WP + 1, at the take of the byte at END or as that PUT; and when RECORD writes it at the command edge of an RP write whose value is WP + 1 |
+| F3 | nothing is ever written to a full memory, by RECORD or by a PUT, and nothing while REPEAT is on and BEGIN is WP + 1. The head holds a byte, or a read is under way, only while RP is not WP. A byte that is written leaves WP equal to RP in one case only: RECORD writes it at the command edge of an RP write, and the value of that write is WP + 1, or it counts from WP with the number 0 |
 | F4 | it reads the word of the byte at RP exactly when the spec says: no byte is written, the head is empty, no read is under way, RP is not WP, and no pointer is written at that edge |
 
 What the host and the FIFOs see of it:
@@ -316,27 +318,27 @@ What the host and the FIFOs see of it:
 | Property | Statement |
 |---|---|
 | F5 | a byte is taken only from a full head, by a GET or by FEED and never by both; the head is never full while a read is under way |
-| F6 | MSTAT and the head byte that the host port is given: VALID is 1 when the head is full and FEED is off, FULL when the memory is full or RECORD is on, bits 7:2 are 0, and the head byte is 0 when VALID is 0 |
+| F6 | MSTAT and the head byte that the host port is given: VALID is 1 when the head is full and FEED is off, FULL when the memory is full, when RECORD is on, and when REPEAT is on with BEGIN at WP + 1, bits 7:2 are 0, and the head byte is 0 when VALID is 0 |
 | F7 | the program counter that the host port is given is that of the engine the frame names |
 | F8 | an accepted GET takes exactly the byte of its reply; a PUT is carried out only if FULL was 0 in its reply |
 | F9 | the head is empty after a reset and after a pointer write, which also drops a read under way; one edge after a read the macro's byte at RP is in it; a take empties it; at no other time does it change |
-| I4 to I6 | helpers: from the load of the reply to the command of the same frame an accepted PUT still has room, but for the case of F3 and what follows such a PUT, and an accepted GET still has its byte in the head; accept_put is 1 exactly when FULL was 0 in the reply |
+| I4 to I6 | helpers: from the load of the reply to the command of the same frame an accepted PUT still has room and no loop begins right behind WP, and an accepted GET still has its byte in the head; accept_put is 1 exactly when FULL was 0 in the reply |
 
 Its registers:
 
 | Property | Statement |
 |---|---|
 | F10 | WP is 0 after reset; a WP frame with bit 15 sets it, also at the edge at which a byte is written; else it goes up by one with each byte written, with 0 after 8191; nothing else changes it |
-| F11 | RP is 0 after reset; an RP frame with bit 15 sets it, also at the edge at which a byte is taken; else with each byte taken it goes to BEGIN if REPEAT is on and it was equal to END, and up by one if not; nothing else changes it |
+| F11 | RP is 0 after reset; an RP frame with bit 15 sets it, also at the edge at which a byte is taken: to the frame's 13 bits if bit 14 is 0, and to WP as it stands after that edge plus the 13 bits if bit 14 is 1; else with each byte taken it goes to BEGIN if REPEAT is on and it was equal to END, and up by one if not; nothing else changes it |
 | F12 to F14 | BEGIN, END and ROUTE are 0 after reset, are written by their own MEM frame, and by nothing else |
 
 The last sentence of F3 (`F3_write_meets_rp`) looks at WP and RP after every
-edge at which a byte was written. Two kinds of edge are left out, each for
-what the spec says of it: a WP write at that edge, because WP is then the
-host's value and not the old WP + 1, and the time after a PUT to a full
-memory until the host writes WP or RP. The statement follows from the rest
-of F3 with F5, F10 and F11, and no broken design fails it alone. It is
-stated because the spec says it.
+edge at which a byte was written. Two kinds of edge are left out, as the spec
+leaves them out: a WP write at that edge, because WP is then the host's value
+and not the old WP + 1, and the first edge of a reset, at which the byte is
+still written and both pointers go to 0. The statement follows from the rest
+of F3 with F10 and F11, and no broken design fails it alone. It is stated
+because the spec says it ("WP does not run into RP").
 
 ## The host port: every frame, at any phase
 
@@ -415,10 +417,10 @@ spec asks for 4 in all of these, so there is a margin of a clock or two.
   once, at WP, and WP moves on), F4 and F9 (the byte at RP is read and put
   into the head), F5, F8 and K13 (a taker gets the head byte, once), F11 (RP
   moves on), K10 to K12 (no byte lost or doubled at the FIFOs), P3 (the host
-  reads it on MISO). It holds as long as the writing of a byte does not make
-  WP equal to RP, which F3 narrows down to the two cases of "A write while a
-  loop plays". That the macro gives back at an address what was last written
-  there is in ../model.
+  reads it on MISO). The writing of a byte makes WP equal to RP only when the
+  host writes RP at that same edge (F3), and a write that counts from WP with
+  a number from 1 on never does. That the macro gives back at an address what
+  was last written there is in ../model.
 - "The host reads back the word that is in the memory": M3 (the macro reads
   at PTR), B1 to B3 (its output reaches the register and stays), B4 and P3
   (the reply of a later PEEK frame is that register).
@@ -442,7 +444,7 @@ deliberate fault each. "Caught" means the proof no longer passes.
 |---|---|---|---|---|
 | fifo8 | 16 | 16 | 1 (the same full flag written another way) | 1 |
 | engine | 111 | 111 | 3 (see the MOV note below) | 3 |
-| chip | 157 | 157 | 1 (the byte of an empty head, which shows nowhere) | 1 |
+| chip | 173 | 173 | 2 (the byte of an empty head, which shows nowhere; an RP write whose sum looks at a byte of RECORD only, as no PUT is written at its edge) | 2 |
 | host port | 46 | 46 | 1 (an edge that cannot come in that clock) | 1 |
 
 Of the engine's 111, 36 are faults of the CRC instruction, 16 of the far
@@ -451,11 +453,14 @@ it is read from, when it runs out, what X does in the stall, in the delay
 in front of it and at the look that completes, and a limit on a PULL or a
 PUSH. With E13 taken out, E3 to E6, E8, E10 and E12 still catch each of the
 24. Two older entries edit lines that the limit changed, and were written
-again for the new text with the same fault. Of the chip's 157, 32 are faults
+again for the new text with the same fault. Of the chip's 173, 32 are faults
 at the program macros' pins, in PTR, in the read-back register and in
-FALLBACK, and 94 are faults of the frame memory: what is written and where,
+FALLBACK, and 110 are faults of the frame memory: what is written and where,
 when it reads ahead, how the pointers move, BEGIN, END and ROUTE, reset, and
-what the host and the FIFOs see of it. 21 of the host port's are faults in
+what the host and the FIFOs see of it. 16 of these came with the two pointer
+rules: 7 break the rule about a loop right behind WP, and 9 the RP write that
+counts from WP. Three older entries edit lines that the two rules changed,
+and were written again in the same way. 21 of the host port's are faults in
 the reply of a MEM frame and its two accept flags.
 Most broken host ports already fail at a helper. For the 18 host ports of
 the chip before the read-back, a search from reset (not kept here) also
@@ -472,7 +477,7 @@ reply was loaded (x22), because nothing tied accept_put to the FULL bit that
 the host had read. F8 for a PUT and I6 were added for that.
 
 **Reachability** (`make cover`). The tool searches from reset for an input
-sequence that reaches each situation the properties talk about. All 58 are
+sequence that reaches each situation the properties talk about. All 63 are
 reached:
 
 - fifo8, 5: full; full again after 20 pops (the pointers have wrapped);
@@ -489,7 +494,7 @@ reached:
   3 ticks from X = 3 and completes at the fourth look with its input still
   at the wrong level, X at 0 and its delay of 2 loaded; one that stalls 2
   ticks from X = 7 and completes when its input comes, with 5 left in X.
-- chip, 29: a host PUSH accepted; a host PUSH refused; a host POP accepted
+- chip, 34: a host PUSH accepted; a host PUSH refused; a host POP accepted
   with the byte 0xA5 in the reply; a host POP refused; a byte crossing a
   link; a dropped byte; a tick with CLKDIV 7; a PULL that pops a byte; a
   link move in the clock of the source engine's CLR; the word 0xC0DE
@@ -500,13 +505,15 @@ reached:
   written at the edge of a WP write and one taken at the edge of an RP write;
   the loop of REPEAT going back to BEGIN; the byte 0xC3 arriving in the head;
   a read that waits for a write; RECORD waiting because the memory is full;
-  a PC frame to engine 2 with its PC at 0x44. And the three cases of F3 (V27
-  to V29): a byte written at the very edge at which the byte at END is taken
-  with BEGIN at WP + 1; a byte that RECORD writes at the command edge of an
-  RP write of WP + 1, with REPEAT off and the memory not empty; and a PUT
-  written to a full memory. The last takes four frames from reset, one more
-  than the search goes, and has a search of its own (`chip.sby corner`, 15
-  minutes).
+  a PC frame to engine 2 with its PC at 0x44. Then the two
+  rules for the pointers (V27 to V34): with BEGIN at WP + 1, the take of the
+  byte at END that leaves the memory full, RECORD waiting with a byte and with
+  room in the memory, and a PUT refused by the loop alone; a byte that RECORD
+  writes at the command edge of an RP write of WP + 1, with REPEAT off and the
+  memory not empty; and of the RP write that counts from WP the number 1 with a
+  byte of RECORD at its edge, which leaves the memory full, a sum that goes
+  round address 0, and the last two bytes of a memory that is neither empty
+  nor full; and an RP write with a value of its own and bit 13 set.
 - host port, 9: a whole frame with a given command and reply, one SCK rise
   sampled late and one on time; the first bit of a second frame after a
   command; a 26th SCK rise in one frame; a frame broken off after 23 bits;
@@ -518,7 +525,7 @@ The chip search holds CS and SCK to one fixed pattern, a 24-bit frame every
 50 clocks, because with a free waveform it slowed to minutes per clock past
 clock 90 and was stopped. MOSI, all other pins and what the memory macros
 put out stay free. This narrowing (`F_GUIDE` in props/chip_props.vh) is compiled into
-the `cover`, `limit` and `corner` searches only. The proofs do not have it:
+the `cover` and `limit` searches only. The proofs do not have it:
 `chip.sby prove` leaves SCK and CS free. A situation the narrowed search
 reaches is a real run of the chip; the narrowing could only make it miss
 one. The searches on the host port are narrowed in the same way (`SEARCH`
@@ -530,29 +537,28 @@ with ABC's PDR algorithm, which shares nothing with Yices (about 10 minutes
 for the FIFO and 3 for the engine). The same for the chip did not finish in
 40 minutes and was stopped: no result either way. That was the chip before
 the macros, and it was not tried again. The chip proof stands on the Yices
-run and the 157 broken chips.
+run and the 173 broken chips.
 
 ## What the proofs turned up
 
-None of these is a fault in the RTL, and none needed a change to src/.
+The first led to a change of src/. None of the others is a fault in the RTL,
+and none needed a change there.
 
-- **A sentence of the spec about the frame memory was not true.** It said
-  "Nothing is ever written to a full memory". The proof of that failed, and
-  the RTL and mockingbird/model.py agree in what they do there. With
-  REPEAT = 1 and BEGIN = WP + 1 the take of the byte at END puts RP at
-  WP + 1, and the memory is full. A byte that RECORD or a PUT writes at that
-  very edge, and a PUT whose reply said FULL = 0 before it, are written all
-  the same, and WP can then be equal to RP: the memory counts as empty with
-  the bytes still in it. docs/isa-v1.md now says "RECORD never writes to a
-  full memory; a PUT can" and has the point "A write while a loop plays",
-  with what a host does to stay clear of it. F3 holds the chip to that text.
-- **That new text had a sentence that was not true either.** It ended "in
-  no other case does the writing of a byte make WP equal to RP". A review of
-  these proofs found a second case, which needs no REPEAT: RECORD writes a
-  byte at the command edge of an RP write whose value is WP + 1, so WP moves
-  on to the value the host gave RP. The statement had not looked at an edge
-  with a pointer write, and did not say so. It looks at them now, the proof
-  stops at this case when it is not named, and the spec names it.
+- **The frame memory could look empty with its bytes still in it.** The spec
+  said "Nothing is ever written to a full memory", and the proof of that
+  failed on the first RTL of the frame memory. With REPEAT = 1 and
+  BEGIN = WP + 1 the take of the byte at END puts RP at WP + 1, and the memory
+  is full. A byte written at that very edge, or by a PUT whose reply had said
+  FULL = 0 before it, made WP equal to RP. A review of these proofs then found
+  a second case, which needs no REPEAT: RECORD writes a byte at the command
+  edge of an RP write whose value is WP + 1. mockingbird/model.py did the same
+  as the RTL in both. For a day the spec described the two cases. Since
+  01-01-2027 the RTL has two rules against them: nothing is written while a
+  loop begins right behind WP, so the sentence of the spec is true again and
+  F3 holds the chip to it; and an RP write can count from WP, so a host need
+  not know where RECORD has got to. An RP write with a value of its own can
+  still meet a byte of RECORD. F3 names that case, and so does the spec ("WP
+  does not run into RP").
 - **Two rules for the host that the spec left out.** SCK has to be low for
   2 clocks before CS falls, and must not rise together with CS. The proof
   of the host port did not close without them, and `make rules` shows what
@@ -614,7 +620,7 @@ None of these is a fault in the RTL, and none needed a change to src/.
 7. **The reference queue and the properties are a reading of the spec.** A
    proof shows the RTL matches the properties, so a property that says the
    wrong thing proves the wrong thing. They are short enough to read: 81,
-   287, 497 and 262 lines.
+   287, 520 and 262 lines.
 
 ## What is not proven
 

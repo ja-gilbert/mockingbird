@@ -53,30 +53,32 @@ model has no macro to compare it with. ../formal states when the macro reads
 | `fifo` | src/fifo8.v does to its bytes what a Python deque of at most 16 does; the stand-ins for the model's lists do what a list does | 10 |
 | `macro` | IHP's models of the two memory macros, with their self-test pins at 0, are lists of 256 words and of 4,096: a write stores the bits that the mask lets through at the address, a read puts the word at the address out after the edge, and the output stays until the next read | 6 |
 | `wiring` | src/project.v connects each engine, each FIFO, each macro, the host port and the pins to the registers it should; engine 0 gets its copy's word at PC bits 4:0 when FALLBACK is set; the frame memory's macro has its self-test off and never writes and reads in one clock, and the host port gets its two pointers | 5 |
-| `reset` | one clock with rst_n low gives a new `Chip`, whatever was there; only the program memories, engine 0's copy and the bytes of the frame memory stay, and a byte that was due in the frame memory at that edge is written at the old WP | 327 |
+| `reset` | one clock with rst_n low gives a new `Chip`, whatever was there; only the program memories, engine 0's copy and the bytes of the frame memory stay, and a byte that was due in the frame memory at that edge is written at the old WP | 519 |
 | `always` | what the other parts take for granted is true after a reset and stays true. With the macros: while an engine runs, its macro puts out the word at PC; and in the one clock in which a word read back is on its way, the host port neither gives a command nor loads a reply. With the frame memory: from a reply to the command of its frame an accepted PUT has no RECORD beside it and an accepted GET still has its byte | 2 |
 | `clear` | CLR leaves the same engine, and the address an engine gives its memory is the PC of the next clock | 5 |
 | `ticks` | the divider, the delay counter and STALLED: an engine executes the same word on the same clocks, from the macro or from the copy | 50 |
 | `instructions` | each instruction does the same, for all 4,096 pairs of opcode and arg, any delay field, any LAST and any registers, pins and FIFOs, whether it completes or stalls; a WAIT with LIMIT that stalls leaves X one less in both | 34,448 |
-| `commands` | each of the eight host commands does the same, PEEK, the second register bank and the eight MEM frames among them, for every engine, register and value: a PUT and a GET as the reply said, the pointer writes, BEGIN, END and ROUTE. No other command changes anything of the frame memory | 539 |
+| `commands` | each of the eight host commands does the same, PEEK, the second register bank and the eight MEM frames among them, for every engine, register and value: a PUT and a GET as the reply said, the pointer writes, BEGIN, END and ROUTE. No other command changes anything of the frame memory | 551 |
 | `links` | the links between engines move the same bytes, for every setting of LINK and every fill of the FIFOs | 11,305 |
 | `clock` | one clock of the whole chip: pins, synchronizer, FIFOs and links together, with the frame memory in its place among them | 1,313 |
-| `frame` | one clock of the frame memory: RECORD, FEED and reading ahead, for every pair of engines that they can name, and for each of them off | 4,832 |
-| `status` | the status byte, and the reply and accept flags that the host port loads; the reply of a PEEK frame is the model's read-back register, and that of each MEM frame what `Memory.reply()` gives; RECORD and FEED close their FIFOs to the host in both | 12,716 |
+| `frame` | one clock of the frame memory: RECORD, FEED and reading ahead, for every pair of engines that they can name, and for each of them off | 7,584 |
+| `status` | the status byte, and the reply and accept flags that the host port loads; the reply of a PEEK frame is the model's read-back register, and that of each MEM frame what `Memory.reply()` gives; RECORD and FEED close their FIFOs to the host in both | 12,860 |
 | `apart` | four statements about the RTL alone, see "Two chips side by side" below: a PEEK to a running engine changes nothing; in fallback nothing depends on what engine 0's macro puts out but the read-back register; the read-back register reaches nothing but the reply of a PEEK frame; the reply register reaches nothing but MISO | 7 |
 | `host` | the model's class `Host`, which most Python tests use: in every frame, of any length from the fastest that the spec allows to 2^24 clocks, it asks for the status byte and gives its command at the clocks at which the chip does. Its bytes go in and come out in order, however many wait | 16 |
-| `chips` | a `Chip` with one, two or three engines, which most Python tests use, is one with four of which the others are never started; and `clock(n)` is n clocks. This takes as given that FEED names no engine that the smaller `Chip` lacks | 11,649 |
+| `chips` | a `Chip` with one, two or three engines, which most Python tests use, is one with four of which the others are never started; and `clock(n)` is n clocks. This takes as given that FEED names no engine that the smaller `Chip` lacks | 15,525 |
 
-All parts pass on isa/frame at f646e0c (2026-12-31), the RTL with the frame
-memory (docs/isa-v1.md, "Frame memory"). They passed before on isa/wait at
-7faeb4d, with the limit of a WAIT, on isa/sram at 977b68f (2026-12-30), with
+All parts pass on isa/pointers at 1711558 (2027-01-01), the RTL with the frame
+memory and its two pointer rules (docs/isa-v1.md, "Frame memory"). They passed
+before on isa/frame at f646e0c (2026-12-31), without the two rules, on isa/wait
+at 7faeb4d, with the limit of a WAIT, on isa/sram at 977b68f (2026-12-30), with
 the program memory in macros, and on isa/crc at 576908e (2026-12-28). No
-difference between the model and src/ was found. A run takes about 9 minutes
+difference between the model and src/ was found. A run takes about 14 minutes
 on four cores.
 
-For the frame memory the part `frame` is new, and `macro`, `wiring`,
-`reset`, `always`, `commands`, `clock`, `status`, `apart` and `chips` take
-the memory in. What the parts said before they still say.
+For the frame memory the part `frame` is new, and `macro`, `wiring`, `reset`,
+`always`, `commands`, `clock`, `status`, `apart` and `chips` take the memory
+in. What the parts said before they still say. The two pointer rules needed no
+change in prove.py, because it reads the model as it is.
 
 A case is one path through the model's Python code with everything else
 unknown, so one case stands for a very large number of runs. The case "a
@@ -229,54 +231,63 @@ model or of the RTL, and the parts that look at it run. One has to fail.
 
 | Set | Real faults | Noticed | Edits that change nothing | Pass, as they must |
 |---|---|---|---|---|
-| in model.py and isa.py | 206 | 206 | 3 | 3 |
+| in model.py and isa.py | 219 | 219 | 3 | 3 |
 | in src/engine.v | 111 | 111 | 3 | 3 |
-| in src/project.v | 153 | 152 | 1 | 1 |
+| in src/project.v | 169 | 168 | 2 | 2 |
 | in src/fifo8.v | 17 | 17 | 1 | 1 |
 
 The faults of the RTL are the broken designs of verification/formal and ten
-more. Of the model's, 75 entries are for the frame memory, two of them among
-the three that change nothing; seven, and 24 of the engine's, are for the
-limit of a WAIT. The one fault of src/project.v that is not noticed is
-`r05_read_at_pointer_write`: the frame memory's macro starts a read at the
-edge of a pointer write, and the read is dropped at that same edge. No
-register and no pin differs, only the clock in which the macro reads, which is
-outside this proof. The chip proof of ../formal catches it (F4), and faults.py
-lists it with that reason. The faults of src/host_port.v belong to host.sby
-and are not in this table. Its reset is in this proof, though. On the RTL of
-576908e, before the macros, twelve wrong edits delete or swap one of its reset
-values. `make` in test/ catches the four that a host can see. The other eight
-show only when test_random runs on its own (verification/wrong-edits). The
-part `reset` noticed all twelve, in a second each.
+more. Of the model's, 88 entries are for the frame memory, 13 of them for its
+two pointer rules and two among the three that change nothing; seven, and 24 of
+the engine's, are for the limit of a WAIT. The one fault of src/project.v that
+is not noticed is `r05_read_at_pointer_write`: the frame memory's macro starts
+a read at the edge of a pointer write, and the read is dropped at that same
+edge. No register and no pin differs, only the clock in which the macro reads,
+which is outside this proof. The chip proof of ../formal catches it (F4), and
+faults.py lists it with that reason. The faults of src/host_port.v belong to
+host.sby and are not in this table. Its reset is in this proof, though. On the
+RTL of 576908e, before the macros, twelve wrong edits delete or swap one of its
+reset values. `make` in test/ catches the four that a host can see. The other
+eight show only when test_random runs on its own (verification/wrong-edits).
+The part `reset` noticed all twelve, in a second each.
 
 **Every register, every case** (gaps.py). A fault that nobody thinks of is not
 in that list. So this program goes through both sides without choosing. In the
 RTL it flips one bit of a register's next value, or of a signal between two
 modules, in one case only (reset, CLR, a command, no tick, a delay, an
 instruction, and so on). In the model it sets one field to 0 or to all ones
-after a method has done its work. A part has to fail each time. 1,541 of these
-changes are noticed. 70 are not and need not be, such as the bytes of a FIFO
-that is empty; the program lists them with the reason. It draws one bit for
-each register and case, takes one engine for each register, four of the 256
-program words of IHP's model, the first and the last word of its larger one,
-and four words of engine 0's copy. The registers of the host port outside
-reset belong to host.sby and are left out.
+after a method has done its work. A part has to fail each time. Before the
+first change every job that gaps.py can ask for runs once as it is and has to
+pass, so that a job that fails by itself cannot count as a change noticed. A
+job that a change makes stop with an error, and not with a difference, counts
+only if the proof raises that error on purpose; any other error is reported as
+wrong. 1,541 of these changes are noticed. 70 are not and need not be, such as
+the bytes of a FIFO that is empty; the program lists them with the reason. It
+draws one bit for each register and case, takes one engine for each register,
+four of the 256 program words of IHP's model, the first and the last word of
+its larger one, and four words of engine 0's copy. The registers of the host
+port outside reset belong to host.sby and are left out.
 
 These checks and a review by a second Claude session found holes in earlier
-versions of the proof, and none in the RTL or the model. In the first, no
-part compared the tick divider in the one clock of a CLR. In the next, no
-part compared an engine's registers after a host command, an instruction
-always began with RX_OVF = 0, PUSH, POP and PROG came only with 0 in the bits
-that name a config register, and a FIFO was taken to wake up with at most 16
-bytes. In the last, an instruction could have changed the bytes in a FIFO
-without a push or a pop. On the chip with macros gaps.py found two more: no
-part said that the host port is given the read-back register, and the part
-`clear` could not have seen a CLR write engine 0's copy. With the frame
-memory faults.py found one: prove.py took the place of EN in ROUTE from
-isa.py, so a wrong place there went unnoticed, because its jobs then never
-looked at the RTL's own cases. The layout is now written out in prove.py.
-Each of them is
-closed, and a planted fault or a change of gaps.py stands for it now.
+versions of the proof, and none in the RTL or the model. In the first, no part
+compared the tick divider in the one clock of a CLR. In the next, no part
+compared an engine's registers after a host command, an instruction always
+began with RX_OVF = 0, PUSH, POP and PROG came only with 0 in the bits that
+name a config register, and a FIFO was taken to wake up with at most 16 bytes.
+In the last, an instruction could have changed the bytes in a FIFO without a
+push or a pop. On the chip with macros gaps.py found two more: no part said
+that the host port is given the read-back register, and the part `clear` could
+not have seen a CLR write engine 0's copy. With the frame memory faults.py
+found one: prove.py took the place of EN in ROUTE from isa.py, so a wrong place
+there went unnoticed, because its jobs then never looked at the RTL's own
+cases. The layout is now written out in prove.py. With the two pointer rules a
+run of gaps.py showed a hole in gaps.py itself: since the frame memory it had
+called the job for Engine.status() with an argument missing, the error of that
+call counted as noticed, and 79 of its changes had tested nothing. Called
+rightly the job notices all 79. A review of that repair found three changes
+more that had only made the proof stop with an error of its own. They reach the
+comparison now and are noticed there. Each of them is closed, and a planted
+fault or a change of gaps.py stands for it now.
 
 ## What it does not say
 

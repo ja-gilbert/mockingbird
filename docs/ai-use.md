@@ -2310,6 +2310,37 @@ script added them to the two files.
 
 ## 01-01-2027
 
+The RTL of the two pointer rules, the change that the part after this one is
+about: how it was written, and the proofs on it. My account, as I wrote it
+down for Claude's script when I committed the RTL, word for word:
+
+I used another AI tool for this change and gave it the brief. It told me in
+words which places in src/project.v had to change and what each change had to
+do. It wrote no Verilog and showed me no lines. I worked out the lines from
+its description and typed all of them myself.
+
+A Claude session in my checkout then ran the checks of the pack on my RTL and
+compared it with the brief. It found no fault and changed no file under src/.
+It committed nothing: I ran the scripts that commit and push.
+
+In two cloud sessions Claude then wrote 17 broken chips for the two rules,
+wrote three older ones again for the lines that the rules changed, and ran
+the proofs, the searches and every planted fault on my RTL, some of it on my
+laptop. It read the layout, precheck, gate-level and netlist jobs on GitHub,
+measured the path through the new adder on that layout, brought the two
+READMEs of the proofs up to date and drafted this part and the entry in
+docs/decisions.md. It changed no statement of the proofs after my RTL. The
+session on my laptop found that one call in Claude's own tool gaps.py had been
+wrong since the frame memory; Claude corrected it and ran the tool again.
+
+Another Claude session, which had written none of it, reviewed the pull request
+once. Its one finding was about the same tool: three more of its tries had
+stopped the proof with an error and were counted as noticed. Claude repaired
+that too and ran the whole tool once more.
+
+Totals: no test was added or changed after the RTL. All 155 suites pass on the
+branch, 3,957 tests, none failed, 14 skipped.
+
 The two pointer rules of the frame memory: what Claude wrote for them. I
 asked Claude whether hardware could close the race between RECORD and an
 RP write for good, and not move it by a clock. It proposed both rules in
