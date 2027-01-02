@@ -6,9 +6,9 @@
 #   make rules     the host port with one timing rule relaxed: a wrong frame has to turn up, 40 s; and the
 #                  line unit without engine 0's promise on SEND: the proof has to fail
 #                  (CI runs prove, reach and rules)
-#   make cover     reach, and the same for the chip, about an hour
+#   make cover     reach, and the same for the chip, about an hour and a quarter
 #   make broken    each proof again on designs broken on purpose; the chip's alone take an hour and a half of one core
-#   make pdr       the FIFO, engine and line unit proofs with a second proof engine, about 12 minutes
+#   make pdr       the FIFO, engine and line unit proofs with a second proof engine, about 15 minutes
 SBY ?= sby
 # sby runs on the python3 it finds first and needs the click package, which
 # install-tools.sh gives to the system's Python. An active .venv would hide it.

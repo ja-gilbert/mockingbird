@@ -3,8 +3,8 @@
 // unit is instantiated unchanged from src/; Yosys's `expose` command makes its
 // registers visible here.  Every input is a free input of the proof: any
 // LINEDIV, ON and LOW in any clock, any levels on the two lines, and the
-// three strobes of engine 0 in any clock in which that engine can give them
-// (props/line_props.vh, "what the unit may take for granted").
+// three strobes of engine 0 in any clock, but for one promise: no SEND
+// while HELD is 1 (props/line_props.vh, "what the unit may take for granted").
 module line_formal (
     input wire        clk,
     input wire        rst_n,

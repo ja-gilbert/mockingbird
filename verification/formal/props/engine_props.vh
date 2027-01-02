@@ -295,7 +295,8 @@
         E15_clear:  assert (ln_clear == (f_done && f_recv_end));
         E15_send:   assert (ln_send  == (f_done && f_op == 4'd12));
         E15_wdata:  assert (ln_wdata == osr);
-        // the same facts as the line unit's proof takes them for granted (line.sby)
+        // what follows from those four.  The line unit's proof takes E15c for granted and
+        // nothing else (line.sby); the note of the broken chip z16 (mutants_chip.py) rests on E15a
         E15a_take_has_byte: assert (!(ln_take  && !ln_waits));
         E15b_clear_has_end: assert (!(ln_clear && (!ln_ended || ln_waits)));
         E15c_send_fits:     assert (!(ln_send  && ln_held));
