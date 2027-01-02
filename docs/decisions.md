@@ -3923,6 +3923,58 @@
   that was never written. The proofs do not know the memory yet. No program
   in programs/ needs it, and mockingbird/host.py has no methods for it yet.
 
+## 01-01-2027 (two pointer rules of the frame memory: the RTL and its layout)
+
+- **The RTL of both rules is in, and only src/project.v changed** (1711558):
+  4 lines in and 2 out by git's count, and no flip-flop is new. No statement
+  of the proofs fails on it, and every test that was written before it
+  passes. On my laptop: 155 suites, 3,957 tests passed, none failed, 14
+  skipped.
+- **The new adder does not limit the clock.** On the layout of GitHub's run
+  53224723889, slow corner, 20 ns: the slowest path through the sum ends at
+  the top bit of RP, arrives at 9.85 ns and has 10.84 ns to spare. It starts
+  at the read pointer of engine 1's RX FIFO, because whether RECORD writes at
+  that edge decides which WP the sum takes. From WP itself it is 9.51 ns. The
+  slowest path into RP of any kind is the reset, 11.82 ns. The scratch layout
+  of the entry after this one had 10.86 ns for the sum.
+- **The layout.** Fill 63.8 %, slow corner 67.26 MHz, which is 5.13 ns of
+  slack at 20 ns; before the two rules it was 63.9 % and 5.05 ns. A new
+  layout places every cell anew, so I count neither as a gain. The slowest
+  path of the chip starts at engine 3's program memory. No setup and no hold
+  violation, no pin over its slew or load limit, routing, LVS and the antenna
+  check clean, and Tiny Tapeout's precheck passed. The power check
+  (run 53242656407) finds every supply pin of the five macros under a wire of
+  its own net.
+- **Gate level,** the same 186 chip tests on the netlist of this layout: 174
+  passed, none failed, 12 skipped (11 need sigrok, which that job does not
+  have, and one test of host timing).
+- **The netlist equals the RTL** (run 53242656411, on this layout): 482
+  outputs and 2,532 flip-flops are the same after any clock edge, and the 996
+  flip-flops that have a reset get their reset value. The five macros stand
+  outside that proof; the 458 signals at their input pins are in it.
+- **Are the proofs awake.** 17 new broken chips for the two rules, 7 for the
+  loop and 10 for the sum. The chip proof catches 16 and passes the one that
+  changes nothing. In all it catches 173 of 173. All 34 situations of its
+  search are reached. The model proof notices 219 of 219 faults planted in
+  the model, 13 of them new, and 168 of 169 broken chips; the one it cannot
+  see is the macro's read at a pointer write, as before.
+- **One check had been counting crashes.** gaps.py changes every register in
+  every case and a part of the proof has to fail each time. Since the frame
+  memory came in, one of its calls lacked an argument, so 79 of its 1,541
+  noticed changes were the tool's own error and had tested nothing. Claude
+  found it on this run. The call is corrected, each of the 184 jobs that the
+  tool can ask for now has to pass once without a change first, and all 79 are
+  noticed: 1,541 noticed, 70 that change nothing, none missed.
+- **An RP write with bit 14 at 0 does what it did.** A host that writes RP
+  with bits 14 and 13 clear gets the value it sent, and that is what the proof
+  says of every RP write with bit 14 at 0. No host program in the repository
+  sets bit 14 in an RP frame; only tests did, and those changed with the spec.
+- **Checks that changed.** Three older broken chips edit lines that the rules
+  changed and are written again with the same fault. None is taken out. In
+  gaps.py the one call, and the first step that it has now.
+- **Still not checked.** The wrong edits (verification/wrong-edits) on this
+  RTL. That job is red until they are run again.
+
 ## 01-01-2027 (two pointer rules of the frame memory, before the RTL)
 
 - **The two corners of the frame memory go out of the chip.** The proofs
