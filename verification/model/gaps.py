@@ -20,6 +20,16 @@ program goes through both sides, one register at a time.
 Each time a part has to fail, except for the cases listed under HARMLESS and
 OWN_WORK with the reason. faults.py asks the same with faults that someone
 thought of. This program leaves nobody the choice.
+
+Before the first flip every job that a flip or a spoilt method can be given
+runs once with nothing changed, and each has to pass. A job that fails by
+itself, such as one called with the wrong arguments, would make every try
+that is given it look noticed. `--control` runs these jobs and stops.
+
+A change can also make a job stop with an error instead of a difference. That
+counts as noticed only for the errors under GUARDS, which the proof raises on
+purpose. Any other error is reported as WRONG: the proof broke, and nobody
+knows what it would have noticed.
 """
 import argparse
 import os
@@ -150,8 +160,32 @@ def guard(terms, name, bit):
     return prove.TRUE
 
 
+GUARDS = (              # errors that prove.py raises on purpose, when a method touches what it has no business with
+    "AssertionError: it uses a field that should play no part",                         # prove.Forbidden
+    "AssertionError: Chip.clock() sets a field of the memory",
+    "AttributeError: 'Named' object has no attribute ",                                 # prove.Named has no field to set
+)
+STOPS = "the model stops with "                                                         # prove.run_paths(), before an error
+
+
+def try_jobs(jobs_):
+    """Runs them until one fails -> (what it says, True if that is a difference or one of GUARDS, "crash" if it is any
+    other error, False if none fails). As prove.job(), which does not tell an error from a difference."""
+    for part, args in jobs_:
+        try:
+            bad = prove.PARTS[part][1](*args)[1]
+            error = bad[0].removeprefix(STOPS) if bad and bad[0].startswith(STOPS) else None
+        except (Exception, SystemExit) as ex:
+            bad = [f"{type(ex).__name__}: {ex}"]
+            error = bad[0]
+        if bad:
+            said = f"{part}{args}: {bad[0].split(': for example')[0][:70]}"
+            return said, True if error is None or error.startswith(GUARDS) else "crash"
+    return "", False
+
+
 def flip(a):
-    """-> (design, signal, case, what happened, noticed or not, seconds)"""
+    """-> (design, signal, case, what happened, noticed or not or "crash", seconds)"""
     kind, is_reg, name, e, case = a
     t, design = time.time(), {"engine": prove.ENGINE, "fifo8": prove.FIFO, "project": prove.CHIP, "macro": prove.MACRO,
                               "frame": prove.FMACRO, "unit": prove.UNIT}[kind]
@@ -169,15 +203,10 @@ def flip(a):
     same = [n for n in terms if terms[n] is old]        # a register can have several names
     for n in same if is_reg else [name]:
         terms[n] = new
-    said = ""
-    for j in jobs(kind, name, e):
-        part, args, _, bad = prove.job(j)
-        if bad:
-            said = f"{part}{args}: {bad[0].split(': for example')[0][:70]}"
-            break
+    said, hit = try_jobs(jobs(kind, name, e))
     for n in same if is_reg else [name]:
         terms[n] = old
-    return kind, name, case, f"bit {bit}  {said}", bool(said), time.time() - t
+    return kind, name, case, f"bit {bit}  {said}", hit, time.time() - t
 
 
 # ---- the model
@@ -191,7 +220,7 @@ METHODS = {             # (class, method): the jobs of prove.py that run it
     ("Engine", "host_peek"): [("commands", (1, 5, None))],
     ("Engine", "push"): [("commands", (1, 3, None))],
     ("Engine", "pop"): [("commands", (1, 4, None))],
-    ("Engine", "status"): [("status", (1,))],
+    ("Engine", "status"): [("status", (1, "status"))],
     ("Chip", "_link_moves"): [("links", (4, 5))],
     ("Chip", "clock"): [("clock", (0,))],
     ("Memory", "plan"): [("frame", (2, 1))],
@@ -227,9 +256,10 @@ def spoils():
     own += [("own", f, v) for f in ("tx", "rx") for v in (0, 1)]
     own += [("own", "mem", 0), ("own", "ff", 0), ("own", "peers", 0), ("own", "pins", 0)]
     pins = [("pins", f, v) for f in ("out", "oe", "inp", "s1", "s2") for v in (0, 0xFF00 if f != "oe" else 0xFF)]
-    out = [(*m, *x) for m in METHODS if m[0] != "Memory" for x in own + pins]
+    out = [(*m, *x) for m in METHODS if m[0] not in ("Memory", "Line") for x in own + pins]    # a Line has no engine
     memory = [("memory", f, v) for f, ones in MEMORY.items() for v in (0, ones)] + [("memory", "mem", 0)]
-    out += [(*m, *x) for m in METHODS if m[0] == "Memory" or m[1] in ("clock", "push", "pop", "status") for x in memory]
+    out += [(*m, *x) for m in METHODS if m[0] == "Memory" or m[0] != "Line" and m[1] in ("clock", "push", "pop", "status")
+            for x in memory]
     out += [(*m, *x) for m in METHODS if m[0] == "Memory" for x in (
         ("own", "tx", 0), ("own", "tx", 1), ("own", "rx", 0), ("own", "rx", 1), ("own", "x", 0), ("own", "run", 1), ("pins", "out", 0))]
     host = [m for m in METHODS if m[1] in ("host_prog", "host_cfg", "host_cfg2", "host_peek", "push", "pop")]
@@ -254,7 +284,24 @@ def set_field(e, field, value):
         getattr(e, field)[5] = 0
     else:
         other = {"peers": [], "pins": prove.model.Pins()}
-        setattr(e, field, bool(value) if field in FLAGS else other.get(field, value))
+        flag = prove.Bool(z3.BoolVal(bool(value))) if isinstance(getattr(e, field), prove.Bool) else bool(value)
+        setattr(e, field, flag if field in FLAGS else other.get(field, value))
+
+
+def zero(a):
+    """Only engine 0 has the copy, FALLBACK and the unit."""
+    return a[2] == "own" and a[3] in ("ff", "fallback") or a[2] == "line"
+
+
+def spoil_jobs(a):
+    """The jobs of prove.py that run for this spoilt method, in their order."""
+    cls, method, whose = a[:3]
+    jobs_ = METHODS[cls, method]
+    if zero(a):
+        jobs_ = [(part, (0, *args[1:]) if part in ("commands", "status") else args) for part, args in jobs_]
+    if whose == "line" and method == "_exec":
+        jobs_ = jobs_[3:5]                      # RECV and SEND: no other instruction has a unit in its job
+    return [random.Random(str(a)).choice(jobs_)] if method in ("host_cfg", "host_cfg2", "command") else jobs_
 
 
 def spoil(a):
@@ -263,16 +310,15 @@ def spoil(a):
     t, owner = time.time(), getattr(prove.model, cls)
     real = getattr(owner, method)
 
-    zero = whose == "own" and field in ("ff", "fallback") or whose == "line"    # only engine 0 has the copy, FALLBACK and the unit
-
     def spoiled(self, *args):
         out = real(self, *args)
         if whose == "line":
             unit = self if cls == "Line" else self.line
             if isinstance(unit, prove.model.Line):      # an engine that has the unit, in a job that gives it one
-                setattr(unit, field, bool(value) if field in LINE_FLAGS else None if (field, value) == ("_load", 0) else value)
+                flag = prove.Bool(z3.BoolVal(bool(value))) if isinstance(getattr(unit, field), prove.Bool) else bool(value)
+                setattr(unit, field, flag if field in LINE_FLAGS else None if (field, value) == ("_load", 0) else value)
             return out
-        e = self.engines[0 if zero else 2] if cls in ("Chip", "Memory") else self
+        e = self.engines[0 if zero(a) else 2] if cls in ("Chip", "Memory") else self
         if not isinstance(e.tx, deque):         # a plain one: this engine is being made, not proven
             if whose == "memory":
                 m = self if cls == "Memory" else e.memory
@@ -281,7 +327,7 @@ def spoil(a):
                 else:
                     setattr(m, field, bool(value) if field == "_read_now" else value)
             elif whose == "chip" and field == "trace":
-                self.trace.clear()
+                self.trace[:] = [(0, 0)] * len(self.trace)
             elif whose == "chip":
                 setattr(self, field, value)
             elif whose == "pins":
@@ -289,32 +335,34 @@ def spoil(a):
             else:
                 set_field(e.peers[0] if whose == "neighbour" else e, field, value)
         return out
-    jobs_ = METHODS[cls, method]
-    if zero:
-        jobs_ = [(part, (0, *args[1:]) if part in ("commands", "status") else args) for part, args in jobs_]
-    if whose == "line" and method == "_exec":
-        jobs_ = jobs_[3:5]                      # RECV and SEND: no other instruction has a unit in its job
-    said = ""
     setattr(owner, method, spoiled)
     try:
-        for part, args in [random.Random(str(a)).choice(jobs_)] if method in ("host_cfg", "host_cfg2", "command") else jobs_:
-            bad = prove.job((part, args))[3]
-            if bad:
-                said = f"{part}{args}: {bad[0].split(': for example')[0][:70]}"
-                break
+        said, hit = try_jobs(spoil_jobs(a))
     finally:
         setattr(owner, method, real)
-    return "model", f"{cls}.{method} {field}", f"{whose} = {value}", said, bool(said), time.time() - t
+    return "model", f"{cls}.{method} {field}", f"{whose} = {value}", said, hit, time.time() - t
 
 
 def look(a):
     return (spoil if a[0] in ("Engine", "Chip", "Memory", "Line") else flip)(a)
 
 
+def asked(a):
+    """Every job that look(a) can give to prove.py."""
+    return spoil_jobs(a) if a[0] in ("Engine", "Chip", "Memory", "Line") else jobs(a[0], a[2], a[3])
+
+
+def unspoiled(todo, pool):
+    """Each of these jobs with nothing changed -> (how many, those that fail by themselves and what they say)"""
+    control = sorted({j for x in todo for j in asked(x)}, key=repr)
+    return len(control), sorted(f"{part}{args}: {bad[0][:150]}" for part, args, _, bad in pool.imap_unordered(prove.job, control) if bad)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("words", nargs="*", help="only signals with one of these words in their name")
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    ap.add_argument("--control", action="store_true", help="only run the jobs with nothing changed")
     a = ap.parse_args()
     with tempfile.TemporaryDirectory(prefix="model-gaps-") as work:
         prove.build(work)
@@ -326,14 +374,25 @@ def main():
     todo += [x for x in spoils() if not a.words or any(w in x[1:4] or w == x[3] for w in a.words)]
     noticed = harmless = wrong = 0
     with Pool(a.jobs) as pool:
+        t = time.time()
+        n, broken = unspoiled(todo, pool)
+        for b in broken:
+            print(f"FAILS BY ITSELF  {b}", flush=True)
+        if broken:
+            print(f"{len(broken)} of {n} jobs fail with nothing changed: what they would notice means nothing, so nothing was tried")
+            return 2
+        print(f"{n} jobs pass with nothing changed  ({time.time() - t:.0f} s)", flush=True)
+        if a.control:
+            return 0
         for kind, name, case, said, hit, secs in pool.imap_unordered(look, todo):
             if hit is None:                             # the case never comes, such as data without its strobe
                 continue
             listed = re.sub(r"^g\[\d\]\.", "", name) in HARMLESS.get((kind, case), ("",))[0].split() or (
                 (*name.split(), int(case.split()[-1])) in OWN_WORK if kind == "model" and case.startswith(("own", "line")) else False)
-            noticed, harmless, wrong = noticed + (hit and not listed), harmless + (listed and not hit), wrong + (hit == listed)
-            verdict = "noticed" if hit else "harmless" if listed else "NOT NOTICED"
-            print(f"{'WRONG ' if hit == listed else ''}{kind:8s}{name:28s}{case:18s}{verdict}  {secs:4.0f} s  {said}", flush=True)
+            bad = hit == "crash" or hit == listed
+            noticed, harmless, wrong = noticed + (hit is True and not listed), harmless + (listed and not hit), wrong + bad
+            verdict = "CRASHED" if hit == "crash" else "noticed" if hit else "harmless" if listed else "NOT NOTICED"
+            print(f"{'WRONG ' if bad else ''}{kind:8s}{name:28s}{case:18s}{verdict}  {secs:4.0f} s  {said}", flush=True)
     print(f"{noticed} noticed, {harmless} harmless as listed, {f'{wrong} NOT as expected' if wrong else 'all as expected'}")
     return 1 if wrong else 0
 
