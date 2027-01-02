@@ -111,7 +111,8 @@ def cli(monkeypatch, capsys):
                 raise EOFError
             if todo[0] is KeyboardInterrupt:
                 raise KeyboardInterrupt
-            return todo.popleft()
+            line = todo.popleft()
+            return line() if callable(line) else line
         monkeypatch.setattr("builtins.input", enter)
         monkeypatch.setattr(load, "LISTEN", BRIEF)
         monkeypatch.setattr(load, "open_serial", lambda name: port)
@@ -132,6 +133,28 @@ def test_letters_typed_in_the_terminal_leave_on_the_programs_pin(cli):
                                "> ", '  sent 43 41 54   "CAT"', "> ", '  sent 64 6F 67 21   "dog!"', "> "]
     assert bytes(uart.decode(port.chip.pin_trace(0), 8 * 54)) == b"CATdog!"
     assert port.breaks == 1 and port.chip.engines[0].status() & isa.ST_RUNNING, "one reset, and the engine runs on"
+
+
+def test_a_program_that_only_gives_is_printed_without_a_line_typed(cli, tmp_path):
+    """Three bytes at once, and one more on output 0's own time: after the prompt, before the empty line."""
+    file = tmp_path / "gives.s"
+    file.write_text("SET X, 1\nMOV ISR, X\nPUSH\nPUSH\nSET X, 15\none: SET Y, 15\ntwo: JMP Y--, two [15]\nJMP X--, one\n"
+                    "MOV ISR, ~NULL\nPUSH\nend: JMP end\n")
+    port = BridgePort()
+
+    def later(prompt=""):
+        port.sleep(0.02)
+        return ""
+    rc, out = cli(port, str(file), "--clkdiv", "100", typed=[later])
+    assert rc == 0 and [line for line in out if "back" in line] == ["  back 01 00", "  back FF"]
+
+
+def test_what_came_back_is_printed_although_the_program_stops_taking(cli, tmp_path, monkeypatch):
+    file = tmp_path / "two.s"
+    file.write_text("PULL\nMOV ISR, OSR\nPUSH\nend: JMP end\n")
+    monkeypatch.setattr(load, "PATIENCE", 0.02)
+    rc, out = cli(BridgePort(), str(file), "--text", "x" * 20)
+    assert rc == 1 and out[1] == '  back 78   "x"' and out[2].startswith("failed: the program took 17 of 20 bytes")
 
 
 def test_bytes_and_letters_on_the_command_line_go_out_in_their_order(cli, tmp_path):

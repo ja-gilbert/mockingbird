@@ -7,8 +7,9 @@ Written by Claude; see docs/ai-use.md.
 It resets the chip, loads the program with its .cfg lines and starts it. With
 --push or --text it sends those bytes, in the order given, and ends. Without
 them it asks for a line of text again and again and sends the letters of each,
-until an empty line. Whatever the program pushes for the host is printed. The
-engine runs on when the command has ended.
+until an empty line. Whatever the program pushes for the host is printed: after
+the start, after each line and at the end. The engine runs on when the command
+has ended.
 
 What the bytes mean is the program's business: see its header. To try a
 program without the board, use mockingbird/run.py.
@@ -34,12 +35,25 @@ def exchange(host, data=b"", eng=0, listen=LISTEN, patience=PATIENCE):
 
     Host.send() never pops, so a program that pushes a byte for every byte it
     takes would stop at a full RX FIFO. Host.send() also gives up after 200
-    refused pushes in a row, and a slow program can take longer over one byte."""
-    data, sent, got, lost, still = bytes(data), 0, b"", False, 0.0
+    refused pushes in a row, and a slow program can take longer over one byte.
+    A HostError from here has the bytes popped until then in its popped."""
+    got = bytearray()
+    try:
+        lost = _exchange(host, bytes(data), eng, listen, patience, got)
+    except HostError as e:
+        e.popped = bytes(got)
+        raise
+    return bytes(got), lost
+
+
+def _exchange(host, data, eng, listen, patience, got):
+    """Adds what it pops to got -> whether bytes were lost"""
+    sent, lost, still = 0, False, 0.0
     while True:
         replies = host._frames([host._word(isa.CMD_POP, eng)] * isa.FIFO_DEPTH)
         new, status = bytes([r[2] for r in replies if r[1] & isa.ST_RX_VALID]), replies[-1][1]
-        got, lost = got + new, lost or bool(status & isa.ST_RX_OVF)
+        got += new
+        lost = lost or bool(status & isa.ST_RX_OVF)
         if sent < len(data):
             n = 0 if status & isa.ST_TX_FULL else min(max(1, host.room[eng]), len(data) - sent)
             host.send(data[sent:sent + n], eng)
@@ -51,7 +65,7 @@ def exchange(host, data=b"", eng=0, listen=LISTEN, patience=PATIENCE):
                 raise HostError("the program took %d of %d bytes and then none for %g s. Does it wait for a pin, or "
                                 "is it at its end?" % (sent, len(data), patience), data[:sent])
         elif still >= listen:
-            return got, lost
+            return lost
         if len(new) == isa.FIFO_DEPTH:
             still += FULL           # it was full: look again at once, and still come to an end
             continue
@@ -107,7 +121,12 @@ def session(host, prog, title, data=None, eng=0, clkdiv=None, listen=LISTEN):
     print("%s: %d words are in engine %d, and it runs." % (title, len(prog.words), eng))
 
     def send(data):
-        got, lost = exchange(host, data, eng, listen)
+        try:
+            got, lost = exchange(host, data, eng, listen, PATIENCE)
+        except HostError as e:
+            if e.popped:
+                print("  back %s" % shown(e.popped))
+            raise
         if data:
             print("  sent %s" % shown(data))
         if got:
@@ -119,12 +138,14 @@ def session(host, prog, title, data=None, eng=0, clkdiv=None, listen=LISTEN):
         send(data)
         return 0
     print("Type letters and press Enter to send them. An empty line ends.")
+    send(b"")                       # a program may give something before it takes anything
     while True:
         try:
             line = input("> ")
         except EOFError:
-            return 0
+            line = ""
         if not line:
+            send(b"")
             return 0
         try:
             send(text_bytes(line))
