@@ -241,7 +241,9 @@ CLKDIV on a running engine.
 ## Checks on the proof itself
 
 **Planted faults** (faults.py). One fault at a time goes into a copy of the
-model or of the RTL, and the parts that look at it run. One has to fail.
+model or of the RTL, and the parts that look at it run. One has to fail. A
+fault that gives the RTL one more register counts as noticed without that:
+prove.py does not start on a register it does not know, and no part runs.
 
 | Set | Real faults | Noticed | Edits that change nothing | Pass, as they must |
 |---|---|---|---|---|

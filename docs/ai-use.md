@@ -2161,8 +2161,9 @@ as expected. In one cloud session Claude wrote a proof of src/usb_line.v, wrote
 the statements about RECV, SEND and CRCB in the engine's proof and those about
 the unit's place in the chip's, taught the proof of the model the unit, and
 wrote 187 broken designs and 127 planted faults of the model to test them with.
-It also repaired the tool for the wrong edits and made its list again. It
-changed nothing in src/.
+It also repaired the tool for the wrong edits and made its list again, and it
+repaired the gap check, which had counted errors of the proof as changes that
+were noticed. It changed nothing in src/.
 
 Claude wrote the statements from the section "Line unit" of docs/isa-v1.md and
 not from the RTL. Claude had written that section too, so the proofs show that
@@ -2174,10 +2175,10 @@ The RTL that was proven is not all mine. Codex wrote src/usb_line.v and the
 change to src/project.v from Claude's brief and guide, and I pasted them in. I
 wrote the part in src/engine.v.
 
-A second cloud session brought the READMEs of the proofs and of the wrong edits
-up to date, ran every suite again and drafted this part and the entry in
-docs/decisions.md. It changed no statement, no broken design and no planted
-fault.
+A second cloud session brought the READMEs of the proofs up to date, ran every
+suite again and drafted this part and the entry in docs/decisions.md. It changed
+no statement, no broken design and no planted fault. A third reviewed the pull
+request and found no fault in a proof.
 
 Totals: no test was added or changed. All 158 suites pass on the branch with the
 new head of isa/usb in it, 4,104 tests, none failed, 14 skipped.

@@ -390,7 +390,7 @@ the section says:
 | Property | Statement |
 |---|---|
 | X1 | LINEDIV and LINECFG are 0 after reset; a write to register 1 or 2 of engine 0's second bank sets them, running or stopped; nothing else changes them, not a CLR and not the same write to another engine |
-| X2 | the unit runs on the chip's clock and reset, with ON, LOW and LINEDIV as the registers stand, and reads D+ and D- at the synchronized inputs 8 and 9, the ones a WAIT of that clock reads. Its byte, its flags and its strobes are engine 0's. Engines 1 to 3 have all four inputs at 0. A SEND never comes while the unit holds a byte |
+| X2 | the unit runs on the chip's clock and reset, with ON, LOW and LINEDIV as the registers stand, and reads D+ and D- at the synchronized inputs 8 and 9. (That a WAIT of the same clock reads the same two is shown in verification/model, part `wiring`, and not here.) Its byte, its flags and its strobes are engine 0's. Engines 1 to 3 have all four inputs at 0. A SEND never comes while the unit holds a byte |
 | X3 | while the unit sends, pads uio[0] and uio[1] are outputs with its levels for D+ and D-; at every other time, and on every other pad but MISO at all times, the pin registers show |
 | X4 | the output and direction registers of pins 8 and 9 are 0 after reset and change by what the engines' OUT and SETP write, the higher-numbered engine first, also while the unit sends, and by nothing else |
 
