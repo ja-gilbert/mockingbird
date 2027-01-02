@@ -2354,6 +2354,12 @@ the pulse lengths, so it has sigrok measure them too. It changed no program and
 no check that was there; in test/test_sigrok.py it also brought the text at the
 top up to date.
 
+A second Claude session, which had not written it, reviewed the pull request
+once, from the datasheet. It found nothing wrong in the program or the tests and
+three sentences that said too much: how many wrong versions sigrok itself
+notices, that its decoder checks no time at all, and which recordings it
+measures. Claude checked and repaired all three.
+
 Claude drafted this part and the entry in docs/decisions.md.
 
 Totals: 4 new model tests and 1 chip test. All 160 suites pass on the branch,

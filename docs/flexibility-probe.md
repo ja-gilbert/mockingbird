@@ -1296,11 +1296,12 @@ that same test on the gate-level netlist.
 the pin in the model and gives the recording to sigrok's rgb_led_ws281x decoder,
 which reads the colors that were pushed: three in two frames, bit for bit with a
 reset after each frame, and a strip of 256 LEDs in which green, red and blue
-each take every value. That decoder tells a 1 from a 0 and checks no time, so
-sigrok's timing decoder measures every high and low of the three LEDs, and each
-is inside the first WS2812B datasheet's window for the bit that was pushed. A
-test in `test/test_sigrok.py` records the same three LEDs on the RTL. That is
-still no LED.
+each take every value. That decoder wants more than 50 us for a reset but does
+not check the pulse widths, so sigrok's timing decoder measures every high and
+low of the three LEDs, and each is inside the first WS2812B datasheet's window
+for the bit that was pushed. A test in `test/test_sigrok.py` records the same
+three LEDs on the RTL. sigrok does not time that recording; the test in
+`test/test.py` holds the RTL's widths to the model's. That is still no LED.
 
 *Which datasheet, measured 2026-12-22.* "The datasheet" in row 14 and in this
 note is Worldsemi's first WS2812B datasheet, whose drawing is dated

@@ -3977,19 +3977,24 @@
   be wrong with it and every test would pass.
 - **What is new.** Claude's tests record the DIN pin, in the model and on the
   RTL, and sigrok's decoder for these LEDs reads the recording. It finds the
-  colors that the host pushed, every bit and a reset after each frame, also on a
-  strip of 256 LEDs in which each color takes all 256 values. The expected bits
-  are typed from Worldsemi's first WS2812B datasheet.
-- **That decoder checks no time.** It takes a bit for a 1 when the line is high
-  for more than half of it. So sigrok's timing decoder measures every high and
-  low as well, and each has to be in the datasheet's window for the bit that was
-  pushed. They are the six values of note 14 of the probe.
+  colors that the host pushed, every bit and a reset after each frame, in the
+  model also on a strip of 256 LEDs in which each color takes all 256 values.
+  The expected bits are typed from Worldsemi's first WS2812B datasheet.
+- **That decoder checks the reset but not the pulse widths.** It takes a bit for
+  a 1 when the line is high for more than half of it. So for three LEDs in the
+  model sigrok's timing decoder measures every high and low as well, and each
+  has to be in the datasheet's window for the bit that was pushed. They are the
+  six values of note 14 of the probe. It does not measure the strip or the
+  recording of the RTL. On the RTL an older test, ws2812_frames_match_model,
+  holds every width to the model's.
 - **Wrong versions.** The program did not change, so no list is due. Of its 41
-  versions with one fault the new file alone catches 34, and all its tests
-  together 37, where it was 36: that the program drives output 0 was not
-  checked. Three of the other four change nothing that an LED could see. The
-  fourth leaves out the low at the start, which shows only on a pin that was
-  left high.
+  versions with one fault the new file alone catches 34: 26 by what sigrok
+  reads, and 8 that an LED would still read, because a byte then takes more than
+  the 486 clocks of note 14 and the recording of the strip ends too early. All
+  the program's tests together catch 37, where it was 36: that the program
+  drives output 0 was not checked. Three of the other four change nothing that
+  an LED could see. The fourth leaves out the low at the start, which shows only
+  on a pin that was left high.
 - **Still not checked.** No LED has been on the pin. The times are the first
   WS2812B datasheet's; note 14 says where the program misses two others.
 
