@@ -530,7 +530,7 @@ MODEL_USB = {
         ("model", "k = self.step if right else 7 - self.step ", "k = self.step ", "CRCB always starts with bit 0"),
         ("model", "k = self.step if right else 7 - self.step ", "k = 7 - self.step if right else self.step ", "CRCB takes the bits in the other order"),
         ("model", "            if self.step != 7:\n", "            if self.step != 6:\n", "CRCB takes in seven bits"),
-        ("model", "            if self.step != 7:\n", "            if self.step < 7 and self.delay == 0 and False:\n", "CRCB takes in one bit"),
+        ("model", "            if self.step != 7:\n", "            if False:\n", "CRCB takes in one bit"),
         ("model", "                self.step += 1\n                return None\n", "                self.step += 1\n                return False\n",
          "a CRCB with bits left stalls"),
         ("model", "                self.step += 1\n                return None\n", "                self.step += 2\n                return None\n",
