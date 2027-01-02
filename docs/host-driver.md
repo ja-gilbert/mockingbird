@@ -80,6 +80,13 @@ returns one `(id, status, rx_head)` for each, `reset()` and `wait(seconds)`.
   values of the second bank. Those go last, with CFG2 frames, because a
   write to POLY clears POLYH. A running engine ignores PROG, so `load`
   raises: `stop` first.
+- What `load` does not write stays as the last program left it. Before a
+  program with no `.cfg START` and no `.cfg LAST` line, write START 0:
+  `load(prog, eng, START=0)`. Otherwise, after `swd.s` for example, which
+  starts at word 10, `uart_tx.s` starts at word 10 too, behind its own 8 words,
+  and sends nothing. START 0 also puts LAST back to word 63. SHIFT, JMPPIN,
+  LINK and POLY stay in the same way. `reset()` clears them all, for all four
+  engines.
 - `start(eng)`: RUN with CLR, so the FIFOs are empty. `stop(eng)`: RUN = 0.
 - `link_engines(dst, src)`: `src`'s RX FIFO feeds `dst`'s TX FIFO, with no
   host in between. `unlink(dst)` ends that.
