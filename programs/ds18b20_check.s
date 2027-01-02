@@ -9,14 +9,21 @@
 ; copies are. mockingbird/ds18b20.py turns the bytes into words (report()).
 ;
 ; What the answer is worth. It can say "not genuine", it can never say
-; "genuine". At 12 bits and room temperature the study has 580 to 615 ms for
-; genuine parts. Copies take 11, 21 to 30, 226 to 320 and 325 to 525 ms, and
-; those the time finds. But two families of copies take 577 to 626 and 585 to
-; 730 ms. So it reads the ROM code too: genuine ones are 28-xx-xx-xx-xx-00-00
-; and the CRC. Another code is a copy, but some copies have that pattern. A
-; genuine part that is set to 11, 10 or 9 bits takes a half, a quarter or an
-; eighth of the time, and it keeps that setting without power. Set it to 12
-; bits before a short time is held against it.
+; "genuine". At 12 bits, 5 V and room temperature the study has 580 to 615 ms
+; for genuine parts. Copies take 11, 21 to 30, 226 to 320 and 325 to 525 ms.
+; But two families of copies take 577 to 626 and 585 to 730 ms. So it reads the
+; ROM code too: genuine ones are 28-xx-xx-xx-xx-00-00 and the CRC. Another code
+; is a copy, but some copies have that pattern.
+;
+; The limit: report() calls less than 551 ms, 5 % under the study's shortest
+; time, "not genuine". The data sheet has no shortest time, only 750 ms as the
+; longest, and nobody here has measured a genuine part at 3.3 V, which is what
+; the Arty gives. So time a part that is known to be genuine first, on the same
+; bench, and move the limit (TOO_FAST) if it is not at 580 to 615 ms. Three
+; bands below the limit get no verdict: 276 to 323, 138 to 161 and 69 to 81 ms,
+; where a genuine part is that is set to 11, 10 or 9 bits, a setting it keeps
+; without power. The slower of the copies with 226 to 320 ms are in the first
+; band. Set the sensor to 12 bits to time it.
 ;
 ; Fourteen bytes, which all fit in the FIFO. The host pushes nothing.
 ;   1       the presence pulse began byte 1 + 11 us after the reset pulse
@@ -29,7 +36,8 @@
 ;   13, 14  n, how often it was asked: (byte 13 less 192) times 256 + byte 14
 ; The conversion took 1384 + byte 12 + 75 n + 2 (n / 256) us, n / 256 rounded
 ; down, or up to 77 us less, since it is asked every 75 us. 255 255 is the end
-; of the program's patience, after 1.23 s. The data sheet allows 750 ms.
+; of the program's patience, after 1.23 s. All this is for ticks of 1 us: for
+; others give report() the tick, CLKDIV divided by the clock in MHz.
 ;
 ; The session, in 1 us ticks at CLKDIV 50 and LSB first: a reset pulse of 514
 ; us; Read ROM (33 hex), 64 read slots, and then Convert T (44 hex) at once,
@@ -38,19 +46,21 @@
 ; is pulled low for 68 us and a 1 for 6, a read slot for 5. The wire is looked
 ; at 13 us after it fell and 8 us after the chip let go: the data sheet has 15
 ; at most, and what is left is for the rise. Slots are 70 us or longer with 8
-; or more between them. The first slot after Convert T comes 1.28 ms after it,
+; or more between them. The first slot after Convert T comes 1.29 ms after it,
 ; because the study's family A3 answers wrongly in the first one. CLKDIV can be
 ; 47 to 57: below it the reset pulse is too short, above it the look too late.
 ;
 ; What is needed. The sensor has its own supply: a sensor that takes its power
 ; from the wire cannot answer while it converts, and one family of copies does
-; not work that way at all. One sensor on the wire. A pull-up of 4.7 kohm.
+; not work that way at all. A genuine part whose supply wire is loose can look
+; as if it were done at once: n is 0, and report() gives no verdict. One sensor
+; on the wire. A pull-up of 4.7 kohm.
 ;
 ; What it does not do. It does not read the temperature or the setting of the
 ; bits. A conversion that cannot be asked about, as in the study's family F,
-; gives no time: n is 0 or the end of the patience, and a genuine part gives
-; neither. After a run that was cut short by a CLR wait a second, until the
-; sensor has finished its conversion, before the next.
+; gives no time: n is 0 or the end of the patience, and a genuine part with its
+; own supply gives neither. After a run that was cut short by a CLR wait a
+; second, until the sensor has finished its conversion, before the next.
 ;
 ; What only the bench can show: that the sensors at hand take the times of the
 ; study, and how long their zeros and presence pulses are.

@@ -289,6 +289,37 @@ def test_what_the_report_says(rom, ms, genuine, words):
     assert text[-1].startswith("not genuine") == (genuine is False)
 
 
+def test_a_sensor_without_its_supply_gets_no_verdict():
+    """A genuine part whose supply wire is loose, here one that answers 1 to the first poll: n is 0, and the report says to
+    look at the supply. With a copy's ROM code it is a copy all the same."""
+    got = long(500)
+    text = ds.report(got)
+    assert got[2:10] == list(GENUINE) and got[12:] == [192, 0]
+    assert text[-1].startswith("no verdict") and "supply pin is connected" in text[-2] and "not genuine" not in " ".join(text)
+    text = ds.report([*got[:2], *code("28-61-64-11-8D-F1-15"), *got[10:]])
+    assert text[-1] == "not genuine: its ROM code is not 28-xx-xx-xx-xx-00-00-xx"
+
+
+def test_the_limit_and_the_bands_of_the_header():
+    """551 ms, and 276 to 323, 138 to 161 and 69 to 81 ms with no verdict, each from both sides."""
+    for ms, copy in ((552, False), (550, True), (324, True), (322, False), (277, False), (275, True), (162, True), (160.5, False),
+                     (139, False), (137, True), (81, True), (80, False), (69.2, False), (68, True)):
+        assert ds.report(bytes_of(GENUINE, ms))[-1].startswith("not genuine: it converts too fast") == copy, ms
+
+
+@pytest.mark.parametrize("clkdiv", [47, 57])
+def test_the_report_at_another_clkdiv(clkdiv):
+    """The times come out right when report() is given the tick: of a strict sensor, and of 600 ms, which ticks of 1 us
+    would make 526 ms at CLKDIV 57."""
+    tick = clkdiv / 50
+    sensor = ds.Sensor(GENUINE, us(1700))
+    wire = ow.Wire(sensor)
+    r = ds.read(list(go(wire, us(12_000), CLKDIV=clkdiv).e.rx), tick)
+    assert 0 <= r.ms * 1000 - 1700 <= 77 * tick + 1
+    got = bytes_of(GENUINE, 600 / tick)
+    assert abs(ds.read(got, tick).ms - 600) < 0.1 and not ds.report(got, tick)[-1].startswith("not genuine")
+
+
 def test_the_codes_of_the_study_have_the_crc_of_the_study():
     """Typed from its page, the last byte too, so the CRC here is not checked against itself alone."""
     for text in ("28-13-9B-BB-0B-00-00-1F", "28-3E-43-87-00-00-00-18", "28-48-1B-77-91-17-02-55", "28-0C-80-53-5C-AA-8E-A2"):
