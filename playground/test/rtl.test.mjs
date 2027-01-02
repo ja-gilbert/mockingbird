@@ -3,6 +3,7 @@
 // (rtl.v). Written by Claude; see docs/ai-use.md.
 //
 //   CLOCKS=1000000 SEED=7 npm run rtl       a longer run with other numbers
+//   SRC=/tmp/src npm run rtl                the RTL of another folder: does a fault in it get noticed?
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
@@ -11,7 +12,7 @@ import {availableParallelism} from 'node:os';
 import {mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {ENGINES, host} from '../web/chip.js';
+import {CFG, CLR_OVF, CMD, ENGINES, frame, host, RUN, status} from '../web/chip.js';
 import {assemble} from '../web/asm.js';
 import {chipOf, dice, programs, ROOT, SEED} from './common.mjs';
 
@@ -21,7 +22,7 @@ test.after(() => rmSync(work, {recursive: true}));
 
 // The same files as in the page (build.py), once with IHP's wrapper of the macro and once with the page's own.
 const listed = /^ +source_files:\n((?: +- .*\n)+)/m.exec(readFileSync(at('info.yaml'), 'utf8'))[1];
-const src = [...listed.matchAll(/"(.+?)"/g)].map(m => at(`src/${m[1]}`)).filter(f => !f.endsWith('sram_bb.v'));
+const src = [...listed.matchAll(/"(.+?)"/g)].map(m => join(process.env.SRC ?? at('src'), m[1])).filter(f => !f.endsWith('sram_bb.v'));
 const models = readdirSync(at('test/sram_model')).filter(f => f.endsWith('.v')).map(f => at(`test/sram_model/${f}`));
 // With the frame memory in the chip (none on main yet) both sides start from zeros: see rtl.v.
 const FRAME = models.some(f => f.includes('4096x16')), wake = seed => FRAME ? 0 : seed;
@@ -98,8 +99,8 @@ function hurried(name) {
 }
 
 // A host that pushes, pops, looks, stops and starts as it likes.
-function* restless(d, got) {
-  for (;;) {
+function* restless(d, got, times = Infinity) {
+  while (times-- > 0) {
     const engine = d.below(ENGINES), what = d.below(40);
     if (what < 18) yield* host.push(engine, d.below(256), 400);
     else if (what < 36) { if ((yield* host.pop(engine)) !== null) got(); }
@@ -154,15 +155,99 @@ test('random words on all four engines, random settings, random frames', async (
   console.log(`${await sum(runs)} clocks, no output bit different`);
 });
 
+// Random words hardly ever make a program that gets far: these do. Nothing in them waits and the jumps only go on, so
+// every word runs, and what the CRC register and X, Y, ISR and OSR hold comes out on the pins. Half a polynomial is often
+// empty or a single bit, because ONES looks for the highest bit there is.
+const half = d => d.pick([d.below(65536), 0, 1 << d.below(16)]);
+function busy(d, length) {
+  const reg = () => d.pick(['X', 'Y', 'ISR', 'OSR', 'NULL', 'CRCL', 'CRCH']), pin = () => d.pick([0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12]);
+  const kinds = [() => `OUT PIN ${pin()}, ${1 + d.below(8)}`, () => `OUT DIR ${8 + d.below(8)}, ${1 + d.below(8)}`,
+    () => `IN PIN ${d.below(16)}, ${1 + d.below(8)}`, () => `MOV ${d.pick(['X', 'Y', 'ISR', 'OSR'])}, ${d.pick(['', '~', '::'])}${reg()}`,
+    () => `MOV OSR, ${d.pick(['CRCL', 'CRCH'])}`, () => `SET ${d.pick(['X', 'Y'])}, ${d.below(128)}`, () => `SETP PIN ${pin()}, ${d.below(2)}`,
+    () => `CRC ${d.pick(['OSR', 'ISR', 'PIN', 'SHIFT'])}`, () => `CRC ${d.pick(['OSR', 'ISR', 'PIN', 'SHIFT'])}`,
+    () => `CRC ${d.pick(['SWAP', 'SWAP', 'SWAP', 'ONES', 'ZEROS'])}`, () => d.pick(['PUSH NOBLOCK', 'PULL NOBLOCK']),
+    k => `JMPF ${d.pick(['X--', '!X', 'Y--', '!Y', 'X!=Y', 'PIN', '!PIN'])}, ${Math.min(length - 1, k + 2)}`];
+  return assemble([`.cfg LAST ${length - 1}`, `.cfg CLKDIV ${d.below(4)}`, `.cfg SHIFT ${d.below(4)}`, `.cfg JMPPIN ${d.below(16)}`,
+    `.cfg POLY ${half(d)}`, `.cfg POLYH ${half(d)}`, ...Array.from({length}, (_, k) => d.pick(kinds)(k))].join('\n'));
+}
+
+test('programs of random instructions, and a wide polynomial that changes under way', async () => {
+  const d = dice(SEED + 3000), runs = [];
+  for (let k = 0; k < 4; k++) {
+    const chip = chipOf(wake(SEED + k)), log = new Log(chip);
+    chip.task((function* () {
+      for (let e = 0; e < ENGINES; e++) yield* host.load(e, busy(d, d.pick([32, 64, 100])));
+      for (;;) {
+        const e = d.below(ENGINES);
+        if (d.below(2)) yield frame(CMD.CFG, e, CFG.POLY, half(d));
+        if (d.below(2)) yield frame(CMD.CFG2, e, 0, half(d));
+        yield* restless(d, () => {}, 20);
+      }
+    })());
+    log.run(80000 + CLOCKS, shaker(chip, d));
+    runs.push(log.same('plain', `round ${k}`));
+  }
+  console.log(`${await sum(runs)} clocks, no output bit different`);
+});
+
+test('reading the memory back', async () => {
+  const d = dice(SEED + 4000), chip = chipOf(wake(SEED)), log = new Log(chip);
+  let done = false;
+  chip.task((function* () {
+    for (let e = 0; e < ENGINES; e++) {
+      const words = Array.from({length: 256}, () => d.below(65536)), from = d.below(256);
+      yield* host.stop(e);
+      yield frame(CMD.CFG, e, CFG.PTR, 0);
+      for (const word of words) yield frame(CMD.PROG, e, 0, word);
+      yield frame(CMD.CFG, e, CFG.PTR, from);
+      yield frame(CMD.PEEK, e);
+      for (let k = 0; k < 40; k++) assert.equal((yield frame(CMD.PEEK, e)) & 0xFFFF, words[(from + k) % 256]);
+      yield* host.start(e);
+      yield frame(CMD.PEEK, e);                              // a running engine: nothing is read or written,
+      yield frame(CMD.PROG, e, 0, 0);                        // and PTR stays where it is
+      yield* host.stop(e);
+      yield frame(CMD.PEEK, e);
+      assert.equal((yield frame(CMD.PEEK, e)) & 0xFFFF, words[(from + 41) % 256]);
+      yield* host.start(e);
+    }
+    done = true;
+  })());
+  while (!done) log.run(1000);
+  console.log(`${await log.same('plain', 'PEEK')} clocks, no output bit different`);
+});
+
+// A byte dropped right when the host clears RX_OVF: the pin that lets it go comes at every clock around that.
+test('RX_OVF cleared around the clock of a drop', async () => {
+  const chip = chipOf(wake(SEED)), log = new Log(chip), seen = [];
+  let done = false;
+  chip.task((function* () {
+    yield* host.load(0, assemble(`SET X, 15\nfill: PUSH NOBLOCK\nJMP X--, fill
+      on: WAIT PIN 0, 1\nPUSH NOBLOCK\nWAIT PIN 0, 0\nJMP on`));
+    yield {wait: 500};
+    for (let d = 150; d < 230; d++) {
+      chip.at(chip.clock + d, () => chip.drive(0, 1));
+      yield frame(CMD.CFG, 0, CFG.CTRL, RUN | CLR_OVF);
+      yield {wait: 100};
+      seen.push(status(yield frame(CMD.STATUS, 0)) >> 6 & 1);
+      chip.drive(0, 0);
+      yield {wait: 50};
+    }
+    done = true;
+  })());
+  while (!done) log.run(1000);
+  assert.match(seen.join(''), /^0+1+$/);                     // dropped before the clear: gone. After it: there.
+  console.log(`${await log.same('plain', 'CLR_OVF')} clocks, no output bit different`);
+});
+
 // The button "Zap the memory". The noise here starts from another number than in the page, so this also says that
 // no pin hangs on a word of the dead memory once the host has stopped the engines and set FALLBACK.
 test('engine 0 on its spare copy while every memory reads noise', async () => {
   const d = dice(SEED + 2000), runs = [], short = Object.keys(programs).filter(name => assemble(programs[name]).words.length <= 32);
-  for (const name of ['ws2812.s', d.pick(short), d.pick(short), d.pick(short)]) {
+  for (const name of ['ws2812.s', d.pick(short), d.pick(short), '32 words', '32 words']) {
     const chip = chipOf(wake(SEED)), log = new Log(chip);
     let ready = false, moves = 0;
     chip.task((function* () {
-      yield* host.load(0, hurried(name));
+      yield* host.load(0, name === '32 words' ? busy(d, 32) : hurried(name));
       for (let e = 0; e < ENGINES; e++) yield* host.stop(e);
       ready = true;
     })());
