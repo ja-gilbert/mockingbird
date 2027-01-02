@@ -3996,9 +3996,15 @@
   the netlist's name and then find the same list of cells.
   tests/test_gds_wiring.py holds it to the truth on a small chip, where every
   pairing can be tried.
-- **Five planted faults, all noticed:** a missing via, a short between two
-  wires, two labels exchanged, a transistor gone from a cell, a hole in the
-  metal of a macro.
+- **Seven planted faults, all noticed:** a missing via, a short between two
+  wires, two labels exchanged, a transistor gone from a cell, the power wires
+  over a macro's bits gone, a hole in the metal of a macro, two labels exchanged
+  inside it.
+- **The review found a hole.** OpenROAD's netlist does not name a pin that hangs
+  on nothing. A chip whose memories had no supply for their bits passed every
+  step if the netlist left those pins out too. Now the kit says which supply
+  pins a cell has, and each has to be on its supply in the GDS. The layouts
+  above have them all.
 - **Left out.** The inside of a macro is compared as shapes, not as a circuit:
   IHP's rules had not finished it after eight minutes. Well ties are not
   compared. Nothing here is about time, voltage or the design rules.

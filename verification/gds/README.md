@@ -43,25 +43,31 @@ for an earlier one.
 ## What it checks
 
 1. **Files.** The submitted GDS and netlist are the run's own, byte for byte.
-   The netlist with supply pins has the same cells and wires as the one without,
-   and every supply pin is on the right supply.
+   The netlist with supply pins has the same cells and wires as the one without.
+   Every supply pin that the kit gives a cell or a macro is on its supply there.
 2. **Shapes.** KLayout's GDS (the one that is submitted), Magic's GDS and the
    submitted OASIS file cover the same area on every layer. A difference of one
    unit, a nanometre, counts.
 3. **Macros.** Each memory macro in the GDS has the shapes of the GDS file in
-   IHP's kit, on every layer.
+   IHP's kit, on every layer, and its labels in the same places. Step 5 knows
+   the macro's pins by those labels.
 4. **Cells.** The GDS places as many cells of each kind as the netlist names,
    fill cells too. Its labels are the chip's pins.
 5. **Circuit.** IHP's own LVS rules for KLayout find the transistors and the
    wires in the GDS. The transistors inside each kind of standard cell have to
    be those of the kit's circuit of that cell; KLayout compares them. Then the
-   wiring between the cells has to be the netlist's, see below.
-6. **Proof.** The wiring found in step 5 is written out as Verilog and goes to
-   prove.py in ../netlist, which proves it equal to src/. The run's netlist is
-   no part of that statement. It gives names, which prove.py takes for hints,
-   and it tells IHP's rules which cells to look for. Two kinds of name do count:
-   the chip's pins, which come from the labels in the GDS, and the macros, which
-   get theirs from the comparison in step 5.
+   wiring between the cells has to be the netlist's, see below. And every supply
+   pin that the kit gives a cell or a macro has to be on VPWR or VGND in the
+   GDS. That part does not ask the netlist, because OpenROAD's netlist does not
+   name a pin that hangs on nothing.
+6. **Proof.** The signals found in step 5 are written out as Verilog and go to
+   prove.py in ../netlist, which proves them equal to src/. It takes every cell
+   as powered; step 5 has to show that. For the signals the run's netlist is no
+   part of the statement. It gives names, which prove.py takes for hints, and it
+   tells IHP's rules which cells to look for. Three kinds of name do count: the
+   chip's pins, which come from the labels in the GDS, the macros' pins, which
+   come from the labels that step 3 compares, and the macros themselves, which
+   get their names from the comparison in step 5.
 
 **Why step 5 compares the wiring itself.** KLayout compares two circuits by
 pairing what looks alike. With the macros as boxes that is not enough: it called
@@ -94,12 +100,18 @@ listed on their own.
 | A piece of Metal3 joins two signals side by side | | | noticed | noticed |
 | The labels of two chip pins have changed places | | | noticed | noticed |
 | One transistor in the cell nand2_1 is gone | | | noticed | |
+| The power wires over the pins VDDARRAY! of the macros are gone, and the netlist does not name these pins | | | noticed | |
 | A piece of Metal1 inside the memory macro is gone | noticed | | not asked | not asked |
+| Two labels of address pins inside the memory macro have changed places | noticed | | not asked | not asked |
 
-All five were noticed like this in the GDS of run 52904968403. The proof does
-not see the missing transistor because it takes a cell for what its name says;
-the part of step 5 that looks inside the cells does. The workflow plants the
-faults again when this folder changes.
+All seven were noticed like this in the GDS of run 52904968403. The proof does
+not see the missing transistor because it takes a cell for what its name says,
+nor the missing supply. The workflow plants the faults again when this folder
+changes.
+
+The faults of the supply and of the labels in a macro came from a review by a
+second Claude session. The first version passed a chip whose memories had no
+supply for their bits, if the netlist left those pins out too.
 
 ## What it does not show
 
@@ -107,6 +119,8 @@ faults again when this folder changes.
   working memory is IHP's word.
 - **Wells and substrate.** Whether every well is tied to its supply is not
   compared: the rules' tap devices are switched off here.
+- **Fill cells** without a transistor are counted in step 4 and not looked at in
+  step 5: nothing in them can be wired wrongly but their supply rails.
 - **One via less among several.** Supply wires meet through many vias side by
   side. If one of them is missing the circuit is still the same.
 - **Anything about time or voltage.** A wire that is connected counts, however

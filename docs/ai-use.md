@@ -2361,10 +2361,17 @@ where it had run on Claude's machine: at a log file that it could only write as
 root, and at the planted short, for which it found no place in the newest
 layout. Claude repaired both and tried them again before the next push.
 
+A second Claude session, which had not written any of this, reviewed the pull
+request once, with faults of its own in the GDS. It reported three things: a
+supply pin that is open passed all steps if the netlist does not name it, the
+page did not say that the proof takes every cell as powered, and the labels
+inside a macro were compared with nothing. Claude repaired all three and added
+two planted faults and two tests.
+
 Claude drafted this entry and the one in docs/decisions.md and put them into the
 two files in its pull request.
 
-Totals: 5 new tests. All 160 suites pass on the branch, with 4,056 tests, none
+Totals: 7 new tests. All 160 suites pass on the branch, with 4,058 tests, none
 failed.
 
 ## 12-31-2026
