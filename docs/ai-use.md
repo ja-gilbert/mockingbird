@@ -2339,6 +2339,31 @@ a board yet.
 Totals: 99 new model tests, 7 runs of them with late edges, and 5 chip tests.
 All 159 suites pass on the branch, with 4,051 tests, none failed.
 
+## 01-02-2027
+
+The finished GDS read back. I asked Claude on 01-01 for more ways to verify the
+chip. Its report found that the LVS step of our hardening runs reads the routed
+design and never the GDS, and proposed to read the GDS back. I said yes. In a
+cloud session Claude wrote verification/gds, the job read_gds.yaml and
+tests/test_gds_wiring.py. It changed nothing in src/ and nothing in the
+hardening run.
+
+The rules that find transistors and wires in the GDS are IHP's, and KLayout runs
+them. Claude wrote the rest: the fetching of the files, the comparison of the
+wiring, and the way from the wiring to the proof of the netlist, which it had
+written before. Its first version left the whole comparison to KLayout. The
+proof at the end then failed on two memories that had each other's names.
+Looking for the reason, Claude found that KLayout calls two chips the same whose
+memories have two address wires swapped, and wrote a comparison of its own. Its
+first hole in a macro's metal was none, because the same metal is drawn twice
+there; the fault now has to change the metal.
+
+Claude drafted this entry and the one in docs/decisions.md and put them into the
+two files in its pull request.
+
+Totals: 5 new tests. All 160 suites pass on the branch, with 4,056 tests, none
+failed.
+
 ## 12-31-2026
 
 The proofs for the WAIT with a limit, the change that the two parts after this
