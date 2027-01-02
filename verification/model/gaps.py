@@ -25,6 +25,11 @@ Before the first flip every job that a flip or a spoilt method can be given
 runs once with nothing changed, and each has to pass. A job that fails by
 itself, such as one called with the wrong arguments, would make every try
 that is given it look noticed. `--control` runs these jobs and stops.
+
+A change can also make a job stop with an error instead of a difference. That
+counts as noticed only for the errors under GUARDS, which the proof raises on
+purpose. Any other error is reported as WRONG: the proof broke, and nobody
+knows what it would have noticed.
 """
 import argparse
 import os
@@ -135,8 +140,32 @@ def guard(terms, name, bit):
     return prove.TRUE
 
 
+GUARDS = (              # errors that prove.py raises on purpose, when a method touches what it has no business with
+    "AssertionError: it uses a field that should play no part",                         # prove.Forbidden
+    "AssertionError: Chip.clock() sets a field of the memory",
+    "AttributeError: 'Named' object has no attribute ",                                 # prove.Named has no field to set
+)
+STOPS = "the model stops with "                                                         # prove.run_paths(), before an error
+
+
+def try_jobs(jobs_):
+    """Runs them until one fails -> (what it says, True if that is a difference or one of GUARDS, "crash" if it is any
+    other error, False if none fails). As prove.job(), which does not tell an error from a difference."""
+    for part, args in jobs_:
+        try:
+            bad = prove.PARTS[part][1](*args)[1]
+            error = bad[0].removeprefix(STOPS) if bad and bad[0].startswith(STOPS) else None
+        except (Exception, SystemExit) as ex:
+            bad = [f"{type(ex).__name__}: {ex}"]
+            error = bad[0]
+        if bad:
+            said = f"{part}{args}: {bad[0].split(': for example')[0][:70]}"
+            return said, True if error is None or error.startswith(GUARDS) else "crash"
+    return "", False
+
+
 def flip(a):
-    """-> (design, signal, case, what happened, noticed or not, seconds)"""
+    """-> (design, signal, case, what happened, noticed or not or "crash", seconds)"""
     kind, is_reg, name, e, case = a
     t, design = time.time(), {"engine": prove.ENGINE, "fifo8": prove.FIFO, "project": prove.CHIP, "macro": prove.MACRO,
                               "frame": prove.FMACRO}[kind]
@@ -154,15 +183,10 @@ def flip(a):
     same = [n for n in terms if terms[n] is old]        # a register can have several names
     for n in same if is_reg else [name]:
         terms[n] = new
-    said = ""
-    for j in jobs(kind, name, e):
-        part, args, _, bad = prove.job(j)
-        if bad:
-            said = f"{part}{args}: {bad[0].split(': for example')[0][:70]}"
-            break
+    said, hit = try_jobs(jobs(kind, name, e))
     for n in same if is_reg else [name]:
         terms[n] = old
-    return kind, name, case, f"bit {bit}  {said}", bool(said), time.time() - t
+    return kind, name, case, f"bit {bit}  {said}", hit, time.time() - t
 
 
 # ---- the model
@@ -222,7 +246,8 @@ def set_field(e, field, value):
         getattr(e, field)[5] = 0
     else:
         other = {"peers": [], "pins": prove.model.Pins()}
-        setattr(e, field, bool(value) if field in FLAGS else other.get(field, value))
+        flag = prove.Bool(z3.BoolVal(bool(value))) if isinstance(getattr(e, field), prove.Bool) else bool(value)
+        setattr(e, field, flag if field in FLAGS else other.get(field, value))
 
 
 def zero(a):
@@ -256,7 +281,7 @@ def spoil(a):
                 else:
                     setattr(m, field, bool(value) if field == "_read_now" else value)
             elif whose == "chip" and field == "trace":
-                self.trace.clear()
+                self.trace[:] = [(0, 0)] * len(self.trace)
             elif whose == "chip":
                 setattr(self, field, value)
             elif whose == "pins":
@@ -264,17 +289,12 @@ def spoil(a):
             else:
                 set_field(e.peers[0] if whose == "neighbour" else e, field, value)
         return out
-    said = ""
     setattr(owner, method, spoiled)
     try:
-        for part, args in spoil_jobs(a):
-            bad = prove.job((part, args))[3]
-            if bad:
-                said = f"{part}{args}: {bad[0].split(': for example')[0][:70]}"
-                break
+        said, hit = try_jobs(spoil_jobs(a))
     finally:
         setattr(owner, method, real)
-    return "model", f"{cls}.{method} {field}", f"{whose} = {value}", said, bool(said), time.time() - t
+    return "model", f"{cls}.{method} {field}", f"{whose} = {value}", said, hit, time.time() - t
 
 
 def look(a):
@@ -322,9 +342,10 @@ def main():
                 continue
             listed = re.sub(r"^g\[\d\]\.", "", name) in HARMLESS.get((kind, case), ("",))[0].split() or (
                 (*name.split(), int(case.split()[-1])) in OWN_WORK if kind == "model" and case.startswith("own") else False)
-            noticed, harmless, wrong = noticed + (hit and not listed), harmless + (listed and not hit), wrong + (hit == listed)
-            verdict = "noticed" if hit else "harmless" if listed else "NOT NOTICED"
-            print(f"{'WRONG ' if hit == listed else ''}{kind:8s}{name:28s}{case:18s}{verdict}  {secs:4.0f} s  {said}", flush=True)
+            bad = hit == "crash" or hit == listed
+            noticed, harmless, wrong = noticed + (hit is True and not listed), harmless + (listed and not hit), wrong + bad
+            verdict = "CRASHED" if hit == "crash" else "noticed" if hit else "harmless" if listed else "NOT NOTICED"
+            print(f"{'WRONG ' if bad else ''}{kind:8s}{name:28s}{case:18s}{verdict}  {secs:4.0f} s  {said}", flush=True)
     print(f"{noticed} noticed, {harmless} harmless as listed, {f'{wrong} NOT as expected' if wrong else 'all as expected'}")
     return 1 if wrong else 0
 
