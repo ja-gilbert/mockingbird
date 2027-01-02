@@ -74,7 +74,8 @@ def test_a_payload_from_radio_to_radio(width):
 
 def test_nobody_listens():
     """Another channel: after its tries the radio gives up, and STATUS says
-    so. The payload is still there; the flag cleared, it is tried again."""
+    so. The payload is still there. Clearing the flag is not enough to try
+    it again: CE has to go low and high."""
     listener = netparts.Radio(*PINS)
     ran(listener, setup(True, 4, channel=77), DIV)
     listener.ce = 1
@@ -84,7 +85,12 @@ def test_nobody_listens():
     r, back = ran(sender, [[0xA0, 1, 2, 3, 4], NOP], DIV, r=r)
     assert back[1] == [0x1E]
     listener.r[0x05] = [76]
-    r, back = ran(sender, [[0x27, 0x10], NOP], DIV, r=r)
+    r, back = ran(sender, [[0x27, 0x10], NOP, [0x17, 0]], DIV, r=r)
+    assert back[1] == [0x0E] and back[2][1] == 0x01 and listener.rx == []
+    sender.ce = 0
+    r.clock(500, device=sender)                             # CE is low for 10 us
+    sender.ce = 1
+    r, back = ran(sender, [NOP, NOP], DIV, r=r)
     assert back[1] == [0x2E] and listener.rx == [(0, [1, 2, 3, 4])]
 
 
@@ -115,13 +121,20 @@ def wcr(register, *values):
     return [[0x40 | register + k, value] for k, value in enumerate(values)]
 
 
+def phy(register, word):
+    """A write of a PHY register by way of the MII, and a look at the busy
+    bit. Starts and ends in bank 2."""
+    return wcr(0x14, register) + wcr(0x16, word & 0xFF, word >> 8) + netparts.bank(3) + [[0x0A, 0, 0]] + netparts.bank(2)
+
+
 def start():
     """Receive buffer from 0 to 0x0BFF, where the errata want it, and the
-    data sheet's steps for half duplex: reception, frames padded and given
-    a CRC, DEFER, the gaps between frames, the longest frame, the address;
-    then reception on."""
+    data sheet's steps for half duplex: in the MAC reception, frames padded
+    and given a CRC, DEFER, the gaps between frames, the longest frame, the
+    address; in the PHY half duplex, and no loop of the part's own frames
+    back to it; then reception on."""
     return (netparts.bank(0) + wcr(0x08, 0, 0) + wcr(0x0A, RX_END & 0xFF, RX_END >> 8) + wcr(0x0C, RX_END & 0xFF, RX_END >> 8)
-            + netparts.bank(2) + wcr(0x00, 0x01) + wcr(0x02, 0x32, 0x40, 0x12) + wcr(0x06, 0x12, 0x0C) + wcr(0x0A, 0xEE, 0x05)
+            + netparts.bank(2) + wcr(0x00, 0x01) + wcr(0x02, 0x32, 0x40, 0x12) + wcr(0x06, 0x12, 0x0C) + wcr(0x0A, 0xEE, 0x05) + phy(0x00, 0x0000) + phy(0x10, 0x0100)
             + netparts.bank(3) + [[0x40 | register, MAC[k]] for k, register in enumerate((4, 5, 2, 3, 0, 1))] + [[0x9F, 0x04]])
 
 
@@ -157,7 +170,9 @@ def test_a_frame_goes_out(length):
     """An ARP request, padded by the part to 60 bytes, and frames that take
     two and six instructions to write, the last the longest that Ethernet
     has. The CRC is the part's. The host then reads the flag that the
-    frame is out and the length in the status that the part writes."""
+    frame is out and the status that the part writes: the length, and in
+    the two bytes after it bit 23, sent, bit 22, a type above 1500, and bit
+    25, to all."""
     rng = random.Random(length)
     frame = arp() if length == 42 else arp()[:12] + bytes([0x88, 0xB5]) + bytes(rng.randrange(256) for _ in range(length - 14))
     part = netparts.Ethernet(*PINS)
@@ -165,8 +180,20 @@ def test_a_frame_goes_out(length):
     r, back = ran(part, start() + send(frame) + [[EIR, 0]] + wcr(0x00, status & 0xFF, status >> 8) + [[0x3A] + [0] * 7], DIV)
     whole = frame.ljust(60, b"\0")
     assert part.sent == [whole + zlib.crc32(whole).to_bytes(4, "little")]
-    assert back[-4][1] & 0x0A == 0x08 and back[-1][1] | back[-1][2] << 8 == len(whole) + 4 and back[-1][3:5] == [0, 0x80]
-    assert part.faults == []
+    assert back[-4][1] & 0x0A == 0x08 and back[-1][1] | back[-1][2] << 8 == len(whole) + 4 and back[-1][3:5] == [0xC0, 0x02]
+    assert part.faults == [] and part.phy[0x00] == 0 and part.phy[0x10] == 0x0100
+
+
+def test_after_a_reset_and_who_gets_a_frame():
+    """Four register pairs as the data sheet gives them after a reset. Set
+    up, the part takes a frame for its address and one for all, and none
+    for a neighbour, whose address is another order of the same bytes."""
+    part = netparts.Ethernet(*PINS)
+    r, back = ran(part, [[0x08, 0], [0x09, 0], [0x0C, 0], [0x0D, 0]] + netparts.bank(1) + [[0x18, 0]] + netparts.bank(2) + [[0x0A, 0, 0], [0x0B, 0, 0]], DIV)
+    assert [back[k][-1] for k in (0, 1, 2, 3, 6, 9, 10)] == [0xFA, 0x05, 0xFA, 0x05, 0xA1, 0x00, 0x06]
+    assert not part.arrives(arp())                          # reception is not on yet
+    ran(part, start(), DIV, r=r)
+    assert [part.arrives(to + arp()[6:]) for to in (MAC, b"\xff" * 6, MAC[::-1])] == [True, True, False] and part.faults == []
 
 
 def test_two_frames_come_in():
@@ -184,7 +211,7 @@ def test_two_frames_come_in():
         assert back[2][1] == left
         head = back[-1][1:]
         after, count = head[0] | head[1] << 8, head[2] | head[3] << 8
-        assert head[4] & 0x80
+        assert head[4:] == [0xC0, 0]                        # received well, a type above 1500, for this part alone
         given = after - 1 if after else RX_END
         r, back = ran(part, [[0x3A] + [0] * count] + wcr(0x0C, given & 0xFF, given >> 8) + [[0x9E, 0x40]], DIV, r=r)
         data = bytes(back[0][1:])
@@ -214,13 +241,16 @@ def test_sigrok_reads_the_controller(tmp_path):
 def test_the_simulated_parts_refuse_what_the_data_sheets_forbid():
     """A bit instruction on a register of the MAC, the receive buffer given
     back up to an even address, and a radio's channel changed while it
-    listens: without this the empty lists of faults above would say
+    listens, and a PHY register chosen before the last one is written: without this the empty lists of faults above would say
     nothing."""
     part = netparts.Ethernet(*PINS)
     ran(part, netparts.bank(2) + [[0x80, 0x01]], DIV)
     assert len(part.faults) == 1
     ran(part, netparts.bank(0) + wcr(0x0C, 0x50, 0x00), DIV)
     assert len(part.faults) == 2
+    part = netparts.Ethernet(*PINS, busy=100000)
+    ran(part, netparts.bank(2) + phy(0x00, 0) + wcr(0x14, 0x10), DIV)
+    assert len(part.faults) == 1
     listener = netparts.Radio(*PINS)
     r, _ = ran(listener, setup(True, 4), DIV)
     listener.ce = 1
@@ -239,7 +269,7 @@ def test_cs_is_high_long_enough():
 
 def test_cs_stays_low_long_enough_after_the_last_clock():
     """The controller wants CS low for 210 ns after the last edge of SCK
-    when the register is one of the MAC or the MII. CLKDIV 3 gives 240 ns
+    when the register is one of the MAC or the MII, 10 ns at the others. CLKDIV 3 gives 240 ns
     and CLKDIV 2 only 160: this, and not the 20 MHz that the part takes, is
     the limit."""
     held = {}

@@ -55,7 +55,8 @@ class Radio(SpiPart):
     payload airtime clocks after it is written: .peer, another Radio, gets
     it if its channel, its address of pipe 0 or 1 and its payload width
     fit, and TX_DS is set; else MAX_RT, as after the last try without an
-    acknowledgement. A write to a register while it sends or listens is a
+    acknowledgement. Then it is in standby until the flag is cleared and CE
+    has been low. A write to a register while it sends or listens is a
     fault: the data sheet allows one in power down and standby only."""
 
     WIDE = {0x0A: 5, 0x0B: 5, 0x10: 5}
@@ -66,7 +67,7 @@ class Radio(SpiPart):
         super().__init__(*pins, **kw)
         self.r = {n: [v] for n, v in self.RESET.items()} | {0x0A: [0xE7] * 5, 0x0B: [0xC2] * 5, 0x10: [0xE7] * 5}
         self.flags, self.tx, self.rx, self.ce = 0, [], [], 0
-        self.peer, self.airtime, self.until = peer, airtime, None
+        self.peer, self.airtime, self.until, self.gave_up = peer, airtime, None, False
 
     @property
     def status(self):
@@ -132,13 +133,15 @@ class Radio(SpiPart):
 
     def __call__(self, t, out, oe):
         levels = super().__call__(t, out, oe)
-        sends = self.on and self.ce and not self.r[0][0] & 1 and self.tx and not self.flags & 0x10
+        self.gave_up = self.gave_up and bool(self.ce)
+        sends = self.on and self.ce and not self.r[0][0] & 1 and self.tx and not self.flags & 0x10 and not self.gave_up
         if sends and self.until is None:
             self.until = t + self.airtime
         if self.until is not None and t >= self.until:
             self.until = None
             heard = self.peer is not None and self.r[0x0A] == self.r[0x10] and self.peer.hears(self.r[0x05][0], self.r[0x10], self.tx[0])
             self.flags |= 0x20 if heard else 0x10
+            self.gave_up = not heard
             if heard:
                 self.tx.pop(0)
         return levels
@@ -149,14 +152,23 @@ def bank(n):
     return [[0xBF, 0x03]] + ([[0x9F, n]] if n else [])
 
 
+def about(frame):
+    """Bits 16 to 31 of the status of a frame that went well, out or in:
+    bit 23 says so, 22 that the type field is above 1500, 24 and 25 that it
+    is for a group or for all."""
+    return bytes([0x80 | (int.from_bytes(frame[12:14], "big") > 1500) << 6, 2 if frame[:6] == b"\xff" * 6 else frame[0] & 1])
+
+
 class Ethernet(SpiPart):
     """An ENC28J60: four banks of control registers, 8 KiB of buffer with a
     read and a write pointer that move on, the PHY behind the MII
     registers, and packets out and in. A register of the MAC or the MII
     comes one byte late, after a dummy. .sent has the frames that went out
     on the line, with the padding and the CRC that the part adds;
-    arrives(frame) puts one in the receive buffer. busy is the clocks that
-    a read of a PHY register takes.
+    arrives(frame) puts one in the receive buffer if it is for the part's
+    address or for all, as the filters are after a reset. .phy has the PHY's
+    registers. busy is the clocks that a read or a write of one takes; to
+    touch the MII registers meanwhile is a fault.
 
     Two entries of Microchip's errata, which the silicon of revision B7 has
     too, are here: an even number in ERXRDPT may spoil the receive buffer,
@@ -167,11 +179,12 @@ class Ethernet(SpiPart):
 
     def __init__(self, *pins, busy=512, **kw):
         super().__init__(*pins, **kw)
-        self.memory, self.r, self.sent, self.busy = bytearray(8192), {}, [], busy
+        self.memory, self.r, self.sent, self.busy, self.phy = bytearray(8192), {}, [], busy, dict(self.PHY)
         self.reset()
 
     def reset(self):
-        self.r = {(0, 0x00): 0xFA, (0, 0x01): 0x05, (0, 0x08): 0xFA, (0, 0x09): 0x05, (0, 0x0A): 0xFF, (0, 0x0B): 0x1F, (3, 0x12): 0x06, 0x1D: 0x01, 0x1E: 0x80, 0x1F: 0}
+        self.r = {(0, 0x00): 0xFA, (0, 0x01): 0x05, (0, 0x08): 0xFA, (0, 0x09): 0x05, (0, 0x0A): 0xFF, (0, 0x0B): 0x1F,
+                  (0, 0x0C): 0xFA, (0, 0x0D): 0x05, (1, 0x18): 0xA1, (2, 0x0A): 0x00, (2, 0x0B): 0x06, (3, 0x12): 0x06, 0x1D: 0x01, 0x1E: 0x80, 0x1F: 0}
         self.until, self.mii, self.write_at = -1, 0, 0
 
     def key(self, a):
@@ -230,8 +243,12 @@ class Ethernet(SpiPart):
                 self.faults.append(f"clock {t}: ERXRDPT set to {self.pair(0, 0x0C):#06x}, an even number")
             if key == 0x1F and old & ~self.r[key] & 0x80:           # TXRST ends
                 self.r[0x1C] = self.r.get(0x1C, 0) | 0x02
+            if key in ((2, 0x12), (2, 0x14), (2, 0x16), (2, 0x17)) and t < self.until:
+                self.faults.append(f"clock {t}: MII register {a:#04x} written while the PHY is busy")
             if key == (2, 0x12) and got[1] & 1:
-                self.until, self.mii = t + self.busy, self.PHY.get(self.r.get((2, 0x14), 0), 0)
+                self.until, self.mii = t + self.busy, self.phy.get(self.r.get((2, 0x14), 0), 0)
+            if key == (2, 0x17):                        # MIWRH: the word goes to the PHY
+                self.until, self.phy[self.r.get((2, 0x14), 0)] = t + self.busy, self.pair(2, 0x16)
             if key == 0x1E and self.r[key] & 0x40:      # PKTDEC
                 self.r[key] &= ~0x40
                 self.r[1, 0x19] = max(self.r.get((1, 0x19), 0) - 1, 0)
@@ -242,19 +259,22 @@ class Ethernet(SpiPart):
                     frame = frame.ljust(60, b"\0")
                     frame += zlib.crc32(frame).to_bytes(4, "little")
                 self.sent.append(frame)
-                self.memory[end + 1:end + 8] = len(frame).to_bytes(2, "little") + b"\0\x80" + len(frame).to_bytes(2, "little") + b"\0"
+                self.memory[end + 1:end + 8] = len(frame).to_bytes(2, "little") + about(frame) + len(frame).to_bytes(2, "little") + b"\0"
                 self.r[key] &= ~0x08
                 self.r[0x1C] = self.r.get(0x1C, 0) | 0x08
 
     def arrives(self, frame):
         """A frame of the line, without its CRC. -> whether it was taken."""
-        if not self.r[0x1F] & 0x04 or not self.r.get((2, 0x00), 0) & 1:
+        address = bytes(self.r.get((3, a), 0) for a in (4, 5, 2, 3, 0, 1))      # MAADR1 to MAADR6
+        filters = self.r[1, 0x18]                                               # unicast in bit 7, broadcast in bit 0
+        wanted = filters & 0x80 and frame[:6] == address or filters & 0x01 and frame[:6] == b"\xff" * 6
+        if not self.r[0x1F] & 0x04 or not self.r.get((2, 0x00), 0) & 1 or not wanted:
             return False
         frame = frame.ljust(60, b"\0")
         frame += zlib.crc32(frame).to_bytes(4, "little")
         at = self.write_at
         after = at + 6 + len(frame) + len(frame) % 2
-        data = after.to_bytes(2, "little") + len(frame).to_bytes(2, "little") + b"\x80\0" + frame
+        data = after.to_bytes(2, "little") + len(frame).to_bytes(2, "little") + about(frame) + frame
         self.memory[at:at + len(data)] = data
         self.write_at = after
         self.r[1, 0x19] = self.r.get((1, 0x19), 0) + 1
