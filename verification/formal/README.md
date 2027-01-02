@@ -390,7 +390,7 @@ the section says:
 | Property | Statement |
 |---|---|
 | X1 | LINEDIV and LINECFG are 0 after reset; a write to register 1 or 2 of engine 0's second bank sets them, running or stopped; nothing else changes them, not a CLR and not the same write to another engine |
-| X2 | the unit runs on the chip's clock and reset, with ON, LOW and LINEDIV as the registers stand, and reads D+ and D- at the synchronized inputs 8 and 9. (That a WAIT of the same clock reads the same two is shown in verification/model, part `wiring`, and not here.) Its byte, its flags and its strobes are engine 0's. Engines 1 to 3 have all four inputs at 0. A SEND never comes while the unit holds a byte |
+| X2 | the unit runs on the chip's clock and reset, with ON, LOW and LINEDIV as the registers stand, and reads D+ and D- at the synchronized inputs 8 and 9, the ones a WAIT of that clock reads. Its byte, its flags and its strobes are engine 0's. Engines 1 to 3 have all four inputs at 0. A SEND never comes while the unit holds a byte |
 | X3 | while the unit sends, pads uio[0] and uio[1] are outputs with its levels for D+ and D-; at every other time, and on every other pad but MISO at all times, the pin registers show |
 | X4 | the output and direction registers of pins 8 and 9 are 0 after reset and change by what the engines' OUT and SETP write, the higher-numbered engine first, also while the unit sends, and by nothing else |
 
@@ -501,7 +501,7 @@ deliberate fault each. "Caught" means the proof no longer passes.
 | fifo8 | 16 | 16 | 1 (the same full flag written another way) | 1 |
 | engine | 153 | 153 | 4 (three of MOV, see the note below; one of RECV) | 4 |
 | line unit | 104 | 104 | 9 (see "What the proofs turned up") | 9 |
-| chip | 187 | 187 | 2 (the byte of an empty head, which shows nowhere; the strobe of engines 1 to 3, see below) | 2 |
+| chip | 188 | 188 | 2 (the byte of an empty head, which shows nowhere; the strobe of engines 1 to 3, see below) | 2 |
 | host port | 46 | 46 | 1 (an edge that cannot come in that clock) | 1 |
 
 Of the engine's 153, 36 are faults of the CRC instruction, 16 of the far
@@ -516,11 +516,11 @@ CLR, a reset and another instruction do to that number, and the strobes to
 the unit. Of the 113 broken line units, 55 are the unit faults of the unit's
 own test pack, made anew on this RTL from their descriptions, and 51 more
 are of the same kind. The other seven, and two of the 55, change nothing
-that can come or show. Of the chip's 187, 32 are faults at the program
+that can come or show. Of the chip's 188, 32 are faults at the program
 macros' pins, in PTR, in the read-back register and in FALLBACK, 94 are
 faults of the frame memory (what is written and where, when it reads ahead,
 how the pointers move, BEGIN, END and ROUTE, reset, and what the host and
-the FIFOs see of it), and 30 are faults of how the line unit is joined to
+the FIFOs see of it), and 31 are faults of how the line unit is joined to
 the chip: its two registers, its inputs, which engine it serves, and the
 pads. Thirteen older entries edit lines that the line unit changed, and were
 written again for the new text with the same fault; the one that used the
@@ -621,7 +621,7 @@ pass again with ABC's PDR algorithm, which shares nothing with Yices (about
 11 minutes for the FIFO, 4 for the engine and 2 seconds for the unit). The
 same for the chip did not finish in 40 minutes and was stopped: no result
 either way. That was the chip before the macros, and it was not tried again.
-The chip proof stands on the Yices run and the 187 broken chips.
+The chip proof stands on the Yices run and the 188 broken chips.
 
 ## What the proofs turned up
 
@@ -726,7 +726,7 @@ None of these is a fault in the RTL, and none needed a change to src/.
 7. **The reference queue, the second line unit and the properties are a
    reading of the spec.** A proof shows the RTL matches the properties, so a
    property that says the wrong thing proves the wrong thing. They are short
-   enough to read: 81, 375, 370, 582 and 262 lines.
+   enough to read: 81, 376, 370, 586 and 262 lines.
 
 ## What is not proven
 

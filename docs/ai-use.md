@@ -2160,7 +2160,7 @@ The proofs for the line unit. After my push of its RTL the formal job was red,
 as expected. In one cloud session Claude wrote a proof of src/usb_line.v, wrote
 the statements about RECV, SEND and CRCB in the engine's proof and those about
 the unit's place in the chip's, taught the proof of the model the unit, and
-wrote 187 broken designs and 127 planted faults of the model to test them with.
+wrote 188 broken designs and 127 planted faults of the model to test them with.
 It also repaired the tool for the wrong edits and made its list again, and it
 repaired the gap check, which had counted errors of the proof as changes that
 were noticed. It changed nothing in src/.
@@ -2178,7 +2178,8 @@ wrote the part in src/engine.v.
 A second cloud session brought the READMEs of the proofs up to date, ran every
 suite again and drafted this part and the entry in docs/decisions.md. It changed
 no statement, no broken design and no planted fault. A third reviewed the pull
-request and found no fault in a proof.
+request and found no fault in a proof. One claim of the README went further than
+the chip's proof, and Claude added the statement that was missing.
 
 Totals: no test was added or changed. All 158 suites pass on the branch with the
 new head of isa/usb in it, 4,104 tests, none failed, 14 skipped.

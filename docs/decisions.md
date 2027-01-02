@@ -3974,10 +3974,11 @@
 - **The other statements that are new.** E14 and E15 in the engine's proof: a
   CRCB takes its byte bit by bit over eight ticks, and the strobes to the unit
   come exactly when a RECV or a SEND completes. X1 to X4 in the chip's: LINEDIV
-  and LINECFG, the unit joined to engine 0 and to no other, and who drives pins
-  8 and 9. The proof of the model against the RTL has a new part for the unit.
+  and LINECFG, the unit joined to engine 0 and to no other, its two inputs, the
+  ones a WAIT reads, and who drives pins 8 and 9. The proof of the model against
+  the RTL has a new part for the unit.
 - **Are the proofs awake.** Broken designs, one fault each: 104 new ones of the
-  unit, 42 of the engine and 30 of the chip, all caught. Eleven more change
+  unit, 42 of the engine and 31 of the chip, all caught. Eleven more change
   nothing that can come or show, and pass as they must. Three of the 104 had
   passed every suite when the pull request of the unit was reviewed. Of 127 new
   faults in the model the model proof notices 126, and the last changes nothing.

@@ -249,7 +249,7 @@ prove.py does not start on a register it does not know, and no part runs.
 |---|---|---|---|---|
 | in model.py and isa.py | 332 | 332 | 4 | 4 |
 | in src/engine.v | 153 | 153 | 4 | 4 |
-| in src/project.v | 183 | 182 | 2 | 2 |
+| in src/project.v | 184 | 183 | 2 | 2 |
 | in src/fifo8.v | 17 | 17 | 1 | 1 |
 | in src/usb_line.v | 110 | 110 | 3 | 3 |
 
