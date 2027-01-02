@@ -3970,6 +3970,35 @@
 - **Not proved.** That a real wire rises like the formula, and that the sensors
   we buy take the times of the study. Only the bench shows that.
 
+## 01-01-2027 (known parts on programs that were there)
+
+- **No new program.** Claude's tests run programs/i2c_pump.s against an LM75, a
+  DS1307, a TCA6408A, an MLX90614 and a monitor's EDID, programs/spi_master.s
+  against an nRF24L01+ radio and an ENC28J60 Ethernet controller, and send an
+  EM4100 tag's code with programs/manchester_tx.s. Rows 57 to 59 of the probe
+  are new. No RTL and no program changed.
+- **Why parts and not programs.** A bus program is worth what can be connected
+  to it, and these cost no words and no time at gate level.
+- **The parts are simulated, by Claude, from the makers' pages.** The check from
+  outside is sigrok, whose decoders read seven of the eight. The eighth, the
+  MLX90614, is held to the reading that its data sheet draws, bytes and error
+  code, and to four more codes that Melexis works out.
+- **The ENC28J60's published faults count.** Claude wrote these tests on 12-27
+  without Microchip's errata. Read now, they showed that the tests' host gave
+  the receive buffer back up to an even address, which spoils it on the real
+  part. The host goes around three faults that touch these transfers. A fourth
+  it cannot: revisions B1 and B4 want SCK at 8 MHz or more for some registers,
+  so the part has to be a B5 or later.
+- **CLKDIV 3 is the fastest for that part.** It wants CS low for 210 ns after
+  the last clock at some registers; the program gives 240 ns at CLKDIV 3 and 160
+  at CLKDIV 2. CLKDIV 1, the only one above 8 MHz, gives 80.
+- **Wrong versions.** The three programs did not change, so no list is due.
+  Against the new tests alone, 77 of the 86 of manchester_tx.s, 81 of the 138 of
+  i2c_pump.s and 51 of the 77 of spi_master.s are caught; the programs' own
+  tests are there for the rest.
+- **Still not checked.** All of it is in the model only, on programs whose own
+  chip tests are older. None of the parts has been on the pins.
+
 ## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
 
 - **The RTL is in, and only src/engine.v changed** (7faeb4d, 12-30): 8 lines

@@ -2339,6 +2339,45 @@ a board yet.
 Totals: 99 new model tests, 7 runs of them with late edges, and 5 chip tests.
 All 159 suites pass on the branch, with 4,051 tests, none failed.
 
+Also on 01-01: tests of eight known parts on programs that were already there.
+Claude wrote tests/test_i2c_parts.py, tests/test_net_parts.py and
+tests/test_em4100.py, the simulated parts in mockingbird/i2cparts.py and
+mockingbird/netparts.py and the tag's bits in mockingbird/rfid.py, most of it on
+12-27. It wrote no program. In the probe it added rows 57 to 59 and their notes,
+in docs/info.md three table rows.
+
+Before the pull request a second Claude session compared all of it with the
+makers' documents again: Analog Devices' pages on the DS1307 and the LM75, Texas
+Instruments' data sheet of the TCA6408A, Melexis' data sheet and SMBus note of
+the MLX90614, VESA's E-EDID standard, Nordic's specification of the nRF24L01+,
+Microchip's data sheet and errata of the ENC28J60, and EM Microelectronic's data
+sheet of the EM4102, a tag with the same 64 bits. It read them through a tool
+that turns a page into text and sums it up, so it saw no drawing and not every
+table.
+
+That changed the tests in six places: the host goes around three published
+faults of the ENC28J60 and takes the steps that its data sheet lists for half
+duplex in the MAC, the radio is in standby while its payload is read, the
+monitor's data has the limits that the standard asks for, the MLX90614 has the
+reading of its data sheet, the expander inverts inputs only, and the tag is also
+sent the other way round.
+
+A third Claude session, which had not written any of this, reviewed the pull
+request once. It wrote down from the makers' documents what the parts do before
+it opened the tests, and reported ten points, none in a program. In two the
+simulated part and its test were wrong together, so that the test passed and
+would have failed on the real part: the place of the bit that says a frame was
+sent by the ENC28J60, and the radio, which wants its CE pin low and high before
+it tries a payload again. Others were a fourth published fault, which rules out
+two old revisions of the ENC28J60, the steps for its PHY, which were missing, a
+monitor's lines at 5 V, and checks that no wrong part would have failed. Claude
+checked each point and repaired all ten.
+
+Claude drafted this part and the entry in docs/decisions.md.
+
+Totals: 51 new Python tests. All 162 suites pass on the branch, with 4,102
+tests, none failed.
+
 ## 12-31-2026
 
 The proofs for the WAIT with a limit, the change that the two parts after this
