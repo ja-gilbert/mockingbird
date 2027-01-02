@@ -216,7 +216,9 @@ async def m1_the_check_of_the_pc_passes_over_the_bridge(b):
 
 def blinks(line, div):
     """programs/pwm.s at level 128, by its header: periods of 267 ticks, high for 131 of them."""
-    return steady(line, 267 * div) and line[:267 * div].count("1") == 131 * div
+    period = line[:267 * div]
+    rises = sum(a < b for a, b in zip(period, period[1:] + period[:1]))     # more: a shorter period
+    return steady(line, 267 * div) and period.count("1") == 131 * div and rises == 1
 
 
 @memory(8)

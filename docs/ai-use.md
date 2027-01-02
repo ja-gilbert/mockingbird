@@ -2360,6 +2360,10 @@ all that a program gives, and the docs were wrong about what works on the board
 today. It also ran the skipped test of the LEDs with a memory of its own, and it
 passed. Claude repaired the three and added 12 tests.
 
+Codex reviewed it as well and found one more: the new test on the chip would
+have passed with all four LEDs at the speed of the first. Claude showed that it
+did, and repaired the test.
+
 Claude drafted this part and the entry in docs/decisions.md.
 
 Totals: 72 new tests of the commands and 2 on the chip, of which one waits for
