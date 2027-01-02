@@ -34,8 +34,11 @@ record.
    many under a wire of another power net. Every pin needs at least one of
    the first and none of the second.
 4. **LVS.** The run's own metrics have to show 0 LVS errors. LVS compares the
-   extracted layout with the netlist that names the macros' supply pins, so
-   it is the check that follows the metal itself.
+   routed wires with the netlist, which also names the macros' supply pins. It
+   takes the wires from the router's file (DEF) and the pins of the cells and
+   macros from their outlines (LEF). It does not read the GDS: in run
+   53224723889 `MAGIC_EXT_USE_GDS` is false, and the log of the extraction has
+   one `def read` and no `gds read`.
 
 5. **Magic's DRC markers, when that step ran.** The competition page allows
    Magic's DRC to be non-fatal "as long as the markers are all inside the
@@ -57,8 +60,15 @@ macro.
 - A stripe that is connected only through a macro's pin counts as connected,
   for OpenROAD and for the count.
 - The count of point 3 goes by the shapes in the database, which is what the
-  GDS is written from. It does not read the macro's inside. That the stripes
-  are the same metal as the macro's pins in the mask data is LVS's finding.
+  GDS is written from. It does not read the macro's inside. LVS takes the
+  macro's pins from its LEF as well, so neither shows that the stripes touch
+  the metal of those pins in the mask data.
+- Nothing here compares the wiring in the GDS with the netlist. The GDS is
+  written from the same DEF that LVS reads, but the run does not get the wiring
+  back out of it. Its comparison of the two GDS files, Magic's and KLayout's,
+  is off (`RUN_KLAYOUT_XOR`). Point 1 reads the GDS only for the metal in the
+  macros' blocked rectangles, and Tiny Tapeout's precheck for the drawing
+  rules, the layers and the chip's pins.
 - It trusts the macro's GDS as the truth about where the macro has metal. The
   kit's view and its GDS disagree there, and the GDS is what gets made.
 

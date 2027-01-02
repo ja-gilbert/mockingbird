@@ -103,7 +103,8 @@ same way. `uart_rx.s` receives on `ui[1]`; pop received bytes with frame
 CS, SCK and MOSI and `ui[0]` for MISO. `i2c_master.s` uses `uio[0]` for SDA
 and `uio[1]` for SCL. All programs are written for a 50 MHz clock but two:
 `eth_tx.s` and `eth_rx.s` need 60 MHz. The chip is constrained and signed off
-at 50, and nothing has run at 60 yet at gate level or on a board.
+at 50. At 60 the two have run in simulation only, of the RTL and of the gates
+without their delays, and not on a board.
 
 **Simulation.** `cd test && make` runs every protocol above through the host
 port in cocotb and checks the pins against a clock-accurate Python model and

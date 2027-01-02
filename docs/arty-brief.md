@@ -4,6 +4,10 @@ Jamie writes this wrapper, its constraints file and its build script. Claude
 wrote the host driver, the bench and this brief, not the wrapper.
 How the three files came to be written is in docs/ai-use.md under 12-28-2026.
 
+State on 01-02-2027: the three files are in `fpga/`. They were built for the
+chip of 12-28, before its program memory became macros. Today's chip needs one
+file more, which is not there yet: `docs/arty-memory-brief.md`.
+
 ## Goal
 
 Put the chip, exactly as it is in `src/`, on a Digilent Arty A7-100T, so that
@@ -109,7 +113,9 @@ The four Pmods, one job each:
 - **JD: the chip's outputs** 0 to 6 (`uo[0]` to `uo[6]`), also behind
   resistors.
 
-What each chip pin is for in the programs that exist, and where it goes:
+What each chip pin was for in the programs of 12-22-2026, when this was
+planned, and where it goes. More programs use more of the pins today; each
+names its pins in its `.pin` lines.
 
 | Chip pin | Programs use it as | Wrapper |
 |---|---|---|
@@ -295,19 +301,20 @@ clocks long. Nothing is ever sent that is not a reply.
 - Vivado knows `CLK100MHZ` is a clock only when the constraints file says
   so, and it does not follow a clock through a flip-flop: it has to be told
   about your 50 MHz clock too (see below).
-- The chip's program memories are macros of the ASIC process, which an FPGA
-  does not have. Without a file that stands in for them the build has no
-  program memory; `docs/arty-memory-brief.md` is about that file. They are
-  read with a clock, so Vivado can use block RAM for them. Engine 0's second
-  copy of 32 words has no reset and is read without a clock: that one fits
-  the lookup tables themselves ("LUT as Distributed RAM" in the utilization
-  report).
-- Nobody has run this design through Vivado. The ASIC flow closes 50 MHz
-  with room (74 MHz at the slow corner). On 12-03, with the smaller
-  memories and FIFOs of that day, a local synthesis for a small Lattice
-  FPGA gave 3,324 four-input lookup tables and 818 flip-flops
-  (`docs/decisions.md`). The XC7A100T has 63,400 six-input ones. Your
-  timing report is the first real evidence that 50 MHz holds on this FPGA.
+- The chip's program memories are four macros of the ASIC process, 256 words
+  of 16 bits for each engine, which an FPGA does not have. Without a file that
+  stands in for them the build has no program memory;
+  `docs/arty-memory-brief.md` is about that file. They are read with a clock,
+  so Vivado can use block RAM for them. Engine 0's second copy of 32 words has
+  no reset and is read without a clock: that one fits the lookup tables
+  themselves ("LUT as Distributed RAM" in the utilization report).
+- Vivado 2026.2 has built the wrapper once, around the chip of 12-28, which
+  had 64 words for each engine and no macro (`docs/decisions.md`, 12-28-2026).
+  It took 2,466 of the 63,400 lookup tables, 88 of them as distributed RAM,
+  2,015 flip-flops and no block RAM. Timing was met at 50 MHz: the worst setup
+  slack on that clock was 9.880 ns of 20, the worst hold slack 0.024 ns.
+- No build of the chip with macros is on record. Its timing report will be the
+  first evidence that 50 MHz holds for that chip on this FPGA.
 - Your UART programs are the closest thing you have written to the bridge's
   two halves: a start bit, eight bits at a fixed spacing, a stop bit. This
   time the counter is yours too.
@@ -367,13 +374,19 @@ input delay" and "no output delay".
 
 Vivado can run without its project files: a Tcl script reads the sources,
 and each step is one command. That keeps the build in the repository as
-text. The commands, in order: `read_verilog` (the four files of `src/` and
+text. The commands, in order: `read_verilog` (the files of `src/` and
 yours), `read_xdc`, `synth_design` (with `-top` and `-part`), `opt_design`,
 `place_design`, `route_design`, then `report_utilization`,
 `report_timing_summary`, `check_timing`, `report_io` and `report_drc`, each
 to a file, and `write_bitstream`. Everything the script writes goes into
 `fpga/build/`, and `.gitignore` gets a line for it. Run it with
 `vivado -mode batch -source build.tcl` from `fpga/`.
+
+The script of 12-28 reads every `.v` file of `src/` and of `fpga/` only
+`arty_top.v`. For today's chip that is wrong in two places. `src/sram_bb.v` is
+new since then and declares the chip's macros as empty modules, and the file
+that stands in for them has to be read too. `docs/arty-memory-brief.md`, "On the
+board", says more about both.
 
 Vivado's free edition covers this FPGA: the reference manual says no
 licence is required. Not checked: whether Vivado on Windows reads sources
@@ -459,7 +472,9 @@ on so is every pin. A test that fails names the requirement, what was
 expected and what came. The waveforms of the last run are in
 `test/tb_arty.fst`.
 
-Until `fpga/arty_top.v` exists all of these report "skipped".
+`fpga/arty_top.v` is there since 12-28, and all 31 pass. Without the file they
+report "skipped". Until the memory file is there the bench uses IHP's model of
+the macro, so a pass says nothing about the memory on the board.
 
 Then Vivado. In the reports of `fpga/build/`:
 

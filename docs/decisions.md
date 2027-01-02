@@ -3970,6 +3970,37 @@
 - **Not proved.** That a real wire rises like the formula, and that the sensors
   we buy take the times of the study. Only the bench shows that.
 
+## 01-02-2027 (pages that were out of date, and what LVS reads)
+
+- **LVS does not read the GDS, and two pages said or let think that it does.**
+  In run 53224723889 (isa/pointers) the extraction has `MAGIC_EXT_USE_GDS` false
+  and reads one DEF, the router's, and the LEF outlines of the cells and macros.
+  So 0 LVS errors mean that the routed wires join the pins that the netlist
+  names, the macros' supply pins among them. They do not say that the GDS is
+  wired like that. The flow's comparison of its two GDS files is off as well.
+  verification/layout/README.md and verification/netlist/README.md say so now.
+- **No entry here is wrong for it.** Where one says that LVS is clean, it is, on
+  the DEF. The GDS has not been read back and compared with the netlist.
+- **The Ethernet programs have run at gate level.** Their headers and four
+  other places said that nothing had. The three chip tests passed with a clock
+  of 60 MHz on the netlist of main's run 53060806218 (14aba39, 12-31), and
+  before that on the chip of 12-28 (run 52443648666). That simulation has no
+  delays, so it says nothing about speed: the chip is signed off at 50 MHz, and
+  nothing has run at 60 on a board. The words of both programs are unchanged.
+- **docs/arty-brief.md describes today's chip.** It has the four macros, what
+  Vivado made of the chip of 12-28, and the two things that fpga/build.tcl needs
+  before it can build this one. No build of the chip with macros is on record.
+  This closes what the entry of 12-30 on the second push left owed.
+- **docs/host-driver.md says what a load leaves behind.** A program without a
+  START line begins where the one before it did, unless the host writes START 0.
+  Tried on the model: uart_tx.s after swd.s starts at word 10, in what is left
+  of swd.s, and the host's bytes leave on the SWD pins. With START 0 they leave
+  on output 0. The pins keep their directions in both cases, until a reset.
+- **One review,** by a Claude session that had not written it, found four
+  things, all so. The page on the host had said that uart_tx.s then sends
+  nothing and had left out the pins; the others were the list of registers, a
+  count in this entry and a sentence in docs/ai-use.md.
+
 ## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
 
 - **The RTL is in, and only src/engine.v changed** (7faeb4d, 12-30): 8 lines

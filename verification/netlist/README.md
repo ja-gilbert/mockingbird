@@ -122,7 +122,9 @@ see a new OR gate with such an input behind another gate.
 - **Anything about time.** That a signal arrives before the next clock edge
   is the timing report's business.
 - **That the layout is the netlist.** The hardening run compares the two
-  itself (LVS).
+  itself (LVS), as far as the router's file goes: it reads the routed wires
+  (DEF) and the outlines of the cells and macros (LEF), not the GDS. That the
+  GDS is wired like the netlist is not checked (../layout/README.md).
 - **Anything before the first reset.**
 - **What a macro does.** The proof is about what the chip puts on its pins
   and takes from it, not about the memory inside. ../model has IHP's
