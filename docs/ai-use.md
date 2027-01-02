@@ -2356,7 +2356,10 @@ proof at the end then failed on two memories that had each other's names.
 Looking for the reason, Claude found that KLayout calls two chips the same whose
 memories have two address wires swapped, and wrote a comparison of its own. Its
 first hole in a macro's metal was none, because the same metal is drawn twice
-there; the fault now has to change the metal.
+there; the fault now has to change the metal. On GitHub the job stopped twice
+where it had run on Claude's machine: at a log file that it could only write as
+root, and at the planted short, for which it found no place in the newest
+layout. Claude repaired both and tried them again before the next push.
 
 Claude drafted this entry and the one in docs/decisions.md and put them into the
 two files in its pull request.

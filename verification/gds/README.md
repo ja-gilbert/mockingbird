@@ -15,13 +15,15 @@ Everything in this folder was written by Claude; docs/ai-use.md has the record.
 
 | Hardening run | src/ | Cells in the GDS | Wired cells compared | Result |
 |---|---|---|---|---|
-| 52904968403 | 4165e21, main of December 31 | 95,542 | 80,290 | the GDS is the netlist, and src/ in gates |
+| 53060806218 | 14aba39, main with the limit of a WAIT | 95,270 | 79,993 | the GDS is the netlist, and src/ in gates |
+| 52904968403 | 4165e21, main before that | 95,542 | 80,290 | the same |
 | 53224723889 | 1711558, the branch with the 8 KB frame memory | 74,299 | 58,310 | the same |
 
-Both were read on a cloud machine on January 2, 2027. Neither is the chip that
-is submitted: that one comes from a later hardening run, and this page says
-nothing about it until its line is in the table. The workflow read_gds.yaml reads
-each new run and writes the result into its summary.
+The first was read by the workflow on GitHub, the other two on a cloud machine,
+on January 2, 2027. None of them is the chip that is submitted: that one comes
+from a later hardening run, and this page says nothing about it until its line
+is in the table. The workflow read_gds.yaml reads each new run and writes the
+result into its summary.
 
 ## How to run it
 

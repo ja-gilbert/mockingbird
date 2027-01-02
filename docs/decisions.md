@@ -3984,11 +3984,12 @@
   the GDS. They have to be those of the netlist, and the wiring that was found
   goes to the proof in verification/netlist, against src/. read_gds.yaml does it
   after every hardening run that ends well. src/ and the flow do not change.
-- **Result on main at 4165e21** (run 52904968403): the two GDS files have the
-  same shapes on all 28 layers, the memory macros are the kit's own, 95,542
-  cells are placed as in the netlist, the 80,290 with transistors are wired as
-  in the netlist, and the wiring is src/ in gates. The same holds for the branch
-  with the 8 KB frame memory at 1711558 (run 53224723889).
+- **Result on main at 14aba39** (run 53060806218, read on GitHub): the two GDS
+  files have the same shapes on all 28 layers, the memory macros are the kit's
+  own, 95,270 cells are placed as in the netlist, the 79,993 with transistors
+  are wired as in the netlist, and the wiring is src/ in gates. The same holds
+  for main at 4165e21 (run 52904968403) and for the branch with the 8 KB frame
+  memory at 1711558 (run 53224723889).
 - **KLayout's comparison alone was not enough.** It called two chips the same
   when two address wires of one macro were swapped. The wiring between the cells
   is therefore compared by a function of our own, which has to give every net
