@@ -3946,11 +3946,17 @@
   tells "nobody pulls it up" from "something holds it low". Against a short it
   is 16 mA through the 200 ohm on the Arty's connector JA.
 - **It calls every address twice,** the second time with the clock and the data
-  exchanged, because crossed wires are an easy mistake on a breadboard.
-  The test shows that on a right bus nobody is addressed by the second list.
+  exchanged, because crossed wires are an easy mistake on a breadboard. The
+  host asks for the second list, and only when nobody answered the first: on a
+  right bus it addresses nobody, but the parts see 504 STARTs and 504 STOPs,
+  156 times one right after the other, which the standard calls illegal.
 - **The sensor check never says "genuine".** The study of copies that it goes by
   has two families that take as long as a genuine part. So the program reads the
   ROM code too, and the report says "not genuine" or that nothing was found.
+  "Too fast" is under 551 ms. That limit is ours: the study measured at 5 V, the
+  Arty has 3.3 V, and the data sheet has no shortest time. So the sensor that
+  DigiKey sold as genuine is timed first, before the limit judges any other. A
+  sensor that is done at once gets no verdict: its supply wire may be loose.
 - **On the Arty a missing pull-up looks like a slow one,** since
   fpga/arty.xdc turns on the FPGA's weak pull-ups on JA. The header says to go
   by the count there. The file stays as it is.

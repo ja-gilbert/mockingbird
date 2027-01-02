@@ -2320,11 +2320,20 @@ Its tests found faults of its own on the way: the pause between two calls was
 too short for a slow wire, and after the test pulse the program looked too
 early to see a wire that is pulled down weakly. Both are repaired.
 
+A second Claude session, which had not written any of this, reviewed the pull
+request once. It wrote down from the same sources what the pins should do before
+it opened the programs, and found nothing wrong in what they put on the wires.
+It reported nine points. The ones that matter most: the report on the sensor
+could call a genuine part "not genuine" when its supply wire is loose, at
+another CLKDIV, and by a limit that it did not name. Claude checked each point,
+repaired it, and added 8 tests. One number came out otherwise than in the
+review, 504 STOPs where that had 505, and a test holds it now.
+
 Claude drafted this part and the entry in docs/decisions.md. Nothing has run on
 a board yet.
 
-Totals: 90 new model tests, 7 runs of them with late edges, and 5 chip tests.
-All 157 suites pass on the branch, with 4,030 tests, none failed.
+Totals: 98 new model tests, 7 runs of them with late edges, and 5 chip tests.
+All 159 suites pass on the branch, with 4,050 tests, none failed.
 
 ## 12-31-2026
 
