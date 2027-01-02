@@ -3,15 +3,16 @@
 see docs/ai-use.md.
 
     python playground/build.py              # everything, into playground/dist/index.html
-    python playground/build.py --page       # the page only, with the chip that is there
+    python playground/build.py --page       # the page only, around the chip that was built last
 
 Needs Verilator, Emscripten (both in Ubuntu 24.04: apt-get install verilator
 emscripten) and Node with `npm ci` run in playground/.
 
 The chip is compiled from the files info.yaml lists, which is what goes to the
-foundry, so the page can run no other chip. The one file left out is
-sram_bb.v, the empty declaration of the memory macro: chip/sram.v is in its
-place, around IHP's own model of the macro in test/sram_model.
+foundry. The one file left out is sram_bb.v, the empty declaration of the
+memory macro: chip/sram.v is in its place, around IHP's own model of the macro
+in test/sram_model. A comment at the top of the page names the commit of the
+chip and the commit of the page, because --page leaves the chip as it was.
 """
 import argparse
 import re
@@ -26,6 +27,11 @@ TOP = "tt_um_ja_gilbert_mockingbird"
 
 def run(*command, **more):
     subprocess.run([str(word) for word in command], check=True, **more)
+
+
+def commit():
+    return subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, check=True, capture_output=True,
+                          text=True).stdout.strip()
 
 
 def sources():
@@ -53,6 +59,7 @@ def chip():
         include / "verilated.cpp", include / "verilated_threads.cpp", "--no-entry", "-sSTANDALONE_WASM=1",
         "-sERROR_ON_UNDEFINED_SYMBOLS=0", "-sTOTAL_MEMORY=4194304", "-sTOTAL_STACK=262144", "-Wno-undefined",
         "-o", WEB / "chip.wasm")
+    (WORK / "chip.commit").write_text(commit())
 
 
 def page():
@@ -67,10 +74,9 @@ def page():
                         ('<script type="module" src="main.js"></script>', f'<script type="module">\n{script}</script>')):
         assert html.count(tag) == 1, tag
         html = html.replace(tag, inside)
-    commit = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, check=True, capture_output=True,
-                            text=True).stdout.strip()
-    note = (f"<!-- Built by playground/build.py of https://github.com/ja-gilbert/mockingbird at {commit}. The fonts in it, "
-            "Archivo and Martian Mono, are under the SIL Open Font License 1.1: playground/web/fonts. -->")
+    note = ("<!-- Built by playground/build.py of https://github.com/ja-gilbert/mockingbird: the chip at "
+            f"{(WORK / 'chip.commit').read_text()}, the page at {commit()}. The fonts in it, Archivo and Martian Mono, "
+            "are under the SIL Open Font License 1.1: playground/web/fonts. -->")
     (DIST / "index.html").write_text(html.replace("<html", f"{note}\n<html", 1))
     print(f"playground/dist/index.html, {len(html.encode()) // 1000} kB")
 
