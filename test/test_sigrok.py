@@ -1,9 +1,9 @@
 """A second opinion on the protocol programs from decoders this project did not
-write: the uart, spi and i2c decoders of sigrok. The chip runs a program, the
-pins of its bus are read once per clock the way sample() in test.py reads
-them, the levels go into a small VCD file under test/output/, and sigrok-cli
-decodes that file. Everything it prints must be a table below, annotation for
-annotation, and its stderr must be empty. The exit code is not looked at: a
+write: the uart, spi, i2c and rgb_led_ws281x decoders of sigrok. The chip runs
+a program, the pins of its bus are read once per clock the way sample() in
+test.py reads them, the levels go into a small VCD file under test/output/, and
+sigrok-cli decodes that file. Everything it prints must be a table below,
+annotation for annotation, and its stderr must be empty. The exit code is not looked at: a
 wrong channel name gives exit code 0 and a decode all the same, with one line
 on stderr.
 
@@ -314,3 +314,31 @@ async def i2c_read_with_repeated_start_is_decoded_by_sigrok(dut):
     decode(write_vcd("sigrok_i2c_read", sda=bus.sda, scl=bus.scl), "i2c:scl=scl:sda=sda", READ_SAYS)
     assert (bytes(got), more, target.data) == (READ_POPS, None, READ[6:7]), (
         f"the host popped {got.hex(' ')} and then {more}, not {READ_POPS.hex(' ')}; the target got {target.data}")
+
+
+@cocotb.test(skip=SIGROK is None, timeout_time=2, timeout_unit="ms")
+async def ws2812_line_is_decoded_by_sigrok(dut):
+    """programs/ws2812.s as shipped. The host pushes two LEDs, leaves the line
+    low for more than 50 us and pushes a third. sigrok's rgb_led_ws281x decoder
+    must read the three colors off DIN, every bit of them and a RESET after
+    each of the two frames. A WS2812B takes green, red, blue, high bit first;
+    the decoder writes a color with red first. It prints the color of an LED
+    after its 24th bit, but at the end of a frame before that bit. It is no
+    check of the pulse widths: ws2812_frames_match_model in test.py is."""
+    frames = [[0x60, 0xFF, 0x00, 0x90, 0x1E, 0xFF], [0x2B, 0x8A, 0xE2]]     # orange, blue; violet
+    says = [*"01100000", *"11111111", *"00000000", "#ff6000",
+            *"10010000", *"00011110", *"1111111", "#1e90ff", "1", "RESET",
+            *"00101011", *"10001010", *"1110001", "#8a2be2", "0", "RESET"]
+    host = await reset(dut)
+    prog = asm.assemble((PROGS / "ws2812.s").read_text())
+    await host.load(prog)
+    await host.cfg("CTRL", isa.CTRL_CLR)
+    seen = []
+    recording = cocotb.start_soon(record(dut, 13000, seen))                 # the time ws2812_frames_match_model gives them
+    await host.cfg("CTRL", isa.CTRL_RUN)
+    for data in frames:
+        for byte in data:
+            assert await host.push(byte)
+        await ClockCycles(dut.clk, 4000)                                    # the rest of the frame, then a low above 50 us
+    await recording
+    decode(write_vcd("sigrok_ws2812", **pins(seen, 1, din=prog.pins["DIN"])), "rgb_led_ws281x:din=din", says)
