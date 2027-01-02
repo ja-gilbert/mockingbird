@@ -3377,6 +3377,229 @@
 - **Still not checked.** That a macro on the chip does what IHP's model
   says. The wrong edits on this RTL.
 
+## 12-30-2026 (the header of the PS/2 sender, on a receiver on the same wires)
+
+- **programs/ps2_tx.s, the header only.** It said that a receiver on the same
+  wires counts the request as a clock edge and loses its place. Since 12-28 the
+  receivers pass over an edge with DAT high, so that is over. The header now
+  says what they do. Both read the byte that is sent as a frame.
+  programs/ps2_rx.s pushes it, or at some alignments a wrong byte in its place.
+  programs/ps2_rx_parity.s drops it at the acknowledge, a 0 where the stop bit
+  is, and then waits for an idle line, so an answer that begins within 1.2 ms
+  after the acknowledge is lost. Either can still lose its place, because the
+  sender moves DAT where a receiver looks for the start bit. The advice holds:
+  CLR the receiver after each byte sent. The tests for this came with the
+  receivers' change. This closes the item left open on 12-28.
+- **Two more lines there.** The header said that each bit comes one to two ticks
+  after the falling edge. The parity bit takes two to three, because one more
+  instruction stands between the edge and the bit. The test of the wires allows
+  for it: at CLKDIV 50 DAT moves 52 to 151 clocks after an edge. And the first
+  bit, with a device that starts to clock 100 us after the request, comes one to
+  two ticks after its edge only up to CLKDIV 312: over that the edge is there
+  before the program looks for it, and the bit comes up to 4.2 ticks after it at
+  361, still in time. That is as old as the program; a new test holds it. No
+  instruction changes.
+- **Wrong versions.** The program has its list now: 141 versions with one change
+  each, 113 caught, 28 listed with a reason. One of them was a hole and is
+  closed. With a PUSH that does not wait, the seventeenth result is lost when
+  the host pops nothing, and no test left the results in the FIFO. A new test
+  does.
+- **One existing test changes in its text only.** The sentence that said the
+  header still had the old reason goes, there and in note 10 of the probe.
+- **The review** found no fault in the program or its tests. It found that this
+  entry and the probe had one of the listed versions wrong, and the two limits
+  of the header that the lines above name: the first bit over CLKDIV 312, and
+  the wrong byte from programs/ps2_rx.s.
+- **Tests.** 2 new Python tests: 3,244 Python, 95 unit, 152 chip and 107 long
+  tests pass, and so do the benches against outside models.
+- **Still not checked.** Five of the 28 listed versions put a bit a tick later
+  than the header says: four of them only over CLKDIV 300, and one, the stop bit
+  after a parity bit of 0, at every CLKDIV. No test measures that. The sender
+  and a receiver together run in the model only. No keyboard or mouse has been
+  on the pins.
+
+## 12-31-2026 (the wrong edits on the chip with memory macros)
+
+- **The wrong edits ran again on the RTL that is on main** (4165e21), because
+  the memory change moved or changed a good part of it. 2,724 small edits,
+  377 more than on 12-28. Of the 2,649 made by rule, 201 do not compile and
+  a test catches 2,179. 153 are proven to be the same circuit and 104 to make
+  no difference that a host can see. 12 are left. The 75 aimed edits are all
+  caught.
+- **No fault in the RTL, one gap in the tests.** The memory macro's pin A_DLY
+  has to be 1. With 0, IHP's model writes an error into the log and the
+  simulation goes on, so every suite passed. The proof that the model and the
+  RTL are the same machine rejects it. The bench with dead macros has a test
+  for the pin now.
+- **One more test, for the gate level.** Three edits to the rule that LAST 0
+  means 63 were caught only by suites that do not run there. A new test in
+  test_sram_chip.py catches all three.
+- **The 12 that are left** are in verification/wrong-edits/README.md with a
+  reason and with what stops each: a proof fails on 8 and synthesis refuses 4.
+  Five came with the memory change. In two of them a stopped engine's macro
+  reads at PTR when it need not, and nothing looks at that word.
+- **The review found a weakness in both proofs:** a read past the end of an
+  array is undefined in Verilog, but Yosys reads another word. Both refuse a
+  chip now that can do that. No result changed, and src/ itself cannot.
+- **They run on GitHub now,** started by hand (wrong-edits.yaml), because one
+  run takes 56 hours of simulation. It is no check of a pull request. These
+  runs came from a scratch branch that is not merged: GitHub starts a workflow
+  by hand only when it is on main.
+- **Still not covered.** The timed WAIT is not on main yet, so no edit touches
+  it. The list and the run have to be made again when it is.
+
+## 12-31-2026 (host driver: the second config bank, the reply of a PEEK)
+
+- **The first findings of the second reviewer.** Codex read pull request 46, the
+  memory change, at bb1b16f and reported two faults. Claude compared both with
+  docs/isa-v1.md and ran them against the model of the bridge: both are real,
+  and both are in mockingbird/host.py, the driver for a PC, which that pull
+  request did not change. Neither is in src/ or in the specification. I merged
+  46 as it was, and this is the repair.
+- **load() wrote the first bank alone.** The assembler keeps `.cfg POLYH` in a
+  list of its own, for host command 6, and the driver never sent it. A program
+  with POLY 0x8320 and POLYH 0xEDB8 had the polynomial 0x00008320 on the chip,
+  where the model has 0xEDB88320. Now the second bank is written after the
+  first, because a write to POLY clears POLYH. cfg() takes POLYH by its name
+  too, where it raised an error. No program in programs/ sets POLYH yet.
+- **A word read back was taken for a status byte.** The reply of a PEEK frame
+  carries the read-back register in place of status and rx_head. The driver read
+  its upper byte as status all the same, so the word 0x1000 looked like
+  TX_EMPTY, and the driver counted 16 free places in a TX FIFO that was full.
+  After RUN without CLR it then sent 16 pushes at once, and a refused byte ended
+  up behind a later one. The driver has no call for PEEK, so this needed a frame
+  sent with xfer(). Now no room is counted from such a reply. The reviewer named
+  a line of src/host_port.v for it; that line does what the specification says.
+- **Tests.** Four new ones in tests/test_host.py, against the model of the
+  bridge: one for each fault, one for cfg(), and one that only the reply of a
+  PEEK is left out of the count. The first two fail on the driver as it was.
+  Fourteen wrong versions of the repaired driver, each with one change, all fail
+  one of the four.
+- **The review.** Another session of Claude read the pull request against the
+  specification. It found that this entry said too much about the brief, and
+  that the tests let two careful wrong drivers pass: one that counts no room
+  after any PEEK, and one that ignores the status of a CFG2 frame as well.
+  Before that, the first nine wrong versions had shown a third: every reply
+  behind a PEEK in the same batch ignored. All three fail now.
+- **Docs.** docs/host-driver.md describes this chip now. docs/arty-brief.md has
+  the new ID, 0x6D, in its examples and nothing more. Its paragraphs on the
+  program memories, on what Vivado builds them from and on the files of src/ are
+  still those of the chip with its memory in flip-flops. They stay owed, with
+  the entry of 12-30 on the second push.
+- **Checks that changed.** mockingbird/host.py, which the tests of the driver
+  and the Arty bench use, and one line of comment in mockingbird/board.py. No
+  test that was there changed.
+- **Totals.** All 146 suites pass: 3,642 tests passed, none failed, 14 skipped,
+  on main with pull requests 53 and 58 in it.
+- **Still not there.** Calls of the driver that read the memory back and set
+  FALLBACK: the benches in test/ have them, the driver has not.
+
+## 12-30-2026 (a third PS/2 receiver, which times the clock)
+
+- **Why.** programs/ps2_rx_parity.s counts the clock edges of a frame. After a
+  lost edge it finds its place again only at an idle line of 1.2 ms, and with a
+  PC, whose pull on CLK is one more edge, it can push a wrong byte. A review
+  from outside that I had pasted in asked whether a recovery by the clock should
+  be looked into. Claude tried it and wrote programs/ps2_rx_timeout.s. I had not
+  asked for a third receiver, so it came as a pull request of its own.
+- **What it does.** It checks the parity bit and the stop bit as
+  programs/ps2_rx_parity.s does, and it looks at CLK every 2 ticks while it
+  waits for an edge of a frame. CLK high for more than 72 ticks is a lost edge:
+  the protocol's longest high time is 50 us, and a lost edge leaves 90 us or
+  more. CLK low for more than 78 ticks after one of the first ten edges is the
+  host, which stops the device: the frame is dropped and the one that the device
+  sends again is read. After every fault it waits until CLK has been high for 86
+  ticks. 32 words, one page. The parity goes through the CRC register, which is
+  one bit with POLY 1, because JMP PIN has to look at CLK.
+- **What that buys.** In each of the two recordings of keyboards each of the 198
+  clock edges was taken out in turn. The program loses the frame without the
+  edge and no other, at all 198 places of each, and pushes nothing wrong.
+- **What it costs.** After a fault, frames with CLK high for less than 86 us
+  between them are lost until a longer pause. The protocol allows 50 us; the
+  recordings have 1.08 ms or more. Below 72 us a wrong byte can be pushed. After
+  a lost start bit or a lost stop-bit edge the next frame needs CLK high for 160
+  us. A host that stops the device while CLK is high before the eleventh edge is
+  not seen as one, since the program does not time CLK low after that edge: the
+  byte is pushed twice, or not at all when a parity bit of 0 is still on DAT.
+  And CLKDIV has to be 36 to 62, where programs/ps2_rx_parity.s reads frames up
+  to 583. The header says all of this, and seven tests named test_shortfall_
+  state it.
+- **Three other forms were tried first,** in scratch. One went straight back to
+  the start bit after a fault: with frames close together it pushed a wrong byte
+  in half of the lines. One without the look at DAT at the start bit pushed
+  wrong bytes with a PC. So the wait and that look are in.
+- **The tool for wrong versions learns the CRC instruction.**
+  verification/wrong-programs/run.py could not read a program with one. The
+  rules for the other instructions are as they were, and no other program with a
+  list has a CRC instruction. Of this program: 155 versions with one change
+  each, 147 caught, 8 listed with a reason. The first run left 22, and four of
+  those showed holes that tests now close: a frame with the wrong parity bit and
+  a stop bit of 0 at once, an input beside DAT that is high, and the idle line,
+  which was pinned a tick too loosely.
+- **The one review** found no instruction to change and three statements that
+  were not true: that a host that stops the device always has its frame dropped,
+  that only a lost start bit needs the longer pause, and that the limit for CLK
+  low was pinned by a test. Claude measured each, and the reviewer was right.
+  The header, the probe and this entry now say what the program does, and three
+  tests were added: CLK low for 75 and for 79 ticks after each of the first ten
+  edges, and the two shortfalls. The tool for wrong versions also refuses a CRC
+  SWAP and a POLY written in hex now, where it stopped without a reason or made
+  no version; no program has either.
+- **Tests.** 91 new Python tests and three on the chip: 3,339 Python, 96 unit,
+  156 chip and 107 long tests pass, and so do the benches against outside
+  models.
+- **Still not checked.** No keyboard or mouse has been on the pins. The lost
+  edges are ones that Claude took out, not ones that a device lost. The program
+  has not run on the same wires as programs/ps2_tx.s: its header's advice, to
+  CLR it after each byte sent, comes from the other two receivers.
+  programs/ps2_rx_parity.s is as it was.
+
+## 12-28-2026 (capture.s: what its header said of short phases was wrong)
+
+- **Two sentences in the header of programs/capture.s were wrong:** that a phase
+  has to last 4.5 ticks, and that when a shorter one is missed "low and high are
+  swapped". Claude had written the header on 12-27 and found it on 12-28, while
+  the tool that names a line was tried on rows of short phases. Note 47 of
+  docs/flexibility-probe.md said the same and was corrected with the tool on
+  12-30. This corrects the header. No instruction of the program changes.
+- **What the program does, on the model.** A phase of 5 ticks or more is
+  counted, in a row of any length. A shorter one sets the program back by what
+  it lacks of 5 ticks, and a longer one gives that back: six phases of 4.5 ticks
+  in a row are all seen and of seven some are not, three of 4 ticks and not
+  four. A single pulse of 2 ticks between phases of 5 ticks or more is always
+  seen, with a count of 0. Between phases of 4 ticks it is not: of those seven
+  phases five are counted. A pulse a clock shorter between long phases is seen
+  at 37 of the 38 places. That is counted at CLKDIV 19 with the edge at each of
+  the 38 clocks of two ticks. The row of 5 ticks, the rows of 4 ticks and the
+  pulse are also counted at CLKDIV 1, 2, 3 and 8.
+- **A missed phase does not swap low and high.** It counts, with the phase after
+  it, as part of the phase before, so three phases become one byte and every
+  later byte is still of its own level. The tool reads the bytes in turn as low
+  and high, so it leans on this.
+- **Tests.** Four new tests in tests/test_capture.py, seven with their cases,
+  hold the new sentences: the rows, the pulse of 2 ticks, 7,336 bytes of 30
+  random lines that each follow a look at the other level, and the other
+  CLKDIVs. All 71 one-change wrong versions of capture.s are caught: 66 by
+  tests/test_capture.py, and the 5 that still meet the header by a test of the
+  tool, which holds every byte and the clock of its PUSH. Row 47 of the probe
+  had an older count, 72 with 67 caught, and has this one now; the check of the
+  numbers no longer lists the row as out of date. It was put on the main of
+  12-31, after the chip's memory change; the tests of 12-28 passed on it as they
+  were. On 01-01 it was put on the main that has the WAIT with a limit, which
+  capture.s does not use, and everything ran again: 3,409 Python and 163 chip
+  tests pass.
+- **The review, 12-31.** A second Claude session that had not written this
+  reviewed the pull request and found two things. The header said a pulse of 2
+  ticks is seen "between longer phases"; that holds from 5 ticks on, and the
+  header, the page and a test say so now. And the count "66 by
+  tests/test_capture.py" was 67 as pushed: the new test of low and high failed
+  on two instructions in another order, which changes no byte. It takes the last
+  look before each byte now, and 66 and 5 are what the two test files catch.
+  programs/capture.s has a list of versions that pass, with nothing in it, so
+  the check of the numbers holds "all caught".
+- **Still not checked.** These tests run on the model, not on the RTL. No signal
+  has been on the pin of a board.
+
 ## 12-30-2026 (the memory change after its second push: layout, what is owed)
 
 - **The hardening run of the second push passed** (977b68f: read-back, the
@@ -3485,6 +3708,42 @@
   No program in programs/ uses the limit yet, and the probe still lists
   gap D.
 
+## 12-31-2026 (the proofs with the limit of a WAIT)
+
+- **The engine proof is redone on my RTL of the limit** (7faeb4d). The formal
+  job was red on this branch: on the commit of the RTL at E5_stall, as the
+  entry after this one says, and after main came in at E12_fetch_cases, which
+  the tool happened to name first. Both failed for one reason. The proof still
+  held that a WAIT is blocked whenever its input is at the wrong level, and
+  that a stalled engine keeps all its state. Claude changed nothing in src/,
+  and no statement fails on the RTL.
+- **E5 now says what the section says.** A WAIT with bit 6 set is blocked only
+  while X is not 0. In its stall X was not 0 and goes down by one; everything
+  else holds, and in every other stall X holds too. E6 is as it was: a WAIT
+  that completes leaves X alone, whichever way it ended.
+- **E13 is new: X is the most ticks it stalls.** The proof counts the ticks on
+  which a WAIT with LIMIT stalled since an instruction last completed. X is
+  always what it was then less that count, and a WAIT with LIMIT that is tried
+  after that many completes whatever its input shows. So no engine is blocked
+  at such a word for more than 255 ticks.
+- **The other proofs did not have to change.** The chip, FIFO and host port
+  proofs pass as they are. The proof that the model and the RTL are the same
+  machine passes with its program untouched: it always compared X after a
+  stall, and now finds it one less on both sides, in 256 cases more.
+- **Are the proofs awake.** 24 broken engines for the limit are all caught,
+  which makes 111 of 111, and the 3 edits that change nothing pass. With E13
+  taken out the older statements still catch each of the 24. The model proof
+  notices 7 of 7 faults of the limit planted in the model, 133 of 133 in all,
+  and all 111 broken engines. Two new searches reach a limit that runs out and
+  an input that comes with ticks left. The engine proof passes with the second
+  proof engine too.
+- **Checks that changed.** E5 and what the proof calls blocked, for the two
+  sentences of the Timing model that the section amends. Two older broken
+  designs edit lines that the limit rewrote, and are written again for the new
+  text with the same fault.
+- **Still not checked.** The wrong edits on this RTL and the netlist proof on
+  this layout, which the entry after this one lists as owed.
+
 ## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
 
 - **The RTL is in, and only src/engine.v changed** (7faeb4d, 12-30): 8 lines
@@ -3552,6 +3811,51 @@
 - **Still not checked.** What the entry of 12-28 lists. A test that fails on
   the RTL of the memory can be wrong itself; the sentence it quotes decides.
 
+## 12-31-2026 (the proofs with the frame memory)
+
+- **The proofs know the frame memory, and no statement fails on my RTL of
+  it** (f646e0c). The formal job was red on that commit, and four proofs had
+  fallen behind the RTL. The engine's lacked the statements about the limit,
+  which are in now through a merge of isa/wait. Those of the host port, of
+  the chip and of the model against the RTL did not know the memory. Claude
+  changed nothing in src/.
+- **The spec was not true in two corners.** In both the RTL and the model
+  agree, and WP ends equal to RP: the memory counts as empty with bytes still
+  in it. The first came out of the proofs: with REPEAT on and BEGIN at WP + 1,
+  the take of the byte at END fills the memory. A byte written at that very
+  edge, and a PUT whose reply said FULL = 0 before it, are written all the
+  same. The second was found by a second Claude session that reviewed the
+  proofs after they had passed: RECORD writes a byte at the edge at which the
+  host writes RP = WP + 1, with or without REPEAT. The statement had left out
+  edges with a pointer write and did not say so. It looks at them now.
+- **The new wording is Claude's proposal:** "RECORD never writes to a full
+  memory; a PUT can", and the point "A write while a loop plays" in
+  docs/isa-v1.md. It is mine to accept, or to strike and change the RTL
+  instead. Until then the text describes what the chip does.
+- **What is proven now.** In the chip proof F1 to F14, for any output of the
+  macro: what is written and where, reading ahead, GET and PUT, and how the
+  registers move; K10 to K13 and T1 for RECORD, FEED and the status byte. In
+  the host port's proof the reply of a MEM frame. In the model proof every MEM
+  frame, and RECORD, FEED and reading ahead for every pair of engines.
+- **Are the proofs awake.** 95 new broken chips and 21 new broken host ports:
+  all are caught but one that changes nothing. Of 75 new faults in the model
+  73 are noticed, and the other two change nothing that the proof claims. The
+  model proof does not see the clock in which the macro reads, so one broken
+  chip of 286 passes it for that reason; the chip proof catches it.
+- **Each corner has a test from the spec alone,** the 20th and 21st of the
+  memory, with rows K66 to K74 of docs/promises.md. Both were written after
+  the RTL but without reading it, and passed at their first run. None of the
+  tests before them had noticed the false sentences.
+- **Checks that changed.** S1, S4, I2, I3 and T1 know FEED and RECORD, and
+  rules 2 and 4 of verification/model/prove.py say what the model is told
+  about a PUT, a GET and a reset. Broken designs and planted faults that quote
+  changed lines are written again; none is taken out. Seven wrong versions of
+  programs/eth_tx.s come off the list of those that may pass: a test that
+  came with the memory catches them, so 222 of 234 are caught and not 215.
+- **Still not checked.** The wrong edits on this RTL. That FEED names an
+  engine which a smaller Chip of the model lacks is left out of the model
+  proof.
+
 ## 12-31-2026 (frame memory)
 
 - **The chip gets a memory for whole frames.** 8,192 bytes in one macro of
@@ -3618,3 +3922,76 @@
 - **Not checked.** The macro itself: IHP's model stands in for it. A byte
   that was never written. The proofs do not know the memory yet. No program
   in programs/ needs it, and mockingbird/host.py has no methods for it yet.
+
+## 01-01-2027 (two pointer rules of the frame memory, before the RTL)
+
+- **The two corners of the frame memory go out of the chip.** The proofs
+  of 12-31 found that a byte could be written to a full memory while a loop
+  plays, and the review of those proofs found a second case, a byte of
+  RECORD at the command edge of an RP write of WP + 1. Each left WP equal
+  to RP with the bytes still in the memory, so it counted as empty. The
+  spec described both. I did not accept that wording and change the RTL.
+- **Rule 1, a loop right behind WP.** While REPEAT is 1 and BEGIN is
+  WP + 1 nothing is written: RECORD moves no byte, FULL reads 1 and no PUT
+  is accepted. The narrower fix, refusing a write only at the edge at which
+  the byte at END is taken, would put the take's condition in front of the
+  macro's pins. The rule costs a host one thing: it cannot write while the
+  loop that plays begins at the byte after the next one written.
+- **Rule 2, an RP write that counts from WP.** An RP frame with bits 15
+  and 14 writes RP <= WP + data[12:0], with WP as it stands after the
+  command edge. A host that moves RP while RECORD is on could not know WP
+  at that edge; now it does not have to. The write with a value of its own
+  stays as it was, and the spec says that it can still meet a byte of
+  RECORD.
+- **Bit 14 had no free meaning.** Every unused bit of a MEM frame was
+  specified as ignored and held to that by tests. The host code there is,
+  the model's and the tests' helpers and the USB device host that is in
+  work, writes RP with bits 14 and 13 clear, so it sees no change. Only
+  tests of "ignored" set bit 14 in an RP write. Bit 13, and bit 14 of a WP
+  frame and of a frame that only reads, stay ignored and stay tested.
+- **Measured before I decided.** Claude laid out the chip as it is and a
+  scratch chip of its own with both rules, side by side on one machine:
+  63.90 % and 63.04 % full, +5.05 and +4.93 ns of slack at 20 ns in the
+  slow corner, both routed clean, no flip-flop more. Two layouts of one
+  netlist differ by more than that. In the scratch layout the slowest path
+  into RP ran from the lowest bit of WP through the new sum to the highest
+  bit of RP and took 10.86 ns of the 20; the slowest path of the chip took
+  15.74.
+- **Written before my RTL:** the spec's points, the model with 11 tests
+  more, 3 chip tests, the random chip test with both situations, and the
+  statements of the chip proof: nothing is written to a full memory or
+  behind such a loop, FULL, the sum of rule 2 with WP after the edge, and
+  when a written byte can leave WP equal to RP. 13 planted faults of the
+  model are new. Claude ran all of it on its scratch chip: every proof
+  passed, every planted fault and 13 broken versions of that chip were
+  noticed, and every suite passed.
+- **The checks that changed, and what they are worth now.** I allowed
+  checks to change for the new text if they check as much or more, and
+  each commit names the ones it changes on a line "Changes a check:". The
+  proof is stronger: "nothing is ever written to a full memory" holds for
+  every write again, and the flag that switched three statements off
+  after a PUT to a full memory is gone. The tests that held "bit 14 of an
+  RP write is ignored" now hold bit 13, and bit 14 where it still says
+  nothing. The random chip test runs two seeds by default where it ran
+  one and misses 4 of its 223 counts where it missed 9 of 214; its long
+  run reaches every count, as before. One part of a test from the spec
+  alone has no successor, two PUTs in a row to a full memory: no PUT is
+  accepted there now, and the proof says so.
+- **The tests from the spec alone were made again before my RTL.** Claude
+  wrote them from the section as it reads for this change, and they were
+  frozen at 12:25 PM on 01-01, before my RTL for the change existed. Claude
+  had a scratch chip of the change for the trial layout; the session that
+  wrote these tests had not opened it and was told no result of it.
+  test_a_loop_right_behind_wp takes the place of
+  test_a_write_while_a_loop_plays, with the same loop and the same edges.
+  test_a_recorded_byte_at_the_edge_of_an_rp_write keeps its four cases and
+  has four more, and test_an_rp_write_that_counts_from_wp is new. Rows K75
+  to K86 of docs/promises.md replace K66 to K74. The second model was
+  broken in 192 places and the tests noticed each. One sentence of the
+  section did not hold at the first edge of a reset and was corrected
+  before a test quoted it.
+- **Still not checked.** My RTL, which is the next commit. Its layout,
+  Tiny Tapeout's precheck, the gate-level run and the path through the new
+  sum on it. The broken chips and the wrong edits against the new lines,
+  and the READMEs of the proofs, which still describe the statements as
+  they were.

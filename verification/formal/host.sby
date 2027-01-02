@@ -2,12 +2,17 @@
 #   sby -f host.sby prove    full proof by induction (Yices)
 #   sby -f host.sby cover    the situations it talks about are reachable
 #   sby -f host.sby peek     a whole PEEK frame, with the read-back register in its reply, is reachable
+#   sby -f host.sby put wp rp pc   the same for a MEM frame with reg 0, 2, 3 and 7: each of its four replies
 #   sby -f host.sby          these two, and the tasks from `low` on: with one rule of the host relaxed the claims are
 #                            false, and each task passes when it has found a run from reset that shows it
 [tasks]
 prove
 cover
 peek
+put    memory
+wp     memory
+rp     memory
+pc     memory
 low    search short
 idle   search short
 high   search
@@ -21,6 +26,8 @@ cover: mode cover
 cover: depth 230
 peek: mode cover
 peek: depth 230
+memory: mode cover
+memory: depth 230
 search: mode bmc
 search: expect fail
 short: depth 40
@@ -39,6 +46,10 @@ expose host_port/w:sck_d host_port/w:latch host_port/w:sh_in host_port/w:sh_out 
 prove: read_verilog -formal host_pins.v
 cover: read_verilog -formal -DSEARCH -DONE_FRAME host_pins.v
 peek:  read_verilog -formal -DSEARCH -DONE_FRAME -DPEEK host_pins.v
+put:   read_verilog -formal -DSEARCH -DONE_FRAME -DMEM=0 host_pins.v
+wp:    read_verilog -formal -DSEARCH -DONE_FRAME -DMEM=2 host_pins.v
+rp:    read_verilog -formal -DSEARCH -DONE_FRAME -DMEM=3 host_pins.v
+pc:    read_verilog -formal -DSEARCH -DONE_FRAME -DMEM=7 host_pins.v
 low:   read_verilog -formal -DSEARCH -DLOW=3 host_pins.v
 high:  read_verilog -formal -DSEARCH -DHIGH=2 host_pins.v
 idle:  read_verilog -formal -DSEARCH -DIDLE=1 host_pins.v

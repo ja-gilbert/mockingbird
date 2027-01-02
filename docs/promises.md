@@ -107,6 +107,76 @@ that was never written is undefined" (no test reads a byte that it has not
 written), "a chip without the memory ignores command 7", and the one on the
 assembler.
 
+Changed on 2027-01-01 for one sentence of "Frame memory". It said "Nothing is
+ever written to a full memory". The proofs of the memory found a case in which
+the chip does write to one, and the section now says "RECORD never writes to a
+full memory; a PUT can" and has a new last point, "A write while a loop
+plays". Row K15 and the docstring of test_full_empty_and_all_the_bytes quote
+the sentence as it reads now; no expectation of the 19 tests changed. Rows K66
+to K72 and test_a_write_while_a_loop_plays are new ("Two kinds of write get
+past that" has no row of its own). They were written from the new point's text
+when the RTL of the memory existed: the session had not read that RTL or the
+first model, and the thread that redid the proofs had told it that both do in
+this corner what the point says. The second model already did and was not
+changed: it had the PUT accepted at the latch of its reply and written at its
+command edge, whatever an engine took between the two, and RECORD decide on
+the memory as it stands before the edge. It was broken again, now in 143
+places, seven of them new for this point; the tests noticed each, and the
+seven are noticed by the new test alone. The files were frozen again before
+the new test ran on any chip.
+
+Changed once more on 2027-01-01 for the last sentence of "A write while a loop
+plays". It said "in no other case does the writing of a byte make WP equal to
+RP". A review of the proofs found one more case, without REPEAT: a byte that
+RECORD writes at the command edge of an RP write whose value is WP + 1. The
+point says so now. Row K72 quotes the sentence that stays, "In no other case
+is a byte written to a full memory.", and is seen as before. Rows K73 and K74
+and test_a_recorded_byte_at_the_edge_of_an_rp_write are new. No expectation of
+the 20 tests changed. The new test was written from the new sentences after
+the thread that redid the proofs had told the session that the first model and
+the RTL do this; the session had read neither. The second model already did
+and was not changed: RECORD decides on the memory as it stands before the
+edge, and the pointer write comes with the command. It was broken again, now
+in 148 places, five of them new for this case; the tests noticed each, and the
+five are noticed by the new test alone. None of the 20 tests had noticed that
+the old sentence was false: none recorded a byte at the edge of an RP write.
+The files were frozen again before the new test ran on any chip.
+
+Changed a third time on 2027-01-01, now before the RTL. The chip is to change
+in the two corners that the proofs and their review had found, and the section
+says how. Nothing is written while REPEAT is 1 and BEGIN is WP + 1, and FULL
+reads 1 then ("A loop right behind WP"). An RP write with data[14] = 1 counts
+from WP ("An RP write can count from WP"), and "WP does not run into RP" says
+what is left of the second corner. The point "A write while a loop plays" is
+gone, and rows K66 to K74 with it. Rows K75 to K86 are new; K15, K27, K29, K35
+and K44 quote their sentences as they read now. "Without the rule, the take of
+the byte at END would ..." has no row: it says what another chip would do.
+What changed in test/test_spec_only_frame.py: test_a_write_while_a_loop_plays
+is test_a_loop_right_behind_wp, with the same loop and the same edges, where
+the PUT is now refused and the recorded byte waits until the host moves BEGIN
+or WP or clears REPEAT; the part with two PUTs to a full memory has no
+successor, because no PUT is accepted there.
+test_a_recorded_byte_at_the_edge_of_an_rp_write keeps its four cases and their
+expectations and has four more with the write that counts.
+test_an_rp_write_that_counts_from_wp is new. test_put_and_get_through_the_host
+set data[14] in an RP write to show that it is ignored; it sets data[13] there
+now, and both bits in a WP write. The random run draws RP writes that count
+and loops that begin near WP. The second model follows the new text and stops
+with an error of its own if a byte is ever written to a full memory, or makes
+WP equal to RP where "WP does not run into RP" says it cannot; driven at
+random for 30 million clocks with all pointers close together it did not, and
+with the rule taken out it does. One sentence was asked about before a test
+was written: "WP does not run into RP" did not hold at the first edge of a
+reset, and says so now. The model was broken in 192 places, 50 of them new for
+this change; six of the old ones are gone, five because they change nothing on
+a chip that never writes to a full memory and one because it is what the rule
+does. The first run missed two (a loop 4,096 bytes from WP, a loop of one
+byte); a check was added for each, none was weakened, and the tests notice all
+of them now. The RTL of this change was not written yet when the files were
+frozen. Claude had made a scratch chip of the change in another thread, for a
+trial layout: the session that wrote these tests had not opened it, nor the
+first model or the proofs, and was told no result of it.
+
 Two sentences of "Sentences made exact" had no test among the 81: what MISO
 shows on clocks beyond 24 (reading 11 below, "Not tested") and the 9th bit of a
 reply when SCK is high for 1 clock (reading 7; the test leaves that bit out).
@@ -494,7 +564,9 @@ use.
 
 ## Frame memory
 
-Written on 2026-12-31, when no RTL for this section existed.
+Written on 2026-12-31, when no RTL for this section existed. Rows K75 to
+K86 on 2027-01-01, before the RTL of the change to the pointers was written;
+K66 to K74 are gone with the point they quoted.
 test/test_spec_only_frame.py holds its rows. They go on with the numbers of
 "Program memory of 256 words", the chip's other memory in macros, because
 every letter is in use. "The bus" is uio_out, where an engine shows each byte
@@ -509,57 +581,69 @@ that the memory feeds into its TX FIFO.
 | K12 | v1:668 | "Like the program memory, the bytes are not reset" | the bytes after a reset |
 | K13 | v1:670 | "The memory is empty when RP = WP. It is full when WP + 1 = RP, so it holds 8,191 bytes at a time." | an engine pushes 8,192: one stays in its RX FIFO |
 | K14 | v1:671 | "Every pair of pointers is a legal state: the memory holds the bytes from RP up to WP - 1." | RP = 8000 and WP = 100; pointers written inside what was written |
-| K15 | v1:673 | "A byte is written at WP, and WP + 1 follows at the same edge. Nothing is ever written to a full memory." | WP after each byte; a PUT to the full memory |
-| K16 | v1:675 | "A byte is taken from the head, never from the macro itself. At that edge the head becomes empty and RP moves on: to RP + 1, or to BEGIN when REPEAT is 1 and RP was equal to END." | RP after each GET; the loop |
-| K17 | v1:678 | "At a clock edge at which no byte is written, the head is empty, no read is under way and RP is not WP, the macro reads the byte at RP: a read is under way. At the next edge that byte is in the head, and it stays there until it is taken." | the edge at which each byte reaches the bus |
-| K18 | v1:681 | "All four conditions are as they stand before the edge. The macro has one port, which is why a write goes first." | 1 to 16 bytes recorded in a row: the first leaves when the last is in |
-| K19 | v1:683 | "A byte written to an empty memory at edge t is read at t + 1, is in the head at t + 2 and can be taken at t + 3 at the earliest." | a PUT at edge c is on the bus after c + 5 |
-| K20 | v1:685 | "After a byte is taken at edge t, the next one can be taken at t + 3 at the earliest, and one edge later for each edge from t + 1 on at which a byte is written before the macro has read." | bytes on the bus every third clock; later by one clock for each write |
-| K21 | v1:687 | "A byte that is written at the edge after the read, or later, costs nothing." | two bytes pushed 1 to 6 ticks apart |
-| K22 | v1:689 | "With REPEAT = 1, the byte at END is followed by the byte at BEGIN, so the bytes from BEGIN to END leave again and again." | loops of 5 bytes, of 1 byte, high in the memory |
-| K23 | v1:690 | "RP = WP still means empty: for a loop that never ends, WP lies outside it." | a loop with WP in it ends there |
-| K24 | v1:691 | "The rule looks only at the address of the byte that is taken, so an RP outside the loop runs on by + 1 until it comes to END." | RP in front of the loop and behind it; BEGIN behind END |
-| K25 | v1:696 | "`[23:21] 7 \| [20:19] eng \| [18:16] reg \| [15:0] data`" ... "The reg field says what the frame does at its command edge and what its reply carries." | frames of every reg |
-| K26 | v1:702 | "if accepted: `data[7:0]` is written" ... "MSTAT, head byte" ... "if accepted: the head byte is taken" | PUT and GET |
-| K27 | v1:704 | "if `data[15]` = 1: `WP <= data[12:0]`" ... "`{3'b000, WP}`" ... "if `data[15]` = 1: `RP <= data[12:0]`" ... "`{3'b000, RP}`" | pointers written and read |
-| K28 | v1:706 | "`BEGIN <= data[12:0]`" ... "`END <= data[12:0]`" ... "`ROUTE <= data`, the seven bits it has" | loops at 10 to 14 and at 8100 to 8104; RECORD, FEED and REPEAT |
-| K29 | v1:711 | "MSTAT is a byte: bit 0 VALID, bit 1 FULL, bits 7:2 zero. VALID is 1 when the head holds a byte and FEED is off. FULL is 1 when the memory is full or RECORD is on." | the reply of every PUT, GET and ROUTE frame |
-| K30 | v1:713 | "The head byte of a reply reads 0 whenever VALID is 0, as rx_head does." | empty, and with FEED on while a byte is in the head |
-| K31 | v1:715 | "The reply is taken where every reply is taken, at edge 3 of the 8th bit (\"Host port timing\"), and shows the memory as it stands after edge 2. The first byte is the ID as always." | WP and VALID one edge before and at the edge that changes them |
-| K32 | v1:718 | "PUT and GET are accepted or refused at that latch, as PUSH and POP are: a PUT is carried out only if FULL was 0 in its reply, a GET only if VALID was 1." | a GET whose byte comes into the head after its latch is refused |
-| K33 | v1:720 | "So FULL = 0 in the reply of a PUT frame means that byte was written, and VALID = 1 in the reply of a GET frame means the head byte of the reply is exactly the byte that was taken." | WP and RP behind each |
-| K34 | v1:725 | "A WP or RP frame with `data[15]` = 0 changes nothing, and its reply is the pointer. With `data[15]` = 1 the reply is still the pointer as it was at the latch." | every pointer read has anything in data[14:0] |
-| K35 | v1:728 | "`data[14:13]` are ignored. The reply is the 13 bits of the register: an RP read while a byte is in the head is the address of that byte." | RP between two GETs, and while bytes leave every third clock |
-| K36 | v1:730 | "A write to WP or RP empties the head and drops a read that is under way, at the command edge, whatever the value." ... "so it is in the head two edges after the command edge if nothing is written at the first of them" | a write at each of the three places between two bytes; WP written with its own value |
-| K37 | v1:734 | "If a byte is written at the command edge of a WP write, the byte goes to the old WP and WP is the host's value." | WP written at the edge of a recorded byte and one edge sooner |
-| K38 | v1:735 | "If a byte is taken at the command edge of an RP write, the byte is taken and RP is the host's value." | RP written one edge before a take, at it and after it |
-| K39 | v1:738 | "BEGIN, END and ROUTE are written at any time and take effect at the command edge. What is decided at that edge still uses the old value." | END, BEGIN, REPEAT and FEED written at the take of the byte at END |
-| K40 | v1:740 | "`data[15:13]` of BEGIN and END and the bits of ROUTE that the table does not name are ignored." | all of them set |
-| K41 | v1:742 | "eng is used by the PC frame only, and data by neither GET nor PC. PUT ignores `data[15:8]`." | anything in them |
-| K42 | v1:744 | "A frame cut off before its 24th bit does nothing, and from its 8th bit on it has returned its reply, like every frame." | frames of 0 to 23 clocks of every reg, bit for bit |
-| K43 | v1:746 | "No other host command changes the memory, its pointers, BEGIN, END or ROUTE." | frames of every other command with the same fields |
-| K44 | v1:751 | "While RECORD EN = 1, at every clock edge: if the RX FIFO of engine SRC is not empty and the memory is not full, one byte moves from the head of that RX FIFO into the memory. It is written as every byte is, at WP." | 16 bytes in 16 clocks |
-| K45 | v1:755 | "While FEED EN = 1, at every clock edge: if the head holds a byte and the TX FIFO of engine DST is not full, the head byte is taken and goes into that TX FIFO." | 16 bytes into a stopped engine, the 17th waits |
-| K46 | v1:758 | "Both decide on the flags as they stand before the edge, so a byte an engine pushes at one edge is recorded at the next, and a byte fed at one edge can be pulled at the next." | the edges of the bus |
-| K47 | v1:760 | "RUN plays no part. SRC and DST may be the same engine." | stopped engines on both sides; one engine that pulls what it pushed |
-| K48 | v1:761 | "Engine CLR empties that engine's FIFOs and changes nothing in the memory, its pointers or ROUTE" | WP and RP behind each CLR; the next byte goes the same way |
-| K49 | v1:762 | "a byte that is fed at the edge of the destination's CLR is lost with the rest of that TX FIFO, and the byte at the head of the source's RX FIFO is still recorded at the edge of the source's CLR" | a CLR one edge before, at and after that edge |
-| K50 | v1:766 | "The host is refused on those two FIFOs, as on a linked one" ... "while RECORD names an engine, its RX_VALID reads 0 and rx_head reads 0; while FEED names an engine, its TX_FULL reads 1. The other status bits show the real FIFO state." | 16 bytes and RX_OVF behind RX_VALID = 0; a POP and a PUSH that are refused |
-| K51 | v1:770 | "RECORD names engine SRC, and FEED engine DST, only while its EN is 1." | SRC and DST written without their EN |
-| K52 | v1:771 | "while RECORD is on, FULL reads 1 and no PUT is accepted; while FEED is on, VALID reads 0 and no GET is accepted. Pointers, BEGIN, END and ROUTE stay open to the host." | a PUT and a GET that are refused; pointers written meanwhile |
-| K53 | v1:775 | "While an enabled LINK names the RX FIFO of engine SRC, RECORD moves nothing: the link has that FIFO. While the LINK of engine DST itself is enabled, FEED moves nothing: the link has that TX FIFO." | WP and RP stay until the link is off |
-| K54 | v1:778 | "The status bits of the rule before this one read the same either way." | FULL and VALID while the link has the FIFO |
-| K55 | v1:780 | "Where a frame ends is the host's business: it reads WP before and after, or the program sends a count." | WP before and after 1 to 16 bytes |
-| K56 | v1:786 | "The PC frame is a MEM frame with reg = 7. Its reply is the status byte of engine eng, as in every frame, and after it the engine's PC in place of rx_head." | four engines |
-| K57 | v1:788 | "Both are taken where every reply is taken, so the PC is the one after edge 2 of the 8th bit: an instruction that completes at edge 2 has moved it, and one that completes at edge 3 has not." | a reply at each tick of a loop; a WAIT that completes at that edge and one later |
-| K58 | v1:790 | "The frame changes nothing, and the accept flags of its latch are not used." | the memory and a TX FIFO afterwards |
-| K59 | v1:792 | "PC is the address of the word the engine executes next. It moves on at the edge that completes an instruction, so while the delay of an instruction runs it is already the address after it; while an instruction stalls it is the address of that instruction." | delays, a jump, a far jump, the last word, a stall, a stopped engine |
-| K60 | v1:799 | "Reset makes WP, RP, BEGIN, END and ROUTE 0 and empties the head; a read that is under way is dropped. The bytes are not reset." | pointers, FULL, the head and the loop after a reset |
-| K61 | v1:800 | "A byte that is written at the first edge with rst_n low, by a PUT or from an RX FIFO, is still written at the old WP, as a PROG word is" | rst_n low one edge before, at and after that edge |
-| K62 | v1:804 | "now reads: reg outside CFG, CFG2 and MEM" | reg says what a MEM frame does |
-| K63 | v1:806 | "The ID byte stays 0x6D. A host that has to know whether the memory is there writes RP with 0x8000 + n and reads it back" | the ID of every MEM frame; RP written and read |
-| K64 | v1:809 | "Engine 0 in fallback and every program are as before." | the PC of engine 0 in fallback, through words 0 to 200; the other files of these tests |
-| K65 | v1:812 | "The memory gives a byte every third clock and takes one every clock. A program that pulls faster than that stalls or, with NOBLOCK, gets X." | an engine that pulls every second tick, with PULL and with PULL NOBLOCK |
+| K15 | v1:675 | "A byte is written at WP, and WP + 1 follows at the same edge. Nothing is ever written to a full memory, and nothing while a loop begins right behind WP" | WP after each byte; a recorded byte that stays in its RX FIFO when the memory is full; a PUT that the full memory refuses; a PUT and a recorded byte at the take of the byte at END of a loop right behind WP, and at the edges around it: not written |
+| K16 | v1:676 | "A byte is taken from the head, never from the macro itself. At that edge the head becomes empty and RP moves on: to RP + 1, or to BEGIN when REPEAT is 1 and RP was equal to END." | RP after each GET; the loop |
+| K17 | v1:679 | "At a clock edge at which no byte is written, the head is empty, no read is under way and RP is not WP, the macro reads the byte at RP: a read is under way. At the next edge that byte is in the head, and it stays there until it is taken." | the edge at which each byte reaches the bus |
+| K18 | v1:682 | "All four conditions are as they stand before the edge. The macro has one port, which is why a write goes first." | 1 to 16 bytes recorded in a row: the first leaves when the last is in |
+| K19 | v1:684 | "A byte written to an empty memory at edge t is read at t + 1, is in the head at t + 2 and can be taken at t + 3 at the earliest." | a PUT at edge c is on the bus after c + 5 |
+| K20 | v1:686 | "After a byte is taken at edge t, the next one can be taken at t + 3 at the earliest, and one edge later for each edge from t + 1 on at which a byte is written before the macro has read." | bytes on the bus every third clock; later by one clock for each write |
+| K21 | v1:688 | "A byte that is written at the edge after the read, or later, costs nothing." | two bytes pushed 1 to 6 ticks apart |
+| K22 | v1:690 | "With REPEAT = 1, the byte at END is followed by the byte at BEGIN, so the bytes from BEGIN to END leave again and again." | loops of 5 bytes, of 1 byte, high in the memory |
+| K23 | v1:691 | "RP = WP still means empty: for a loop that never ends, WP lies outside it." | a loop with WP in it ends there |
+| K24 | v1:692 | "The rule looks only at the address of the byte that is taken, so an RP outside the loop runs on by + 1 until it comes to END." | RP in front of the loop and behind it; BEGIN behind END |
+| K25 | v1:697 | "`[23:21] 7 \| [20:19] eng \| [18:16] reg \| [15:0] data`" ... "The reg field says what the frame does at its command edge and what its reply carries." | frames of every reg |
+| K26 | v1:703 | "if accepted: `data[7:0]` is written" ... "MSTAT, head byte" ... "if accepted: the head byte is taken" | PUT and GET |
+| K27 | v1:707 | "if `data[15]` = 1: `WP <= data[12:0]`" ... "`{3'b000, WP}`" ... "if `data[15]` = 1: `RP <= data[12:0]`, or with `data[14]` = 1 `RP <= WP + data[12:0]`" ... "`{3'b000, RP}`" | pointers written and read |
+| K28 | v1:707 | "`BEGIN <= data[12:0]`" ... "`END <= data[12:0]`" ... "`ROUTE <= data`, the seven bits it has" | loops at 10 to 14 and at 8100 to 8104; RECORD, FEED and REPEAT |
+| K29 | v1:714 | "MSTAT is a byte: bit 0 VALID, bit 1 FULL, bits 7:2 zero. VALID is 1 when the head holds a byte and FEED is off. FULL is 1 when the memory is full, when RECORD is on, and when a loop begins right behind WP." | the reply of every PUT, GET and ROUTE frame; FULL with BEGIN at WP, WP + 1 and WP + 2, with REPEAT off and on |
+| K30 | v1:714 | "The head byte of a reply reads 0 whenever VALID is 0, as rx_head does." | empty, and with FEED on while a byte is in the head |
+| K31 | v1:716 | "The reply is taken where every reply is taken, at edge 3 of the 8th bit (\"Host port timing\"), and shows the memory as it stands after edge 2. The first byte is the ID as always." | WP and VALID one edge before and at the edge that changes them |
+| K32 | v1:719 | "PUT and GET are accepted or refused at that latch, as PUSH and POP are: a PUT is carried out only if FULL was 0 in its reply, a GET only if VALID was 1." | a GET whose byte comes into the head after its latch is refused |
+| K33 | v1:721 | "So FULL = 0 in the reply of a PUT frame means that byte was written, and VALID = 1 in the reply of a GET frame means the head byte of the reply is exactly the byte that was taken." | WP and RP behind each |
+| K34 | v1:726 | "A WP or RP frame with `data[15]` = 0 changes nothing, and its reply is the pointer. With `data[15]` = 1 the reply is still the pointer as it was at the latch." | every pointer read has anything in data[14:0] |
+| K35 | v1:731 | "`data[13]` is ignored, and so is `data[14]` of a WP frame and of a frame that only reads. The reply is the 13 bits of the register: an RP read while a byte is in the head is the address of that byte." | RP between two GETs, and while bytes leave every third clock; writes with data[13] set; a WP write and pointer reads with data[14] set |
+| K36 | v1:740 | "A write to WP or RP empties the head and drops a read that is under way, at the command edge, whatever the value." ... "so it is in the head two edges after the command edge if nothing is written at the first of them" | a write at each of the three places between two bytes; WP written with its own value |
+| K37 | v1:744 | "If a byte is written at the command edge of a WP write, the byte goes to the old WP and WP is the host's value." | WP written at the edge of a recorded byte and one edge sooner |
+| K38 | v1:745 | "If a byte is taken at the command edge of an RP write, the byte is taken and RP is the host's value." | RP written one edge before a take, at it and after it |
+| K39 | v1:748 | "BEGIN, END and ROUTE are written at any time and take effect at the command edge. What is decided at that edge still uses the old value." | END, BEGIN, REPEAT and FEED written at the take of the byte at END |
+| K40 | v1:750 | "`data[15:13]` of BEGIN and END and the bits of ROUTE that the table does not name are ignored." | all of them set |
+| K41 | v1:752 | "eng is used by the PC frame only, and data by neither GET nor PC. PUT ignores `data[15:8]`." | anything in them |
+| K42 | v1:754 | "A frame cut off before its 24th bit does nothing, and from its 8th bit on it has returned its reply, like every frame." | frames of 0 to 23 clocks of every reg, bit for bit |
+| K43 | v1:756 | "No other host command changes the memory, its pointers, BEGIN, END or ROUTE." | frames of every other command with the same fields |
+| K44 | v1:763 | "While RECORD EN = 1, at every clock edge: if the RX FIFO of engine SRC is not empty, the memory is not full and no loop begins right behind WP, one byte moves from the head of that RX FIFO into the memory. It is written as every byte is, at WP." | 16 bytes in 16 clocks; six bytes of which four are written, up to one short of BEGIN |
+| K45 | v1:765 | "While FEED EN = 1, at every clock edge: if the head holds a byte and the TX FIFO of engine DST is not full, the head byte is taken and goes into that TX FIFO." | 16 bytes into a stopped engine, the 17th waits |
+| K46 | v1:768 | "Both decide on the flags as they stand before the edge, so a byte an engine pushes at one edge is recorded at the next, and a byte fed at one edge can be pulled at the next." | the edges of the bus |
+| K47 | v1:770 | "RUN plays no part. SRC and DST may be the same engine." | stopped engines on both sides; one engine that pulls what it pushed |
+| K48 | v1:771 | "Engine CLR empties that engine's FIFOs and changes nothing in the memory, its pointers or ROUTE" | WP and RP behind each CLR; the next byte goes the same way |
+| K49 | v1:772 | "a byte that is fed at the edge of the destination's CLR is lost with the rest of that TX FIFO, and the byte at the head of the source's RX FIFO is still recorded at the edge of the source's CLR" | a CLR one edge before, at and after that edge |
+| K50 | v1:776 | "The host is refused on those two FIFOs, as on a linked one" ... "while RECORD names an engine, its RX_VALID reads 0 and rx_head reads 0; while FEED names an engine, its TX_FULL reads 1. The other status bits show the real FIFO state." | 16 bytes and RX_OVF behind RX_VALID = 0; a POP and a PUSH that are refused |
+| K51 | v1:780 | "RECORD names engine SRC, and FEED engine DST, only while its EN is 1." | SRC and DST written without their EN |
+| K52 | v1:781 | "while RECORD is on, FULL reads 1 and no PUT is accepted; while FEED is on, VALID reads 0 and no GET is accepted. Pointers, BEGIN, END and ROUTE stay open to the host." | a PUT and a GET that are refused; pointers written meanwhile |
+| K53 | v1:785 | "While an enabled LINK names the RX FIFO of engine SRC, RECORD moves nothing: the link has that FIFO. While the LINK of engine DST itself is enabled, FEED moves nothing: the link has that TX FIFO." | WP and RP stay until the link is off |
+| K54 | v1:788 | "The status bits of the rule before this one read the same either way." | FULL and VALID while the link has the FIFO |
+| K55 | v1:790 | "Where a frame ends is the host's business: it reads WP before and after, or the program sends a count." | WP before and after 1 to 16 bytes |
+| K56 | v1:796 | "The PC frame is a MEM frame with reg = 7. Its reply is the status byte of engine eng, as in every frame, and after it the engine's PC in place of rx_head." | four engines |
+| K57 | v1:798 | "Both are taken where every reply is taken, so the PC is the one after edge 2 of the 8th bit: an instruction that completes at edge 2 has moved it, and one that completes at edge 3 has not." | a reply at each tick of a loop; a WAIT that completes at that edge and one later |
+| K58 | v1:800 | "The frame changes nothing, and the accept flags of its latch are not used." | the memory and a TX FIFO afterwards |
+| K59 | v1:802 | "PC is the address of the word the engine executes next. It moves on at the edge that completes an instruction, so while the delay of an instruction runs it is already the address after it; while an instruction stalls it is the address of that instruction." | delays, a jump, a far jump, the last word, a stall, a stopped engine |
+| K60 | v1:809 | "Reset makes WP, RP, BEGIN, END and ROUTE 0 and empties the head; a read that is under way is dropped. The bytes are not reset." | pointers, FULL, the head and the loop after a reset |
+| K61 | v1:810 | "A byte that is written at the first edge with rst_n low, by a PUT or from an RX FIFO, is still written at the old WP, as a PROG word is" | rst_n low one edge before, at and after that edge |
+| K62 | v1:814 | "now reads: reg outside CFG, CFG2 and MEM" | reg says what a MEM frame does |
+| K63 | v1:816 | "The ID byte stays 0x6D. A host that has to know whether the memory is there writes RP with 0x8000 + n and reads it back" | the ID of every MEM frame; RP written and read |
+| K64 | v1:819 | "Engine 0 in fallback and every program are as before." | the PC of engine 0 in fallback, through words 0 to 200; the other files of these tests |
+| K65 | v1:822 | "The memory gives a byte every third clock and takes one every clock. A program that pulls faster than that stalls or, with NOBLOCK, gets X." | an engine that pulls every second tick, with PULL and with PULL NOBLOCK |
+| K75 | v1:827 | "While REPEAT is 1 and BEGIN is equal to WP + 1, nothing is written, as if the memory were full: RECORD moves no byte, FULL reads 1 and no PUT is accepted." | a PUT with its command edge at the take of the byte at END and up to 7 edges behind it, or its reply taken around that take: FULL, WP stays, the byte at WP is what it was; a byte that RECORD could write around that take waits; BEGIN 4,096 bytes away, across the step from 8191 to 0, and a loop of one byte |
+| K76 | v1:829 | "The loop plays on." | the bus behind each PUT that was refused and while a recorded byte waits: every byte of the loop at its edge |
+| K77 | v1:829 | "The rule looks at REPEAT, BEGIN and WP as they stand before the edge and at nothing else, so it holds wherever RP is." | FULL with RP at WP (the empty memory), at WP + 1 and elsewhere, with FEED on and off; RECORD at the command edge of a BEGIN, ROUTE or WP write still decides on the old value and writes the byte one edge later, seen in the byte of the loop that is one clock late or not |
+| K78 | v1:831 | "A host that wants to write moves BEGIN or WP first, or clears REPEAT." | each of the three, then a PUT that is accepted and read back; each of the three while a recorded byte waits: it is written at the address WP had |
+| K79 | v1:836 | "After an edge at which a byte is written, WP is not equal to RP, unless the host writes WP or RP at that edge or it is the first edge of a reset." | WP and RP behind the writes of K75, which the section had written before; the one case of K81; the second model stops the random run if it ever happens elsewhere |
+| K80 | v1:838 | "An RP write that counts from WP gives what its number says at every edge." | the numbers 1, 0 and 8192 - 2 with the command edge one edge before a recorded byte, at it and behind it |
+| K81 | v1:839 | "One with a value of its own can meet a byte of RECORD: if RECORD writes a byte at the command edge of an RP write whose value is WP + 1, WP moves on to the value the host gave RP, and the memory counts as empty where the host meant it to be full." | a byte that RECORD can write one edge before that command edge and at it: written at the address WP had, WP and RP read the host's value, no byte in the head, a GET is refused, a PUT is accepted; one and two edges behind it the memory is full and the byte waits |
+| K82 | v1:842 | "A host that moves RP while RECORD is on uses the write that counts from WP." | the same four edges with the number 1: the memory is full in each, and a PUT is refused |
+| K83 | v1:734 | "An RP frame with `data[15]` = 1 and `data[14]` = 1 writes `RP <= WP + data[12:0]`, a sum of 13 bits, so 8191 is followed by 0." | RP read back; WP = 8190 and the number 5, WP = 3 and 8189, WP = 100 and 8191; data[13] set beside it |
+| K84 | v1:736 | "WP is here the write pointer as it stands after the command edge: a byte that is written at that edge has moved it." | the command edge at the edge at which RECORD writes its third byte, and one edge before: the bytes that are read back begin one byte later |
+| K85 | v1:737 | "The number 0 leaves the memory empty, the number 1 leaves it full, and the number 8192 - n leaves the n bytes before WP, whatever RECORD writes while the frame is under way." | through the host: a GET refused, a PUT refused, 7 bytes read back; with RECORD writing a byte every 40 clocks while the frame is sent: the bytes read back, or WP where it stood and the next byte in the RX FIFO |
+| K86 | v1:740 | "With `data[14]` = 0 the frame writes `RP <= data[12:0]`." | RP written with and without data[13], as in K27 |
 
 ## The data sheet page
 

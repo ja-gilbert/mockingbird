@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Does prove.py notice a fault? Written by Claude (docs/ai-use.md).
 
-    python verification/model/faults.py                    every fault, about 25 minutes on one core
+    python verification/model/faults.py --jobs 4           every fault, about two hours on four cores
     python verification/model/faults.py --jobs 4 model     one of the lists: model, engine, project, fifo8
     python verification/model/faults.py m07 p05_link_into_full
 
 Each fault is one wrong edit to a copy of the model or of the RTL. The parts
-of prove.py that look at the edited code run on that copy, first with --quick
-and then in full, until one of them fails: then the proof as a whole fails
+of prove.py that look at the edited code run on that copy, the short ones
+first, until one of them fails: then the proof as a whole fails
 too. A fault whose note says NOT A BREAK changes nothing that the claim is
-about, and has to pass. The RTL's faults are those of
-verification/formal/mutants_*.py and some more.
+about, and has to pass; so does one under SAME_HERE. The RTL's faults are
+those of verification/formal/mutants_*.py and some more.
 """
 import argparse
 import importlib.util
@@ -92,6 +92,69 @@ MODEL = {
         ("isa", "return (crc >> 1) ^", "return ((crc >> 1) & 0xFFFF7FFF) ^", "a CRC step does not carry bit 16 into bit 15"),
         ("isa", "(poly_reg if (crc ^ bit) & 1 else 0)", "(poly_reg & 0xFFFF if (crc ^ bit) & 1 else 0)",
          "a CRC step applies only the lower half of the polynomial"),
+        # WAIT with a limit (2026-12-31)
+        ("isa", "WAIT_LIMIT = 0x40", "WAIT_LIMIT = 0x20", "LIMIT decoded from bit 5"),
+        ("model", "if not arg & isa.WAIT_LIMIT:", "if arg & isa.WAIT_LIMIT:", "the WAITs without LIMIT get the limit, those with it none"),
+        ("model", "self.x -= 1             # and at 0", "pass                    # and at 0", "X does not count while a WAIT with LIMIT stalls"),
+        ("model", "self.x -= 1             # and at 0", "self.x -= 2             # and at 0", "X goes down by two on a tick of the stall"),
+        ("model", "if self.x:                  # LIMIT", "if self.x > 1:              # LIMIT", "the limit runs out one tick early"),
+        ("model", "if self.x:                  # LIMIT", "if True:                    # LIMIT", "the limit never runs out"),
+        ("model", "        elif op == isa.WAIT:\n            if (inp",
+         "        elif op == isa.WAIT:\n            if arg & isa.WAIT_LIMIT and (inp >> (arg & 15)) & 1 == arg >> 7:\n"
+         "                self.x = 0\n            if (inp", "a WAIT with LIMIT whose input came clears X"),
+    ],
+    "frame": [          # the frame memory (2027-01-01)
+        ("model", "and not src.rx_linked() and not self.full()", "and not src.rx_linked()", "RECORD writes to a full memory"),
+        ("model", "and not src.rx_linked() and not self.full()", "and not self.full()", "RECORD takes a byte that a link has"),
+        ("model", "record = src is not None and bool(src.rx) and", "record = src is not None and", "RECORD takes a byte from an empty RX FIFO"),
+        ("model", "                and not dst.tx_linked())", "                )", "FEED pushes a TX FIFO that a link has"),
+        ("model", "self.head is not None and len(dst.tx) < isa.FIFO_DEPTH", "self.head is not None and len(dst.tx) < isa.FIFO_DEPTH - 1",
+         "FEED leaves the 16th place of the TX FIFO free"),
+        ("model", "feed = (dst is not None and self.head is not None and", "feed = (dst is not None and", "FEED gives a byte from an empty head"),
+        ("model", "self._read_now = (not record and self.head is None", "self._read_now = (self.head is None",
+         "a read starts in the clock in which a byte is recorded"),
+        ("model", "and arrived is None and self.rp != self.wp)", "and self.rp != self.wp)", "a second read starts while the first arrives"),
+        ("model", "and arrived is None and self.rp != self.wp)", "and arrived is None)", "the empty memory is read"),
+        ("model", "self.reading = self.mem[self.rp]", "self.reading = self.mem[self.rp ^ 1]", "a read takes the other byte of its word"),
+        ("model", "            self.head = arrived\n", "            self.head = arrived & 0x7F\n", "the head loses bit 7 of its byte"),
+        ("model", "arrived, self.reading = self.reading, None", "arrived, self.reading = self.reading, self.reading",
+         "a byte that was read arrives in every clock after"),
+        ("model", "isa.ROUTE_REPEAT and self.rp == self.end", "isa.ROUTE_REPEAT and self.rp >= self.end",
+         "with REPEAT every byte from END on is followed by the byte at BEGIN"),
+        ("model", "repeat = self.route & isa.ROUTE_REPEAT and", "repeat =", "the byte at END is followed by the byte at BEGIN without REPEAT"),
+        ("model", "self.rp = self.begin if repeat else (self.rp + 1) % isa.MEM_BYTES", "self.rp = self.begin if repeat else self.rp + 1",
+         "RP does not wrap"),
+        ("model", "self.rp = self.begin if repeat else", "self.rp = self.end if repeat else", "REPEAT goes back to END"),
+        ("model", "        byte, self.head = self.head, None\n", "        byte = self.head\n", "a byte that is taken stays in the head"),
+        ("model", "self.mem[self.wp] = byte & M8", "self.mem[self.wp ^ 1] = byte & M8", "a byte lands in the other half of its word"),
+        ("model", "self.mem[self.wp] = byte & M8", "self.mem[self.wp] = byte & 0x7F", "a byte loses bit 7 on its way into the memory"),
+        ("model", "self.wp = (self.wp + 1) % isa.MEM_BYTES", "self.wp = (self.wp + 1) % (isa.MEM_BYTES // 2)", "WP wraps at 4096"),
+        ("model", "return (self.wp + 1) % isa.MEM_BYTES == self.rp", "return self.wp + 1 == self.rp",
+         "the memory is not full with WP at 8191 and RP at 0"),
+        ("isa", "ROUTE_RECORD = 0x004", "ROUTE_RECORD = 0x008", "EN of RECORD decoded from bit 3"),
+        ("isa", "ROUTE_FEED = 0x040", "ROUTE_FEED = 0x080", "EN of FEED decoded from bit 7"),
+        ("isa", "ROUTE_REPEAT = 0x100", "ROUTE_REPEAT = 0x080", "REPEAT decoded from bit 7"),
+        ("model", "e = (self.route >> 4) & 3", "e = (self.route >> 4) & 1", "FEED cannot name engines 2 and 3"),
+        ("model", "e = self.route & 3\n", "e = (self.route & 3) ^ 1\n", "RECORD takes the neighbour engine"),
+        ("model", "self._write(self._src().rx.popleft())", "self._write(self._src().rx[0])", "a recorded byte stays in its RX FIFO"),
+        ("model", "self._dst().tx.append(self._take())", "self._dst().tx.append(self.head)", "a fed byte stays in the memory"),
+        ("model", "        if record:\n            self._write(", "        if record and not feed:\n            self._write(",
+         "nothing is recorded in a clock in which a byte is fed"),
+        ("model", "        if feed:\n            self._dst().tx.append(self._take())\n",
+         "        if feed:\n            self._dst().tx.append(self._take())\n            self._dst().stalled = False\n",
+         "a fed byte clears STALLED of its engine"),
+        ("model", "        if arrived is not None:\n            self.head = arrived\n",
+         "        if arrived is not None:\n            self.head = arrived\n            self.begin = 0\n", "a byte that arrives clears BEGIN"),
+        # a loop right behind WP (2027-01-01)
+        ("model", "        record = record and not self.loop_behind_wp()\n", "", "RECORD writes while a loop begins right behind WP"),
+        ("model", "bool(self.route & isa.ROUTE_REPEAT) and (self.wp + 1) % isa.MEM_BYTES == self.begin",
+         "(self.wp + 1) % isa.MEM_BYTES == self.begin", "the loop rule holds without REPEAT"),
+        ("model", "and (self.wp + 1) % isa.MEM_BYTES == self.begin", "and self.wp + 1 == self.begin",
+         "the loop rule misses a loop that begins at address 0"),
+        ("model", "and (self.wp + 1) % isa.MEM_BYTES == self.begin", "and self.wp == self.begin",
+         "the loop rule looks at WP, not at WP + 1"),
+        ("model", "and (self.wp + 1) % isa.MEM_BYTES == self.begin", "and (self.wp + 1) % isa.MEM_BYTES == self.rp == self.begin",
+         "the loop rule holds only once RP stands at BEGIN"),
     ],
     "ticks": [
         ("model", "self.delay -= 1", "self.delay = 0", "a delay takes one tick"),
@@ -131,9 +194,10 @@ MODEL = {
         ("model", "self.jmppin = val & 15", "self.jmppin = val & 7", "JMPPIN cannot name pins 8 to 15"),
         ("model", "self.link = val & 7", "self.link = val & 3", "a link is never enabled"),
         ("model", "self.poly = val", "self.poly = val & 0x7FFF", "POLY loses its top bit"),
-        ("model", "if self.tx_linked() or len(self.tx) >= isa.FIFO_DEPTH:", "if self.tx_linked() or len(self.tx) >= isa.FIFO_DEPTH - 1:",
-         "the host cannot push a 16th byte"),
-        ("model", "if self.tx_linked() or len(self.tx) >= isa.FIFO_DEPTH:", "if len(self.tx) >= isa.FIFO_DEPTH:",
+        ("model", "if self.tx_linked() or self.tx_fed() or len(self.tx) >= isa.FIFO_DEPTH:",
+         "if self.tx_linked() or self.tx_fed() or len(self.tx) >= isa.FIFO_DEPTH - 1:", "the host cannot push a 16th byte"),
+        ("model", "if self.tx_linked() or self.tx_fed() or len(self.tx) >= isa.FIFO_DEPTH:",
+         "if self.tx_fed() or len(self.tx) >= isa.FIFO_DEPTH:",
          "NOT A BREAK: push() accepts a byte for a linked FIFO, and by rule 2 no host calls it there"),
         ("model", "self.run = bool(val & isa.CTRL_RUN)\n", "self.run = bool(val & isa.CTRL_RUN)\n            self.stalled = False\n",
          "a CTRL write clears STALLED"),
@@ -165,15 +229,82 @@ MODEL = {
         ("model", "        if word is not None:\n            self.peeked = word", "        self.peeked = word or 0",
          "a PEEK to a running engine clears the read-back register"),
         ("model", "        word = self.engines[eng].host_peek()", "        word = self.engines[0].host_peek()", "every PEEK reads engine 0"),
+        # the frame memory (2027-01-01)
+        ("model", "if self.tx_linked() or self.tx_fed() or len(self.tx) >= isa.FIFO_DEPTH:",
+         "if self.tx_linked() or len(self.tx) >= isa.FIFO_DEPTH:",
+         "NOT A BREAK: push() accepts a byte for a FIFO that FEED names, and by rule 2 no host calls it there"),
+        ("model", "if self.rx and not self.rx_linked() and not self.rx_recorded() else None", "if self.rx and not self.rx_linked() else None",
+         "NOT A BREAK: pop() gives a byte of a FIFO that RECORD names, and by rule 2 no host calls it there"),
+        ("model", "                if self._read_now:          # a write goes first", "                if False:          # a write goes first",
+         "a read that began at the edge of a PUT still arrives"),
+        ("model", "                    self.reading, self._read_now = None, False\n", "                    self._read_now = False\n",
+         "a read that gave way to a PUT still arrives, with the byte as it was before"),
+        ("model", "            if accepted:\n                if self._read_now:", "            if True:\n                if self._read_now:",
+         "a PUT that the reply refused is written"),
+        ("model", "return self._take() if accepted else None", "return self._take()", "a GET that the reply refused takes the byte"),
+        ("model", "return self._take() if accepted else None", "return self.head if accepted else None", "a GET leaves its byte in the head"),
+        ("model", "            if data & isa.MEM_SET:\n", "            if True:\n", "a WP or RP frame without bit 15 writes the pointer"),
+        ("isa", "MEM_SET = 0x8000", "MEM_SET = 0x4000", "a pointer is written by bit 14 of the frame"),
+        ("model", "self.head = self.reading = None     # the head is read afresh", "self.reading = None     # the head is read afresh",
+         "a pointer write keeps the head"),
+        ("model", "self.head = self.reading = None     # the head is read afresh", "self.head = None     # the head is read afresh",
+         "a pointer write lets a read that is under way arrive"),
+        ("model", "self.wp = data % isa.MEM_BYTES", "self.wp = data % (isa.MEM_BYTES // 2)", "WP cannot be set above 4095"),
+        ("model", "                    self.rp = data % isa.MEM_BYTES", "                    self.rp = (data + 1) % isa.MEM_BYTES",
+         "an RP frame sets RP one too high"),
+        ("model", "self.begin = data % isa.MEM_BYTES", "self.end = data % isa.MEM_BYTES", "a BEGIN frame writes END"),
+        ("model", "self.end = data % isa.MEM_BYTES", "self.end = data % 256", "END cannot be set above 255"),
+        ("model", "self.route = data & isa.ROUTE_BITS", "self.route = data & 0x77", "REPEAT cannot be set"),
+        # the RP write that counts from WP (2027-01-01)
+        ("model", "elif data & isa.MEM_FROM_WP:", "elif False:", "bit 14 of an RP frame is ignored"),
+        ("model", "elif data & isa.MEM_FROM_WP:", "elif True:", "every RP write counts from WP"),
+        ("model", "self.rp = (self.wp + data) % isa.MEM_BYTES", "self.rp = (self.wp + data) % (isa.MEM_BYTES // 2)",
+         "the sum from WP has 12 bits"),
+        ("model", "self.rp = (self.wp + data) % isa.MEM_BYTES", "self.rp = (self.wp + data + 1) % isa.MEM_BYTES",
+         "an RP write that counts from WP lands one too high"),
+        ("model", "self.rp = (self.wp + data) % isa.MEM_BYTES", "self.rp = (self.rp + data) % isa.MEM_BYTES",
+         "an RP write with bit 14 counts from RP"),
+        ("isa", "MEM_FROM_WP = 0x4000", "MEM_FROM_WP = 0x2000", "an RP write counts from WP by bit 13 of the frame"),
+        ("model", '                if reg == isa.MEM["WP"]:\n                    self.wp = data % isa.MEM_BYTES',
+         '                if reg == isa.MEM["WP"]:\n                    self.wp = ((self.wp if data & isa.MEM_FROM_WP else 0) + data)'
+         ' % isa.MEM_BYTES', "a WP write with bit 14 counts from WP too"),
+        ("isa", '"WP": 2, "RP": 3', '"WP": 3, "RP": 2', "the WP frame and the RP frame change places"),
+        ("isa", '"ROUTE": 6, "PC": 7', '"ROUTE": 7, "PC": 6', "the ROUTE frame and the PC frame change places"),
+        ("model", "        elif reg == isa.MEM[\"ROUTE\"]:\n            self.route = data & isa.ROUTE_BITS\n",
+         "        elif reg == isa.MEM[\"ROUTE\"]:\n            self.route = data & isa.ROUTE_BITS\n            self.head = None\n",
+         "a ROUTE frame empties the head"),
     ],
     "status": [
         ("model", "((not self.tx) and isa.ST_TX_EMPTY)", "((not self.rx) and isa.ST_TX_EMPTY)", "TX_EMPTY shows the RX FIFO"),
-        ("model", "(len(self.tx) >= isa.FIFO_DEPTH or self.tx_linked()) and isa.ST_TX_FULL",
-         "(len(self.tx) >= isa.FIFO_DEPTH) and isa.ST_TX_FULL", "status does not refuse the host on a linked TX FIFO"),
-        ("model", "(bool(self.rx) and not self.rx_linked() and isa.ST_RX_VALID)", "(bool(self.rx) and isa.ST_RX_VALID)",
-         "status does not refuse the host on a linked RX FIFO"),
+        ("model", "(len(self.tx) >= isa.FIFO_DEPTH or self.tx_linked() or self.tx_fed()) and isa.ST_TX_FULL",
+         "(len(self.tx) >= isa.FIFO_DEPTH or self.tx_fed()) and isa.ST_TX_FULL", "status does not refuse the host on a linked TX FIFO"),
+        ("model", "(bool(self.rx) and not self.rx_linked() and not self.rx_recorded() and isa.ST_RX_VALID)",
+         "(bool(self.rx) and not self.rx_recorded() and isa.ST_RX_VALID)", "status does not refuse the host on a linked RX FIFO"),
         ("model", "(self.rx_ovf and isa.ST_RX_OVF))", "(self.rx_ovf and (vars(self).update(rx_ovf=False) or isa.ST_RX_OVF)))",
          "reading the status byte clears RX_OVF"),
+        # the frame memory (2027-01-01)
+        ("model", "(len(self.tx) >= isa.FIFO_DEPTH or self.tx_linked() or self.tx_fed()) and isa.ST_TX_FULL",
+         "(len(self.tx) >= isa.FIFO_DEPTH or self.tx_linked()) and isa.ST_TX_FULL", "status does not refuse the host on a TX FIFO that FEED names"),
+        ("model", "(bool(self.rx) and not self.rx_linked() and not self.rx_recorded() and isa.ST_RX_VALID)",
+         "(bool(self.rx) and not self.rx_linked() and isa.ST_RX_VALID)", "status does not refuse the host on an RX FIFO that RECORD names"),
+        ("model", "return self._src() is engine", "return self._src() is not None", "RECORD closes every RX FIFO to the host"),
+        ("model", "return self._dst() is engine", "return self._dst() is engine or self._src() is engine", "RECORD closes the TX FIFO of its engine too"),
+        ("model", "(self.head is not None and not self.route & isa.ROUTE_FEED and isa.MS_VALID)", "(self.head is not None and isa.MS_VALID)",
+         "VALID shows while FEED is on"),
+        ("model", "((self.full() or bool(self.route & isa.ROUTE_RECORD)) and isa.MS_FULL)", "(self.full() and isa.MS_FULL)",
+         "FULL does not show while RECORD is on"),
+        ("model", "((self.full() or bool(self.route & isa.ROUTE_RECORD)) and isa.MS_FULL)",
+         "(bool(self.route & isa.ROUTE_RECORD) and isa.MS_FULL)", "FULL does not show on a full memory"),
+        ("isa", "MS_VALID, MS_FULL = 1, 2", "MS_VALID, MS_FULL = 2, 1", "VALID and FULL change places"),
+        ("model", "\n                | (self.loop_behind_wp() and isa.MS_FULL))", ")", "FULL does not show a loop right behind WP"),
+        ("model", "return self.head if self.mstat() & isa.MS_VALID else 0", "return self.head or 0", "the reply shows the head byte while FEED is on"),
+        ("model", "both = self.mstat() << 8 | self.head_byte()", "both = self.mstat() << 8 | self.head_byte() | self.route << 10",
+         "ROUTE shows in the upper bits of MSTAT"),
+        ("model", "e.status() << 8 | e.pc}", "e.status() << 8 | e.start}", "the PC frame shows START"),
+        ("model", "        e = self.engines[eng]\n", "        e = self.engines[0]\n", "every PC frame shows engine 0"),
+        ("model", "        e = self.engines[eng]\n", "        e = self.engines[eng % 2]\n", "the PC frame of engine 2 shows engine 0"),
+        ("model", "isa.MEM[\"WP\"]: self.wp, isa.MEM[\"RP\"]: self.rp,", "isa.MEM[\"WP\"]: self.rp, isa.MEM[\"RP\"]: self.wp,",
+         "the WP frame shows RP and the RP frame WP"),
     ],
     "links": [
         ("model", "winner[src] = dst", "winner.setdefault(src, dst)", "the lowest engine wins a shared source"),
@@ -187,9 +318,11 @@ MODEL = {
         ("model", "for e in self.engines:      # ascending order", "for e in reversed(self.engines):      # ascending order",
          "the lower engine wins a pin"),
         ("model", """            moves = self._link_moves()  # decided on the FIFO state before this clock
+            plan = self.memory.plan()   # and so is what the frame memory records and feeds
             for e in self.engines:      # ascending order: higher engine wins a pin
                 e.clock(inp)
-""", """            for e in self.engines:      # ascending order: higher engine wins a pin
+""", """            plan = self.memory.plan()   # and so is what the frame memory records and feeds
+            for e in self.engines:      # ascending order: higher engine wins a pin
                 e.clock(inp)
             moves = self._link_moves()  # decided on the FIFO state before this clock
 """, "links decide after the engines have moved"),
@@ -198,12 +331,35 @@ MODEL = {
         ("model", "            self.pins.sync()\n", "            self.pins.sync()\n            self.engines[0].stalled = False\n",
          "engine 0 never shows STALLED"),
         ("model", "            self.pins.sync()\n", "            self.pins.sync()\n            self.engines[3].cnt = 0\n", "the divider of engine 3 never counts"),
+        # the frame memory (2027-01-01)
+        ("model", """            moves = self._link_moves()  # decided on the FIFO state before this clock
+            plan = self.memory.plan()   # and so is what the frame memory records and feeds
+            for e in self.engines:      # ascending order: higher engine wins a pin
+                e.clock(inp)
+""", """            moves = self._link_moves()  # decided on the FIFO state before this clock
+            for e in self.engines:      # ascending order: higher engine wins a pin
+                e.clock(inp)
+            plan = self.memory.plan()   # and so is what the frame memory records and feeds
+""", "the frame memory decides after the engines have moved"),
+        ("model", "            self.memory.clock(plan)\n", "", "the frame memory does nothing in a clock"),
+        ("model", "            self.memory.clock(plan)\n", "            self.memory.clock(self.memory.plan())\n",
+         "the frame memory decides again after the links have moved"),
+        ("model", "            plan = self.memory.plan()   # and so is", "            plan = self.memory.plan()\n            self.memory.wp = 0   # and so is",
+         "every clock puts WP back to 0"),
     ],
     "reset": [
         ("model", "        self.clkdiv = 0\n", "        self.clkdiv = 2\n", "another CLKDIV after reset"),
         ("model", "self.peeked = 0  # the read-back register", "self.peeked = 1  # the read-back register", "the read-back register is 1 after reset"),
         ("model", "self.fallback = False             # engine 0 only", "self.fallback = True             # engine 0 only", "FALLBACK is set after reset"),
         ("model", "self.last = isa.LAST_DEFAULT      # START bits 15:8", "self.last = isa.DEPTH - 1      # START bits 15:8", "LAST is 255 after reset"),
+        # the frame memory (2027-01-01)
+        ("model", "self.wp = self.rp = self.begin = self.end = self.route = 0", "self.wp = self.rp = self.begin = self.route = 0\n        self.end = 8191",
+         "END is 8191 after reset"),
+        ("model", "self.wp = self.rp = self.begin = self.end = self.route = 0", "self.wp = self.rp = self.begin = self.end = 0\n        self.route = 4",
+         "RECORD of engine 0 is on after reset"),
+        ("model", "self.head = None                # the byte at RP", "self.head = 0                # the byte at RP", "the head holds a byte after reset"),
+        ("model", "self.reading = None             # the byte of a read", "self.reading = 0             # the byte of a read",
+         "a read is under way after reset"),
     ],
     "host": [
         ("model", "LATCH = 4 + 7 * 8 + 3", "LATCH = 4 + 7 * 8 + 2", "Host reads the status one clock early"),
@@ -226,12 +382,25 @@ MODEL = {
         ("model", "        for _ in range(n):\n            inp = self.pins.s2\n", "        inp = self.pins.s2\n        for _ in range(n):\n",
          "clock(n) samples the inputs once"),
         ("model", "for i, e in enumerate(self.engines):", "for i, e in enumerate(reversed(self.engines)):", "the engines are numbered from the end"),
+        # the frame memory (2027-01-01)
+        ("model", "e = self.route & 3\n        return self.engines[e] if self.route & isa.ROUTE_RECORD and e < len(self.engines) else None",
+         "e = (self.route & 3) % len(self.engines)\n        return self.engines[e] if self.route & isa.ROUTE_RECORD else None",
+         "in a smaller Chip RECORD from a missing engine finds another one"),
+        ("model", "if self.route & isa.ROUTE_FEED and e < len(self.engines) else None", "if self.route & isa.ROUTE_FEED and e <= len(self.engines) else None",
+         "FEED to the first missing engine stops a smaller Chip"),
+        ("model", "self.memory = Memory(self.engines)", "self.memory = Memory(self.engines[:1])", "the frame memory knows engine 0 alone"),
     ],
 }
 # The parts that look at each file of the RTL. host_port.v is not in the lists: the proof host.sby of verification/formal
 # and its own broken designs are for that file.
 RTL = {"engine": ("reset", "clear", "ticks", "instructions"), "fifo8": ("fifo",),
-       "project": ("wiring", "reset", "always", "clear", "ticks", "status", "commands", "links", "clock", "apart")}
+       "project": ("wiring", "reset", "always", "clear", "ticks", "status", "commands", "links", "clock", "frame", "apart")}
+# project.v's long parts, which take twenty minutes of one core between them. Each call of prove.py runs its parts in
+# prove.py's order, so a fault would wait for all of them; here they come after the parts of seconds, in calls of their
+# own, the shorter first.
+LATER_ORDER = (("commands", "links"), ("frame",), ("status",), ("clock",))
+LATER = {x for some in LATER_ORDER for x in some}
+assert LATER <= set(RTL["project"])
 
 
 MORE = {
@@ -258,6 +427,15 @@ MORE = {
         "f18_reset_from_17": ("fifo8", "if (!rst_n || flush)", "if ((!rst_n || flush) && (wp - rp) <= 5'd16)",
                               "a reset does nothing when the pointers wake up more than 16 apart"),
     },
+}
+
+
+# Faults of the RTL's lists that the chip proof of verification/formal catches and that this proof has to pass: the
+# chip's registers and pins and the model's fields do the same with them.
+SAME_HERE = {
+    "r05_read_at_pointer_write": "the macro reads at the edge of a pointer write and the read is dropped at that same "
+                                 "edge, as every read under way is: nothing but the macro's REN differs, which the "
+                                 "chip proof holds to the spec (F4_read) and the model does not have",
 }
 
 
@@ -290,9 +468,15 @@ def run(job):
             return key, "ERROR", f"the text to edit is not in {folder}/{file}", note, 0
         (copy / file).write_text(text.replace(old, new, 1))
         where = ["--src", str(copy)] if folder == "src" else ["--model", tmp]
-        for quick in (["--quick"], []) if "instructions" in parts else ([],):
+        if "instructions" in parts:
+            rounds = [(parts, ["--quick"]), (parts, [])]
+        elif "frame" in parts:          # project.v: the parts of seconds, then the long ones one call after the other
+            rounds = [([x for x in parts if x not in LATER], [])] + [(list(some), []) for some in LATER_ORDER]
+        else:
+            rounds = [(parts, [])]
+        for some, quick in rounds:
             p = subprocess.run([sys.executable, "-B", str(HERE / "prove.py"), "--stop", "--jobs", "1", *where, *quick,
-                                *(a for part in parts for a in ("--only", part))], capture_output=True, text=True)
+                                *(a for part in some for a in ("--only", part))], capture_output=True, text=True)
             if p.returncode:
                 break
     failed = re.findall(r"^FAILS +(\w+) .*\n +(.*)", p.stdout, re.M)
@@ -321,7 +505,8 @@ def main():
     wrong, count = 0, 0
     with ThreadPool(a.jobs) as pool:
         for key, verdict, where, note, secs in pool.imap_unordered(run, [(n, every[n]) for n in names]):
-            ok = verdict == ("passes" if note.startswith("NOT A") or note.endswith("NOT A REAL BREAK") else "noticed")
+            harmless = note.startswith("NOT A") or note.endswith("NOT A REAL BREAK") or key in SAME_HERE
+            ok = verdict == ("passes" if harmless else "noticed")
             wrong, count = wrong + (not ok), count + 1
             print(f"{'' if ok else 'WRONG '}{key:26s} {verdict:8s} {secs:4d} s  {where}  | {note}", flush=True)
     print(f"{count} faults, {f'{wrong} NOT as expected' if wrong else 'all as expected'}")

@@ -11,7 +11,15 @@ test_spec_only_chip.py was changed, test_spec_only_wait.py was written and the l
 again from the section's text and before any RTL for it existed. On 2026-12-31, for the frame memory (host command
 7 is the MEM frame and no longer ignored), one test of test_spec_only_chip.py and one line each of its random run
 and of that of test_spec_only_readback.py were changed, test_spec_only_frame.py was written and the memory was put
-into the second model, once more from the section's text and before any RTL for it existed. These are the hashes
+into the second model, once more from the section's text and before any RTL for it existed. On 2027-01-01 the
+proofs of the frame memory amended one sentence of its section and added a point: test_spec_only_frame.py quotes
+the sentence as it reads now and has one more test, written when the RTL existed but without reading it, and one
+comment of the second model changed. Later that day a review of the proofs corrected the last sentence of that
+point: test_spec_only_frame.py quotes what stays of it and has one more test, for a byte that RECORD writes at the
+command edge of an RP write, again written without reading the RTL. Then the chip was to change in those two
+corners (nothing is written while a loop begins right behind WP, and an RP write can count from WP):
+test_spec_only_frame.py and the second model follow the section as it reads for that change, and were frozen before
+the RTL of it was written; a scratch chip of it existed, which their writer had not opened. These are the hashes
 since then. Whoever changes the files again says so in them and in docs/promises.md and puts the new hashes here.
 """
 import hashlib
@@ -23,11 +31,11 @@ TEST = Path(__file__).resolve().parents[1] / "test"
 FROZEN = {
     "test_spec_only_chip.py": "48cf59972bf86206058674973676b889275d1aa9bdfa5a433b89d88285e2e44d",
     "spec_bench.py": "0624f60de23ef241b28c67b08da643636ebef4b33a3193aaed94007c8f68bec7",
-    "spec_chip.py": "f4536ade1e3bdb6e7d6443475ab35c5ae18af8c3f1c2f599da7dd174a9c09480",
+    "spec_chip.py": "04406c5e131dbddf99d8b98d5f4bcc1a18bdc93e8d955cc727a7eab70494c156",
     "spec_dry_run.py": "c9bb287aad7a17700e0f92ed949c2f638a9736d4bfb6ca6d836f09ded094e805",
     "test_spec_only_readback.py": "d7c89d8005f1b1aea07e87668f27b3d9e8d033cf87a2bcd66ba19f778e15d9fd",
     "test_spec_only_wait.py": "22c7e21564601810da996faf72114dd78227d0b9e4d26c84deeec61ec0d65c9b",
-    "test_spec_only_frame.py": "1a2d1ce1c1198a4c1df97a23ca2380db1097b28b9af3f3afbb07c40431e26f63",
+    "test_spec_only_frame.py": "7881a7d51fe8dfd538a746e372fd1bbe89bc517b06b7cc2f75b5cd673e61ed76",
 }
 
 

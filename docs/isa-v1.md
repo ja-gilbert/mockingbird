@@ -671,7 +671,8 @@ src/engine.v does not change: a program uses PULL and PUSH as before.
   WP + 1 = RP, so it holds 8,191 bytes at a time. Every pair of pointers is
   a legal state: the memory holds the bytes from RP up to WP - 1.
 - **A byte is written** at WP, and WP + 1 follows at the same edge. Nothing
-  is ever written to a full memory.
+  is ever written to a full memory, and nothing while a loop begins right
+  behind WP ("A loop right behind WP").
 - **A byte is taken** from the head, never from the macro itself. At that
   edge the head becomes empty and RP moves on: to RP + 1, or to BEGIN when
   REPEAT is 1 and RP was equal to END.
@@ -702,7 +703,7 @@ what the frame does at its command edge and what its reply carries.
 | 0 | PUT | if accepted: `data[7:0]` is written | MSTAT, head byte |
 | 1 | GET | if accepted: the head byte is taken | MSTAT, head byte |
 | 2 | WP | if `data[15]` = 1: `WP <= data[12:0]` | `{3'b000, WP}` |
-| 3 | RP | if `data[15]` = 1: `RP <= data[12:0]` | `{3'b000, RP}` |
+| 3 | RP | if `data[15]` = 1: `RP <= data[12:0]`, or with `data[14]` = 1 `RP <= WP + data[12:0]` | `{3'b000, RP}` |
 | 4 | BEGIN | `BEGIN <= data[12:0]` | MSTAT, head byte |
 | 5 | END | `END <= data[12:0]` | MSTAT, head byte |
 | 6 | ROUTE | `ROUTE <= data`, the seven bits it has | MSTAT, head byte |
@@ -710,8 +711,8 @@ what the frame does at its command edge and what its reply carries.
 
 - **MSTAT** is a byte: bit 0 VALID, bit 1 FULL, bits 7:2 zero. VALID is 1
   when the head holds a byte and FEED is off. FULL is 1 when the memory is
-  full or RECORD is on. The head byte of a reply reads 0 whenever VALID is
-  0, as rx_head does.
+  full, when RECORD is on, and when a loop begins right behind WP. The head
+  byte of a reply reads 0 whenever VALID is 0, as rx_head does.
 - **The reply** is taken where every reply is taken, at edge 3 of the 8th
   bit ("Host port timing"), and shows the memory as it stands after edge 2.
   The first byte is the ID as always.
@@ -725,8 +726,17 @@ what the frame does at its command edge and what its reply carries.
 - **A pointer is read without writing it.** A WP or RP frame with
   `data[15]` = 0 changes nothing, and its reply is the pointer. With
   `data[15]` = 1 the reply is still the pointer as it was at the latch.
-  `data[14:13]` are ignored. The reply is the 13 bits of the register:
-  an RP read while a byte is in the head is the address of that byte.
+  `data[13]` is ignored, and so is `data[14]` of a WP frame and of a
+  frame that only reads. The reply is the 13 bits of the register: an RP
+  read while a byte is in the head is the address of that byte.
+- **An RP write can count from WP.** An RP frame with `data[15]` = 1 and
+  `data[14]` = 1 writes `RP <= WP + data[12:0]`, a sum of 13 bits, so 8191
+  is followed by 0. WP is here the write pointer as it stands after the
+  command edge: a byte that is written at that edge has moved it. The
+  number 0 leaves the memory empty, the number 1 leaves it full, and the
+  number 8192 - n leaves the n bytes before WP, whatever RECORD writes
+  while the frame is under way. With `data[14]` = 0 the frame writes
+  `RP <= data[12:0]`.
 - **A write to WP or RP empties the head** and drops a read that is under
   way, at the command edge, whatever the value. The byte at the new RP is
   then read by the rule of "Reading ahead", so it is in the head two edges
@@ -749,9 +759,9 @@ what the frame does at its command edge and what its reply carries.
 ### RECORD and FEED
 
 - **RECORD.** While RECORD EN = 1, at every clock edge: if the RX FIFO of
-  engine SRC is not empty and the memory is not full, one byte moves from
-  the head of that RX FIFO into the memory. It is written as every byte is,
-  at WP.
+  engine SRC is not empty, the memory is not full and no loop begins right
+  behind WP, one byte moves from the head of that RX FIFO into the memory.
+  It is written as every byte is, at WP.
 - **FEED.** While FEED EN = 1, at every clock edge: if the head holds a
   byte and the TX FIFO of engine DST is not full, the head byte is taken
   and goes into that TX FIFO.
@@ -812,3 +822,21 @@ what the frame does at its command edge and what its reply carries.
 - **Speed.** The memory gives a byte every third clock and takes one every
   clock. A program that pulls faster than that stalls or, with NOBLOCK,
   gets X.
+- **A loop right behind WP.** While REPEAT is 1 and BEGIN is equal to
+  WP + 1, nothing is written, as if the memory were full: RECORD moves no
+  byte, FULL reads 1 and no PUT is accepted. The loop plays on. The rule
+  looks at REPEAT, BEGIN and WP as they stand before the edge and at
+  nothing else, so it holds wherever RP is. A host that wants to write
+  moves BEGIN or WP first, or clears REPEAT. Without the rule, the take of
+  the byte at END would put RP at WP + 1 and so fill the memory at one
+  edge, and a byte written at that edge, or a PUT accepted before it,
+  would be written to a full memory.
+- **WP does not run into RP.** After an edge at which a byte is written,
+  WP is not equal to RP, unless the host writes WP or RP at that edge or
+  it is the first edge of a reset. An RP write that counts from WP gives
+  what its number says at every edge. One with a value of its own can meet
+  a byte of RECORD: if RECORD writes a byte at the command edge of an RP
+  write whose value is WP + 1, WP moves on to the value the host gave RP,
+  and the memory counts as empty where the host meant it to be full. A
+  host that moves RP while RECORD is on uses the write that counts from
+  WP.

@@ -3,7 +3,7 @@
 Written by Claude; see docs/ai-use.md.
 
 The docs say that a program has 17 words, that 92 of its 98 wrong versions
-are caught, that 1,950 wrong edits of the RTL are caught, that a tick is
+are caught, that 2,254 wrong edits of the RTL are caught, that a tick is
 111.12 us. Such a sentence is right on the day it is written. Then a program
 loses a word or a test is added, and nothing makes the sentence follow.
 
@@ -24,7 +24,7 @@ On the day it was written the script found 207 numbers and worked out 149.
 | The words of a program | docs/flexibility-probe.md: each row of the result table, and every "programs/x.s, N words"; the other docs; the headers of programs/*.s | the assembler |
 | Wrong versions made, caught and passing, for a program with a list | the probe's rows and notes; the table in verification/wrong-programs/README.md | run.py's rules and passes/x.txt |
 | Wrong versions made, for a program without a list | the probe's rows | run.py's rules; caught and passing only by their sum |
-| Wrong edits made, caught, proven and left | the 12-28 column and the sentences of verification/wrong-edits/README.md | results.csv |
+| Wrong edits made, caught, proven and left | the 12-31 column and the sentences of verification/wrong-edits/README.md | results.csv |
 | The host port's frame and byte rates | the probe | mockingbird/model.py |
 | The length of a tick beside its CLKDIV | the headers of programs/*.s | 20 ns a clock, and the program's own .cfg line |
 
@@ -61,18 +61,20 @@ that brought this check corrects them:
   caught and 6 pass. A test added on 12-28 caught one more: 93 and 5, as the
   list in verification/wrong-programs has it.
 
-For twelve rows whose program has no list yet, the number of wrong versions
-in the row is not the number run.py makes today. In rows 2, 7, 8, 15 and 17
-the versions were counted before run.py's rules: 20, 25, 34, 29 and 20, where
-run.py makes 88, 49, 267, 106 and 136. In rows 11, 34, 35, 44, 47, 48 and 51
-the count is off by one to three, so the program or the rules changed after
-it. The script names these twelve in a list, STALE, and reports them at every
-run. It does not fail on them: the right numbers need the versions run again,
-which is what gives a program its list. It fails on any other count that
-run.py does not make, and on an entry of the list whose sentence has changed.
-Row 9 was the fourteenth, until its two programs got their lists. Row 16 was
-the thirteenth, until the versions of programs/i2c_target.s were run when the
-program changed on 12-28: the row has their count now, 282.
+For eleven rows whose program has no list yet, the number of wrong versions in
+the row is not the number run.py makes today. In rows 2, 7, 8, 15 and 17 the
+versions were counted before run.py's rules: 20, 25, 34, 29 and 20, where
+run.py makes 88, 49, 267, 106 and 136. In rows 11, 34, 35, 44, 48 and 51 the
+count is off by one to three, so the program or the rules changed after it.
+The script names these eleven in a list, STALE, and reports them at every run.
+It does not fail on them: the right numbers need the versions run again, which
+is what gives a program its list. It fails on any other count that run.py does
+not make, and on an entry of the list whose sentence has changed. Row 9 was
+the fourteenth, until its two programs got their lists. Row 16 was the
+thirteenth, until the versions of programs/i2c_target.s were run when the
+program changed on 12-28: the row has their count now, 282. Row 47 was the
+twelfth, until the versions of programs/capture.s were run when its header
+changed on 12-31: the row has their count now, 71.
 
 ## What is not checked
 
@@ -81,14 +83,14 @@ The script prints this list at every run.
 - Times, rates and windows that a test measures. The tests assert most of
   them, but the script cannot tell which sentence belongs to which assertion.
 - Wrong versions of programs without a list: how many are caught and how
-  many pass, beyond the sum; and the twelve counts in STALE.
+  many pass, beyond the sum; and the eleven counts in STALE.
 - A rate beside its CLKDIV, as in "CLKDIV 42 (99.2 kHz)". The script only
   looks whether the two give a whole number of ticks, and fails if they do
   not. It cannot work out how many ticks the program takes for a period, so
   a rate that is half or twice the true one passes. These nine are counted
   as not checked.
 - A size or a count in a wording the script does not read, as said above.
-- The 12-22 and 12-27 columns of verification/wrong-edits/README.md.
+- The columns of verification/wrong-edits/README.md before the last one.
 - The numbers of the proofs in verification/formal, model and netlist. Each
   needs its proof run, or the hardened netlist.
 - Area, timing and the other hardening figures in docs/info.md.

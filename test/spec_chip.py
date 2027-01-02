@@ -23,6 +23,15 @@ test_spec_only_wait.py is its test.
 The frame memory (host command 7, MEM) came on 2026-12-31, from the section "Frame memory" of docs/isa-v1.md,
 written when no RTL for it existed and without opening the design note or the pack of that change. No chip had run
 it when this was written; test_spec_only_frame.py is its test.
+
+Changed on 2027-01-01 for the two changes to the frame memory's pointers, from the section as docs/isa-v1.md is to
+get it (the points "A loop right behind WP", "WP does not run into RP" and "An RP write can count from WP"), before
+the RTL of that change was written and without opening the first model or the proofs. Claude had made a scratch chip
+of the change in another thread, for a trial layout; this session had not opened it and was told no result of it.
+Nothing is written while REPEAT is 1 and BEGIN is WP + 1, FULL reads 1 then, and an RP write with data[14] = 1
+counts from WP. The sentence that a PUT can be written to a full memory is gone, and the model now stops with
+Contradiction if a byte is ever written to a full memory or makes WP equal to RP where the section says it cannot:
+that would be the section against itself.
 """
 
 ENGINES, DEPTH, FIFO = 4, 256, 16
@@ -50,6 +59,10 @@ def reverse(v):
 
 class Undefined(Exception):
     """The program ran into a word that nobody has written."""
+
+
+class Contradiction(Exception):
+    """Two sentences of the document cannot both hold in the case that was reached."""
 
 
 class Engine:
@@ -202,6 +215,14 @@ class Memory:
     def full(self):
         return (self.wp + 1) % BYTES == self.rp        # "It is full when WP + 1 = RP"
 
+    def behind(self):
+        """ "A loop right behind WP": "While REPEAT is 1 and BEGIN is equal to WP + 1". """
+        return bool(self.route & REPEAT) and self.begin == (self.wp + 1) % BYTES
+
+    def shut(self):
+        """ "Nothing is ever written to a full memory, and nothing while a loop begins right behind WP" """
+        return self.full() or self.behind()
+
     def record(self):
         """The engine whose RX FIFO is emptied into the memory, or None."""
         return self.route & 3 if self.route & RECORD_EN else None
@@ -212,12 +233,13 @@ class Memory:
 
     def mstat(self):
         """MSTAT and the head byte of a reply."""
-        # "VALID is 1 when the head holds a byte and FEED is off. FULL is 1 when the memory is full or RECORD is on."
+        # "VALID is 1 when the head holds a byte and FEED is off. FULL is 1 when the memory is full, when RECORD is
+        # on, and when a loop begins right behind WP."
         valid = self.holds and self.feed() is None
         if valid and self.head is None:
             raise Undefined(f"byte {self.rp} of the frame memory was never written")
         # "The head byte of a reply reads 0 whenever VALID is 0"
-        return valid | (self.full() or self.record() is not None) << 1, self.head if valid else 0
+        return valid | (self.shut() or self.record() is not None) << 1, self.head if valid else 0
 
     def edge(self, written, taken):
         """One clock edge. written: the byte that is written at it, or None. taken: whether the head byte is taken.
@@ -299,10 +321,10 @@ class Chip:
 
     def recorded(self):
         """The engine whose RX FIFO gives the memory a byte at this edge, or None: "if the RX FIFO of engine SRC is
-        not empty and the memory is not full"; "While an enabled LINK names the RX FIFO of engine SRC, RECORD moves
-        nothing" """
+        not empty, the memory is not full and no loop begins right behind WP"; "While an enabled LINK names the RX
+        FIFO of engine SRC, RECORD moves nothing" """
         src = self.memory.record()
-        if src is not None and self.engines[src].rx and not self.memory.full() and not self.linked_from(src):
+        if src is not None and self.engines[src].rx and not self.memory.shut() and not self.linked_from(src):
             return src
 
     def fed(self):
@@ -325,6 +347,9 @@ class Chip:
             # "A byte that is written at the first edge with rst_n low, by a PUT or from an RX FIFO, is still
             # written at the old WP"
             src = self.recorded()
+            if put and memory.shut():
+                raise Contradiction("a PUT that its latch accepted would be written to a full memory, or while a "
+                                    "loop begins right behind WP, at an edge of reset")
             if put:
                 memory.bytes[memory.wp] = data & 255
             elif src is not None:
@@ -389,8 +414,13 @@ class Chip:
         self.level &= ~(1 << MISO)                          # output 7 is masked
         for src, dst in moves:
             engines[dst].tx.append(engines[src].rx.pop(0))
-        # The memory's edge. "Nothing is ever written to a full memory": a PUT was accepted with FULL at 0 and only
-        # the host writes while RECORD is off.
+        # The memory's edge. A PUT was accepted with FULL at 0 in its reply. Since then no byte was written and
+        # neither REPEAT nor BEGIN changed, and a take moves RP away from WP + 1 or to BEGIN, which was not WP + 1:
+        # so "Nothing is ever written to a full memory" needs no second look here, and gets one all the same.
+        if put and memory.shut():
+            raise Contradiction(f"a PUT that its latch accepted would be written to a full memory, or while a loop "
+                                f"begins right behind WP: WP {memory.wp}, RP {memory.rp}, BEGIN {memory.begin}, "
+                                f"ROUTE {memory.route:03X}")
         written = data & 255 if put else None               # "PUT ignores data[15:8]"
         if record is not None:
             written = engines[record].rx.pop(0)
@@ -405,6 +435,12 @@ class Chip:
                 e.clearing = False
         if command:
             self.do(*fields)
+        # "After an edge at which a byte is written, WP is not equal to RP, unless the host writes WP or RP at that
+        # edge."
+        if written is not None and memory.wp == memory.rp and not (
+                command and cmd == MEM and reg in (MEM_WP, MEM_RP) and data >> 15):
+            raise Contradiction(f"a byte was written and WP is equal to RP ({memory.wp}) with no pointer write at "
+                                f"that edge: BEGIN {memory.begin}, END {memory.end}, ROUTE {memory.route:03X}")
         self.host_pins(pins >> CS & 1, pins >> SCK & 1, pins >> MOSI & 1, loading)
         self.pins, self.first = self.first, ui | uio << 8
 
@@ -435,7 +471,10 @@ class Chip:
                 m.wp = data % BYTES
                 m.drop()
             elif reg == MEM_RP and data >> 15:
-                m.rp = data % BYTES
+                # "or with data[14] = 1 RP <= WP + data[12:0]", "a sum of 13 bits"; "WP is here the write pointer
+                # as it stands after the command edge: a byte that is written at that edge has moved it"
+                base = m.wp if data >> 14 & 1 else 0
+                m.rp = (base + data) % BYTES
                 m.drop()
             elif reg == BEGIN:                              # "data[15:13] of BEGIN and END ... are ignored"
                 m.begin = data % BYTES

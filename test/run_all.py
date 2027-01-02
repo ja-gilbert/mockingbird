@@ -51,7 +51,7 @@ def suites():
         # the chip through the SPI host port: the modules that a plain `make` runs
         **{f"chip {module}": f"make COCOTB_TEST_MODULES={module}" for module in modules},
         # the random chip test with three seeds, the model compared on every clock
-        "long random": "make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=6,14,23",
+        "long random": "make COCOTB_TEST_MODULES=test_random RANDOM_SEEDS=3,20,39",
         "long promises": "make COCOTB_TEST_MODULES=test_promises_long",
         # the chip against tests written from the spec alone, by a session that had not seen the RTL or the model; what
         # it had seen is at the top of docs/promises.md. The second suite is two tests added after it had read the RTL

@@ -248,13 +248,238 @@ def test_a_pointer_frame_without_bit_15_only_reads():
     assert m.reply()[M["WP"]] == 3 and m.reply()[M["RP"]] == 0
 
 
-def test_a_pointer_write_takes_13_bits_and_ignores_bits_14_and_13():
+def test_a_pointer_write_takes_13_bits_and_ignores_bit_13_and_in_a_wp_frame_bit_14():
     c = chip()
     m = c.memory
     m.command(M["WP"], 0xFFFF)
     assert m.wp == 0x1FFF and m.reply()[M["WP"]] == 0x1FFF
-    m.command(M["RP"], 0x8000 | 0x6000 | 0x0123)
+    m.command(M["WP"], 0x8000 | 0x4000 | 0x0456)        # bit 14 of a WP frame says nothing
+    assert m.wp == 0x0456
+    m.command(M["RP"], 0x8000 | 0x2000 | 0x0123)
     assert m.rp == 0x0123 and m.reply()[M["RP"]] == 0x0123
+    for data in (0x4000 | 0x0777, 0x6000 | 0x0777, 0x7FFF):     # bit 14 without bit 15: the frame only reads
+        m.command(M["RP"], data)
+        assert (m.wp, m.rp) == (0x0456, 0x0123)
+
+
+# ---- the RP write that counts from WP
+
+def test_an_rp_write_with_bit_14_counts_from_wp_in_13_bits():
+    for wp in (0, 1, 6, 100, N - 2, N - 1):             # also where the sum goes round address 0, both ways
+        for number in (0, 1, 2, 9, N - 7, N - 1):
+            c = chip()
+            m = c.memory
+            m.set("WP", wp)
+            m.set("RP", 50)
+            m.command(M["RP"], isa.MEM_SET | isa.MEM_FROM_WP | number)
+            assert m.rp == (wp + number) % N and m.wp == wp, (wp, number)
+            assert m.level() == (N - number) % N
+            assert m.reply()[M["RP"]] == (wp + number) % N
+
+
+def test_the_numbers_0_1_and_8192_less_n_give_empty_full_and_the_last_n_bytes():
+    data = rand_bytes(7, 40)
+    c = filled(data)
+    m = c.memory
+    m.set_rp_from_wp(N - 7)
+    assert m.level() == 7 and drain(settle(c)) == data[-7:]
+    m.set_rp_from_wp(1)
+    assert m.full() and m.mstat() & FULL and not m.put(9) and m.level() == N - 1
+    m.set_rp_from_wp(0)
+    assert m.rp == m.wp and m.level() == 0 and m.get() is None
+    settle(c)
+    assert not m.mstat() & (VALID | FULL)
+
+
+def test_bit_13_of_an_rp_write_that_counts_from_wp_is_ignored():
+    c = filled([1, 2, 3])
+    m = c.memory
+    m.command(M["RP"], isa.MEM_SET | isa.MEM_FROM_WP | 0x2000 | (N - 2))
+    assert m.rp == 1 and drain(settle(c)) == [2, 3]
+
+
+def test_an_rp_write_that_counts_from_wp_empties_the_head_like_every_rp_write():
+    c = filled([5, 6, 7, 8])
+    m = c.memory
+    assert m.head == 5
+    c.clock()
+    m.set_rp_from_wp(N - 1)                             # the command edge: the byte before WP
+    assert m.head is None and m.reading is None and not m.mstat() & VALID
+    c.clock()
+    assert m.head is None
+    c.clock()                                           # two edges after the command edge
+    assert m.head == 8
+
+
+def test_an_rp_write_that_counts_from_wp_sees_the_byte_recorded_at_its_edge():
+    """The host cannot know whether RECORD writes a byte at the command edge
+    of its frame. Counted from WP, the number gives the same room either
+    way; a value of its own is one off when a byte is written."""
+    for recorded in (False, True):
+        for number in (1, 2, N - 3, 0):
+            c = filled(rand_bytes(3, 20))
+            m = c.memory
+            e = c.engines[1]
+            m.set("ROUTE", isa.route(record=1))
+            if recorded:
+                e.rx.append(0x5A)
+            c.clock()                                   # the command edge; RECORD writes at it or not
+            assert m.wp == 20 + recorded
+            m.set_rp_from_wp(number)
+            assert m.rp == (m.wp + number) % N, (recorded, number)
+            assert m.level() == (N - number) % N and m.full() == (number == 1)
+    c = filled(rand_bytes(3, 20))                       # beside it, the write with a value of its own: WP + 1 as the
+    m = c.memory                                        # host read it, and a byte recorded at the command edge
+    c.engines[1].rx.append(0x5A)
+    m.set("ROUTE", isa.route(record=1))
+    c.clock()
+    m.set("RP", 21)
+    assert m.wp == m.rp == 21 and m.level() == 0        # empty where the host meant full ("WP does not run into RP")
+
+
+def test_a_byte_fed_at_the_edge_of_an_rp_write_that_counts_from_wp_is_taken():
+    data = rand_bytes(4, 30)
+    c = filled(data)
+    m = c.memory
+    m.set("ROUTE", isa.route(feed=2))
+    assert m.head == data[0]
+    c.clock()                                           # the head byte goes to the TX FIFO at this edge
+    m.set_rp_from_wp(N - 4)
+    assert list(c.engines[2].tx) == data[:1] and m.rp == 26 and m.head is None
+    m.set("ROUTE", 0)
+    assert drain(settle(c)) == data[-4:]
+
+
+# ---- a loop right behind WP
+
+def behind(wp=10, rp=15, begin=11, end=20):
+    """A loop from begin to end with its own bytes in it; WP and RP where the test wants them."""
+    c = chip()
+    m = c.memory
+    for a in range(N):
+        m.mem[a] = a & 0xFF
+    m.set("BEGIN", begin)
+    m.set("END", end)
+    m.set("WP", wp)
+    m.set("RP", rp)
+    return c, m
+
+
+def test_a_loop_right_behind_wp_reads_full_and_refuses_a_put_wherever_rp_is():
+    for rp in (11, 15, 20, 21, 4000, 9):                # in the loop, past it, far off, and before WP
+        c, m = behind(rp=rp)
+        assert not m.mstat() & FULL or m.full()         # without REPEAT the rule says nothing
+        m.set("ROUTE", isa.ROUTE_REPEAT)
+        assert m.mstat() & FULL and not m.put(0xEE), rp
+        assert (m.wp, m.mem[10]) == (10, 10)
+    c, m = behind()
+    assert m.put(0xEE) and m.wp == 11                   # REPEAT is 0: written
+    c, m = behind(begin=12)
+    m.set("ROUTE", isa.ROUTE_REPEAT)
+    assert not m.mstat() & FULL and m.put(0xEE)         # BEGIN is WP + 2: written,
+    assert m.wp == 11 and m.mstat() & FULL and not m.put(0xEF)      # and with that the loop is right behind WP
+    c, m = behind(begin=10)
+    m.set("ROUTE", isa.ROUTE_REPEAT)
+    assert not m.mstat() & FULL and m.put(0xEE)         # BEGIN is WP itself: written
+
+
+def test_a_loop_right_behind_wp_goes_round_address_8191():
+    c, m = behind(wp=N - 1, rp=5, begin=0, end=9)
+    m.set("ROUTE", isa.ROUTE_REPEAT)
+    assert m.mstat() & FULL and not m.put(1) and m.wp == N - 1
+    m.set("BEGIN", 1)
+    assert not m.mstat() & FULL and m.put(1) and m.wp == 0
+    assert m.mstat() & FULL and not m.put(2)            # WP is 0 and BEGIN is 1
+
+
+def test_record_waits_while_a_loop_is_right_behind_wp_and_the_loop_plays_on():
+    c, m = behind()
+    e = c.engines[3]
+    e.rx.extend([0xA1, 0xA2, 0xA3])
+    m.set("ROUTE", isa.route(record=3, repeat=True))
+    got = []
+    for _ in range(40):                                 # the host takes what the loop gives
+        settle(c)
+        assert m.wp == 10 and list(e.rx) == [0xA1, 0xA2, 0xA3] and m.rp != m.wp
+        m.set("ROUTE", isa.ROUTE_REPEAT)                # RECORD off for the GET only: FULL stays, by the loop
+        assert m.mstat() & FULL
+        got.append(m.get())
+        m.set("ROUTE", isa.route(record=3, repeat=True))
+    want = list(range(15, 21)) + list(range(11, 21)) * 4
+    assert got == want[:40]
+    m.set("BEGIN", 13)                                  # the loop moves off: two bytes have room before it
+    c.clock(6)
+    assert m.wp == 12 and list(e.rx) == [0xA3] and m.mem[10:12] == [0xA1, 0xA2]
+    assert m.loop_behind_wp()
+
+
+def test_the_loop_rule_uses_repeat_begin_and_wp_as_they_stand_before_the_edge():
+    c, m = behind()
+    e = c.engines[0]
+    e.rx.extend([0xB1, 0xB2])
+    m.set("ROUTE", isa.route(record=0))                 # REPEAT still 0
+    c.clock()                                           # one byte is recorded: WP is 11
+    m.set("ROUTE", isa.route(record=0, repeat=True))    # at this command edge the loop 11 to 20 is at WP itself
+    assert m.wp == 11 and not m.loop_behind_wp()
+    c.clock()
+    assert m.wp == 12 and not e.rx                      # so the second byte is recorded as well
+    c, m = behind()
+    e = c.engines[0]
+    e.rx.extend([0xB1, 0xB2])
+    m.set("ROUTE", isa.route(record=0, repeat=True))
+    c.clock(5)
+    assert m.wp == 10 and len(e.rx) == 2
+    c.clock()                                           # the command edge of a BEGIN write: decided on the old BEGIN
+    m.set("BEGIN", 12)
+    assert m.wp == 10
+    c.clock()
+    assert m.wp == 11 and list(e.rx) == [0xB2]
+    c.clock(5)
+    assert m.wp == 11                                   # and now BEGIN is WP + 1 again
+
+
+def test_nothing_is_written_to_a_full_memory_and_wp_does_not_run_into_rp():
+    """Random traffic with a loop near WP, FEED, RECORD and PUTs whose
+    latch lies 16 edges before their command edge, as on the port. No
+    pointer is written after the start, so after every edge with a written
+    byte the memory was not full before it and WP is not RP after it."""
+    written = latched_full = 0
+    for seed in range(40):
+        r = random.Random(seed)
+        c, m = behind(wp=r.randrange(N), rp=0, begin=0, end=0)
+        m.set("RP", (m.wp + r.randrange(1, 40)) % N)
+        src, dst = c.engines[0], c.engines[1]
+        load(c, 1, PULL_OUT, CLKDIV=r.randrange(1, 6), SHIFT=isa.SHIFT_OUT_RIGHT)
+        pending = None                                  # (edges left, what the latch said)
+        for _ in range(3000):
+            k = r.random()
+            if pending is not None:                     # the port carries one frame at a time
+                pass
+            elif k < 0.02:
+                m.set("BEGIN", (m.wp + r.randrange(1, 4)) % N)
+            elif k < 0.04:
+                m.set("END", (m.begin + r.randrange(0, 5)) % N)
+            elif k < 0.06:
+                m.set("ROUTE", isa.route(record=r.choice((None, 0)), feed=r.choice((None, 1, 1)),
+                                         repeat=r.random() < 0.8))
+            elif k < 0.16:
+                pending = [16, not m.mstat() & FULL]
+            if r.random() < 0.3 and len(src.rx) < isa.FIFO_DEPTH:
+                src.rx.append(r.randrange(256))
+            was_full, wp = m.full(), m.wp
+            c.clock()
+            if pending is not None:
+                pending[0] -= 1
+                if pending[0] == 0:
+                    m.command(M["PUT"], r.randrange(256), accepted=pending[1])
+                    latched_full += not pending[1]
+                    pending = None
+            if m.wp != wp:
+                written += 1
+                assert not was_full and m.wp != m.rp, seed
+    assert written > 2000 and latched_full > 500
+
+
 
 
 def test_a_write_to_either_pointer_empties_the_head_and_it_is_read_afresh():

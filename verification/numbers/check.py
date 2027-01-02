@@ -68,8 +68,8 @@ NOT_CHECKED = (
     "A size or a count in a wording the script does not read: a number not followed by \"words\" (\"a 32-word "
     "page\"), a number written as a word (\"four of the 64 words\"), and wrong versions in a sentence with neither "
     "\"versions\" nor \"caught\".",
-    "The 12-22 and 12-27 columns of verification/wrong-edits/README.md: results.csv keeps the 12-27 result of each "
-    "edit, and the columns' other numbers are of runs on trees that are not main.",
+    "The columns of verification/wrong-edits/README.md before the last one: results.csv keeps the 12-28 result of "
+    "each edit that is still made, and the columns' other numbers are of runs on trees that are not main.",
     "Numbers of proofs in verification/formal, verification/model and verification/netlist (broken designs caught, "
     "planted faults, flip-flops): each needs its proof run or the hardened netlist, which the formal and netlist jobs "
     "make.",
@@ -288,7 +288,7 @@ def check_probe(text, out):
 # sentence is gone or has become right.
 STALE = {
     ("row 2", 20), ("row 7", 25), ("row 8", 34), ("row 15", 29), ("row 17", 20),     # far from today's: counted before run.py's rules
-    ("row 11", 387), ("row 34", 111), ("row 35", 150), ("row 44", 50), ("row 47", 72), ("row 48", 54), ("row 51", 253),  # off by one to three
+    ("row 11", 387), ("row 34", 111), ("row 35", 150), ("row 44", 50), ("row 48", 54), ("row 51", 253),  # off by one to three
 }
 
 CAUGHT = re.compile(rf"\b({NUM}|all|none)(?:\s+(?:are|were))?\s+caught\b(?:\s+and\s+({NUM}|{'|'.join(SMALL)})\b)?")

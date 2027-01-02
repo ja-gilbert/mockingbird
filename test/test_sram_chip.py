@@ -556,3 +556,29 @@ async def the_chip_computes_and_checks_ethernets_crc(dut):
         want = crc16 if want is None else want
         if got != want:
             stop(f"engine {eng}, {what}: the register read {got:#010x}, not {want:#010x}")
+
+
+# ---- 8. which bits of START are LAST
+
+@cocotb.test(timeout_time=2, timeout_unit="ms")
+async def last_is_bits_15_to_8_of_start_and_only_0_means_63(dut):
+    """docs/isa-v1.md, "The last word": bits 15:8 of START are LAST, and
+    written as 0 they mean 63. Three values at the edges of that field.
+    START 200 with LAST 0, where bit 7 is 1 and is no part of LAST: word 0
+    follows word 63. LAST 1: word 0 follows word 1. LAST 128, bit 15 alone:
+    word 64 follows word 63. Each word that has to run raises an output of
+    its own, and so does the one that must not, output 2."""
+    first, second, never = "SETP PIN 0, 1", "SETP PIN 1, 1", "SETP PIN 2, 1"
+    for start, words, what in ((0x00C8, {200: "JMPF 62", 62: "NOP", 63: first, 0: second, 1: "JMPF 1", 64: never}, "START 200, LAST 0"),
+                               (0x0100, {0: first, 1: second, 2: never}, "START 0, LAST 1"),
+                               (0x803F, {63: first, 64: second, 65: "JMPF 65", 0: never}, "START 63, LAST 128")):
+        host = await reset(dut)
+        for addr, word in words.items():
+            await write_at(host, 0, addr, word)
+        await host.cfg("CLKDIV", 1)
+        await host.cfg("START", start)
+        await host.cfg("CTRL", RUN | CLR)
+        await ClockCycles(dut.clk, 12)
+        got = pads(dut, what)
+        if got != (0b011, 0, 0):
+            stop(f"{what}: outputs {got[0]:#04x}, not 0x03")

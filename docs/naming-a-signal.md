@@ -104,18 +104,18 @@ what such a host has to do.
   and so is the sum of any row of lengths, because no time is lost between
   two.
 - **The shortest pulse.** A phase of 5 ticks or more is counted to 2 ticks:
-  100 ns at CLKDIV 1. The header of capture.s says 4.5 ticks, and that holds
-  for four such phases in a row, as its test has them. In a long row a phase
-  under 5 ticks sets the program back by the difference, until two edges pass
-  between two looks: 200 phases of 4.5 ticks give 154 bytes. A single pulse
-  inside a longer phase is seen from 2 ticks on, with a count of 0. What is
-  missed counts as part of the phase around it, and low and high stay in
-  step; the header says they are swapped, which the program does not do. Both
-  are tests in tests/test_identify.py. The tool wants more room than the
-  program: it gives a name only when the shortest length of a capture is over
-  6 ticks, 120 ns at CLKDIV 1. A clock is named at CLKDIV 1 only when no
-  length is under 10 ticks, so up to about 2 MHz: a clock of 10 MHz, looked
-  at every 40 ns, gives the lengths of a slower clock.
+  100 ns at CLKDIV 1. A shorter one sets the program back by what it lacks of
+  5 ticks, until two edges pass between two looks: six phases of 4.5 ticks in
+  a row are all seen, and 200 of them give 154 bytes. A single pulse between
+  phases of 5 ticks or more is seen from 2 ticks on, with a count of 0. What
+  is missed counts as part of the phase around it, and low and high stay in
+  step. Until 12-31 the header of capture.s said 4.5 ticks and that low and
+  high are then swapped; it says this now, and tests/test_capture.py and
+  tests/test_identify.py hold it. The tool wants more room than the program:
+  it gives a name only when the shortest length of a capture is over 6 ticks,
+  120 ns at CLKDIV 1. A clock is named at CLKDIV 1 only when no length is
+  under 10 ticks, so up to about 2 MHz: a clock of 10 MHz, looked at every 40
+  ns, gives the lengths of a slower clock.
 - **UART formats that are the same line.** The line does not always say
   which format it carries, and then the answer has both readings:
   - a second stop bit is a pause of one bit after every byte: "8N2, or 8N1
