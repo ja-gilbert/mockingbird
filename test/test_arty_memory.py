@@ -214,6 +214,22 @@ async def m1_the_check_of_the_pc_passes_over_the_bridge(b):
         fail(1, "python -m mockingbird.board_memory check says: %s." % verdict)
 
 
+def blinks(line, div):
+    """programs/pwm.s at level 128, by its header: periods of 267 ticks, high for 131 of them."""
+    return steady(line, 267 * div) and line[:267 * div].count("1") == 131 * div
+
+
+@memory(8)
+async def m1_four_leds_blink(b):
+    """The first half of the PC's scene with the four LEDs, at CLKDIV 1 to 4 in the place of 30,000 and more."""
+    from mockingbird import leds
+    ok, _, verdict = await b.run(leds.blink, Host(b.button_link), (1, 2, 3, 4))
+    lines = await outputs(b, 2200)
+    wrong = [eng for eng in ENGINES if not blinks(lines[eng], eng + 1)]
+    if not ok or wrong:
+        fail(1, "python -m mockingbird.leds blink makes a square wave on each of jd[3:0]. Wrong: %s. It says: %s." % (wrong, verdict))
+
+
 if hasattr(TOP, "frame"):
     @memory(8)
     async def m1_the_frame_memory_keeps_each_half_of_a_word(b):
@@ -453,3 +469,24 @@ async def m2_engine_0_reads_the_flash_from_its_own_copy(b):
              % verdict)
     if flash.commands != [READ_ID]:
         fail(5, "the flash was sent the commands %s, and the program sends 9F alone." % bytes(flash.commands).hex(" "))
+
+
+@memory(8, kill=True)
+async def m2_an_led_blinks_again_from_engine_0s_copy(b):
+    """The second half of the PC's scene: four engines run on dead memories and move every pin, then the command stops
+    them, sets FALLBACK and starts engine 0. It loads nothing. The words that engine 0 needs went into its copy when
+    the LEDs were set up."""
+    from mockingbird import leds
+    host = Host(b.button_link)
+    await dead(b)
+    await b.run(leds.blink, host, (1, 2, 3, 4))
+    await Timer(READS * CHIP_NS, "ns")
+    lines = await outputs(b, 1100)
+    if blinks(lines[0], 1):
+        fail(2, "engine 0 blinks its LED from a memory that the button killed")
+    ok, _, verdict = await b.run(leds.rescue, host)
+    lines = await outputs(b, 1100)
+    if not ok or not blinks(lines[0], 1):
+        fail(5, "engine 0 blinks the LED on jd[0] again from its copy. python -m mockingbird.leds rescue says: %s." % verdict)
+    if any(len(set(line)) != 1 for line in lines[1:]):
+        fail(5, "engines 1 to 3 are stopped and no other LED moves")
