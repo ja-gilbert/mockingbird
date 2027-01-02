@@ -622,6 +622,88 @@ async def the_sum_of_the_phase_and_inc_has_nine_bits(dut):
                  f"the phase and INC has nine bits")
 
 
+FAST = (129, 255, 2.0, False, 20.0)                     # INC, MOD: half of MOD and INC are 127 + 129, which needs a ninth bit
+
+
+@cocotb.test(timeout_time=40, timeout_unit="ms")
+async def half_of_mod_and_inc_have_a_sum_of_nine_bits(dut):
+    """LINEDIV with INC 129 and MOD 255. The middle of a bit is the edge at
+    which the phase is at least 127, half of MOD, and less than 127 + 129.
+    That sum is 256 and needs a ninth bit: cut to eight it is 0, and no
+    edge is ever the middle of a bit. By the rules a line that falls makes
+    the phase 0, the edge after it has 129 and is a middle, and so is
+    every second edge from there while lines fall now and then. So a
+    sender with a bit of two clocks is read whole."""
+    host, pins, cable = await unit(dut, RECORD, FAST)
+    for packet in (PACKETS[0], [0x80, 0xA5, 0x3C, 0x00]):
+        k = len(pins.changes)
+        await cable.play([packet], FAST[2])
+        got, ends = await popped(host), pulses(pins, k)
+        if got != packet[1:] or ends != 1:
+            fail(f"INC 129, MOD 255, and a far end with a bit of two clocks: it sent {hexes(packet)}. The engine got "
+                 f"{hexes(got)} with RECV and {ends} ends of a packet; it is owed {hexes(packet[1:])} and one end. {SPEC}, "
+                 f"\"The middle of a bit\": half of MOD plus INC is 256 here, a sum of nine bits")
+
+
+@cocotb.test(timeout_time=80, timeout_unit="ms")
+async def on_0_makes_the_phase_0_as_a_reset_does(dut):
+    """With ON = 0 the unit is in its reset state, the phase too. What
+    shows it: a packet whose SYNC is cut to three 0 bits and a 1 (K, J, K,
+    K) is found only if the unit has looked at the idle line once before
+    the first K, because the level counts as 0 after ON = 0 and a first
+    look at K reads a 1. The first look after ON = 1 comes where the phase
+    says, so whether the packet is found depends on how many clocks after
+    the write of ON = 1 the line falls, and on nothing else. First a chip
+    straight out of reset: the fewest clocks at which the packet is found.
+    Then a chip that has been on, with ON written to 0 at each of four
+    clocks in a row, so that the phase stood at each of its four values
+    when it was stopped: the same number is owed every time."""
+    want = [0xFF, 0xFF]                                 # no two 0 bits in a row: nothing in it passes for a SYNC
+    whole = usbline.bit_levels([0x80] + want, False)
+    dp, dn = usbline.wave([[usbline.j_level(False)] * 4 + whole[4:]], 4.0, False, lead=0)
+
+    async def found(host, pins, cable, s):
+        """ON = 1 written with the first K `s` clocks behind the call -> is the packet found?"""
+        k = len(pins.changes)
+        cable.queue.extend([usbline.j_level(False)] * s + list(zip(dp, dn)))
+        await host.cfg("LINECFG", ON)
+        await ClockCycles(dut.clk, max(0, s - frame) + len(dp) + 2)
+        got, ends = await popped(host), pulses(pins, k)
+        if (got, ends) not in ((want, 1), ([], 0)):
+            fail(f"ON = 1 and a packet ff ff whose SYNC is cut to three 0 bits and a 1: the engine got {hexes(got)} and "
+                 f"{ends} ends. Owed are the two bytes and one end, or nothing. {SPEC}")
+        return bool(got)
+
+    async def fresh(s):
+        host, pins, cable = await unit(dut, RECORD, FULL4, cfg=0)
+        return await found(host, pins, cable, s)
+
+    host, pins, cable = await unit(dut, RECORD, FULL4, cfg=0)
+    at = len(cable.oe)
+    await host.cfg("LINECFG", 0)
+    frame = len(cable.oe) - at                          # the clocks of one frame of the host
+    lo, hi = frame - 60, frame + 8
+    if await fresh(lo) or not await fresh(hi):
+        fail(f"the test's own numbers do not fit: after a reset the packet is owed found with its first K {hi} clocks behind "
+             f"the write of ON = 1 and not with {lo}")
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        lo, hi = (lo, mid) if await fresh(mid) else (mid, hi)
+    first = hi                                          # out of reset: found from this many clocks on
+    host, pins, cable = await unit(dut, RECORD, FULL4)
+    for s in (first - 2, first - 1, first, first + 1):
+        for d in range(4):
+            await cable.play([usb.handshake("NAK")], 4.0)       # the line falls: the phase counts from here
+            await popped(host)
+            await ClockCycles(dut.clk, 40 + d)
+            await host.cfg("LINECFG", 0)
+            if await found(host, pins, cable, s) != (s >= first):
+                fail(f"a chip out of reset finds the packet when its first K comes {first} clocks or more behind the write of "
+                     f"ON = 1, and not before. A chip that was on, and got ON = 0 written {40 + d} clocks after a packet, "
+                     f"{'did not find' if s >= first else 'found'} it with {s} clocks. With ON = 0 the unit is in its "
+                     f"reset state, so the phase is 0 when ON = 1 comes, whatever it was. {SPEC}, \"ON = 0\"")
+
+
 # ---- CRCB
 
 def crc16_steps(crc, byte, order):
@@ -858,6 +940,59 @@ async def an_end_taken_at_the_edge_at_which_the_next_arrives_leaves_that_one_wai
                  f"the end of the first was at the edge of clock {recv}. The RECV after it "
                  f"{'found' if two is not None else 'did not find'} an end, and is owed "
                  f"{'one: an end that arrives at the edge at which the one before is taken, or later, still waits' if recv <= arrived else 'none: both ends were one flag by then'}. "
+                 f"{SPEC}, \"A flag that is set and taken at one edge stays set\"")
+        seen.append(recv - arrived)
+    if 0 not in seen:
+        fail(f"no run had the RECV at the edge of the second end: {seen}")
+
+
+@cocotb.test(timeout_time=60, timeout_unit="ms")
+async def an_end_taken_at_the_edge_at_which_a_seventh_one_sets_the_next_leaves_that_one_waiting(dut):
+    """The test above, with the second end set the other way: the second
+    packet is a SYNC and 1 bits with no stuffed bit, so that its seventh
+    1 sets ENDED, not both lines low. The flag is the same one, and a RECV
+    that takes the end of the first packet at that very edge leaves the
+    second end waiting for the RECV after it."""
+    packets = [[0x80, 0x5A], usbline.bit_levels([0x80, 0xFF], stuff=False)]
+    later = TWO_ENDS.replace("      NOP [15]\n", "      NOP [15]\n      NOP [15]\n")       # this end comes 20 clocks later
+    if later == TWO_ENDS:
+        fail("the test's own program is not the one it was written for")
+
+    async def run(k):
+        await again(host, dut, later.format(k=k))
+        at = pins.n
+        await cable.play(packets, 4.0, gap=2, tail=30)
+        got = await popped(host)
+        if got != [0x5A]:
+            fail(f"a packet of one byte 0x5a and a SYNC with eight 1 bits and no stuffed bit: the engine got {hexes(got)}, "
+                 f"owed 5a alone. {SPEC}")
+        rise = {}
+        for n, w in pins.changes:
+            for pin in (0, 1):
+                if n >= at and w >> pin & 1 and pin not in rise:
+                    rise[pin] = n - at
+        return rise.get(1), rise.get(0)
+
+    host, pins, cable = await unit(dut, later.format(k=0), FULL4, start=False)
+    first, second = await run(0)
+    if first is None or second is None or second < first + 3:
+        fail(f"a RECV took the end of the first packet (output 1 rose at clock {first} of the run) and one after it the end "
+             f"that a seventh 1 set (output 0 rose at {second}): owed are both, the second later. {SPEC}")
+    arrived = second - 2                # the edge at which the seventh 1 set the end: the RECV after it, then SETP
+    k0 = arrived - (first - 1)          # this many clocks more put the first RECV on that edge
+    if not 2 <= k0 <= 29:
+        fail(f"the test's own numbers do not fit: the first RECV would need {k0} clocks more")
+    seen = []
+    for k in range(k0 - 2, k0 + 3):
+        one, two = await run(k)
+        if one != first + k:
+            fail(f"with {k} clocks more the RECV that takes the first end showed at clock {one} of the run, owed {first + k}")
+        recv = one - 1
+        if (two is not None) != (recv <= arrived):
+            fail(f"a seventh 1 set the end of the second packet at the edge of clock {arrived} of the run, and the RECV that "
+                 f"took the end of the first was at the edge of clock {recv}. The RECV after it "
+                 f"{'found' if two is not None else 'did not find'} an end, and is owed "
+                 f"{'one: an end that is set at the edge at which the one before is taken, or later, still waits' if recv <= arrived else 'none: both ends were one flag by then'}. "
                  f"{SPEC}, \"A flag that is set and taken at one edge stays set\"")
         seen.append(recv - arrived)
     if 0 not in seen:
