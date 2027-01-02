@@ -3996,8 +3996,13 @@
   53273071098): 2,631 flip-flops and 482 outputs are the same as in src/. The
   layouts of 9e1dfc7, 4165e21 and 1711558 give the same result, line for line,
   as before the change.
-- **What still stops it:** a state that src/ never enters, and a new code with
-  no more bits than the old one. Both end in "NOT proven", never in a pass.
+- **One review,** by a Claude session that had not written it, found no wrong
+  netlist that passes and three kinds of right netlist that were refused, one of
+  which main proves. All three are repaired. cases.py has them as small chips,
+  with wrong versions, and the netlist job runs it first.
+- **What still stops it:** a state that src/ never enters, a new code with no
+  more bits than the old one, a flip-flop of the code that has lost its name, no
+  reset value. All of them end in "NOT proven", never in a pass.
 - **Nothing in src/ changed.** The chip that is submitted is a later layout, and
   only its own proof counts for it.
 

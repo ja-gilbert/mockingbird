@@ -2354,6 +2354,11 @@ The netlist that Claude worked on is the one of that cloud machine, because the
 files of GitHub's run were out of its reach. GitHub then ran the proof on its
 own file.
 
+A third Claude session, which had not written any of this, reviewed the pull
+request once. It got no wrong netlist past the proof, and it found three kinds
+of right netlist that the changed proof refused. Claude checked each, repaired
+them, and wrote verification/netlist/cases.py with a small chip for each.
+
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
 
