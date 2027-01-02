@@ -12,10 +12,10 @@ image of the version that the run names. Exit code 0 means that every step holds
 
     1 files    the GDS that is submitted is the run's GDS, and so is the netlist
     2 shapes   KLayout's GDS, Magic's GDS and the OASIS file have the same shapes on every layer
-    3 macros   each memory macro in the GDS is the kit's own, shape by shape
+    3 macros   each memory macro in the GDS is the kit's own, shape by shape and label by label
     4 cells    the GDS holds as many cells of each kind as the netlist, and its labels are the chip's pins
     5 circuit  the transistors and wires that IHP's own LVS rules find in the GDS are those of the netlist
-    6 proof    the wiring found in 5 is written as Verilog and ../netlist/prove.py proves that it is src/
+    6 proof    the signals found in 5 are written as Verilog and ../netlist/prove.py proves that they are src/
 """
 import argparse
 import collections
@@ -38,7 +38,7 @@ TOP = prove.TOP
 KIT = "https://raw.githubusercontent.com/IHP-GmbH/IHP-Open-PDK/{}/{}"
 RULES = "ihp-sg13cmos5l/libs.tech/klayout/tech/lvs/sg13cmos5l.lvs"
 CELLS = "ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/cdl/sg13cmos5l_stdcell.cdl"
-MACRO = "ihp-sg13g2/libs.ref/sg13g2_sram/gds/{}.gds"            # ihp-sg13cmos5l has a link to this folder
+MACRO = "ihp-sg13g2/libs.ref/sg13g2_sram/{1}/{0}.{1}"           # gds or cdl; ihp-sg13cmos5l has links to these
 WANTED = ("final/gds/", "final/mag_gds/", "final/pnl/", "final/nl/", "resolved.json")
 SUPPLY = {"VDD": "VPWR", "VSS": "VGND", "VDD!": "VPWR", "VDDARRAY!": "VPWR", "VSS!": "VGND"}
 CELL = re.compile(r"^ (\w+) (\\\S+ |\w+) \((\s*\..*?)\);", re.M | re.S)
@@ -151,7 +151,7 @@ def reference(ports, found, library, boxes):
     for name, (kind, pins) in found.items():
         if kind in library and not library[kind][1]:
             continue
-        # a pin called A<0> in the kit is A[0] in Verilog, or A if the bus has one bit
+        # a pin called A<0> in the kit is A[0] in Verilog
         row, left = [], {p: n for p, n in pins.items()}
         for p in boxes.get(kind) or library[kind][0]:
             net = left.pop(p.replace("<", "[").replace(">", "]"), None) or ""
@@ -175,6 +175,13 @@ def layout_side(text, library):
     return "\n".join([*lines, ""]), boxes
 
 
+def unpowered(cells, library):
+    """The supply pins that do not hang on their supply. Which pins a cell has is the kit's word and not the netlist's:
+    OpenROAD does not name a pin that hangs on nothing, and same_wiring() leaves out a pin that is open on both sides."""
+    return [f"{p} of {name}, a {kind}, is {'on ' + pins[p] if p in pins else 'missing'} and not on {SUPPLY[p]}"
+            for name, (kind, pins) in cells.items() for p in library[kind][0] if p in SUPPLY and pins.get(p) != SUPPLY[p]]
+
+
 def same_wiring(layout, netlist, pins):
     """Are two chips the same cells with the same wires? This is the check that counts for the wiring between the cells.
     KLayout's comparer is not enough for it: it calls two chips equal in which two address wires of a macro are swapped.
@@ -184,7 +191,8 @@ def same_wiring(layout, netlist, pins):
     Then every net of the layout is called what its partner is called, and the two have to be the same list of cells. As
     no two nets have one partner, that shows that the two are the same, however the partners were found.
     A pin that nothing else is connected to is left out on both sides, because the rules leave it out of what they find
-    in the GDS if it is open wherever that cell stands.
+    in the GDS if it is open wherever that cell stands. So a supply pin that is open on both sides is not noticed here;
+    unpowered() is for that.
     -> [what differs], {net: net}, {cell of the layout: cell of the netlist}"""
     def connected(cells):
         count = collections.Counter(pins)
@@ -237,14 +245,17 @@ def placed(text):
     for line in found[TOP][1]:
         name, *nets = line.split()
         if name[0] == "X" and nets[-1] in found:
-            cells[name[1:]] = nets[-1], dict(zip(found[nets[-1]][0], nets[:-1], strict=True))
+            pins = list(zip(found[nets[-1]][0], nets[:-1], strict=True))
+            cells[name[1:]] = nets[-1], dict(pins)
+            if len(set(pins)) > len(cells[name[1:]][1]):
+                others.append(f"two pins with one name on two nets: {line}")
         else:
             others.append(line)
     return cells, others
 
 
 def as_verilog(cells, ports, pairs, names, declared):
-    """The wiring from the GDS as a netlist in Verilog. Nets and macros get the name of their partner in the run's
+    """The signals from the GDS as a netlist in Verilog, without the supplies: for the proof every cell is powered. Nets and macros get the name of their partner in the run's
     netlist where there is one. prove.py takes names for hints, except those of the chip's pins, which here come from
     the labels in the GDS, and those of the macros.
     cells, pairs, names: as from same_wiring(). declared: {macro: {pin: its width}}"""
@@ -297,6 +308,10 @@ class Check:
         self.kit = work / "kit"
         self.library = subcircuits(kit(self.pdk, CELLS, self.kit).read_text())
         self.ports, self.cells = parse(self.run["pnl"].read_text())
+        self.macro_names = sorted({kind for kind, _ in self.cells.values() if kind.startswith("RM_")})
+        # of a macro's circuit only the list of its pins is used
+        self.library_and_macros = self.library | {name: (subcircuits(kit(self.pdk, MACRO.format(name, "cdl"), self.kit).read_text())
+                                                         [name][0], []) for name in self.macro_names}
 
     def inside(self, *command, name=None):
         """Run a command in the image. Files are named relative to the folder work."""
@@ -325,9 +340,7 @@ class Check:
             bad.append("the submitted netlist is not the run's")
         if signals(parse(self.run["nl"].read_text())[1]) != signals(self.cells):
             bad.append("the netlist with supply pins has other cells or wires than the one without")
-        for name, (kind, pins) in self.cells.items():
-            if any(pins.get(p) != net for p, net in SUPPLY.items() if p in pins) or not SUPPLY.keys() & pins.keys():
-                bad.append(f"{name} ({kind}) hangs on a wrong supply")
+        bad += unpowered(self.cells, self.library_and_macros)
         step(1, "files", "the submitted GDS and netlist are the run's own, byte for byte", bad)
 
         names = {"chip.gds": self.submitted, "magic.gds": self.run["mag_gds"], "chip.oas": self.submitted.with_suffix(".oas")}
@@ -339,16 +352,15 @@ class Check:
              [f"{n}: {d}" for n, r in found.items() for d in r["differ"]])
 
         kinds = collections.Counter(kind for kind, _ in self.cells.values())
-        boxes = sorted(k for k in kinds if k.startswith("RM_"))
-        for name in boxes:
-            (self.work / f"{name}.gds").write_bytes(kit(self.pdk, MACRO.format(name), self.kit).read_bytes())
-        step(3, "macros", f"{', '.join(boxes) or 'none'}: the kit's own shapes", self.macros("chip.gds", boxes))
+        for name in self.macro_names:
+            (self.work / f"{name}.gds").write_bytes(kit(self.pdk, MACRO.format(name, "gds"), self.kit).read_bytes())
+        step(3, "macros", f"{', '.join(self.macro_names) or 'none'}: the kit's own shapes and labels", self.macros("chip.gds"))
         step(4, "cells", f"{kinds.total()} cells of {len(kinds)} kinds, as in the netlist; the labels are the chip's "
              f"{len(bits(self.ports))} pins", self.count("chip.gds", kinds))
         return wrong
 
-    def macros(self, gds, boxes):
-        found = self.klayout("macros", gds, *(f"{b}.gds" for b in boxes)) if boxes else {}
+    def macros(self, gds):
+        found = self.klayout("macros", gds, *(f"{b}.gds" for b in self.macro_names)) if self.macro_names else {}
         return [f"{n}: {d}" for n, differ in found.items() for d in differ]
 
     def count(self, gds, kinds):
@@ -362,11 +374,12 @@ class Check:
     def circuit(self, gds, name):
         """Step 5 for one GDS. -> the result of the comparison"""
         rules(self.pdk, self.kit)
-        macros = {k: None for k, _ in self.cells.values() if k.startswith("RM_")}
         # IHP's rules lay aside the cells that the netlist does not name, so they get it too. Their own comparison is not
         # used: it wants the macros' insides. For the macros' ports here any order will do.
-        for macro in macros:
-            pins = next(pins for kind, pins in self.cells.values() if kind == macro)
+        macros = {}
+        for macro in self.macro_names:
+            pins = {p: None for kind, around in self.cells.values() if kind == macro for p in around}
+            pins |= {p: None for p in self.library_and_macros[macro][0] if p in SUPPLY}
             macros[macro] = [p.replace("[", "<").replace("]", ">") for p in pins]
         (self.work / f"{name}.netlist.cir").write_text(reference(self.ports, self.cells, self.library, macros))
         options = {"input": gds, "schematic": f"{name}.netlist.cir", "topcell": TOP, "report": f"{name}.lvsdb", "log": f"{name}.rules.log",
@@ -376,7 +389,7 @@ class Check:
         layout, _ = layout_side((self.work / f"{name}.found.cir").read_text(), self.library)
         (self.work / f"{name}.layout.cir").write_text(layout)
         (mine, loose), (theirs, _) = (placed((self.work / f"{name}.{side}.cir").read_text()) for side in ("layout", "netlist"))
-        differ = [f"outside the cells of the kit the GDS has {line}" for line in loose]
+        differ = [f"outside the cells of the kit the GDS has {line}" for line in loose] + unpowered(mine, self.library_and_macros)
         found, pairs, names = same_wiring(mine, theirs, bits(self.ports))
         # The transistors inside the cells are KLayout's part. It compares the wiring between the cells too.
         inside = self.klayout("compare", f"{name}.layout.cir", f"{name}.netlist.cir")

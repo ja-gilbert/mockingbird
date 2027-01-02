@@ -20,6 +20,7 @@ import klayout.db as kdb
 
 SUPPLIES = ("VPWR", "VGND")
 ACTIVE, GATE, METAL1, VIA2, METAL3, NWELL = (1, 0), (5, 0), (8, 0), (29, 0), (30, 0), (31, 0)      # layers of the process
+METAL4, METAL4_LABELS, METAL2_LABELS = (50, 0), (50, 25), (10, 25)
 
 
 def read(path):
@@ -58,6 +59,18 @@ def labels(layout):
             for i, info in infos.items() for s in layout.top_cell().shapes(i).each() if s.is_text()}
 
 
+def all_labels(layout, cell):
+    """The labels in a cell and in all that is in it: {(layer, text, x, y)}"""
+    found = set()
+    for i in layout.layer_indexes():
+        info, places = layout.get_info(i), cell.begin_shapes_rec(i)
+        places.shape_flags = kdb.Shapes.STexts
+        for place in places.each():
+            text = place.shape().text.transformed(place.trans())
+            found.add((f"{info.layer}/{info.datatype}", text.string, text.x, text.y))
+    return found
+
+
 def shapes(path, *others):
     a, out = read(path), {}
     for other in others:
@@ -78,7 +91,13 @@ def macros(path, *kit):
         b = read(file)
         name = b.top_cell().name
         mine = a.cell(name)
-        out[name] = ["the chip has no such cell"] if mine is None else same_shapes(a, mine, b, b.top_cell())[0]
+        if mine is None:
+            out[name] = ["the chip has no such cell"]
+            continue
+        out[name] = same_shapes(a, mine, b, b.top_cell())[0]
+        others = all_labels(a, mine) ^ all_labels(b, b.top_cell())          # step 5 names the macro's pins by them
+        if others:
+            out[name].append(f"{len(others)} labels differ, such as {sorted(others)[0]}")
     return out
 
 
@@ -247,8 +266,33 @@ def a_hole_in_a_macro(layout, rnd):
             return f"a piece of Metal1 inside {name} is gone, {box} um in its cell {cell.name}"
 
 
+def no_supply_for_the_bits(layout, rnd):
+    """The power wires over the pins VDDARRAY! of all memory macros are gone."""
+    top, layer, gaps = layout.top_cell(), layout.layer(*METAL4), kdb.Region()
+    for inst in top.each_inst():
+        for s in inst.cell.shapes(layout.layer(*METAL4_LABELS)).each() if inst.cell.name.startswith("RM_") else ():
+            if s.is_text() and s.text.string == "VDDARRAY!":
+                x, box = (inst.trans * kdb.Point(s.text.x, s.text.y)).x, inst.bbox()
+                gaps.insert(kdb.Box(x - 1600, box.bottom - 1000, x + 1600, box.top + 1000))
+    metal = kdb.Region(top.shapes(layer))
+    wide = kdb.Region([p for p in metal.merged().each() if min(p.bbox().width(), p.bbox().height()) >= 1000])     # no signal
+    cut = (wide & gaps).merged()
+    for s in [s for s in top.shapes(layer).each() if not s.is_text()]:
+        s.delete()
+    top.shapes(layer).insert(metal - cut)
+    return f"{cut.count()} pieces of Metal4 over the pins VDDARRAY! of the macros are gone"
+
+
+def crossed_labels_in_a_macro(layout, rnd):
+    name = rnd.choice(sorted(c.name for c in layout.each_cell() if c.name.startswith("RM_") and c.name.endswith("_bist")))
+    found = {s.text.string: s for s in layout.cell(name).shapes(layout.layer(*METAL2_LABELS)).each() if s.is_text()}
+    a, b = found["A_ADDR<0>"], found["A_ADDR<1>"]
+    a.text_string, b.text_string = "A_ADDR<1>", "A_ADDR<0>"
+    return f"the labels A_ADDR<0> and A_ADDR<1> inside {name} have changed places"
+
+
 FAULTS = {"via": a_missing_via, "short": a_short, "transistor": a_missing_transistor, "labels": swapped_labels,
-          "macro": a_hole_in_a_macro}
+          "supply": no_supply_for_the_bits, "macro": a_hole_in_a_macro, "macro_labels": crossed_labels_in_a_macro}
 
 
 def plant(fault, path, out, seed="1"):

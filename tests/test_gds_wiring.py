@@ -92,3 +92,24 @@ def test_a_pin_that_is_open_everywhere():
     assert not read_gds.same_wiring(copied(found, random.Random(1)), chip, PINS)[0]
     lost = CHIP | {"load": ("big_buf", {"X": "u0"})}
     assert read_gds.same_wiring(copied(lost, random.Random(1)), chip, PINS)[0]
+
+
+def test_an_open_supply_pin_is_noticed_whatever_the_netlist_names():
+    """OpenROAD's netlist does not name a pin that hangs on nothing, so the two chips can be the same without supply."""
+    library = {"buf": (["A", "X", "VDD", "VSS"], []), "RAM": (["A<0>", "VDD!", "VDDARRAY!", "VSS!"], [])}
+    good = {"b": ("buf", {"A": "a", "X": "n", "VDD": "VPWR", "VSS": "VGND"}),
+            "m": ("RAM", {"A<0>": "n", "VDD!": "VPWR", "VDDARRAY!": "VPWR", "VSS!": "VGND"})}
+    assert not read_gds.unpowered(good, library)
+    for cell, (kind, pins) in good.items():
+        for pin in [p for p in pins if p.startswith("V")]:
+            rest = {p: n for p, n in pins.items() if p != pin}
+            for wrong in (rest, rest | {pin: "$9"}, rest | {pin: "VGND" if pins[pin] == "VPWR" else "VPWR"}):
+                found = read_gds.unpowered(good | {cell: (kind, wrong)}, library)
+                assert len(found) == 1 and pin in found[0] and cell in found[0]
+
+
+def test_two_pins_with_one_name_on_two_nets():
+    """The second must not hide that the first is open."""
+    spice = ".SUBCKT RAM A VSS! VSS!\n.ENDS\n.SUBCKT " + read_gds.TOP + " a VGND\nX$1 a {} VGND RAM\n.ENDS\n"
+    assert not read_gds.placed(spice.format("VGND"))[1]
+    assert read_gds.placed(spice.format("$7"))[1]
