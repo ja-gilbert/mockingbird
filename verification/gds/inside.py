@@ -192,22 +192,21 @@ def a_missing_via(layout, rnd):
 
 
 def a_short(layout, rnd):
-    """A piece of Metal3 from one wire to the next one beside it."""
+    """A piece of Metal3 from one wire to the next one beside it. Should both belong to one net, which the GDS does not say,
+    nothing is wrong afterwards and the fault counts as missed; then --seed takes another place."""
     metal = wires(layout, METAL3)
-    signal = [p for p in metal.each() if min(p.bbox().width(), p.bbox().height()) < 1000]
-    for p in rnd.sample(signal, len(signal)):
-        box = p.bbox()
-        near = metal.interacting(kdb.Region(box.enlarged(600, 600))) - kdb.Region(p)
-        for q in near.each():
-            other = q.bbox()
-            low, high = max(box.bottom, other.bottom), min(box.top, other.top)
-            left, right = min(box.right, other.right), max(box.left, other.left)
-            if high - low >= 400 and 0 < right - left <= 600 and min(other.width(), other.height()) < 1000:
-                piece = kdb.Box(left - 20, low + 100, right + 20, low + 300)
-                if kdb.Region(piece).interacting(metal).is_empty() or metal.interacting(kdb.Region(piece)).count() != 2:
-                    continue
-                layout.top_cell().shapes(layout.layer(*METAL3)).insert(piece)
-                return f"a piece of Metal3 joins two wires at {piece.to_dtype(layout.dbu)} um"
+    signal = kdb.Region([p for p in metal.each() if min(p.bbox().width(), p.bbox().height()) < 1000])
+    # where two wires run side by side for 0.4 um or more, with 0.6 um or less between them
+    gaps = signal.isolated_check(600, False, kdb.Region.Projection, None, 400, None)
+    boxes = sorted({(b.left, b.bottom, b.right, b.top) for b in (pair.polygon(0).bbox() for pair in gaps.each())})
+    for left, bottom, right, top in rnd.sample(boxes, len(boxes)):
+        if right - left < top - bottom:                         # across the gap, and 0.02 um into both wires
+            piece = kdb.Box(left - 20, bottom + 100, right + 20, bottom + 300)
+        else:
+            piece = kdb.Box(left + 100, bottom - 20, left + 300, top + 20)
+        if metal.interacting(kdb.Region(piece)).count() == 2:
+            layout.top_cell().shapes(layout.layer(*METAL3)).insert(piece)
+            return f"a piece of Metal3 joins two wires at {piece.to_dtype(layout.dbu)} um"
     sys.exit("no two wires side by side")
 
 
