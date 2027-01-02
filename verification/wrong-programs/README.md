@@ -46,8 +46,10 @@ good one, only a reader can tell.
 | bmc_rx.s | 140 | 134 | 6 |
 | capture.s | 71 | 71 | 0 |
 | dht22.s | 88 | 80 | 8 |
+| ds18b20_check.s | 321 | 277 | 44 |
 | eth_rx.s | 157 | 147 | 10 |
 | eth_tx.s | 234 | 215 | 19 |
+| i2c_line_check.s | 599 | 458 | 141 |
 | i2c_target.s | 282 | 220 | 62 |
 | ir_nec_rx.s | 149 | 131 | 18 |
 | link_pulse.s | 36 | 36 | 0 |

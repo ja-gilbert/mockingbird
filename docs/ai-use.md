@@ -2301,6 +2301,44 @@ Totals: 9 new Python tests and the 7 of the bench, of which 4 wait for the
 memory. 3,508 Python, 111 unit, 163 chip and 118 long tests pass, and so do the
 benches against outside models.
 
+Also on 01-01: two programs for the days with the board. I said yes to both, a
+check of the two wires of an I2C bus and a check of a DS18B20 temperature
+sensor, when Claude proposed them for the bench. In one cloud session Claude
+wrote programs/i2c_line_check.s and programs/ds18b20_check.s, what turns their
+bytes into words (mockingbird/i2c_line.py and mockingbird/ds18b20.py), the
+model tests and the chip tests, the rows and notes 55 and 56 of the probe, and
+the lists of wrong versions with their reasons. Before it opened any of the
+programs here it wrote down from NXP's UM10204, the sensor's data sheet and the
+study of copies on GitHub what the pins have to do, and the tests go by that.
+
+The short pulse that drives an I2C wire high, the calls with the two wires
+exchanged, and the rule that the sensor check never says "genuine" come from
+Claude's proposal. The layout of the bytes and every limit are Claude's choice
+too.
+
+Its tests found faults of its own on the way: the pause between two calls was
+too short for a slow wire, and after the test pulse the program looked too
+early to see a wire that is pulled down weakly. Both are repaired.
+
+A second Claude session, which had not written any of this, reviewed the pull
+request once. It wrote down from the same sources what the pins should do before
+it opened the programs, and found nothing wrong in what they put on the wires.
+It reported nine points. The ones that matter most: the report on the sensor
+could call a genuine part "not genuine" when its supply wire is loose, at
+another CLKDIV, and by a limit that it did not name. Claude checked each point,
+repaired it, and added 8 tests. One number came out otherwise than in the
+review, 504 STOPs where that had 505, and a test holds it now.
+
+Codex reviewed it as well and found one more: a sensor that takes all of the
+750 ms the data sheet allows could be called too slow, since the program asks
+only every 75 us. Claude checked that, repaired it and added a test.
+
+Claude drafted this part and the entry in docs/decisions.md. Nothing has run on
+a board yet.
+
+Totals: 99 new model tests, 7 runs of them with late edges, and 5 chip tests.
+All 159 suites pass on the branch, with 4,051 tests, none failed.
+
 ## 12-31-2026
 
 The proofs for the WAIT with a limit, the change that the two parts after this

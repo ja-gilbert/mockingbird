@@ -41,8 +41,10 @@ test/test_ps2_inhibit_chip.py the first key into the RTL.
 
 The last 32 rows of the second table came on 2027-01-01, before the programs
 that they are for: a JTAG device, an SWD device, a follower on the CEC wire,
-a node on a J1850 bus and a check of DS18B20 sensors. Until those programs
-are here no test plays them, and the last column says "none yet". Only
+a node on a J1850 bus and a check of DS18B20 sensors. The last of them is
+here: tests/test_ds18b20_check.py reads the codes and the times of the two
+recorded sensors and gives them to a simulated one. For the other 31 the last
+column says "none yet", and until their programs are here only
 tests/test_recording.py reads them, as it reads every file. They were chosen
 by size: of JTAG the files below 35 kB of the three boards with an ARM core,
 of SWD every file below 13 kB, of CEC the two of five sessions in which the
@@ -195,7 +197,7 @@ puts it into the public domain, and the program that it is played into:
 | tv_sony_amp_yamaha_switch_on_seq | the CEC wire between a Sony TV and a Yamaha amplifier while the TV is switched on | cec | Jorge Solla, 2018 | public domain, README of sigrok-dumps | none yet |
 | tv_sony_amp_denon_switch_on_seq | the same TV with a Denon amplifier | cec | Jorge Solla, 2018 | public domain, README of sigrok-dumps | none yet |
 | P01_bench_by_itself | a powertrain control module of General Motors, a P01, alone on a bench: 33 messages on J1850 VPW, which the folder's README lists byte for byte | sae-j1850/vpw/P01_bench_by_itself | pman92, 2020 | public domain, README of sigrok-dumps | none yet |
-| 2xds18b20 | two DS18B20 temperature sensors on one wire and an STM32 that searches for them, sets them up and reads them | onewire/ds18b20 | King Kévin, 2017 | public domain, README of sigrok-dumps | none yet |
+| 2xds18b20 | two DS18B20 temperature sensors on one wire and an STM32 that searches for them, sets them up and reads them | onewire/ds18b20 | King Kévin, 2017 | public domain, README of sigrok-dumps | ds18b20_check, the sensors' codes and times only |
 
 ## Left out, and why
 
