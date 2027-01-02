@@ -16,12 +16,13 @@ MOSI to MISO, and Bus and Target of mockingbird/i2c.py.
 
 The decoders check values and framing only. They see one level per clock,
 through write_vcd() below, which is our own code. They check no timing rule:
-not the length of a bit, not a 50 ns margin, not when a line may move. The
-spi decoder uses only the edge it samples at, so it cannot tell mode 0 from
-mode 3 or mode 1 from mode 2: the level SCK idles at is read from the samples
-here instead. One gap stays open: a CPHA 0 program holds MOSI over both edges
-of SCK, so with MOSI wired to MISO the mode 0 program also passes as mode 1
-and the mode 2 program as mode 3. Only a device that answers on MISO in that
+not the length of a bit, not a 50 ns margin, not when a line may move. One time
+is the exception: rgb_led_ws281x prints RESET only after more than 50 us of
+low. The spi decoder uses only the edge it samples at, so it cannot tell mode 0
+from mode 3 or mode 1 from mode 2: the level SCK idles at is read from the
+samples here instead. One gap stays open: a CPHA 0 program holds MOSI over both
+edges of SCK, so with MOSI wired to MISO the mode 0 program also passes as mode
+1 and the mode 2 program as mode 3. Only a device that answers on MISO in that
 mode would tell them apart. The i2c decoder has no warnings at all. Timing
 stays with the model.
 

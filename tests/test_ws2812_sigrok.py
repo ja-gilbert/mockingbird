@@ -11,10 +11,12 @@ order of GRB", the high bit of each color first, and the times
     T0H 0.4 us   T1H 0.8 us   T0L 0.85 us   T1L 0.45 us   each +-150 ns
     RES above 50 us
 
-The color decoder is no check of these times. It calls a bit a 1 when the
+The color decoder checks the last of these times, since it prints RESET only
+after more than 50 us, and not the first four. It calls a bit a 1 when the
 line is high for more than half of the bit, and the last bit of a frame when
-it is high for 625 ns or more. So sigrok's timing decoder measures every
-pulse and every gap too, and those are held to the windows above.
+it is high for 625 ns or more. So for three of the LEDs sigrok's timing
+decoder measures every pulse and every gap too, and those are held to the
+windows above.
 
 Without sigrok-cli on the PATH these tests are skipped. The same recording
 is made on the RTL in test/test_sigrok.py.
@@ -34,7 +36,8 @@ pytestmark = pytest.mark.skipif(SIGROK is None, reason="sigrok-cli is not instal
 
 CLOCK_NS = 20
 DIN = 0                                     # the output that the docs wire to the LEDs, not asked of the program
-BYTE = 486                                  # clocks the program takes for a byte, docs/flexibility-probe.md note 14
+BYTE = 486                                  # clocks the program takes for a byte, docs/flexibility-probe.md note 14.
+#                                             A slower program fails on the strip: its recording ends too early
 RESET = 3000                                # 60 us in clocks: the data sheet wants a low above 50 us
 HIGH = {"0": (250, 550), "1": (650, 950)}   # ns, T0H and T1H
 LOW = {"0": (700, 1000), "1": (300, 600)}   # ns, T0L and T1L
