@@ -3959,6 +3959,46 @@
 - **Still not checked.** What the entry of 12-28 lists. A test that fails on
   the RTL of the unit can be wrong itself; the sentence it quotes decides.
 
+## 01-01-2027 (the proofs with the line unit)
+
+- **The proofs know the line unit, and none of them finds a fault in the RTL**
+  (5702304). The formal job was red on that commit, as the entry of the unit
+  says: the proofs did not know the three instructions. Claude changed nothing
+  in src/.
+- **The unit has a proof of its own.** Beside src/usb_line.v stands a second
+  unit, written sentence by sentence from the section "Line unit" of
+  docs/isa-v1.md, and the two show the same at their ports on every clock, for
+  any levels on the lines and any LINEDIV. One thing is taken for granted, that
+  no SEND comes while a byte is held; the engine's proof and the chip's prove
+  it, and without it the unit's proof fails, as it must.
+- **The other statements that are new.** E14 and E15 in the engine's proof: a
+  CRCB takes its byte bit by bit over eight ticks, and the strobes to the unit
+  come exactly when a RECV or a SEND completes. X1 to X4 in the chip's: LINEDIV
+  and LINECFG, the unit joined to engine 0 and to no other, and who drives pins
+  8 and 9. The proof of the model against the RTL has a new part for the unit.
+- **Are the proofs awake.** Broken designs, one fault each: 104 new ones of the
+  unit, 42 of the engine and 30 of the chip, all caught. Eleven more change
+  nothing that can come or show, and pass as they must. Three of the 104 had
+  passed every suite when the pull request of the unit was reviewed. Of 127 new
+  faults in the model the model proof notices 126, and the last changes nothing.
+  It also notices 2,315 changes of one register in one case; 91 more need not be
+  noticed, each for a reason that is listed.
+- **What the RTL does and the section does not say.** It sets registers to 0
+  that nobody can read at the time, such as BYTE while none waits. And a SEND
+  while a byte is held would be lost at two edges, but it stalls and cannot
+  come. Neither needs a change.
+- **Checks that changed.** A tick of a CRCB with bits left is not an instruction
+  that completes, for E1 to E13 too, and RECV and SEND count among what can
+  stall. E10 covers the three new strobes. Thirteen broken designs quote lines
+  that the unit changed and are written again with the same fault; one used
+  opcode 11 as a reserved one and uses 14. None is taken out.
+- **The wrong edits had stopped working** on any RTL with the frame memory: the
+  proof that an edit changes nothing stopped at its macro, and the list was
+  main's. Claude repaired the tool and made the list again, 4,327 edits, 742 of
+  them in the unit. Their run is still going as this is written.
+- **Still not checked.** That the unit is enough for USB: the proof holds it to
+  the section and not to the standard.
+
 ## 12-31-2026 (line unit)
 
 - **The chip gets a line unit for USB.** One unit beside engine 0: the bit
