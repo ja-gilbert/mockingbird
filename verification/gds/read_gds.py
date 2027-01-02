@@ -303,7 +303,7 @@ class Check:
         done = subprocess.run(["docker", "run", "--rm", "-v", f"{HERE}:/check:ro", "-v", f"{self.work}:/work", "-w", "/work",
                                self.image, *map(str, command)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if name:
-            (self.work / f"{name}.log").write_text(done.stdout)
+            (self.work / f"{name}.out").write_text(done.stdout)
         if done.returncode:
             sys.exit(f"{' '.join(map(str, command))[:200]} failed:\n{done.stdout[-3000:]}")
         return done.stdout

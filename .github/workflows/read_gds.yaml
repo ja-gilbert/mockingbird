@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       run:
-        description: 'The run of gds.yaml, the last number in its address (empty: the newest that ended well)'
+        description: 'The run of gds.yaml, the last number in its address (empty: the newest of main that ended well)'
         required: false
 
 permissions:
@@ -41,7 +41,7 @@ jobs:
           RUN: ${{ github.event.workflow_run.id || inputs.run }}
         run: |
           runs=repos/$GITHUB_REPOSITORY/actions
-          RUN=${RUN:-$(gh api "$runs/workflows/gds.yaml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')}
+          RUN=${RUN:-$(gh api "$runs/workflows/gds.yaml/runs?status=success&branch=main&per_page=1" --jq '.workflow_runs[0].id')}
           commit=$(gh api "$runs/runs/$RUN" --jq .head_sha)
           git fetch --depth 1 origin "$commit"
           mkdir ../hardened
