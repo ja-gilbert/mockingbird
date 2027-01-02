@@ -3824,7 +3824,7 @@
   copy.
 - **Tried on memories that are not in the repository.** Claude wrote 11 correct
   ones, which differ in how the button reaches the memory and where the noise
-  starts, and 63 wrong ones, 8 of them in the frame memory of branch isa/frame.
+  starts, and 66 wrong ones, 8 of them in the frame memory of branch isa/frame.
   The correct ones pass and the wrong ones are caught. One correct memory had
   failed by chance: an engine on noise soon leaves its program, and the check
   wanted 500 reads of it.
@@ -3836,6 +3836,11 @@
   128. The others were sentences: the page had left out FALLBACK and a frame
   that may kill, docs/arty-brief.md still said that the program memory is read
   without a clock, and this entry had all 1,024 words read back.
+- **Codex's automatic review** then found that the noise was measured before a
+  break and not after one. A memory that gives only zeros from the break on had
+  passed. The noise is measured again after RESET and after a break now, and 3
+  memories of that kind are caught. I merged the bench before this was in it, so
+  it is a pull request of its own.
 - **Two things for the board.** With sw[1] up, an engine on a dead memory drives
   the flash at random and could send it a write, so the steps of the PC reset
   the chip before they ask for the switch. And engines 1 to 3 on dead memories

@@ -2280,7 +2280,7 @@ version took a command of the PC or a button as the kill. I decided on the
 button, and Claude took the command out.
 
 To try the bench, Claude wrote memories of its own in a scratch folder, 11
-correct ones and 63 wrong ones. It has not shown them to me, and they are not in
+correct ones and 66 wrong ones. It has not shown them to me, and they are not in
 the repository. The bench passes the correct ones and fails on every wrong one.
 On the way one correct memory failed, because a check in the bench counted on
 where an engine goes when it runs on noise. Claude rewrote the check and ran all
@@ -2290,7 +2290,9 @@ A second Claude session, which had not written any of this, reviewed the pull
 request once. It tried the bench on memories of its own, found that a dead
 memory which now and then gives the right word could pass, proposed the repair,
 and found four wrong or missing sentences in the two briefs and the log. Claude
-checked each and repaired all five.
+checked each and repaired all five. Codex's automatic review on GitHub found
+that the bench did not measure the noise again after a break, and Claude
+repaired that too, in a second pull request.
 
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.
