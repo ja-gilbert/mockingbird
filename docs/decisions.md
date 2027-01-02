@@ -3970,6 +3970,41 @@
 - **Not proved.** That a real wire rises like the formula, and that the sensors
   we buy take the times of the study. Only the bench shows that.
 
+## 01-01-2027 (three commands for the board)
+
+- **What they are for.** The video shows the chip with real parts on it, and
+  three things in it had no command on the PC: any program from a file
+  (`mockingbird/load.py`), a memory chip and a thermometer
+  (`mockingbird/parts.py`), and four LEDs of which one blinks on after the
+  program memory has died (`mockingbird/leds.py`). By Claude. Nothing in src/
+  or fpga/ changes, and no program does.
+- **load pops while it pushes.** `Host.send()` only pushes, so a program that
+  answers every byte stops it at a full FIFO, and it gives up on a byte that
+  takes the program longer than 200 refused pushes. It stays as it is.
+- **The memory command reads before it writes** and prints both, so that a text
+  from an earlier run is not taken for a new one. It asks the memory again until
+  it has finished writing, as the data sheet says.
+- **The thermometer refuses a wrong CRC and 85 degrees,** the value the sensor
+  holds before it has measured. A real 85 degrees would be refused too.
+- **The scene is one command.** With the jumper JP2 on the Arty, opening the
+  serial port can reset the chip, and a reset clears what the second half needs.
+- **It stops all four engines before it starts engine 0,** because an engine on
+  a dead memory can write any pin.
+- **Checked against what Claude did not write:** sigrok's decoders read both
+  buses, the temperatures are the data sheet's table, and two readings come from
+  real sensors in sigrok's recording. The memory and the sensor that the tests
+  talk to are Claude's, from the two data sheets.
+- **On the RTL,** with my wrapper and its bridge, the four LEDs blink. The
+  second half is a test that is skipped until the board's memory has its button.
+- **Broken on purpose:** 56 wrong versions of the three commands, one change
+  each, and the tests notice 54. The other two do the same job: one sends its
+  bytes one at a time, one asks a busy memory again without a pause. The round
+  showed that load waited for ever on a program that gives without end and takes
+  nothing. It gives up now.
+- **Not proved.** No board, no part and no LED has run with these commands. The
+  load command also ran on the model of the commit that made the bitstream of
+  December 28 (9d317f2), with its 64 words.
+
 ## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
 
 - **The RTL is in, and only src/engine.v changed** (7faeb4d, 12-30): 8 lines
