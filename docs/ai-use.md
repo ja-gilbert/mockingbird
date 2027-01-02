@@ -2333,6 +2333,11 @@ docs/decisions.md. It changed no statement of the proofs after my RTL. The
 session on my laptop found that one call in Claude's own tool gaps.py had been
 wrong since the frame memory; Claude corrected it and ran the tool again.
 
+Another Claude session, which had written none of it, reviewed the pull request
+once. Its one finding was about the same tool: three more of its tries had
+stopped the proof with an error and were counted as noticed. Claude repaired
+that too and ran the whole tool once more.
+
 Totals: no test was added or changed after the RTL. All 155 suites pass on the
 branch, 3,957 tests, none failed, 14 skipped.
 

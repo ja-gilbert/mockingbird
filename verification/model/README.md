@@ -258,13 +258,15 @@ modules, in one case only (reset, CLR, a command, no tick, a delay, an
 instruction, and so on). In the model it sets one field to 0 or to all ones
 after a method has done its work. A part has to fail each time. Before the
 first change every job that gaps.py can ask for runs once as it is and has to
-pass, so that a job that fails by itself cannot count as a change noticed.
-1,541 of these changes are noticed. 70 are not and need not be, such as the
-bytes of a FIFO that is empty; the program lists them with the reason. It draws
-one bit for each register and case, takes one engine for each register, four of
-the 256 program words of IHP's model, the first and the last word of its larger
-one, and four words of engine 0's copy. The registers of the host port outside
-reset belong to host.sby and are left out.
+pass, so that a job that fails by itself cannot count as a change noticed. A
+job that a change makes stop with an error, and not with a difference, counts
+only if the proof raises that error on purpose; any other error is reported as
+wrong. 1,541 of these changes are noticed. 70 are not and need not be, such as
+the bytes of a FIFO that is empty; the program lists them with the reason. It
+draws one bit for each register and case, takes one engine for each register,
+four of the 256 program words of IHP's model, the first and the last word of
+its larger one, and four words of engine 0's copy. The registers of the host
+port outside reset belong to host.sby and are left out.
 
 These checks and a review by a second Claude session found holes in earlier
 versions of the proof, and none in the RTL or the model. In the first, no part
@@ -282,8 +284,10 @@ cases. The layout is now written out in prove.py. With the two pointer rules a
 run of gaps.py showed a hole in gaps.py itself: since the frame memory it had
 called the job for Engine.status() with an argument missing, the error of that
 call counted as noticed, and 79 of its changes had tested nothing. Called
-rightly the job notices all 79. Each of them is closed, and a planted fault or
-a change of gaps.py stands for it now.
+rightly the job notices all 79. A review of that repair found three changes
+more that had only made the proof stop with an error of its own. They reach the
+comparison now and are noticed there. Each of them is closed, and a planted
+fault or a change of gaps.py stands for it now.
 
 ## What it does not say
 

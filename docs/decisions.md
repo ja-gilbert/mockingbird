@@ -3962,16 +3962,20 @@
   every case and a part of the proof has to fail each time. Since the frame
   memory came in, one of its calls lacked an argument, so 79 of its 1,541
   noticed changes were the tool's own error and had tested nothing. Claude
-  found it on this run. The call is corrected, each of the 184 jobs that the
-  tool can ask for now has to pass once without a change first, and all 79 are
-  noticed: 1,541 noticed, 70 that change nothing, none missed.
+  found it on this run. The review of the repair found three more that had
+  stopped the proof with an error and not with a difference. The call is
+  corrected, each of the 184 jobs that the tool can ask for has to pass once
+  without a change first, an error that the proof does not raise on purpose
+  now counts as wrong, and all 82 are noticed by a difference or by such a
+  planned error: 1,541 noticed, 70 that change nothing, none missed.
 - **An RP write with bit 14 at 0 does what it did.** A host that writes RP
   with bits 14 and 13 clear gets the value it sent, and that is what the proof
   says of every RP write with bit 14 at 0. No host program in the repository
   sets bit 14 in an RP frame; only tests did, and those changed with the spec.
 - **Checks that changed.** Three older broken chips edit lines that the rules
   changed and are written again with the same fault. None is taken out. In
-  gaps.py the one call, and the first step that it has now.
+  gaps.py the one call, the first step that it has now, and what it does with
+  an error.
 - **Still not checked.** The wrong edits (verification/wrong-edits) on this
   RTL. That job is red until they are run again.
 
