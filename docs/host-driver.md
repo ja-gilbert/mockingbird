@@ -3,7 +3,7 @@
 Written by Claude Code, as were the files it describes; see docs/ai-use.md.
 This page is about the host software for a PC: `mockingbird/host.py`, the
 driver, and `mockingbird/board.py`, the steps for the Arty A7 board of
-`docs/arty-brief.md`. State on 2026-12-31: both have run against a model of
+`docs/arty-brief.md`. State on 2027-01-01: both have run against a model of
 the bridge and the chip (`tests/test_host.py`), and docs/decisions.md
 records no run on a board yet.
 
@@ -129,12 +129,49 @@ The memory of the board build has steps of its own in
 `--port NAME`. `docs/arty-memory-brief.md` says what each needs. The memory
 itself, and the button that kills it, are not in `fpga/` yet.
 
+## Any program, two parts and four LEDs
+
+Three more commands, each with the same `--port NAME`. All four switches are
+down for them, except where the flash is meant.
+
+    python -m mockingbird.load --port NAME programs/uart_tx.s
+    python -m mockingbird.load --port NAME programs/spi_master.s --push "3 0x9F 0 0 0"
+
+`load` resets the chip, loads any program file with its `.cfg` lines onto
+engine 0 (`--engine N`) and starts it. `--push` takes numbers and `--text`
+letters. They go out in the order given, and the command ends; without them
+it asks for lines of text until an empty one. Whatever the program pushes for
+the host is printed in hex. It pops while it pushes, so a program that answers
+every byte does not stop at a full FIFO, and it gives up when the program
+takes no byte for 10 s. What the bytes mean stands in the program's header.
+
+    python -m mockingbird.parts --port NAME memory --text HELLO
+    python -m mockingbird.parts --port NAME thermometer
+
+- `memory` reads the first cells of a 24LC256, writes the text there and reads
+  it back. What was there is lost. SDA is on ja[0] and SCL on ja[1], each with
+  4.7 kohm to 3.3 V. It runs `i2c_pump.s`.
+- `thermometer` measures with a DS18B20 until Ctrl-C, or `--count N` times.
+  DQ is on ja[5] with 4.7 kohm to 3.3 V, and the sensor needs its supply on
+  VDD. It runs `onewire.s` and checks the CRC of every reading.
+
+    python -m mockingbird.leds --port NAME scene
+
+`scene` blinks an LED on each of jd[0] to jd[3] with `pwm.s` on four engines,
+waits while you press btn[0] and then Enter, stops all four, sets FALLBACK and
+starts engine 0 from its own copy. It loads nothing the second time. Take the
+wires off JA first: dead engines drive every pin at random. `blink` and
+`rescue` are its halves. With the jumper JP2 on the board, opening the port can
+reset the chip, and then `rescue` alone says so; `scene` keeps the port open.
+The button needs the memory of `docs/arty-memory-brief.md`, so on the board as
+it is now only `blink` works.
+
 ## Not there yet
 
-- Calls that read the program memory back and set FALLBACK for engine 0
-  (`docs/isa-v1.md`, "Reading the program memory back" and "Engine 0
-  without its macro"). `xfer` sends the frames; the benches in test/ have
-  such calls, the driver has none.
+- Calls of `Host` that read the program memory back and set FALLBACK for
+  engine 0 (`docs/isa-v1.md`, "Reading the program memory back" and "Engine 0
+  without its macro"). `board_memory.py` and `leds.py` do both for their own
+  steps.
 - A link for a microcontroller on the host pins themselves. `Host` needs
   only the three link methods, but it has not run under MicroPython.
 - A run on the real board.
