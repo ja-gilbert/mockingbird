@@ -1,0 +1,41 @@
+# The line unit alone (src/usb_line.v), every input free.  Written by Claude (docs/ai-use.md).
+# What each task shows is in README.md beside this file.
+#   sby -f line.sby prove    full proof by induction (Yices)
+#   sby -f line.sby cover    shows the situations the proof talks about are reachable
+#   sby -f line.sby pdr      the same properties with a second, unrelated engine (ABC PDR)
+#   sby -f line.sby open     with engine 0's promise on SEND left out: the proof has to fail
+[tasks]
+prove
+cover
+pdr
+open
+
+[options]
+prove: mode prove
+prove: depth 2
+cover: mode cover
+cover: depth 60
+pdr: mode prove
+open: mode bmc
+open: depth 30
+open: expect fail
+
+[engines]
+prove: smtbmc yices
+cover: smtbmc yices
+pdr: abc pdr
+open: smtbmc yices
+
+[script]
+read_verilog usb_line.v
+hierarchy -top usb_line
+proc
+expose usb_line/w:phase usb_line/w:dp_prev usb_line/w:dm_prev usb_line/w:level_prev usb_line/w:seen usb_line/w:rx_packet usb_line/w:rx_zeros usb_line/w:rx_ones usb_line/w:rx_count usb_line/w:rx_shift usb_line/w:tx_hold usb_line/w:tx_shift usb_line/w:tx_left usb_line/w:tx_ones usb_line/w:tx_eop
+~open: read_verilog -formal -I. line_formal.v
+open: read_verilog -formal -DF_OPEN -I. line_formal.v
+prep -flatten -top line_formal
+
+[files]
+../../src/usb_line.v
+line_formal.v
+props/line_props.vh
