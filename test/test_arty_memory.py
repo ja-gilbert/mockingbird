@@ -381,17 +381,10 @@ def noise(req, least):
                  % (eng, count(w, "news"), clocks))
 
 
-@memory(6, kill=True)
-async def m2_the_noise_has_every_bit_and_few_words_twice(b):
-    """2,000 clocks of each block's output: each of the 16 bits is 1 in a quarter to three quarters of them, and more
+async def quality(b, req):
+    """READS clocks of each block's output: each of the 16 bits is 1 in a quarter to three quarters of them, and more
     than half of the words are different. A counter, or two words in turn, is not noise: half of its bits stand still.
-    The engines are stopped at a word that was loaded after the kill, and it never comes out."""
-    host = Host(b.button_link)
-    await dead(b)
-    await b.run(host.reset)
-    for eng in ENGINES:
-        await b.run(host.cfg, "PTR", 0, eng)
-        await b.run(host.xfer, isa.CMD_PROG, eng, 0, 0xA53C ^ 0x1111 * eng)
+    The engines are stopped at a word that was loaded, and it never comes out."""
     await clear(b)
     seen = [[] for _ in ENGINES]
     blocks = [b.chip.g[e].sram.A_DOUT for e in ENGINES]
@@ -402,24 +395,41 @@ async def m2_the_noise_has_every_bit_and_few_words_twice(b):
     for eng, words in enumerate(seen):
         for bit in range(16):
             ones = sum(w[15 - bit] == "1" for w in words)
-            if not 500 <= ones <= 1500:
-                fail(3, "every bit of the noise is 1 about half of the time. Bit %d of engine %d's A_DOUT was 1 in %d "
+            if not READS // 4 <= ones <= READS * 3 // 4:
+                fail(req, "every bit of the noise is 1 about half of the time. Bit %d of engine %d's A_DOUT was 1 in %d "
                      "of %d clocks." % (bit, eng, ones, READS))
-        if len(set(words)) <= 1000:
-            fail(3, "the noise does not repeat itself soon. Engine %d's A_DOUT had %d different words in %d clocks."
+        if len(set(words)) <= READS // 2:
+            fail(req, "the noise does not repeat itself soon. Engine %d's A_DOUT had %d different words in %d clocks."
                  % (eng, len(set(words)), READS))
-    noise(3, READS)
+    noise(req, READS)
+
+
+@memory(6, kill=True)
+async def m2_the_noise_has_every_bit_and_few_words_twice(b):
+    """With one word loaded after the kill."""
+    host = Host(b.button_link)
+    await dead(b)
+    await b.run(host.reset)
+    for eng in ENGINES:
+        await b.run(host.cfg, "PTR", 0, eng)
+        await b.run(host.xfer, isa.CMD_PROG, eng, 0, 0xA53C ^ 0x1111 * eng)
+    await quality(b, 3)
 
 
 @memory(14, kill=True)
 async def m2_neither_reset_nor_a_break_brings_it_back(b):
-    """The PC's own step: it resets the chip, writes and reads back. Once with the button, once with a break."""
+    """The PC's own step: it resets the chip, writes and reads back. Once with the button, once with a break. Words that
+    read back wrong are not enough: a memory that gives only zeros after a break has no noise either."""
     await dead(b)
     for how, link in (("the RESET button", b.button_link), ("a break", b.link)):
         ok, _, verdict = await b.run(board_memory.dead, Host(link), 4)
         if not ok:
             fail(3, "a dead memory stays dead until the FPGA is configured again, and keeps nothing that is written to "
                  "it. After %s, %s." % (how, verdict))
+        try:
+            await quality(b, 3)
+        except AssertionError as e:
+            raise AssertionError("after %s: %s" % (how, e)) from None
 
 
 @memory(10, kill=True)
