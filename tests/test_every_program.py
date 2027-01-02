@@ -22,8 +22,9 @@ PROGRAMS = """bmc_rx bmc_tx can_rx can_tx capture cec_tx centronics dali_query d
     onewire pdm_rx ps2_rx ps2_rx_parity ps2_rx_timeout ps2_tx pulse_width pwm quadrature rc5_rx servo spi_master
     spi_master_mode1 spi_master_mode2 spi_master_mode3 spi_target stepper swd uart_rx uart_rx_fast uart_rx_parity
     uart_tx uart_tx_fast uart_tx_frames uart_tx_parity usb_rx usb_tx wiegand_rx wiegand_tx ws2812""".split()
-# Pins whose level a program leaves alone until it has a bit for them. On a line that is always driven the level says
-# nothing before the clock or the strobe comes; the others are not driven until the level is set, and usb_rx's never.
+# Pins whose level a program leaves alone until it has a bit for them. Most are data lines of a clock or a strobe,
+# which say nothing before that comes: MDIO too, which is driven with MDC low before its first bit. IR and USB's pads
+# are not driven until the level is set, and usb_rx's never. Nothing is connected to ir_nec_tx's BIT.
 DATA = {"centronics": range(8, 16), "hd44780": range(5), "ir_nec_tx": ["BIT"], "ir_pattern_tx": ["IR"], "jtag": ["TDI", "TMS"],
         "mdio_controller": ["MDIO"], "microwire": ["DI"], "spi_master": ["MOSI"], "spi_master_mode1": ["MOSI"],
         "spi_master_mode2": ["MOSI"], "spi_master_mode3": ["MOSI"], "spi_target": ["MISO"], "stepper": ["DIR"],

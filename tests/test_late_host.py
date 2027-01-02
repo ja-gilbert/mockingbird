@@ -67,7 +67,9 @@ def test_an_spi_master_stops_its_clock(mode):
 def test_can_tx_goes_on_and_sets_rx_ovf():
     """Twenty frames and a host that never pops: all twenty go out, the
     first sixteen results are in the FIFO and RX_OVF says that some are
-    lost. A transmitter that waited would keep its frames from the bus."""
+    lost, as docs/flexibility-probe.md says in row 11 of what each row needs
+    from the chip. A transmitter that waited would keep its frames from the
+    bus."""
     node = can.Node()
     b = test_can.Bus([test_can.TX_SOURCE], [node])
     b.hosts[0].tx.extend(byte for k in range(20) for byte in can.for_fifo(0x100 + k, []))
@@ -93,8 +95,15 @@ def test_swd_waits_with_an_ack():
 
 def test_mdio_controller_lets_go_before_the_last_byte_of_a_frame():
     """The host pushes a write's last byte, which says that nothing is to be
-    read, 20000 clocks late: MDIO is not driven while the program waits."""
-    r = Run(source("mdio_controller"), idle={8: 1}).send(*mdio.write_frame(3, 1, 0xA5C3)[:-1])
+    read, more than 10000 clocks late. While the program waits MDIO is not
+    driven and MDC is still. Then the frame is over: MDC has risen 64 times,
+    MDIO stays let go, and the next write has its 64 bits."""
+    frame, mdc, mdio_pad = mdio.write_frame(3, 1, 0xA5C3), 2, 8
+    r = Run(source("mdio_controller"), idle={mdio_pad: 1}).send(*frame[:-1])
     r.clock(20000)
-    drives = r.oe(8)
-    assert r.e.stalled and 1 in drives and not any(drives[-10000:])
+    assert r.e.stalled and 1 in r.oe(mdio_pad) and not any(r.oe(mdio_pad)[-10000:]) and len(set(r.out(mdc)[-10000:])) == 1
+    r.send(frame[-1]).clock(5000)
+    rises = [level for level, _ in model.runs(r.out(mdc))].count(1)
+    assert r.e.stalled and rises == 64 and not any(r.oe(mdio_pad)[-14000:])
+    r.send(*frame).clock(20000)
+    assert [level for level, _ in model.runs(r.out(mdc))].count(1) == 128 and not r.rx

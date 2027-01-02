@@ -16,9 +16,9 @@ finds the bit before on the line. At 50 MHz and the shipped CLKDIV 1 the
 limits are 60 ns and 40 ns, before any pad or board delay: the model has
 neither.
 
-Not covered: the time from reset until a program has put CS high. All outputs
-are 0 from reset, which reads as CS selected. The device is put on the bus at
-the first clock that finds CS high.
+All outputs are 0 from reset, which reads as CS selected, until a program has
+put CS high. The device is put on the bus at the first clock that finds CS
+high. Of the time before it one test looks at SCK, and none at MOSI.
 
 Run alone:   python -m pytest tests/test_spi_master_miso.py -q
 """

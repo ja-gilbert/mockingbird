@@ -154,11 +154,15 @@ def test_starts_from_any_pin_state():
 
 
 def test_mdc_is_low_between_frames():
-    """After a write as after a read: MDC stays low until the next frame."""
-    for frame in (mdio.write_frame(3, 1, 0xA5C3), mdio.read_frame(3, 1)):
+    """After a write as after a read: MDC rises once for every bit of the
+    frame and then stays low until the next one. A write has 64 bits. A read
+    has 66: 48 driven, two of turnaround and 16 read."""
+    for frame, bits in ((mdio.write_frame(3, 1, 0xA5C3), 64), (mdio.read_frame(3, 1), 66)):
         b = Bench([frame], mdio.Phy(3))
-        last = max(t for t, mdc in enumerate(b.bus.mdc) if mdc)
-        assert len(edges(b.bus.mdc[:last + 1])) % 2 and b.clocks - last > 2 * model.Host.FRAME
+        mdc = [0, *b.bus.mdc]
+        rises = [t for t in edges(mdc) if mdc[t]]
+        last = max(t for t, level in enumerate(mdc) if level)
+        assert len(rises) == bits and len(mdc) - last > 2 * model.Host.FRAME
 
 
 def test_waits_while_the_rx_fifo_is_full():
