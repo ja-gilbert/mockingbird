@@ -2345,10 +2345,15 @@ Pages that were out of date. Claude had listed them, and I asked for the work to
 be done. In a cloud session Claude corrected docs/arty-brief.md,
 docs/host-driver.md, one sentence of docs/info.md, three places in
 docs/flexibility-probe.md, the comments at the top of programs/eth_tx.s and
-programs/eth_rx.s, and two READMEs in verification/. It read the logs and files
-of the hardening runs for each figure. That LVS reads the DEF and not the GDS
-was found by another Claude session the evening before; the sentences that were
+programs/eth_rx.s, and two READMEs in verification/. What the pages say of LVS
+and of the gate level it took from the logs and files of the hardening runs, the
+figures of Vivado from the entry of 12-28 in docs/decisions.md, and what a load
+leaves behind from the Python model. That LVS reads the DEF and not the GDS was
+found by another Claude session the evening before; the sentences that were
 wrong were Claude's own. Nothing in src/ or fpga/ changed, and no test.
+
+A second Claude session, which had not written any of this, reviewed the pull
+request once and found four things. Claude checked each and repaired them.
 
 Claude drafted this part and the entry in docs/decisions.md and opened the pull
 request.

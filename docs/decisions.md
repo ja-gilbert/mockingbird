@@ -3981,7 +3981,7 @@
   verification/layout/README.md and verification/netlist/README.md say so now.
 - **No entry here is wrong for it.** Where one says that LVS is clean, it is, on
   the DEF. The GDS has not been read back and compared with the netlist.
-- **The Ethernet programs have run at gate level.** Their headers and three
+- **The Ethernet programs have run at gate level.** Their headers and four
   other places said that nothing had. The three chip tests passed with a clock
   of 60 MHz on the netlist of main's run 53060806218 (14aba39, 12-31), and
   before that on the chip of 12-28 (run 52443648666). That simulation has no
@@ -3993,8 +3993,13 @@
   This closes what the entry of 12-30 on the second push left owed.
 - **docs/host-driver.md says what a load leaves behind.** A program without a
   START line begins where the one before it did, unless the host writes START 0.
-  Tried on the model: uart_tx.s after swd.s starts at word 10 and sends
-  nothing, and with START 0 it works.
+  Tried on the model: uart_tx.s after swd.s starts at word 10, in what is left
+  of swd.s, and the host's bytes leave on the SWD pins. With START 0 they leave
+  on output 0. The pins keep their directions in both cases, until a reset.
+- **One review,** by a Claude session that had not written it, found four
+  things, all so. The page on the host had said that uart_tx.s then sends
+  nothing and had left out the pins; the others were the list of registers, a
+  count in this entry and a sentence in docs/ai-use.md.
 
 ## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
 
