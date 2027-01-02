@@ -2339,6 +2339,32 @@ a board yet.
 Totals: 99 new model tests, 7 runs of them with late edges, and 5 chip tests.
 All 159 suites pass on the branch, with 4,051 tests, none failed.
 
+## 01-02-2027
+
+A test of my WS2812 program with a decoder that is not ours. It was on the list
+of work that Claude had drawn up and I had agreed to. Claude wrote it:
+tests/test_ws2812_sigrok.py, and one more test in test/test_sigrok.py that does
+the same on the RTL. Until now the only decoder that had read this program's
+line was Claude's own.
+
+Claude read Worldsemi's two WS2812B datasheets for it, through a tool that turns
+a page into text, so it did not see the drawings. It typed the expected bits
+from the first one. It found that sigrok's decoder for these LEDs does not check
+the pulse lengths, so it has sigrok measure them too. It changed no program and
+no check that was there; in test/test_sigrok.py it also brought the text at the
+top up to date.
+
+A second Claude session, which had not written it, reviewed the pull request
+once, from the datasheet. It found nothing wrong in the program or the tests and
+three sentences that said too much: how many wrong versions sigrok itself
+notices, that its decoder checks no time at all, and which recordings it
+measures. Claude checked and repaired all three.
+
+Claude drafted this part and the entry in docs/decisions.md.
+
+Totals: 4 new model tests and 1 chip test. All 160 suites pass on the branch,
+with 4,056 tests, none failed.
+
 ## 12-31-2026
 
 The proofs for the WAIT with a limit, the change that the two parts after this
