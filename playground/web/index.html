@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockingbird playground</title>
+<meta name="claude:search" content="Playground for the Mockingbird chip. Its real Verilog runs in the page and works a pen plotter, a string of lights and a small keyboard at once, over wires that show the live signals. Draw, tap the bulbs, play, drag a number in a program or type your own, or zap the chip's memory. A dark workbench with a mockingbird on a wire.">
+<meta name="description" content="Play with the Mockingbird chip: its real Verilog runs in this page and works a plotter, lights and a keyboard at the same time.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Mockingbird</h1>
+  <p>This chip is not made yet. Its real Verilog runs in your browser and works everything on this simulated bench.</p>
+  <nav>
+    <button id="sound" aria-pressed="true">Sound on</button>
+    <a href="https://github.com/ja-gilbert/mockingbird">GitHub</a>
+  </nav>
+</header>
+
+<main id="bench">
+  <section class="chip" aria-label="The chip">
+    <div class="mark"><b>mockingbird</b><button id="zap" class="key">Zap the memory</button></div>
+    <div class="die" id="die" role="tablist" aria-label="The four engines"></div>
+    <p id="dare" role="status"></p>
+    <pre id="listing"></pre>
+    <textarea id="editor" hidden spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The program of this engine"></textarea>
+    <p id="error" role="alert"></p>
+    <div class="tools"><button id="edit">Type your own</button><button id="undo" hidden>Put it back</button></div>
+    <p id="registers"></p>
+    <ol class="leads" id="leads"></ol>
+  </section>
+
+  <section class="lanes" id="lanes" aria-label="The signals on the pins">
+    <canvas id="wires"></canvas>
+  </section>
+
+  <section class="things">
+    <div class="lights" id="lights"><svg id="garland" role="group" aria-label="Sixteen lights. Tap one to change its colour."></svg></div>
+
+    <div class="plotter" id="plotter">
+      <div class="screen"><canvas id="paper" aria-label="Drawing screen"></canvas><p id="hint">Draw something. The chip copies it.</p></div>
+      <div class="side">
+        <div class="knob" id="knobx"><i></i></div>
+        <div class="knob" id="knoby"><i></i></div>
+        <button id="bird" class="key">Bird</button>
+        <button id="clear" class="key">Clear</button>
+      </div>
+    </div>
+
+    <div class="synth" id="synth">
+      <svg id="staff" viewBox="0 0 560 84" aria-hidden="true"></svg>
+      <div class="body">
+        <div class="panel"><i class="speaker"></i><button id="tune" class="key">Play</button></div>
+        <div class="keys" id="keys"></div>
+      </div>
+    </div>
+
+    <label class="speed">Speed <input type="range" id="speed" min="0" max="100" value="100"><span id="pace"></span></label>
+  </section>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>

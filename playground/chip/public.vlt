@@ -1,0 +1,11 @@
+`verilator_config
+// What the page may look at inside the chip, and the switch of sram.v. It adds
+// names to the compiled model and changes nothing in src/. Written by Claude.
+public_flat_rd -module "engine" -var "pc"
+public_flat_rd -module "engine" -var "x"
+public_flat_rd -module "engine" -var "y"
+public_flat_rd -module "engine" -var "isr"
+public_flat_rd -module "engine" -var "osr"
+public_flat_rd -module "engine" -var "stalled"
+public_flat_rd -module "tt_um_ja_gilbert_mockingbird" -var "run"
+public_flat_rw -module "RM_IHPSG13_1P_256x16_c2_bm_bist" -var "dead" @(posedge A_CLK)

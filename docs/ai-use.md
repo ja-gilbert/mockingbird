@@ -2339,6 +2339,36 @@ a board yet.
 Totals: 99 new model tests, 7 runs of them with late edges, and 5 chip tests.
 All 159 suites pass on the branch, with 4,051 tests, none failed.
 
+Also on 01-01: the browser playground. I asked for a page that is good to look
+at, that is not a wall of text and that does not take the fun out of the chip.
+In one cloud session Claude wrote everything in playground/ and the job that
+builds it: the page, its drawings, the assembler in JavaScript, the part that
+connects the chip to the page, and the tests. It chose the three gadgets. I
+thought that the first version looked like a site for kids. Claude proposed a
+dark bench with colour only on the wires and the bulbs, plainer shapes, the chip
+at the front and the signals beside the gadgets. I said to do that, and Claude
+made the page again.
+
+Claude compiled src/ and changed nothing in it. It compared the compiled chip
+with src/ in Icarus and its assembler with mockingbird/asm.py, and it used the
+decoders in mockingbird/ for the lights and the keyboard. Those decoders are by
+Claude too, but older than the page. The tune is "Hush, Little Baby", a
+traditional song, which Claude wrote down from memory. The fonts are Archivo and
+Martian Mono, both under the Open Font License. Verilator, Emscripten and
+esbuild build the page.
+
+Another Claude session, which had not written any of it, then checked the page
+against the two pages of the spec. It found eleven things. The page started
+engines on dead memory, stopped the clock while a WAIT with LIMIT still counted,
+drew some pins wrong, and its comparison with src/ missed five of twelve hidden
+faults. Claude repaired them all and added tests for them.
+
+Claude drafted this part and the entry in docs/decisions.md.
+
+Totals: 19 tests of the playground pass, three of them in Chrome. The other
+suites pass as well: 3,616 Python, 111 unit, 168 chip and 118 long tests, and 38
+against outside models.
+
 ## 12-31-2026
 
 The proofs for the WAIT with a limit, the change that the two parts after this

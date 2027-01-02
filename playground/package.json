@@ -1,0 +1,13 @@
+{
+  "name": "mockingbird-playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --import ./test/setup.mjs --test test/*.test.mjs",
+    "rtl": "node --import ./test/setup.mjs --test test/rtl.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1"
+  }
+}

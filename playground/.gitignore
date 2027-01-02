@@ -1,0 +1,4 @@
+/build/
+/dist/
+/node_modules/
+/web/chip.wasm

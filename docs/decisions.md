@@ -3970,6 +3970,49 @@
 - **Not proved.** That a real wire rises like the formula, and that the sensors
   we buy take the times of the study. Only the bench shows that.
 
+## 01-01-2027 (a playground in the browser)
+
+- **What it is.** One page in playground/ on which the chip runs: a plotter with
+  two knobs, sixteen lights and a keyboard, on four engines at the same time. A
+  visitor can drag a number in a program, type a program, and kill the memories.
+  Written by Claude, and nothing in src/ changes.
+- **The chip in it is src/, not the model.** Verilator and Emscripten compile
+  the files that info.yaml lists. The model in Python would have been less work,
+  but then the page would show a model. Programs and bytes go in through the SPI
+  pins, as on a board, and the gadgets see only pins and clock edges.
+- **Held against src/ in Icarus:** the 64 programs, random words, random
+  instructions, the memory read back, and engine 0 on its FALLBACK copy while
+  the memories read noise. 3.7 million clocks, and no output bit differs. This
+  is a test and no proof.
+- **The first version of that comparison was too weak.** A second Claude session
+  hid twelve faults in a copy of src/, and it missed five: PEEK, word 31 of the
+  copy, POLY over POLYH, CRC SWAP, and RX_OVF cleared in the clock of a drop.
+  Now it finds these five. Of fifteen others it found thirteen, and all fifteen
+  after one more repair.
+- **The assembler had to be written again in JavaScript.** It gives the same
+  words or the same message as mockingbird/asm.py on the 64 programs and on
+  20,000 texts made from them, of which about 17,000 are wrong in some way.
+- **The lights go first at the host port.** With three host jobs that took
+  turns, one frame each, ws2812.s ran dry: 2.56 us of low between two bytes,
+  where the data sheet allows 1. A frame takes 196 clocks and a byte of the
+  lights about 490, so three jobs are one too many. mockingbird/ws2812.py found
+  it; the page's own lights had read the colours all the same.
+- **What it says is tested,** the four dares too. One of them asks how far
+  CLKDIV of uart_tx.s can go down from 200 before the keyboard falls silent: 191
+  still plays every note, 190 none.
+- **When the USB line unit comes in, the page needs a change.** The chip on that
+  branch builds and matches its src/ as well, but the page's assembler does not
+  know RECV, SEND, CRCB, LINEDIV and LINECFG. Without them the playground's job
+  goes red at the first program that uses one.
+- **The copy has limits, and the page says so.** It holds 32 words and only
+  engine 0 has one. While the memories are dead, a longer program of the lights
+  cannot run from it, and the other engines stay stopped.
+- **The time is not real.** A browser runs the chip many times slower than 50
+  MHz. The page says how slow, and every signal has the chip's own time on it.
+- **Still open:** where the page goes. The Pages site of this repository belongs
+  to the viewer job of gds.yaml. Until that is decided the page is an artifact
+  of its job.
+
 ## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
 
 - **The RTL is in, and only src/engine.v changed** (7faeb4d, 12-30): 8 lines
