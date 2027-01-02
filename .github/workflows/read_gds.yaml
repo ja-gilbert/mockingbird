@@ -1,0 +1,63 @@
+name: read_gds
+
+# Is the finished GDS file the netlist, and with it src/? See verification/gds/README.md.
+# The LVS step of the flow reads the routed design before the GDS is written; this reads the
+# GDS. It runs by itself after each run of gds.yaml that ends well. It is not a job of
+# gds.yaml, so that it cannot turn a hardening run red. By hand, for any run that is less than
+# 90 days old: Actions, read_gds, Run workflow.
+on:
+  workflow_run:
+    workflows: [gds]
+    types: [completed]
+  pull_request:
+    paths:
+      - 'verification/gds/**'
+      - 'verification/netlist/prove.py'
+      - '.github/workflows/read_gds.yaml'
+  workflow_dispatch:
+    inputs:
+      run:
+        description: 'The run of gds.yaml, the last number in its address (empty: the newest that ended well)'
+        required: false
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  read_gds:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+
+      - name: Install Yosys
+        run: sudo apt-get update && sudo apt-get install -y yosys
+
+      - name: Fetch the src/ that the run was made from
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id || inputs.run }}
+        run: |
+          runs=repos/$GITHUB_REPOSITORY/actions
+          RUN=${RUN:-$(gh api "$runs/workflows/gds.yaml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')}
+          commit=$(gh api "$runs/runs/$RUN" --jq .head_sha)
+          git fetch --depth 1 origin "$commit"
+          mkdir ../hardened
+          git archive "$commit" src > ../src.tar
+          tar -x -f ../src.tar -C ../hardened
+          echo "RUN=$RUN" >> "$GITHUB_ENV"
+
+      - name: Read the GDS back
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 verification/gds/read_gds.py --run "$RUN" --src ../hardened/src --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Planted faults, when this folder changed
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 60
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 verification/gds/faults.py --run "$RUN" --src ../hardened/src
