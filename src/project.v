@@ -83,7 +83,7 @@ module tt_um_ja_gilbert_mockingbird #(
     reg [7:0] pc_sel;
     wire [12:0] mem_wp_next = mem_wp + 13'd1;
     wire mem_empty = (mem_wp == mem_rp);
-    wire mem_full = (mem_wp_next == mem_rp);
+    wire mem_full = (mem_wp_next == mem_rp) || (mem_repeat && mem_wp_next == mem_begin);
     wire mem_write;
     wire mem_read;
     wire mem_take;
@@ -141,6 +141,7 @@ module tt_um_ja_gilbert_mockingbird #(
     // ---- frame memory transfers
     // A write due on the first reset edge still reaches SRAM at the old WP.
     assign mem_write = mem_put || record_move;
+    wire [12:0] mem_wp_after_write = mem_write ? mem_wp_next : mem_wp;
     assign mem_take = mem_get || feed_move;
     assign mem_wdata = record_move ? rx_rdata[8*record_src[EB-1:0] +: 8] : data[7:0];
 
@@ -197,7 +198,8 @@ module tt_um_ja_gilbert_mockingbird #(
             end
 
             if (mem_set_rp) begin
-                mem_rp <= data[12:0];
+                mem_rp <= data[14] ? mem_wp_after_write + data[12:0]
+                                   : data[12:0];
             end else if (mem_take) begin
                 if (mem_repeat && mem_rp == mem_end) begin
                     mem_rp <= mem_begin;
