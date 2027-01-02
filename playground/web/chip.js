@@ -105,9 +105,10 @@ export class Chip {
     this.#events.splice(k, 0, {clock, fn});
   }
 
-  // A host job of its own; jobs take turns at the port, one frame each.
-  task(job) {
-    const task = {job, want: undefined, ready: 0, until: null, done: false};
+  // A host job of its own; jobs take turns at the port, one frame each. One that is `urgent` never has to wait for the
+  // others: a frame takes 196 clocks, and a program that must not run dry cannot wait for three of them.
+  task(job, urgent = false) {
+    const task = {job, urgent, want: undefined, ready: 0, until: null, done: false};
     this.#advance(task);
     if (!task.done) this.#tasks.push(task);
     return task;
@@ -129,16 +130,19 @@ export class Chip {
   }
 
   #next() {
+    return this.#pick(true) ?? this.#pick(false) ?? -1;
+  }
+
+  #pick(urgent) {
     for (let k = 0; k < this.#tasks.length; k++) {
       const turn = (this.#turn + k) % this.#tasks.length, task = this.#tasks[turn];
-      if (task.ready > this.clock || task.until && !task.until()) continue;
+      if (task.urgent !== urgent || task.ready > this.clock || task.until && !task.until()) continue;
       if (task.want === undefined) this.#advance(task);
       if (task.done || task.want === undefined) continue;
       this.#turn = turn + 1;
       this.#current = task;
       return task.want;
     }
-    return -1;
   }
 
   #answer(miso) {
@@ -162,15 +166,17 @@ export class Chip {
     this.#low = this.low[0];
   }
 
-  // The changes on the wires since a clock, oldest first: [[clock, wires], ...],
-  // the first of them the one in force at that clock.
-  since(clock) {
-    const out = [], now = this.clock, count = this.changes[0];
-    for (let k = count - 1; k >= 0 && k > count - RING; k--) {
-      const at = now - (this.low[0] - this.ring[2 * (k % RING)] >>> 0);
-      out.push([at, this.ring[2 * (k % RING) + 1]]);
-      if (at <= clock) break;
-    }
-    return out.reverse();
+  // The newest `span` clocks in which a wire of `mask` moved: {begin, edges}, edges as [clock, wires], the first of them
+  // what the wires were at the beginning.
+  window(mask, span) {
+    const now = this.clock, count = this.changes[0], oldest = Math.max(0, count - RING);
+    const at = k => now - (this.low[0] - this.ring[2 * (k % RING)] >>> 0), wires = k => this.ring[2 * (k % RING) + 1];
+    const moved = k => (wires(k) ^ wires(k - 1)) & mask;
+    let k = count - 1;
+    while (k > oldest && !moved(k)) k--;
+    const begin = (k > oldest ? Math.min(now, at(k) + span * .06) : now) - span, edges = [];
+    for (; k > oldest && at(k) > begin; k--) if (moved(k)) edges.push([at(k), wires(k)]);
+    edges.push([begin, wires(k)]);
+    return {begin, edges: edges.reverse()};
   }
 }
