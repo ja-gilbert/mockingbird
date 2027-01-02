@@ -48,6 +48,7 @@ const path = [];
 const notes = [];
 
 function plugIn(load) {
+  notes.length = path.length = 0;             // what was pressed and drawn while nobody took it
   jobs.forEach(job => chip.cancel(job));
   const [l, mx, my, p] = sockets;
   function* boot(list, then) {
@@ -74,7 +75,9 @@ function change(socket, text) {
     socket.program = assemble(text);
     socket.error = null;
     chip.cancel(socket.loading);              // two loads at once would mix their words
-    socket.loading = chip.task(reload(socket));
+    // While only the copy works, an engine without one is left stopped. The repair loads them all.
+    if (dead !== 'spare' || socket.engine === 0) socket.loading = chip.task(reload(socket));
+    say();
     fitWords();
     findLanes();
   } catch (error) {
@@ -345,17 +348,19 @@ function drawChip() {
 
 // ---- the wires: each one runs from its pin to its thing, and on the way it shows what was on it
 let lanes = [];
+const FREE = 600e-6 * CLOCK_HZ;
 // The outputs, and the pads 8 to 15 that a program drives: {pin, names, engine}
 function findLanes() {
   const used = new Map(Array.from({length: 7}, (_, pin) => [pin, {pin, names: [], engine: null}]));
   for (const {engine, program} of sockets) {
     const pins = new Set();
     for (const word of program.words) {
-      if (word >> 12 === OP.OUT) pins.add(word >> 3 & 15);
+      // OUT moves as many pins side by side as it has bits, 8 of them where the field is 0
+      if (word >> 12 === OP.OUT) for (let k = 0; k < (word & 7 || 8); k++) pins.add((word >> 3 & 15) + k);
       if (word >> 12 === OP.SETP) pins.add(word & 15);
     }
     for (const pin of pins) {
-      if (pin === 7) continue;
+      if (pin === 7 || pin > 15) continue;                  // 7 is the chip's answer to the host
       if (!used.has(pin)) used.set(pin, {pin, names: [], engine: null});
       const lane = used.get(pin), name = Object.keys(program.pins).find(n => program.pins[n] === pin) ?? '';
       lane.engine ??= engine;
@@ -396,9 +401,12 @@ function drawWires() {
     if (text !== first) socket.span = Math.min(toy.span * 8, Math.max(100, span * (moves > 60 ? .5 : moves < 8 ? 2 : 1)));
     return {...view, span};
   });
+  // The pins that no program names: dead memories can move them all the same.
+  const others = chip.window(lanes.reduce((m, lane) => lane.engine === null ? m | 1 << lane.pin : m, 0), FREE);
+  others.span = FREE;
   for (const {pin, names, engine, y, from, to} of lanes) {
     const bare = !from && !to, left = bare ? 2 : from + Math.min(24, width * .1), right = bare ? width - 2 : width - Math.min(96, width * .25);
-    const view = views[engine] ?? {begin: 0, span: 1, edges: [[0, 0]]};
+    const view = views[engine] ?? others;
     const colour = WIRES[pin] ?? WIRES[6], line = new Path2D(), at = level => level ? y - high : y + high;
     let level = view.edges[0][1] >> pin & 1;
     if (bare) line.moveTo(left, at(level));
@@ -424,7 +432,7 @@ function drawWires() {
     plot.stroke(line);
     plot.font = '500 12px "Martian Mono", monospace';
     plot.fillStyle = '#ece7d9';
-    plot.fillText(names.join(' + ') || 'free', left, y - high - 9);
+    plot.fillText(names.filter(Boolean).join(' + ') || (engine === null ? 'free' : `pin ${pin}`), left, y - high - 9);
     if (engine !== null) {
       const narrow = right - left < 130;
       plot.fillStyle = '#a9b0aa';
@@ -436,9 +444,15 @@ function drawWires() {
 }
 
 // The one line above the program.
+const COPY = 32;
 function say() {
-  $('dare').textContent = dead === 'all' ? 'All four engines now read noise. Engine 0, the lights, has a spare copy of its program.'
-    : dead ? 'The lights are back, and the memory is still dead.' : open.toy.dare;
+  const {text, first, program} = sockets[0], long = program.words.length;
+  $('dare').textContent = dead === 'all' ? `All four engines now read noise. Engine 0, the lights, has a spare copy of its first ${COPY} words.`
+    : !dead ? open.toy.dare
+    : open.engine !== 0 ? 'This engine has no copy. It stays stopped until the memory is repaired.'
+    : long > COPY ? `The copy holds ${COPY} words, and this program has ${long}. It cannot run from the copy.`
+    : text === first ? 'The lights are back, and the memory is still dead.'
+    : 'This runs from the copy. The memory is still dead.';
 }
 
 // ---- the memory
@@ -588,7 +602,8 @@ function turn(now, passed) {
     pace.since = now;
   }
 }
-const idle = () => !dead && chip.quiet && chip.engine.every(e => e[5] || !e[6]);
+// A stalled engine that reads noise finds another instruction there at any moment.
+const idle = () => dead !== 'all' && chip.quiet;
 
 // ---- go
 let before = performance.now();
@@ -621,4 +636,4 @@ look(1);
 plugIn(true);
 drawBird();
 requestAnimationFrame(tick);
-window.playground = {chip, sockets, motorX, motorY, bulbs, arrived};
+window.playground = {chip, sockets, motorX, motorY, bulbs, arrived, get lanes() { return lanes; }};

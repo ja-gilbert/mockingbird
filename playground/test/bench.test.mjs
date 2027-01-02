@@ -123,6 +123,34 @@ test('dare, keyboard: every note is right down to some CLKDIV, and one less is s
   assert.ok(div < 200);
 });
 
+test('the clock may only stop when nothing can happen any more', () => {
+  const waits = (...texts) => {
+    const chip = chipOf(SEED);
+    texts.forEach((text, e) => chip.task(host.load(e, assemble(text))));
+    return chip;
+  };
+  const stops = (chip, clocks) => {
+    for (const end = chip.clock + clocks; chip.clock < end;) { chip.run(4000); if (chip.quiet) return true; }
+    return false;
+  };
+  const moved = chip => { let out = 0; chip.onpins = now => { out = now; }; return () => out; };
+
+  assert.ok(stops(waits('PULL', 'WAIT PIN 0, 1', 'fill: PUSH\nJMP fill'), 1e6), 'nothing to do: it stops');
+
+  // X counts down in a WAIT with LIMIT, tick by tick, and then pin 6 goes up
+  const limit = waits('.cfg CLKDIV 50000\nSET X, 100\nWAIT PIN 0, 1, LIMIT\nSETP PIN 6, 1\nPULL'), pins = moved(limit);
+  assert.ok(stops(limit, 2e7));
+  assert.equal(pins() >> 6 & 1, 1);
+
+  // a pad moves, and the engine that waits for it looks only once in 60,000 clocks
+  const pad = waits('SETP DIR 8, 1\nPULL\nSETP PIN 8, 1\nPULL', '.cfg CLKDIV 60000\nWAIT PIN 8, 1\nSETP PIN 6, 1\nPULL'), seen = moved(pad);
+  assert.ok(stops(pad, 1e6));
+  pad.task(host.push(0, 0));
+  assert.ok(!pad.quiet);
+  assert.ok(stops(pad, 1e6));
+  assert.equal(seen() >> 6 & 1, 1);
+});
+
 test('zap: with all memories dead the lights stop, and on the spare copy they are right again', () => {
   const d = dice(SEED), b = bench(), {chip} = b;
   b.colours.push(colours(d));
@@ -146,4 +174,10 @@ test('zap: with all memories dead the lights stop, and on the spare copy they ar
     b.run(1e6);
     assert.deepEqual(b.bulbs.shown, again);
   }
+  // a program that is changed now goes into the copy as well
+  chip.task(host.load(0, assemble(fitted(lights).replace('9', '15'))), true);
+  b.run(1e5);
+  b.colours.push(colours(d));
+  b.run(3e6);
+  assert.deepEqual(b.bulbs.shown, Array(16).fill([255, 255, 255]));
 });

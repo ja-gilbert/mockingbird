@@ -4,8 +4,9 @@
 // The page does not reach into the chip. Programs, settings and bytes go in
 // as 24-bit frames on HOST_CS, HOST_SCK and HOST_MOSI, as fast as
 // docs/isa-v0.md allows, one frame every 196 clocks, and answers come back on
-// HOST_MISO. Only the picture of the engines (word, registers, stalled) is
-// read from the inside, and only `dead` of chip/sram.v is set from there.
+// HOST_MISO. Read from the inside are only the picture of the engines (word,
+// registers, stalled) and whether they all stand still, and only `dead` of
+// chip/sram.v is set from there.
 #include "Vchip.h"
 #include "Vchip___024root.h"
 #include "verilated.h"
@@ -33,11 +34,14 @@ static struct {
     uint32_t outside;                     // levels from outside: bits 0 to 4 and 8 to 15
     uint32_t into, out_of;                // the chip's ports at the last clock edge, for the comparison with the RTL:
                                           // uio_in ui_in, and uio_oe uio_out uo_out, a byte each
+    uint32_t busy;                        // the last clock in which something went on: a frame, a level from outside, an
+                                          // engine that runs and is not stalled, or an X that counts in a WAIT with LIMIT
 } s;
 
 static uint32_t last_out, last_oe, last_wires;
 static int phase;                         // clock within a frame, or below 0: clocks since the last look for one
 static uint32_t mosi, miso;
+static uint32_t last_x;
 static uint32_t host;                     // the levels of CS, SCK and MOSI
 
 #define G(e, name) chip->rootp->tt_um_ja_gilbert_mockingbird__DOT__g__BRA__##e##__KET____DOT__##name
@@ -96,6 +100,7 @@ EXPORT void boot(uint32_t seed) {
 
 EXPORT void outside(uint32_t levels) {
     s.outside = levels;
+    s.busy = s.clock;
     note();
 }
 
@@ -140,6 +145,11 @@ EXPORT void run(uint32_t n) {
         s.out_of = (uint32_t)chip->uio_oe << 16 | chip->uio_out << 8 | chip->uo_out;
 #define VISIT(e) s.visits[e][CORE(e, pc)]++;
         EACH(VISIT)
+#define AWAKE(e) | ((chip->rootp->tt_um_ja_gilbert_mockingbird__DOT__run[e]) & !CORE(e, stalled))
+#define COUNT(e) | (uint32_t)CORE(e, x) << 8 * e
+        uint32_t x = 0 EACH(COUNT);
+        if ((phase >= 0) | (x != last_x) EACH(AWAKE)) s.busy = s.clock;
+        last_x = x;
         uint32_t out = (chip->uo_out & 0x7F) | chip->uio_out << 8, oe = chip->uio_oe;
         if (out != last_out || oe != last_oe) {
             last_out = out;

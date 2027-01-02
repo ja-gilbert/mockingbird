@@ -75,6 +75,8 @@ test('draw, play, change a number, type a program, zap', async () => {
   await page.locator('#edit').click();
   await page.locator('#editor').fill('.pin LED 6\non: SETP PIN LED, 1 [9]\n SETP PIN LED, 0 [9]\n JMP on');
   await until('chip.window(1 << 6, 1000).edges.length', n => n > 10);
+  await page.locator('#editor').fill('on: OUT PIN 5, 2\n JMP on');
+  await until('lanes.find(lane => lane.pin === 6).engine', e => e === 3);        // OUT of two pins: both have their signal
   await page.locator('#editor').fill('.pin LED 6\non: SETP PIN LED, 2');
   await page.locator('#error', {hasText: 'line 2: value must be 0 or 1'}).waitFor();
   await page.locator('#undo').click();
@@ -84,11 +86,34 @@ test('draw, play, change a number, type a program, zap', async () => {
     const before = await see('bulbs.shown');
     await until('bulbs.shown', shown => !same(before)(shown) && shown.some(c => c[2] === 30) && shown.some(c => c[2] === 90));
   };
+  const says = text => page.locator('#dare', {hasText: text}).waitFor();
   await zap.click();
+  await says('All four engines now read noise.');
   await zap.click();
   await moving();
+  // only engine 0 has a copy: a change to another program, or a key, starts nothing
+  await engine(3);
+  await says('This engine has no copy.');
+  await page.locator('#listing .num').first().click();
+  await page.locator('#undo').click();
+  await key.click();
+  await moving();
+  assert.deepEqual(await see('chip.engine.map(e => e[6])'), [1, 0, 0, 0]);
+  await page.evaluate(() => { playground.arrived.length = 0; });
   await zap.click();
+  await until('chip.engine.map(e => e[6])', same([1, 1, 1, 1]));
+  await sleep(500);
+  assert.deepEqual(await see('arrived'), []);
   await heard(same([0x90, 60, 100, 0x80, 60, 0]));
+
+  // a lights program that does not fit into the copy
+  await engine(0);
+  await page.locator('#edit').click();
+  await page.locator('#editor').fill('NOP\n'.repeat(30) + 'loop: PULL\nNOP\nJMPF loop');
+  await until('chip.engine[0][5]', Boolean);
+  await zap.click();
+  await zap.click();
+  await says('The copy holds 32 words, and this program has 33.');
   assert.deepEqual(wrong, []);
   await page.close();
 });

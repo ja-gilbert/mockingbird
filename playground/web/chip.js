@@ -3,17 +3,17 @@
 // Written by Claude; see docs/ai-use.md.
 
 export const CLOCK_HZ = 50e6, ENGINES = 4;
-const CMD = {STATUS: 0, PROG: 1, CFG: 2, PUSH: 3, POP: 4, CFG2: 6};
-const CFG = {CLKDIV: 0, CTRL: 1, START: 2, SHIFT: 3, JMPPIN: 4, PTR: 5, LINK: 6, POLY: 7};
-const RUN = 1, CLR = 2, FALLBACK = 7;
+export const CMD = {STATUS: 0, PROG: 1, CFG: 2, PUSH: 3, POP: 4, PEEK: 5, CFG2: 6};
+export const CFG = {CLKDIV: 0, CTRL: 1, START: 2, SHIFT: 3, JMPPIN: 4, PTR: 5, LINK: 6, POLY: 7};
+export const RUN = 1, CLR = 2, CLR_OVF = 4, FALLBACK = 7;
 const RX_VALID = 1, TX_FULL = 2, STALLED = 8, TX_EMPTY = 16;
-const RING = 1 << 16, WORDS = 256;
+const RING = 1 << 16, WORDS = 256, TICK = 65536;       // TICK: no CLKDIV makes a longer one
 
 // ---- what a host does, as generators. Each yields a frame and gets the 24
 // bits that came back, or yields {wait: clocks}, or {until: () => boolean} to
 // sleep without touching the port; until() is asked often and changes nothing.
-const frame = (cmd, engine, reg = 0, data = 0) => (cmd << 21 | engine << 19 | reg << 16 | data) >>> 0;
-const status = reply => reply >> 8 & 0xFF;
+export const frame = (cmd, engine, reg = 0, data = 0) => (cmd << 21 | engine << 19 | reg << 16 | data) >>> 0;
+export const status = reply => reply >> 8 & 0xFF;
 
 export const host = {
   * stop(engine) { yield frame(CMD.CFG, engine, CFG.CTRL, 0); },
@@ -82,6 +82,7 @@ export class Chip {
     [this.changes, this.low] = [take(1), take(1)];
     take(1);
     this.ports = take(2);                     // into and out of the chip at the last clock edge
+    this.busy = take(1);
   }
 
   // Clocks since the reset. The chip's side counts in 32 bits, 86 seconds.
@@ -151,9 +152,11 @@ export class Chip {
     if (!task.done) this.#advance(task, miso);
   }
 
-  // No host job can go on, no input is about to change: only the engines are left.
+  // Nothing will ever happen again unless somebody does something: no host job can go on, no input is about to change,
+  // and every engine has stood still for so long that it has tried its instruction again since the last change.
   get quiet() {
-    return !this.#current && !this.#events.length && this.#tasks.every(t => t.until && !t.until());
+    return !this.#current && !this.#events.length && (this.low[0] - this.busy[0] >>> 0) > 2 * TICK
+      && this.#tasks.every(t => t.until && !t.until());
   }
 
   run(clocks) {

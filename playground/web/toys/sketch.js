@@ -26,7 +26,7 @@ const axis = (title, pins, dare) => ({
   dare,
   span: 600 * US,
 });
-export const X = axis('Knob X', {STEP: 1, DIR: 2}, 'Make the 2 of DIR a 6 and draw. The pen now only goes one way.');
+export const X = axis('Knob X', {STEP: 1, DIR: 2}, 'Make the 2 of DIR a 6 and draw. Left and right, the pen now only goes one way.');
 export const Y = axis('Knob Y', {STEP: 3, DIR: 4}, 'Make the 3 of STEP a 1 and draw. Two engines now turn knob X, and none turns knob Y.');
 
 // Two engines, one line: both motors get a run of steps that takes the same
