@@ -192,4 +192,5 @@ MUTANTS = {
  "z29_setp_lost_under_unit": ("project", "                    if (oe_we[16*k + b]) oe_r[b-8] <= oe_wdata[16*k + b];", "                    if (oe_we[16*k + b] && !(usb_sending && b == 9)) oe_r[b-8] <= oe_wdata[16*k + b];", "a direction write to pin 9 is lost while the unit sends"),
  "z30_unit_has_pad_10":     ("project", "assign uio_oe  = {oe_r[7:2],  ", "assign uio_oe  = {oe_r[7:3], oe_r[2] | usb_sending,", "pad 10 is enabled too while the unit sends"),
  "z31_send_of_engine_0_held_off": ("project", ".ln_held(e == 0 ? ln_held : 1'b0)", ".ln_held(1'b0)", "engine 0 does not see HELD: its SEND completes over a byte that is held"),
+ "z32_engines_read_early": ("project", ".in_pins(in_s2),", ".in_pins(in_s1),", "the engines read the pins a clock before the unit does: a WAIT on pin 8 and the unit see different levels"),
 }

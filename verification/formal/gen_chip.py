@@ -25,6 +25,7 @@ per = [("clkdiv[{e}]", 16, "clkdiv"), ("run[{e}]", 1, "run"), ("clr[{e}]", 1, "c
        ("g[{e}].core.ln_ended", 1, "e_ended"), ("g[{e}].core.ln_held", 1, "e_held"),
        ("g[{e}].core.ln_take", 1, "e_take"), ("g[{e}].core.ln_clear", 1, "e_clear"),
        ("g[{e}].core.ln_send", 1, "e_send"), ("g[{e}].core.ln_wdata", 8, "e_wdata"),
+       ("g[{e}].core.in_pins", 16, "e_in"),
        # what each engine writes to the pin registers
        ("g[{e}].core.out_we", 16, "e_out_we"), ("g[{e}].core.out_wdata", 16, "e_out_wdata"),
        ("g[{e}].core.oe_we", 16, "e_oe_we"), ("g[{e}].core.oe_wdata", 16, "e_oe_wdata")]

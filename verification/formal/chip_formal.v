@@ -52,6 +52,7 @@ module chip_formal (
     wire [3:0] e_clear;
     wire [3:0] e_send;
     wire [31:0] e_wdata;
+    wire [63:0] e_in;
     wire [63:0] e_out_we;
     wire [63:0] e_out_wdata;
     wire [63:0] e_oe_we;
@@ -293,6 +294,10 @@ module chip_formal (
         .\g[1].core.ln_wdata (e_wdata[15:8]),
         .\g[2].core.ln_wdata (e_wdata[23:16]),
         .\g[3].core.ln_wdata (e_wdata[31:24]),
+        .\g[0].core.in_pins (e_in[15:0]),
+        .\g[1].core.in_pins (e_in[31:16]),
+        .\g[2].core.in_pins (e_in[47:32]),
+        .\g[3].core.in_pins (e_in[63:48]),
         .\g[0].core.out_we (e_out_we[15:0]),
         .\g[1].core.out_we (e_out_we[31:16]),
         .\g[2].core.out_we (e_out_we[47:32]),

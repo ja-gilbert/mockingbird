@@ -481,6 +481,10 @@
         // synchronized inputs, the same in[8] and in[9] that a WAIT of that clock reads"
         X2_unit_inputs:  assert (un_clk == clk && un_rst_n == rst_n && un_on == linecfg[0] && un_low_speed == linecfg[1]
                                  && un_linediv == linediv && un_dp == in_s2[8] && un_dm == in_s2[9]);
+        // "the same in[8] and in[9] that a WAIT of that clock reads": every engine has at its
+        // inputs 8 and 9 the levels that the unit is given as D+ and D- in that clock
+        X2_same_inputs:  assert ({e_in[56], e_in[40], e_in[24], e_in[8]} == {4{un_dp}}
+                                 && {e_in[57], e_in[41], e_in[25], e_in[9]} == {4{un_dm}});
         // the unit and engine 0 speak to each other and to nobody else
         X2_engine_0:     assert (e_byte[7:0] == un_ln_byte && e_waits[0] == un_ln_waits && e_ended[0] == un_ln_ended
                                  && e_held[0] == un_ln_held && un_ln_take == e_take[0] && un_ln_clear == e_clear[0]
