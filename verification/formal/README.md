@@ -1,13 +1,13 @@
-# Formal proofs of the FIFO, the engine, the byte handoffs and the host port
+# Formal proofs of the FIFO, the engine, the line unit, the byte handoffs and the host port
 
-Four proofs of the RTL in src/, run by SymbiYosys with the Yices solver.
+Five proofs of the RTL in src/, run by SymbiYosys with the Yices solver.
 Each one is a full proof by induction: the statements hold on every clock,
 for ever, for every possible input, not for the inputs of a test and not for
-a bounded number of clocks. CI runs all four on every push, with the quick
+a bounded number of clocks. CI runs all five on every push, with the quick
 searches (.github/workflows/formal.yaml: `make prove`, `make reach` and
-`make rules`). A fifth proof, that the Python model and the RTL are the
-same machine, is in ../model, and a sixth, that the netlist of a hardening
-run is src/ in gates, in ../netlist.
+`make rules`). A sixth proof, that the Python model and the RTL are the same
+machine, is in ../model, and a seventh, that the netlist of a hardening run
+is src/ in gates, in ../netlist.
 
 Everything in this folder was written by Claude; docs/ai-use.md has the
 record. No line of src/ was changed for the proofs: the RTL is read from
@@ -17,21 +17,24 @@ src/ byte for byte.
 
 | Proof | What is proven | Time |
 |---|---|---|
-| `fifo.sby prove` | src/fifo8.v behaves exactly like a 16-byte queue for every input sequence: nothing lost, nothing duplicated, order kept | 82 s |
-| `engine.sby prove` | src/engine.v does what docs/isa-v0.md and docs/isa-v1.md say for every instruction word, every state and every input; it can only wait for the three documented reasons, and a WAIT with LIMIT for X ticks at most; a delay always runs out; clr recovers it from any state; the address it gives the program memory is always the PC of the next clock | 2 s |
-| `chip.sby prove` | the whole chip with 4 engines: no FIFO is ever pushed while full or popped while empty; the host's accept flags are always right; a link never copies or loses a byte; a dropped byte always sets RX_OVF; the tick divider always ticks; each program memory macro is asked for the word at PC in every clock in which its engine runs and is written only by a PROG frame to a stopped engine; PTR, the read-back register and FALLBACK change only as the spec says; the frame memory writes, reads ahead, gives its bytes and moves its pointers at the edges the spec names and at no others | 13 s |
+| `fifo.sby prove` | src/fifo8.v behaves exactly like a 16-byte queue for every input sequence: nothing lost, nothing duplicated, order kept | 79 s |
+| `engine.sby prove` | src/engine.v does what docs/isa-v0.md and docs/isa-v1.md say for every instruction word, every state and every input; it can only wait for the five documented reasons, and a WAIT with LIMIT for X ticks at most; a CRCB takes its byte bit by bit over eight ticks; the line unit gets its strobes exactly when a RECV or a SEND completes; a delay always runs out; clr recovers it from any state; the address it gives the program memory is always the PC of the next clock | 2 s |
+| `line.sby prove` | src/usb_line.v, the line unit for USB, does at every clock edge what docs/isa-v1.md, "Line unit", says, for any levels on the two lines, any LINEDIV and any use of its strobes that engine 0 can make: the bit clock, the receiver, the sender, and ON = 0 | under 1 s |
+| `chip.sby prove` | the whole chip with 4 engines: no FIFO is ever pushed while full or popped while empty; the host's accept flags are always right; a link never copies or loses a byte; a dropped byte always sets RX_OVF; the tick divider always ticks; each program memory macro is asked for the word at PC in every clock in which its engine runs and is written only by a PROG frame to a stopped engine; PTR, the read-back register and FALLBACK change only as the spec says; the frame memory writes, reads ahead, gives its bytes and moves its pointers at the edges the spec names and at no others; the line unit is joined to engine 0, to its two registers and to pads 8 and 9 as the spec says, and to nothing else | 22 s |
 | `host.sby prove` | src/host_port.v from the pins: for a host that keeps the timing rules, at any phase to the core clock, every frame of 24 bits gives its command once with the bits the host sent, and the host reads the right reply on MISO, which in a PEEK frame is the read-back register and in a MEM frame what its reg field asks for | 2 s |
 
-All four pass on isa/frame at f646e0c (2026-12-31), the RTL with the frame
-memory (docs/isa-v1.md, "Frame memory"). That change is in src/project.v and
-src/host_port.v, so the chip proof and the proof of the host port had to
-follow it: the chip proof has a section F of its own, and the statements
-about who uses a FIFO know RECORD and FEED. The FIFO proof and the engine
-proof are as they were. The RTL before it passed too: the first three proofs
-on 2026-12-22, all four with the CRC instruction on 2026-12-28, with the
-program memory in four macros of 256 words each on 2026-12-30, and with the
-limit of a WAIT on 2026-12-31. Times are from a 4-core cloud machine with
-Yosys 0.33, SymbiYosys at tag yosys-0.33 and Yices 2.6.5.
+All five pass on isa/usb at 5702304 (2027-01-01), the RTL with the line unit
+(docs/isa-v1.md, "Line unit"). That change is src/usb_line.v, three
+instructions in src/engine.v and the wiring in src/project.v. So the unit
+has a proof of its own, the engine proof has the statements E14 and E15 and
+knows two more reasons to stall, and the chip proof has a section X. The
+proofs of the FIFO and of the host port are as they were. The RTL before it
+passed too: the first three proofs on 2026-12-22, and all but the line
+unit's with the CRC instruction on 2026-12-28, with the program memory in
+four macros of 256 words each on 2026-12-30, with the limit of a WAIT on
+2026-12-31, and with the frame memory on isa/frame at f646e0c on the same
+day. Times are from a 4-core cloud machine with Yosys 0.33, SymbiYosys at
+tag yosys-0.33 and Yices 2.6.5.
 
 No fault was found in the RTL. What the proofs did turn up, among it a
 sentence of the spec that was not true, is in "What the proofs turned up"
@@ -44,12 +47,13 @@ On Ubuntu 24.04 or WSL2:
 ```
 sh verification/formal/install-tools.sh    # about three minutes, uses sudo
 cd verification/formal
-make prove       # the four proofs, about two minutes; each must end in DONE (PASS, rc=0)
-make reach       # the FIFO, engine and host port situations below are reachable, 5 minutes
-make rules       # the host port with one timing rule relaxed: a wrong frame has to turn up, 40 s
-make cover       # reach, and the same for the chip, about an hour
-make broken      # the proofs on designs broken on purpose; the chip's alone take 7 minutes on three cores
-make pdr         # FIFO and engine again with a second proof engine, about 12 minutes
+make prove       # the five proofs, about two minutes; each must end in DONE (PASS, rc=0)
+make reach       # the FIFO, engine, line unit and host port situations below are reachable, 6 minutes
+make rules       # one timing rule of the host relaxed, and the line unit without engine 0's promise on SEND:
+                 # a fault has to turn up each time, 40 s
+make cover       # reach, and the same for the chip, about an hour and a quarter
+make broken      # the proofs on designs broken on purpose, one after the other; the chip's take an hour and a half
+make pdr         # FIFO, engine and line unit again with a second proof engine, about 15 minutes
 ```
 
 A failing proof and every reached situation write a waveform to
@@ -87,13 +91,12 @@ by the same two questions. They are not assumptions. The tables below mark
 them "helper".
 
 **Seeing inside the modules without changing them.** A wrapper module
-(fifo8_formal.v, engine_formal.v, chip_formal.v, host_pins.v) instantiates
-the design,
-and Yosys's `expose` command turns the internal registers the properties
-need into extra outputs, so the wrapper can read them. For the chip proof
-src/project.v is read with `-mem2reg`, which stores each array as separate
-registers so that `expose` can reach them; it does not change what the
-design does.
+(fifo8_formal.v, engine_formal.v, line_formal.v, chip_formal.v, host_pins.v)
+instantiates the design, and Yosys's `expose` command turns the internal
+registers the properties need into extra outputs, so the wrapper can read
+them. For the chip proof src/project.v is read with `-mem2reg`, which stores
+each array as separate registers so that `expose` can reach them; it does
+not change what the design does.
 
 **The memory macros have no model here.** src/ only declares the two kinds
 of macro (src/sram_bb.v): the one of 256 words that each engine's program is
@@ -150,7 +153,8 @@ the instruction word (all 65,536 values, including the reserved ones), the
 16 pins, the FIFO flags and data, tick, clr and the config inputs. The
 properties decode the instruction again from its bits, from the tables in
 docs/isa-v0.md and docs/isa-v1.md, without using any of the engine's own
-decode wires.
+decode wires. The byte and the three flags that the line unit gives are free
+too.
 
 | Property | Statement |
 |---|---|
@@ -158,39 +162,79 @@ decode wires.
 | E2 | the clock after a clr, from any state: PC is START, the registers (CRC among them) and delay are 0, STALLED is 0 |
 | E3 | with no tick nothing changes |
 | E4 | on a tick with delay not 0: delay goes down by one and nothing else changes |
-| E5 | on a tick with delay 0 where the instruction is blocked: STALLED is 1 and nothing else changes, but for X when the instruction is a WAIT with LIMIT (bit 6 of its word): X was not 0 and is one less after the edge. In every other stall X holds too. "Blocked" is exactly the three documented cases: WAIT with the pin at the wrong level, and if it has LIMIT with X not 0 as well; blocking PULL with TX empty; blocking PUSH with RX full. Bits 5:4 of a WAIT, and bit 6 of a PULL or PUSH, change nothing |
-| E6 | on a tick with delay 0 where it is not blocked: the instruction completes at that edge. STALLED is 0, delay is the instruction's delay field, PC is the documented next PC (the target of a taken jump, which is in the same 32-word page for JMP and anywhere in the 256 words for the far jump JMPF; else word 0 after word LAST; else PC + 1, with word 0 after word 255), and X, Y, ISR, OSR and CRC are what the instruction table says, for every opcode including the reserved ones (no change). A WAIT that completes changes none of them, whether its input came or its limit ran out. JMPF takes its condition from bits 11:9 and has no delay. For the CRC instruction that is the load, the swap of the two halves or the one-bit step of docs/isa-v1.md, "CRC register" and "CRC of 32 bits", with any 32 bits on poly; MOV reads either of the two low bytes of the register |
+| E5 | on a tick with delay 0 where the instruction is blocked: STALLED is 1 and nothing else changes, but for X when the instruction is a WAIT with LIMIT (bit 6 of its word): X was not 0 and is one less after the edge. In every other stall X holds too. "Blocked" is exactly the five documented cases: WAIT with the pin at the wrong level, and if it has LIMIT with X not 0 as well; blocking PULL with TX empty; blocking PUSH with RX full; RECV with neither a byte nor an end waiting; SEND while the unit still holds a byte. Bits 5:4 of a WAIT, and bit 6 of a PULL or PUSH, change nothing |
+| E6 | on a tick with delay 0 where it is not blocked, and is no CRCB with bits left (E14): the instruction completes at that edge. STALLED is 0, delay is the instruction's delay field, PC is the documented next PC (the target of a taken jump, which is in the same 32-word page for JMP and anywhere in the 256 words for the far jump JMPF; else word 0 after word LAST; else PC + 1, with word 0 after word 255), and X, Y, ISR, OSR and CRC are what the instruction table says, for every opcode including the reserved ones (no change). A WAIT that completes changes none of them, whether its input came or its limit ran out. JMPF takes its condition from bits 11:9 and has no delay. A RECV takes the waiting byte into ISR, or at the end of a packet goes to its target, any of the 256 words, also from word LAST; with both waiting it takes the byte. For the CRC instruction that is the load, the swap of the two halves or the one-bit step of docs/isa-v1.md, "CRC register" and "CRC of 32 bits", with any 32 bits on poly; MOV reads either of the two low bytes of the register |
 | E7 | the engine is never more than 15 ticks away from trying an instruction (with a helper: ticks spent in delay plus delay left is at most 15) |
 | E8 | tx_pop, rx_push and rx_drop are given exactly when a PULL or PUSH completes; never a pop of an empty FIFO, never a push into a full one, never push and drop together, never a drop from a blocking PUSH; the byte pushed is ISR |
 | E9 | the pin write strobes and data of OUT and SETP are exactly the documented ones, for out and oe |
-| E10 | no strobe of any kind unless an instruction completes in that clock (none in the clock of a clr, none while stalled, none in a delay) |
+| E10 | no strobe of any kind, those to the line unit among them, unless an instruction completes in that clock (none in the clock of a clr, none while stalled, none in a delay) |
 | E11 | a byte popped from the TX FIFO is the byte that lands in OSR |
 | E12 | `fetch`, the address the engine gives the program memory for the coming edge, is the value PC has after that edge: 0 in a reset clock, START in the clock of a clr, the next PC when an instruction completes, PC in every other clock |
 | E13 | "X is the most ticks it stalls". The proof keeps two counts of its own: what X was when the last instruction completed (0 after a reset or a clr), and the ticks since then on which a WAIT with LIMIT stalled. X is always the first less the second (the helper), so there are never more such ticks than X was; and a WAIT with LIMIT that is tried after that many completes at that edge, whatever its input shows |
+| E14 | a CRCB on a tick with delay 0 takes one bit of OSR or ISR into the CRC register, in the order the SHIFT bit of that register gives at that tick. On the first seven ticks PC, delay and every other register stay and STALLED is 0; at the eighth it completes (E6). The number of the bit is a count that the proof keeps by the spec's own rules ("A CRCB that is cut off") and the engine's equals it on every clock: one more at a tick that leaves bits over, 0 after every instruction that completes, after a CLR and after a reset, and unchanged by a stall |
+| E15 | the strobes to the line unit: `ln_take` exactly when a RECV takes the byte, `ln_clear` exactly when it takes the end, `ln_send` exactly when a SEND completes, and the byte given is OSR. So a byte is taken only while one waits, an end only with no byte waiting, never both, and a SEND never comes while the unit holds a byte |
 
-Why this is "never stuck". An engine that has a tick can be in only three
-situations: paying a delay (E4, at most 15 ticks, E7), completing an
-instruction (E6), or blocked (E5). Blocked means one of three named outside
-conditions and nothing else; the moment the condition is gone at a tick, E6
-applies and the instruction completes at that very edge. A WAIT with LIMIT
-does not even need its condition to go: it is blocked on X ticks at most
-(E13), 255 if X holds all it can. There is no
-instruction word and no register state from which the engine cannot move,
-because E5 and E6 are proven for every state, reachable or not. And E2 says
-one clr brings it back from anywhere.
+Why this is "never stuck". An engine that has a tick can be in only four
+situations: paying a delay (E4, at most 15 ticks, E7), taking one of the
+first seven bits of a CRCB (E14), completing an instruction (E6), or blocked
+(E5). Blocked means one of five named outside conditions and nothing else;
+the moment the condition is gone at a tick, E6 applies and the instruction
+completes at that very edge. A WAIT with LIMIT does not even need its
+condition to go: it is blocked on X ticks at most (E13), 255 if X holds all
+it can. There is no instruction word and no register state from which the
+engine cannot move, because E5, E6 and E14 are proven for every state,
+reachable or not. And E2 says one clr brings it back from anywhere.
 
 What it does not mean: a program can wait for ever by its own choice (a
-blocking PULL that the host never feeds, a JMP to itself). That is the
-program, not the hardware, and the host can always stop or CLR it (R2
-below).
+blocking PULL that the host never feeds, a RECV on a line on which no packet
+comes, a JMP to itself). That is the program, not the hardware, and the host
+can always stop or CLR it (R2 below).
+
+## The line unit: a second one, written from the spec
+
+props/line_props.vh. Every input of src/usb_line.v is free in every clock:
+both lines, LINEDIV (INC 0 and MOD 0 too), ON, LOW, the strobes and the byte.
+
+As for the FIFO, the proof builds a second unit next to the real one. It
+keeps what the section "Line unit" of docs/isa-v1.md says a unit keeps, and
+does at each edge what the section says, with the sentence it follows quoted
+beside each line. It reads nothing of the real unit. The theorem is that the
+two show the same at their ports on every clock:
+
+| Property | Statement |
+|---|---|
+| U1 to U4 | WAITS, ENDED, HELD and "the unit is sending" are those of the second unit, on every clock |
+| U5 | while a byte waits, BYTE is the second unit's. At other times the section gives it no value |
+| U6 | while the unit sends, its levels for D+ and D- are the second unit's |
+| U7, U8 | the phase of the bit clock is the second unit's, and so is HOLD while a byte is held |
+| R1 to R3 | after every edge with ON = 0 or in reset the unit is in the reset state of the section: phase 0, nothing waits, nothing is held, it does not send, the receiver is before a packet with its counts at 0, and the line is remembered as low |
+| S1 | while a byte is held or the unit sends, the receiver is before a packet with its count of 0 bits at 0, and BYTE, WAITS and ENDED stay, but for what a RECV takes |
+| S2, S3 | a SEND fills HOLD; the edge after a SEND to the idle unit is the start: the unit has the pads, drives J and the phase is 0 |
+| S4 | WAITS and ENDED fall only to a RECV, or to ON = 0 and a reset |
+| N1 to N3 | the counts have ends: never more than six 1 bits in a row, received or sent, never more than eight bits of a byte to go |
+| L1 to L5 | helpers: every other register of the unit is one of the second unit's, compared while it is read |
+
+S1 to S4 follow from U and L. They are kept because they are sentences of
+the section, and a reader can check them one by one.
+
+**What is taken for granted of engine 0.** One thing: a SEND never comes
+while HELD is 1, because it stalls then. E15 proves it of every engine, and
+X2 that the unit's strobes and flags are engine 0's. `line.sby open`, part of
+`make rules`, leaves the promise out, and the proof then has to fail. It
+does. About the two strobes of a RECV nothing is taken for granted.
+
+**Two readings of the section.** "All its counts at 0" after ON = 0 (R2)
+takes in the count of bits taken of a byte, not only the counts of 0 and 1
+bits. And U5 and U6 compare BYTE and the levels only while something reads
+them, because the section gives them no value at other times.
 
 ## The chip: every handoff of a byte
 
-props/chip_props.vh. The whole of src/project.v with host_port, fifo8 and
-engine, 4 engines, and the stand-ins for the five macros. ui_in and uio_in
-are free in every clock: any SCK, CS and MOSI waveform, however badly
-timed, and any pin levels. So is the output of every macro. Every property
-is proven for each of the four engines.
+props/chip_props.vh. The whole of src/project.v with host_port, fifo8,
+engine and usb_line, 4 engines, and the stand-ins for the five macros. ui_in
+and uio_in are free in every clock: any SCK, CS and MOSI waveform, however
+badly timed, and any pin levels. So is the output of every macro. Every
+property is proven for each of the four engines.
 
 Frame decoding:
 
@@ -338,6 +382,18 @@ memory until the host writes WP or RP. The statement follows from the rest
 of F3 with F5, F10 and F11, and no broken design fails it alone. It is
 stated because the spec says it.
 
+The line unit in the chip (docs/isa-v1.md, "Line unit"). What the unit does
+with its inputs is the line unit's own proof, and what an engine does with
+the unit's flags is the engine's. These say that the chip joins the two as
+the section says:
+
+| Property | Statement |
+|---|---|
+| X1 | LINEDIV and LINECFG are 0 after reset; a write to register 1 or 2 of engine 0's second bank sets them, running or stopped; nothing else changes them, not a CLR and not the same write to another engine |
+| X2 | the unit runs on the chip's clock and reset, with ON, LOW and LINEDIV as the registers stand, and reads D+ and D- at the synchronized inputs 8 and 9, the ones a WAIT of that clock reads. Its byte, its flags and its strobes are engine 0's. Engines 1 to 3 have all four inputs at 0. A SEND never comes while the unit holds a byte |
+| X3 | while the unit sends, pads uio[0] and uio[1] are outputs with its levels for D+ and D-; at every other time, and on every other pad but MISO at all times, the pin registers show |
+| X4 | the output and direction registers of pins 8 and 9 are 0 after reset and change by what the engines' OUT and SETP write, the higher-numbered engine first, also while the unit sends, and by nothing else |
+
 ## The host port: every frame, at any phase
 
 host_pins.v. src/host_port.v behind the two-flop synchronizer of
@@ -400,9 +456,10 @@ spec asks for 4 in all of these, so there is a margin of a clock or two.
   that byte on MISO).
 - "A byte crosses a link once": L1 to L5 with K2, K3 and the FIFO proof.
 - "An engine never gets stuck": D1 to D4 (a running engine gets ticks), E3
-  to E7 (every tick makes progress or waits for one of three outside
-  conditions), E13 (a WAIT with LIMIT stops waiting by itself), R2 with E2
-  (the host can always stop it or restart it).
+  to E7 (every tick makes progress or waits for one of five outside
+  conditions), E14 (a CRCB is done after eight ticks), E13 (a WAIT with
+  LIMIT stops waiting by itself), R2 with E2 (the host can always stop it or
+  restart it).
 - "An engine executes the word the host loaded at its PC": P1 to P4 (PTR is
   where the host put it), M2 (the word of the frame is written there, and
   nothing else ever writes), M5 (not while the engine runs), E12, M4 and M6
@@ -426,8 +483,9 @@ spec asks for 4 in all of these, so there is a margin of a clock or two.
 Each sentence is a chain of separately proven links. The chains are
 reasoning written here; no single run of the tool proves a whole chain. The
 proofs of fifo8 and engine leave every input free, so they hold inside the
-chip whatever the chip does to them. The proof of the host port leaves
-status and rx_head free in the same way.
+chip whatever the chip does to them. That of the line unit leaves all free
+but for the one promise on SEND, which X2 proves of the chip. The proof of
+the host port leaves status and rx_head free in the same way.
 
 ## Checks that the proofs are not empty
 
@@ -441,22 +499,35 @@ deliberate fault each. "Caught" means the proof no longer passes.
 | Set | Real faults | Caught | Edits that change nothing | Pass, as they must |
 |---|---|---|---|---|
 | fifo8 | 16 | 16 | 1 (the same full flag written another way) | 1 |
-| engine | 111 | 111 | 3 (see the MOV note below) | 3 |
-| chip | 157 | 157 | 1 (the byte of an empty head, which shows nowhere) | 1 |
+| engine | 153 | 153 | 4 (three of MOV, see the note below; one of RECV) | 4 |
+| line unit | 104 | 104 | 9 (see "What the proofs turned up") | 9 |
+| chip | 188 | 188 | 2 (the byte of an empty head, which shows nowhere; the strobe of engines 1 to 3, see below) | 2 |
 | host port | 46 | 46 | 1 (an edge that cannot come in that clock) | 1 |
 
-Of the engine's 111, 36 are faults of the CRC instruction, 16 of the far
-jump and the last word, 8 of `fetch` and 24 of the limit of a WAIT: the bit
-it is read from, when it runs out, what X does in the stall, in the delay
-in front of it and at the look that completes, and a limit on a PULL or a
-PUSH. With E13 taken out, E3 to E6, E8, E10 and E12 still catch each of the
-24. Two older entries edit lines that the limit changed, and were written
-again for the new text with the same fault. Of the chip's 157, 32 are faults
-at the program macros' pins, in PTR, in the read-back register and in
-FALLBACK, and 94 are faults of the frame memory: what is written and where,
-when it reads ahead, how the pointers move, BEGIN, END and ROUTE, reset, and
-what the host and the FIFOs see of it. 21 of the host port's are faults in
-the reply of a MEM frame and its two accept flags.
+Of the engine's 153, 36 are faults of the CRC instruction, 16 of the far
+jump and the last word, 8 of `fetch`, 24 of the limit of a WAIT and 42 of
+the line unit's three instructions. The 24 are the bit the limit is read
+from, when it runs out, what X does in the stall, in the delay in front of
+it and at the look that completes, and a limit on a PULL or a PUSH; with E13
+taken out, E3 to E6, E8, E10 and E12 still caught each of them on the RTL
+before the line unit. The 42 are when RECV and SEND stall, what RECV takes
+and where it goes, the order and number of a CRCB's bits, what a stall, a
+CLR, a reset and another instruction do to that number, and the strobes to
+the unit. Of the 113 broken line units, 55 are the unit faults of the unit's
+own test pack, made anew on this RTL from their descriptions, and 51 more
+are of the same kind. The other seven, and two of the 55, change nothing
+that can come or show. Of the chip's 188, 32 are faults at the program
+macros' pins, in PTR, in the read-back register and in FALLBACK, 94 are
+faults of the frame memory (what is written and where, when it reads ahead,
+how the pointers move, BEGIN, END and ROUTE, reset, and what the host and
+the FIFOs see of it), and 31 are faults of how the line unit is joined to
+the chip: its two registers, its inputs, which engine it serves, and the
+pads. Thirteen older entries edit lines that the line unit changed, and were
+written again for the new text with the same fault; the one that used the
+reserved opcode 11, which is RECV now, uses 14. 21 of the host port's are
+faults in the reply of a MEM frame and its two accept flags. The lists of
+fifo8 and of the host port were not run again for the line unit, which
+changes neither file, neither proof and neither list.
 Most broken host ports already fail at a helper. For the 18 host ports of
 the chip before the read-back, a search from reset (not kept here) also
 gave a run for each in which one of P1 to P7 is false, so the claims
@@ -472,13 +543,13 @@ reply was loaded (x22), because nothing tied accept_put to the FULL bit that
 the host had read. F8 for a PUT and I6 were added for that.
 
 **Reachability** (`make cover`). The tool searches from reset for an input
-sequence that reaches each situation the properties talk about. All 58 are
+sequence that reaches each situation the properties talk about. All 89 are
 reached:
 
 - fifo8, 5: full; full again after 20 pops (the pointers have wrapped);
   push and pop in one clock on a full FIFO; the same in mid-fill after 18
   pops; empty after 33 pops (two laps).
-- engine, 15: a stall that resolves; 15 ticks of delay; a taken `X--` jump;
+- engine, 21: a stall that resolves; 15 ticks of delay; a taken `X--` jump;
   a drop; an 8-bit OUT of 0xA5 to pins 12 and up; PC going from word 63 to
   word 0 with LAST 63; a CRC step that xors CAN's polynomial into a register
   of 0x7FFF; a MOV that reads the second byte of a CRC register of 0xB001; a
@@ -488,25 +559,45 @@ reached:
   at word LAST 40 that is followed by word 0; a WAIT with LIMIT that stalls
   3 ticks from X = 3 and completes at the fourth look with its input still
   at the wrong level, X at 0 and its delay of 2 loaded; one that stalls 2
-  ticks from X = 7 and completes when its input comes, with 5 left in X.
-- chip, 29: a host PUSH accepted; a host PUSH refused; a host POP accepted
+  ticks from X = 7 and completes when its input comes, with 5 left in X; a
+  RECV with a byte and an end both waiting that takes the byte; a RECV that
+  takes an end at word LAST 40 and goes to word 200; a SEND that stalled and
+  completes; a whole CRCB that takes the byte 0x80 into 0xFFFF with USB's
+  CRC16 and gives 0xE0BE; a CRCB cut off after five bits, with the bit
+  number 0 after the next instruction; one that is held up by a stall after
+  five bits and goes on with its sixth.
+- chip, 33: a host PUSH accepted; a host PUSH refused; a host POP accepted
   with the byte 0xA5 in the reply; a host POP refused; a byte crossing a
   link; a dropped byte; a tick with CLKDIV 7; a PULL that pops a byte; a
   link move in the clock of the source engine's CLR; the word 0xC0DE
   arriving in the read-back register; engine 0 executing with FALLBACK set;
   a PROG frame and a PEEK frame sent to a running engine; and of the frame
-  memory (V14 to V26) a PUT accepted and one refused; a GET accepted with the
-  byte 0xA5 in the reply and one refused; a byte recorded; a byte fed; a byte
-  written at the edge of a WP write and one taken at the edge of an RP write;
-  the loop of REPEAT going back to BEGIN; the byte 0xC3 arriving in the head;
-  a read that waits for a write; RECORD waiting because the memory is full;
-  a PC frame to engine 2 with its PC at 0x44. And the three cases of F3 (V27
-  to V29): a byte written at the very edge at which the byte at END is taken
-  with BEGIN at WP + 1; a byte that RECORD writes at the command edge of an
-  RP write of WP + 1, with REPEAT off and the memory not empty; and a PUT
-  written to a full memory. The last takes four frames from reset, one more
-  than the search goes, and has a search of its own (`chip.sby corner`, 15
-  minutes).
+  memory (V14 to V26) a PUT accepted and one refused; a GET accepted with
+  the byte 0xA5 in the reply and one refused; a byte recorded; a byte fed; a
+  byte written at the edge of a WP write and one taken at the edge of an RP
+  write; the loop of REPEAT going back to BEGIN; the byte 0xC3 arriving in
+  the head; a read that waits for a write; RECORD waiting because the memory
+  is full; a PC frame to engine 2 with its PC at 0x44. And the three cases
+  of F3 (V27 to V29): a byte written at the very edge at which the byte at
+  END is taken with BEGIN at WP + 1; a byte that RECORD writes at the
+  command edge of an RP write of WP + 1, with REPEAT off and the memory not
+  empty; and a PUT written to a full memory. The last takes four frames from
+  reset, one more than the search goes, and has a search of its own
+  (`chip.sby corner`, 17 minutes). And of the line unit (V30 to V33): both
+  its registers written; the unit driving its pads while their direction
+  registers say input; engine 0 taking the byte 0xA5 that the unit received;
+  engine 0's own OUT writing pin 9 while the unit sends.
+- line unit, 21: the byte 0xA5 received at four clocks a bit, after three 0
+  bits and a 1; a byte that arrives while one still waits, and one that
+  arrives at the very edge of a RECV; an end set and taken at one edge; a
+  stuffed 0 dropped; a seventh 1 that ends the packet; both lines low after
+  three bits of a byte; both lines low before a packet; a line that falls
+  and sets a phase that was not 0; a look with both lines high; the start at
+  low speed; a bit stuffed inside a byte and one after the last bit of a
+  packet; the held byte following the one before; the end of a packet; the
+  pads given back; a SEND at the edge at which a packet ends; ON set to 0
+  while the unit sends; a line that falls at the edge of the start; a bit
+  ended by the ninth bit of the sum; a look with MOD 0.
 - host port, 9: a whole frame with a given command and reply, one SCK rise
   sampled late and one on time; the first bit of a second frame after a
   command; a 26th SCK rise in one frame; a frame broken off after 23 bits;
@@ -525,12 +616,12 @@ one. The searches on the host port are narrowed in the same way (`SEARCH`
 and `ONE_FRAME` in host_pins.v): the host moves SCK as soon as the rules
 allow it.
 
-**Second proof engine** (`make pdr`). The FIFO and engine proofs pass again
-with ABC's PDR algorithm, which shares nothing with Yices (about 10 minutes
-for the FIFO and 3 for the engine). The same for the chip did not finish in
-40 minutes and was stopped: no result either way. That was the chip before
-the macros, and it was not tried again. The chip proof stands on the Yices
-run and the 157 broken chips.
+**Second proof engine** (`make pdr`). The FIFO, engine and line unit proofs
+pass again with ABC's PDR algorithm, which shares nothing with Yices (about
+11 minutes for the FIFO, 4 for the engine and 2 seconds for the unit). The
+same for the chip did not finish in 40 minutes and was stopped: no result
+either way. That was the chip before the macros, and it was not tried again.
+The chip proof stands on the Yices run and the 188 broken chips.
 
 ## What the proofs turned up
 
@@ -587,15 +678,36 @@ None of these is a fault in the RTL, and none needed a change to src/.
   keeps destinations 4 to 7 out, and the `case (dst)` under it has no
   branch for them either. An edit to either one alone changes nothing,
   which is why three of the engine's broken designs pass.
+- **The line unit clears registers that nobody can read.** In reset and at
+  ON = 0 it sets BYTE, HOLD, its two levels, the bits of a byte not yet
+  complete, and what the sender keeps of a packet to 0. The section gives
+  them no value then, and no port shows them: a unit that leaves them alone
+  passes the proof. These are seven of the nine broken units that pass, n01
+  to n07 in mutants_line.py.
+- **A SEND while the unit holds a byte would be lost** if it came at the
+  edge of a start, or at the edge at which the held byte is taken. It cannot
+  come: SEND stalls while HELD is 1 (E15). The other two broken units that
+  pass, u23 and u24, differ from the unit only there, and the task `open`
+  shows that the promise is needed.
+- **A RECV of engine 1, 2 or 3 cannot take the unit's byte,** even on a chip
+  that wires their strobes to the unit: their WAITS input is 0 (X2), and an
+  engine takes a byte only while it is 1 (E15). That is the broken chip z16,
+  the same circuit by these two statements.
+- **One of RECV changes nothing either,** k39 in the engine's list: where an
+  instruction completes, a RECV with WAITS = 1 is always one that takes the
+  byte, so asking for WAITS or for the strobe is the same.
 
 ## What the proofs rely on
 
 1. **The first clock is a reset clock** (rst_n low at one rising edge).
-   In the first three proofs this is the only `assume`. After that rst_n is
-   free, so a reset at any later moment is covered. (props/chip_props.vh
-   has three more under `F_GUIDE`, for the searches only, see above.) The
-   proof of the host port also assumes that the host keeps its timing
-   rules. They are the block "the rules" of host_pins.v, a dozen lines.
+   In the proofs of the FIFO, the engine and the chip this is the only
+   `assume`. After that rst_n is free, so a reset at any later moment is
+   covered. (props/chip_props.vh has three more under `F_GUIDE`, for the
+   searches only, see above.) The proof of the line unit also assumes that a
+   SEND never comes while HELD is 1, which the engine's and the chip's
+   prove. The proof of the host port also assumes that the host keeps its
+   timing rules. They are the block "the rules" of host_pins.v, a dozen
+   lines.
 2. **RTL, one clock, as Yosys reads the Verilog.** Nothing here is about
    timing or silicon, which the hardening run and the gate-level tests
    cover. For a netlist that has passed the proof in ../netlist, what is
@@ -611,17 +723,17 @@ None of these is a fault in the RTL, and none needed a change to src/.
    in these proofs at all: what they put out is free in every clock.
 6. **The tools are trusted**: Yosys's reading of the Verilog and the
    solver. The broken designs and the second engine are the check on that.
-7. **The reference queue and the properties are a reading of the spec.** A
-   proof shows the RTL matches the properties, so a property that says the
-   wrong thing proves the wrong thing. They are short enough to read: 81,
-   287, 497 and 262 lines.
+7. **The reference queue, the second line unit and the properties are a
+   reading of the spec.** A proof shows the RTL matches the properties, so a
+   property that says the wrong thing proves the wrong thing. They are short
+   enough to read: 81, 376, 370, 586 and 262 lines.
 
 ## What is not proven
 
-- The pin register file (which engine wins a pin, out and oe) and the
-  config registers other than CTRL, LINK, CLKDIV, PTR and FALLBACK. These
-  are proven against the Python model instead (../model), not against the
-  spec.
+- The pin register file (which engine wins a pin, out and oe), but for pins
+  8 and 9 (X4), and the config registers other than CTRL, LINK, CLKDIV, PTR,
+  FALLBACK, LINEDIV and LINECFG. These are proven against the Python model
+  instead (../model), not against the spec.
 - What a memory macro does with its pins. ../model proves that IHP's
   simulation models of the two macros are memories of 256 words and of
   4,096, and with them the whole way of a program word from the frame to the
@@ -633,20 +745,24 @@ None of these is a fault in the RTL, and none needed a change to src/.
   holds the words written below word 32, and that engine 0 then executes
   the copy's word at PC bits 4:0, is proven in ../model.
 - Anything with NENGINES other than 4.
+- That the line unit is enough for USB. The proof holds it to the section of
+  docs/isa-v1.md, not to the USB standard: what signals it reads, how far
+  out of place an edge may be, and how a packet is made from bytes is for
+  the tests.
 - A whole end-to-end sentence in one run (see above).
 
 ## Files
 
-- fifo.sby, engine.sby, chip.sby, host.sby: what SymbiYosys runs.
-- fifo8_formal.v, engine_formal.v, chip_formal.v: the wrappers. gen_chip.py
-  writes chip_formal.v and the `expose` line of chip.sby.
+- fifo.sby, engine.sby, line.sby, chip.sby, host.sby: what SymbiYosys runs.
+- fifo8_formal.v, engine_formal.v, line_formal.v, chip_formal.v: the
+  wrappers. gen_chip.py writes chip_formal.v and the `expose` line of chip.sby.
 - host_pins.v: the wrapper of the host port, with the synchronizer, the
   host's rules and the properties in one file.
 - macro_any.v: what stands in for the two memory macros in the chip proof.
-- props/fifo8_props.vh, props/engine_props.vh, props/chip_props.vh: the
-  properties, with the names used here.
-- mutate.py, mutants_fifo.py, mutants_engine.py, mutants_chip.py,
-  mutants_host.py: the broken designs.
+- props/fifo8_props.vh, props/engine_props.vh, props/line_props.vh,
+  props/chip_props.vh: the properties, with the names used here.
+- mutate.py, mutants_fifo.py, mutants_engine.py, mutants_line.py,
+  mutants_chip.py, mutants_host.py: the broken designs.
 - trace_summary.py: prints the host commands in a chip trace.
 - install-tools.sh, Makefile: setup and the runs named above.
 

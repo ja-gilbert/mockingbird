@@ -438,6 +438,70 @@
             F9_byte_stays: assert (mem_head == $past(mem_head));
     end
 
+    // ---- X: the line unit in the chip (docs/isa-v1.md, "Line unit").  What the
+    //      unit does with its inputs is line.sby's, and what an engine does with
+    //      the unit's flags is engine.sby's; these say that the chip joins the two
+    //      as the section says, keeps the two registers, and gives the unit the pads.
+    // the pin registers of pins 8 and 9 as the engines' OUT and SETP leave them
+    // (docs/isa-v0.md: "the higher-numbered engine wins"), and as nothing else does
+    reg [1:0] f_out89, f_oe89;
+    integer   fp;
+    always @(*) begin
+        f_out89 = out_r[9:8];
+        f_oe89  = oe_r[1:0];
+        for (fp = 0; fp < NE; fp = fp + 1) begin
+            f_out89 = (f_out89 & ~e_out_we[16*fp + 8 +: 2]) | (e_out_wdata[16*fp + 8 +: 2] & e_out_we[16*fp + 8 +: 2]);
+            f_oe89  = (f_oe89  & ~e_oe_we[16*fp + 8 +: 2])  | (e_oe_wdata[16*fp + 8 +: 2]  & e_oe_we[16*fp + 8 +: 2]);
+        end
+    end
+    always @(posedge clk) if (f_pv) begin
+        // "LINEDIV and LINECFG are registers 1 and 2 of engine 0's second bank (CFG2, host
+        // command 6): eng 0, reg 1 with 16 bits of data, and reg 2 with ON in data bit 0 and
+        // LOW in bit 1"; "written at any time, running or stopped"; "Reset puts the two
+        // registers to 0"; they "are changed by nothing but a write": not by a CLR, not by
+        // a write to register 1 or 2 of another engine
+        if ($past(!rst_n))
+            X1_reset:   assert (linediv == 16'd0 && linecfg == 2'd0);
+        else if ($past(cmd_valid && cmd == 3'd6 && eng == 2'd0 && reg_addr == 3'd1))
+            X1_linediv: assert (linediv == $past(data) && linecfg == $past(linecfg));
+        else if ($past(cmd_valid && cmd == 3'd6 && eng == 2'd0 && reg_addr == 3'd2))
+            X1_linecfg: assert (linecfg == $past(data[1:0]) && linediv == $past(linediv));
+        else
+            X1_hold:    assert (linediv == $past(linediv) && linecfg == $past(linecfg));
+        // "The output and direction registers of pins 8 and 9 are not changed by that.  An OUT
+        // or a SETP still writes them"
+        if ($past(!rst_n))
+            X4_pin_registers_reset: assert (out_r[9:8] == 2'd0 && oe_r[1:0] == 2'd0);
+        else
+            X4_pin_registers:       assert (out_r[9:8] == $past(f_out89) && oe_r[1:0] == $past(f_oe89));
+    end
+    always @(*) if (f_pv) begin
+        // the unit's inputs: the chip's clock and reset, the two registers as they stand
+        // ("the unit at that command edge still uses the old value"), and "the two as
+        // synchronized inputs, the same in[8] and in[9] that a WAIT of that clock reads"
+        X2_unit_inputs:  assert (un_clk == clk && un_rst_n == rst_n && un_on == linecfg[0] && un_low_speed == linecfg[1]
+                                 && un_linediv == linediv && un_dp == in_s2[8] && un_dm == in_s2[9]);
+        // "the same in[8] and in[9] that a WAIT of that clock reads": every engine has at its
+        // inputs 8 and 9 the levels that the unit is given as D+ and D- in that clock
+        X2_same_inputs:  assert ({e_in[56], e_in[40], e_in[24], e_in[8]} == {4{un_dp}}
+                                 && {e_in[57], e_in[41], e_in[25], e_in[9]} == {4{un_dm}});
+        // the unit and engine 0 speak to each other and to nobody else
+        X2_engine_0:     assert (e_byte[7:0] == un_ln_byte && e_waits[0] == un_ln_waits && e_ended[0] == un_ln_ended
+                                 && e_held[0] == un_ln_held && un_ln_take == e_take[0] && un_ln_clear == e_clear[0]
+                                 && un_ln_send == e_send[0] && un_ln_wdata == e_wdata[7:0]);
+        // "Engines 1 to 3 have the four inputs at 0"
+        X2_no_unit:      assert (e_byte[31:8] == 24'd0 && e_waits[3:1] == 3'd0 && e_ended[3:1] == 3'd0 && e_held[3:1] == 3'd0);
+        // so what line.sby takes for granted of the unit's strobes holds in the chip (E15c of engine.sby, here again)
+        X2_send_fits:    assert (!(un_ln_send && un_ln_held));
+        // "While the unit sends it has both pads: uio_oe[0] and uio_oe[1] are 1 and uio_out[0]
+        // and uio_out[1] are its levels for D+ and D-"; at every other time, and on every
+        // other pad at all times, the pin registers show ("they show again at the edge at
+        // which the unit stops sending")
+        X3_pads:         assert (uio_oe[1:0]  == (un_sending ? 2'b11 : oe_r[1:0])
+                                 && uio_out[1:0] == (un_sending ? {un_dm_out, un_dp_out} : out_r[9:8]));
+        X3_other_pads:   assert (uio_oe[7:2] == oe_r[7:2] && uio_out[7:2] == out_r[15:10] && uo_out[6:0] == out_r[6:0]);
+    end
+
 `ifdef F_GUIDE
     // ---- search aid, for the cover and limit runs ONLY (never for a proof):
     //      the host's CS and SCK follow one fixed pattern, a 24-bit frame every
@@ -504,6 +568,13 @@
         V27_write_at_loop_take: cover (f_write && !f_set && !f_bent && f_jump && mem_begin == mem_wp + 13'd1);
         V28_record_at_rp_write: cover (f_record && f_set_rp && !mem_repeat && !f_mempty
                                        && data[12:0] == mem_wp + 13'd1);
+        // ---- the line unit: both registers written; the unit sends on pads whose direction registers
+        // say input; engine 0 takes a byte that the unit received, and gives it one while engine 0's
+        // own OUT writes pin 9
+        V30_line_registers: cover (linediv == 16'h0364 && linecfg == 2'b11);
+        V31_unit_has_pads:  cover (un_sending && oe_r[1:0] == 2'b00 && uio_oe[1:0] == 2'b11 && uio_out[1:0] == 2'b01);
+        V32_recv_takes:     cover (e_take[0] && un_ln_byte == 8'hA5);
+        V33_out_under_unit: cover (un_sending && e_out_we[9] && e_out_wdata[9] && !out_r[9]);
     end
 `endif
 `endif

@@ -1,0 +1,148 @@
+"""Broken line units (written by Claude, docs/ai-use.md), for mutate.py.  Each is
+src/usb_line.v with one fault.  u01 to u33 and b01 to b13 are the 46 unit faults
+of the test pack of the unit, which were made in a scratch unit and are listed
+there in words only: each is made anew here on this RTL from its sentence.  The
+m ones are more of the same kind, the n ones change what the section does not
+say and no pin can show, and have to pass.  A fault that needs more than one
+place in the file is made by edit() below: mutate.py takes one old text and one
+new text, so the old text is the whole file.
+"""
+import pathlib
+SRC = (pathlib.Path(__file__).resolve().parent / "../../src/usb_line.v").read_text()
+
+def edit(note, *pairs):
+    new = SRC
+    for old, text in pairs:
+        assert new.count(old) >= 1, (note, old)
+        new = new.replace(old, text, 1)
+    return ("usb_line", SRC, new, note)
+
+OFF = "if (!rst_n || !on) begin\n"        # the four blocks in the order of the file
+MUTANTS = {
+ # ---- the unit (u) ----------------------------------------------------------
+ "u01_byte_taken_and_set":  ("usb_line", "ln_waits <= 1'b1;", "ln_waits <= !ln_take;", "a byte taken at the edge the next arrives is lost"),
+ "u02_end_taken_and_set":   ("usb_line", "rx_packet <= 1'b0;\n                    ln_ended  <= 1'b1;", "rx_packet <= 1'b0;\n                    ln_ended  <= !ln_clear;", "an end taken at the edge the next arrives is lost (both lines low)"),
+ "u02b_end7_taken_and_set": ("usb_line", "rx_packet <= 1'b0;\n                        ln_ended  <= 1'b1;", "rx_packet <= 1'b0;\n                        ln_ended  <= !ln_clear;", "an end taken at the edge the next arrives is lost (a seventh 1)"),
+ "u03_fall_sets_sending":   ("usb_line", "(fell && !sending) ? 8'd0 : phase", "fell ? 8'd0 : phase", "a line that falls sets the phase while sending too"),
+ "u04_middle_late":         ("usb_line", "wire rx_sample = bit_mid && !sending && !ln_held;", "reg mid_q; always @(posedge clk) mid_q <= bit_mid;\n    wire rx_sample = mid_q && !sending && !ln_held;", "the middle of a bit one clock late"),
+ "u05_half_rounded_up":     ("usb_line", "wire [7:0] half_mod  = modulus >> 1;", "wire [7:0] half_mod  = (modulus >> 1) + {7'd0, modulus[0]};", "MOD / 2 rounded up"),
+ "u06_sync_after_two":      ("usb_line", "if (rx_zeros == 2'd3) begin", "if (rx_zeros >= 2'd2) begin", "SYNC after two 0 bits"),
+ "u07_sync_needs_four":     edit("SYNC needs four 0 bits",
+                                 ("reg [1:0] rx_zeros;", "reg rx_four; reg [1:0] rx_zeros;"),
+                                 ("if (rx_zeros < 2'd3)\n", "rx_four <= (rx_zeros == 2'd3);\n                        if (rx_zeros < 2'd3)\n"),
+                                 ("if (rx_zeros == 2'd3) begin", "if (rx_zeros == 2'd3 && rx_four) begin")),
+ "u08_packet_begins_at_0":  ("usb_line", "rx_ones   <= 3'd1;", "rx_ones   <= 3'd0;", "a packet begins with the count of 1 bits at 0"),
+ "u09_seventh_one_no_end":  ("usb_line", "if (rx_bit) begin\n                        // A seventh", "if (1'b0) begin\n                        // A seventh", "a seventh 1 is not an end"),
+ "u10_stuffed_after_seven": ("usb_line", "end else if (rx_ones == 3'd6) begin", "end else if (rx_ones == 3'd7) begin", "the stuffed bit after seven"),
+ "u11_looks_while_held":    edit("the receiver looks while a byte is held",
+                                 ("wire rx_sample = bit_mid && !sending && !ln_held;", "wire rx_sample = bit_mid && !sending;"),
+                                 ("if (sending || ln_held) begin", "if (sending) begin")),
+ "u11b_last_look_while_held": ("usb_line", "wire rx_sample = bit_mid && !sending && !ln_held;", "wire rx_sample = bit_mid && !sending;", "a look while a byte is held is a last look for the next one"),
+ "u11c_packet_kept_while_held": ("usb_line", "if (sending || ln_held) begin", "if (sending) begin", "a byte that is held does not put the receiver back to before a packet"),
+ "u12_looks_while_sending": edit("the receiver looks while the unit sends",
+                                 ("wire rx_sample = bit_mid && !sending && !ln_held;", "wire rx_sample = bit_mid && !ln_held;"),
+                                 ("if (sending || ln_held) begin", "if (ln_held) begin")),
+ "u12b_last_look_while_sending": ("usb_line", "wire rx_sample = bit_mid && !sending && !ln_held;", "wire rx_sample = bit_mid && !ln_held;", "a look while the unit sends is a last look for the next one"),
+ "u13_low_not_remembered":  ("usb_line", "seen <= level; // Remember", "if (!se0) seen <= level; // Remember", "both lines low is not remembered as D+ low"),
+ "u14_low_keeps_zeros":     ("usb_line", "// SE0 outside a packet breaks the zero run without reporting an end.\n                        rx_zeros <= 2'd0;", "// SE0 outside a packet breaks the zero run without reporting an end.", "both lines low before a packet keeps the count of 0 bits"),
+ "u15_start_keeps_phase":   ("usb_line", "if (tx_start)\n                phase <= 8'd0;", "if (1'b0)\n                phase <= 8'd0;", "the start does not set the phase"),
+ "u16_start_keeps_ones":    ("usb_line", "                tx_ones  <= 3'd0;\n                tx_eop   <= TX_DATA;\n            end else if (sending && bit_end)", "                tx_eop   <= TX_DATA;\n            end else if (sending && bit_end)", "the start keeps the count of 1 bits sent"),
+ "u17_stuffed_after_five":  ("usb_line", "if (tx_ones == 3'd6) begin", "if (tx_ones == 3'd5) begin", "a bit stuffed after five"),
+ "u18_no_stuff_at_end":     ("usb_line", "if (tx_ones == 3'd6) begin", "if (tx_ones == 3'd6 && !(tx_left == 4'd0 && !ln_held)) begin", "no stuffed bit after the last bit of a packet"),
+ "u19_end_one_bit":         ("usb_line", "tx_eop <= TX_SE0_A;", "tx_eop <= TX_SE0_B;", "the end of a packet one bit low"),
+ "u20_no_j_after_end":      ("usb_line", "                        dp_out <= j_dp;\n                        dm_out <= j_dm;\n                        tx_eop <= TX_J;", "                        sending <= 1'b0;\n                        tx_eop <= TX_DATA;", "no bit of J after the end"),
+ "u21_end_j_ignores_low":   ("usb_line", "                        dp_out <= j_dp;\n                        dm_out <= j_dm;\n                        tx_eop <= TX_J;", "                        dp_out <= 1'b1;\n                        dm_out <= 1'b0;\n                        tx_eop <= TX_J;", "the J after the end ignores LOW"),
+ "u22_start_j_ignores_low": ("usb_line", "                dp_out   <= j_dp;\n                dm_out   <= j_dm;", "                dp_out   <= 1'b1;\n                dm_out   <= 1'b0;", "the J at the start ignores LOW"),
+ "u23_send_at_start":       ("usb_line", "                tx_left  <= 4'd8;\n                ln_held  <= 1'b0;", "                tx_left  <= 4'd8;\n                ln_held  <= ln_send;", "a SEND at the start edge, which a SEND that stalls while HELD is 1 never is (E15c, X2_send_fits): NOT A REAL BREAK"),
+ "u24_send_at_take":        ("usb_line", "                                tx_left  <= 4'd7;\n                                ln_held  <= 1'b0;", "                                tx_left  <= 4'd7;\n                                ln_held  <= ln_send;", "a SEND at the edge its byte is taken, which a SEND that stalls while HELD is 1 never is: NOT A REAL BREAK"),
+ "u25a_off_keeps_clock":    edit("ON = 0 stops the bit clock and the lines before where they are", (OFF + "            phase", "if (!rst_n) begin\n            phase")),
+ "u25b_off_keeps_level":    edit("ON = 0 stops the level and the last look where they are", (OFF + "            level_prev", "if (!rst_n) begin\n            level_prev")),
+ "u25c_off_keeps_receiver": edit("ON = 0 stops the receiver where it is", (OFF + "            rx_packet", "if (!rst_n) begin\n            rx_packet")),
+ "u25d_off_keeps_sender":   edit("ON = 0 stops the sender where it is", (OFF + "            // Reset discards", "if (!rst_n) begin\n            // Reset discards")),
+ "u26_sum_eight_bits":      ("usb_line", "wire bit_end = phase_sum >= {1'b0, modulus};", "wire bit_end = phase_sum[7:0] >= modulus;", "the sum of the phase has eight bits"),
+ "u26b_middle_eight_bits":  ("usb_line", "({1'b0, phase_base} < mid_limit)", "(phase_base < mid_limit[7:0])", "MOD / 2 + INC has eight bits"),
+ "u27_dp_before_sending":   ("usb_line", "dp_prev <= dp;", "if (!sending) dp_prev <= dp;", "D+ of the edge before is not kept up while sending"),
+ "u28_end_needs_more":      ("usb_line", "wire bit_end = phase_sum >= {1'b0, modulus};", "wire bit_end = phase_sum > {1'b0, modulus};", "the end of a bit needs more than MOD"),
+ "u29_off_leaves_waits":    ("usb_line", "            ln_waits  <= 1'b0;\n", "            if (!rst_n) ln_waits <= 1'b0;\n", "ON = 0 leaves a waiting byte"),
+ "u30_off_leaves_held":     ("usb_line", "            ln_held  <= 1'b0;\n            sending", "            if (!rst_n) ln_held <= 1'b0;\n            sending", "ON = 0 leaves a held byte"),
+ "u31_off_leaves_last_look": ("usb_line", "            seen       <= 1'b0;\n", "            if (!rst_n) seen <= 1'b0;\n", "ON = 0 remembers D+ of the last look"),
+ "u32_seven_bit_byte":      ("usb_line", "if (rx_count == 3'd7) begin", "if (rx_count == 3'd6) begin", "a byte of seven bits"),
+ "u33_cut_byte_stays":      ("usb_line", "rx_ones   <= 3'd1;\n                            rx_count  <= 3'd0;", "rx_ones   <= 3'd1;", "bits of a cut byte stay for the next packet"),
+ # ---- the receiver that reads both lines (b) -------------------------------
+ "b01_only_dp_falls":       ("usb_line", "wire fell = (dp_prev && !dp) || (dm_prev && !dm);", "wire fell = (dp_prev && !dp);", "only D+ falling sets the phase"),
+ "b02_only_dm_falls":       ("usb_line", "wire fell = (dp_prev && !dp) || (dm_prev && !dm);", "wire fell = (dm_prev && !dm);", "only D- falling sets the phase"),
+ "b03_rise_sets_too":       ("usb_line", "wire fell = (dp_prev && !dp) || (dm_prev && !dm);", "wire fell = (dp_prev != dp) || (dm_prev != dm);", "a line that rises sets the phase too"),
+ "b04_dp_change_sets":      ("usb_line", "wire fell = (dp_prev && !dp) || (dm_prev && !dm);", "wire fell = (dp_prev != dp);", "only a change of D+ sets the phase, as in the first receiver"),
+ "b05_level_is_dp":         ("usb_line", "wire level = (dp && dm) ? level_prev : dp;", "wire level = dp;", "the level follows D+ with both lines high"),
+ "b06_level_stays_low":     ("usb_line", "wire level = (dp && dm) ? level_prev : dp;", "wire level = (dp == dm) ? level_prev : dp;", "the level stays with both lines low too"),
+ "b07_bit_from_dp":         ("usb_line", "wire rx_bit = (level == seen);", "wire rx_bit = (dp == seen);", "the bit compares D+ with the last look, not the level"),
+ "b08_last_look_dp":        ("usb_line", "seen <= level; // Remember", "seen <= dp; // Remember", "the last look keeps D+, not the level"),
+ "b09_dm_before_sending":   ("usb_line", "dm_prev <= dm;", "if (!sending) dm_prev <= dm;", "D- of the edge before is not kept up while sending"),
+ "b10_level_sending":       ("usb_line", "level_prev <= level; // Keep", "if (!sending) level_prev <= level; // Keep", "the level is not kept up while sending"),
+ "b11_off_leaves_level":    ("usb_line", "            level_prev <= 1'b0;\n", "            if (!rst_n) level_prev <= 1'b0;\n", "ON = 0 leaves the level"),
+ "b12_off_leaves_dm":       ("usb_line", "            dm_prev <= 1'b0;", "            if (!rst_n) dm_prev <= 1'b0;", "ON = 0 leaves D- of the edge before"),
+ "b12b_off_leaves_dp":      ("usb_line", "            dp_prev <= 1'b0;", "            if (!rst_n) dp_prev <= 1'b0;", "ON = 0 leaves D+ of the edge before"),
+ "b13_level_at_looks":      ("usb_line", "level_prev <= level; // Keep", "if (rx_sample) level_prev <= level; // Keep", "the level is kept up only at a look"),
+ # ---- more: the bit clock ---------------------------------------------------
+ "m01_no_remainder":        ("usb_line", "phase <= phase_sum[7:0] - modulus;", "phase <= 8'd0;", "the end of a bit sets the phase to 0: MOD is not taken off the sum"),
+ "m02_counts_by_one":       ("usb_line", "phase <= phase_sum[7:0]; // Advance", "phase <= phase_base + 8'd1; // Advance", "the phase goes up by 1, not by INC"),
+ "m03_quarter":             ("usb_line", "wire [7:0] half_mod  = modulus >> 1;", "wire [7:0] half_mod  = modulus >> 2;", "the middle of a bit at MOD / 4"),
+ "m04_middle_one_more":     ("usb_line", "({1'b0, phase_base} < mid_limit)", "({1'b0, phase_base} <= mid_limit)", "the middle of a bit reaches to MOD / 2 + INC itself"),
+ "m05_middle_above_half":   ("usb_line", "(phase_base >= half_mod)", "(phase_base > half_mod)", "the middle of a bit begins above MOD / 2"),
+ "m06_middle_before_fall":  ("usb_line", "(phase_base >= half_mod)", "(phase >= half_mod)", "the middle of a bit goes by the phase before a line that falls has made it 0"),
+ "m08_off_keeps_phase":     ("usb_line", "            phase   <= 8'd0;\n            dp_prev <= 1'b0;", "            if (!rst_n) phase <= 8'd0;\n            dp_prev <= 1'b0;", "ON = 0 leaves the phase"),
+ # ---- more: the receiver ----------------------------------------------------
+ "m10_zeros_wrap":          ("usb_line", "if (rx_zeros < 2'd3)\n", "if (1'b1)\n", "a fourth 0 bit sets the count back to 0: a SYNC of eight bits is not one"),
+ "m11_one_keeps_zeros":     ("usb_line", "rx_count  <= 3'd0;\n                        end\n                        rx_zeros <= 2'd0;", "rx_count  <= 3'd0;\n                            rx_zeros <= 2'd0;\n                        end", "a 1 after fewer than three 0 bits does not set the count back"),
+ "m12_sync_keeps_zeros":    ("usb_line", "rx_count  <= 3'd0;\n                        end\n                        rx_zeros <= 2'd0;", "rx_count  <= 3'd0;\n                        end else\n                        rx_zeros <= 2'd0;", "the count of 0 bits stays at three through a packet, and after its end"),
+ "m13_low_end_no_flag":     ("usb_line", "rx_packet <= 1'b0;\n                    ln_ended  <= 1'b1;", "rx_packet <= 1'b0;", "both lines low in a packet does not set ENDED"),
+ "m14_low_end_stays_in":    ("usb_line", "rx_packet <= 1'b0;\n                    ln_ended  <= 1'b1;", "ln_ended  <= 1'b1;", "both lines low sets ENDED and the receiver stays in the packet"),
+ "m15_low_outside_ends":    ("usb_line", "// SE0 outside a packet breaks the zero run without reporting an end.\n", "ln_ended <= 1'b1;\n", "both lines low outside a packet sets ENDED"),
+ "m16_stuffed_is_data":     ("usb_line", "rx_ones <= 3'd0;\n                    if (rx_bit)", "rx_ones <= 3'd0; rx_count <= rx_count + 3'd1;\n                    if (rx_bit)", "the stuffed 0 counts as a bit of the byte"),
+ "m17_stuffed_keeps_count": ("usb_line", "rx_ones <= 3'd0;\n                    if (rx_bit)", "if (rx_bit)", "the count of 1 bits stays at six after the stuffed 0"),
+ "m18_first_bit_is_bit_7":  ("usb_line", "rx_shift <= {rx_bit, rx_shift[6:1]};", "rx_shift <= {rx_shift[5:0], rx_bit};", "the first bit of a byte is not its bit 0"),
+ "m19_last_bit_is_bit_0":   ("usb_line", "ln_byte  <= {rx_bit, rx_shift};", "ln_byte  <= {rx_shift, rx_bit};", "the eighth bit of a byte becomes its bit 0"),
+ "m20_zero_keeps_ones":     ("usb_line", "rx_ones  <= rx_bit ? (rx_ones + 3'd1) : 3'd0;", "rx_ones  <= rx_ones + {2'd0, rx_bit};", "a 0 bit in a packet does not set the count of 1 bits back"),
+ "m21_nrzi_turned":         ("usb_line", "wire rx_bit = (level == seen);", "wire rx_bit = (level != seen);", "a level that has changed is a 1"),
+ "m22_take_takes_end":      ("usb_line", "if (ln_take)\n                ln_waits <= 1'b0;", "if (ln_take) begin\n                ln_waits <= 1'b0; ln_ended <= 1'b0; end", "a RECV that takes a byte takes the end too"),
+ "m23_clear_does_nothing":  ("usb_line", "if (ln_clear)\n", "if (1'b0)\n", "ENDED stays 1 after a RECV has taken it"),
+ "m24_take_does_nothing":   ("usb_line", "if (ln_take)\n", "if (1'b0)\n", "WAITS stays 1 after a RECV has taken the byte"),
+ "m25_sending_drops_byte":  ("usb_line", "rx_packet <= 1'b0;\n                rx_zeros  <= 2'd0;\n            end else if (rx_sample)", "rx_packet <= 1'b0;\n                rx_zeros  <= 2'd0; ln_waits <= 1'b0;\n            end else if (rx_sample)", "a byte that waits is lost when a byte is held or the unit sends"),
+ "m26_new_byte_waits":      ("usb_line", "if (rx_count == 3'd7) begin", "if (rx_count == 3'd7 && !ln_waits) begin", "a byte that still waits is kept and the new one is lost"),
+ "m27_byte_follows_bits":   ("usb_line", "                    rx_shift <= {rx_bit, rx_shift[6:1]};\n", "                    rx_shift <= {rx_bit, rx_shift[6:1]}; ln_byte <= {rx_bit, rx_shift};\n", "BYTE changes with every bit while a byte waits"),
+ "m28_end_takes_byte":      ("usb_line", "rx_packet <= 1'b0;\n                    ln_ended  <= 1'b1;", "rx_packet <= 1'b0; ln_waits <= 1'b0;\n                    ln_ended  <= 1'b1;", "the end of a packet drops the byte that waits"),
+ "m29_low_in_stuff_no_end": ("usb_line", "end else if (se0) begin\n                    // SE0 inside", "end else if (se0 && rx_ones != 3'd6) begin\n                    // SE0 inside", "both lines low where the stuffed bit would be is taken for that bit, not for the end"),
+ # ---- more: the sender ------------------------------------------------------
+ "m30_send_only_idle":      ("usb_line", "if (ln_send) begin", "if (ln_send && !sending) begin", "a SEND while the unit sends is lost"),
+ "m31_hold_turned":         ("usb_line", "tx_hold <= ln_wdata;", "tx_hold <= {ln_wdata[0], ln_wdata[7:1]};", "HOLD takes the byte turned by one bit"),
+ "m32_next_byte_bit_0":     ("usb_line", "wire tx_bit = (tx_left == 4'd0) ? tx_hold[0] : tx_shift[0];", "wire tx_bit = tx_shift[0];", "the first bit of the next byte is not bit 0 of HOLD"),
+ "m33_next_byte_bit_0_twice": ("usb_line", "tx_shift <= tx_hold >> 1;", "tx_shift <= tx_hold;", "bit 0 of the next byte goes out twice and bit 7 never"),
+ "m34_next_byte_nine_bits": ("usb_line", "tx_left  <= 4'd7;", "tx_left  <= 4'd8;", "the next byte is nine bits long"),
+ "m35_take_keeps_held":     ("usb_line", "                                tx_left  <= 4'd7;\n                                ln_held  <= 1'b0;", "                                tx_left  <= 4'd7;", "HELD stays 1 when the sender takes the next byte: the byte goes out for ever"),
+ "m36_start_keeps_held":    ("usb_line", "                tx_left  <= 4'd8;\n                ln_held  <= 1'b0;", "                tx_left  <= 4'd8;", "HELD stays 1 at the start: the byte follows itself"),
+ "m37_start_old_byte":      ("usb_line", "tx_shift <= tx_hold;", "tx_shift <= tx_shift;", "the start does not take the byte in HOLD"),
+ "m38_zero_one_line":       ("usb_line", "                                dp_out  <= !dp_out;\n                                dm_out  <= !dm_out;", "                                dp_out  <= !dp_out;", "for a 0 only D+ changes"),
+ "m39_stuff_one_line":      ("usb_line", "                            dp_out  <= !dp_out;\n                            dm_out  <= !dm_out;", "                            dm_out  <= !dm_out;", "for the stuffed 0 only D- changes"),
+ "m40_zero_keeps_ones":     ("usb_line", "                                dm_out  <= !dm_out;\n                                tx_ones <= 3'd0;", "                                dm_out  <= !dm_out;", "a 0 that goes out does not set the count of 1 bits back"),
+ "m41_one_changes":         ("usb_line", "if (tx_bit) begin", "if (!tx_bit) begin", "for a 1 both lines change"),
+ "m42_end_dm_stays":        ("usb_line", "                            dp_out <= 1'b0;\n                            dm_out <= 1'b0;", "                            dp_out <= 1'b0;", "at the end of a packet only D+ goes low"),
+ "m43_end_over_held":       ("usb_line", "end else if (tx_left == 4'd0 && !ln_held) begin", "end else if (tx_left == 4'd0) begin", "the packet ends after every byte, also with a byte held"),
+ "m44_never_stops":         ("usb_line", "                        sending <= 1'b0;\n                        tx_eop  <= TX_DATA;", "                        tx_eop  <= TX_DATA;", "the unit never gives the pads back"),
+ "m45_every_clock":         ("usb_line", "end else if (sending && bit_end) begin", "end else if (sending) begin", "the sender goes on at every clock, not at every end of a bit"),
+ "m46_at_the_middle":       ("usb_line", "end else if (sending && bit_end) begin", "end else if (sending && bit_mid) begin", "the sender goes on at the middle of a bit"),
+ "m47_low_turned":          ("usb_line", "wire j_dp = !low_speed;", "wire j_dp = low_speed;", "J has D+ high with LOW = 1"),
+ "m48_j_dm_low":            ("usb_line", "wire j_dm = low_speed;", "wire j_dm = 1'b0;", "J at low speed has both lines low"),
+ "m49_start_waits_packet":  ("usb_line", "wire tx_start = ln_held && !sending;", "wire tx_start = ln_held && !sending && !rx_packet;", "the start waits while the receiver is in a packet"),
+ "m50_start_while_sending": ("usb_line", "wire tx_start = ln_held && !sending;", "wire tx_start = ln_held;", "a byte held while the unit sends starts anew"),
+ "m51_off_keeps_pads":      ("usb_line", "            sending  <= 1'b0;\n            dp_out", "            if (!rst_n) sending <= 1'b0;\n            dp_out", "ON = 0 leaves the unit sending"),
+ "m52_stuff_after_end":     ("usb_line", "if (tx_ones == 3'd6) begin\n                            // Insert", "if (tx_ones == 3'd6 && !(tx_left == 4'd0 && ln_held)) begin\n                            // Insert", "no stuffed bit between two bytes"),
+ "m53_j_two_bits":          ("usb_line", "                        sending <= 1'b0;\n                        tx_eop  <= TX_DATA;", "                        if (!ln_held) sending <= 1'b0;\n                        tx_eop  <= TX_DATA;", "with a byte held at the last end of a bit the unit keeps the pads and sends it without a start"),
+ # ---- what the section does not say and no pin shows: these have to pass --------
+ "n01_ones_sent_reset":     ("usb_line", "            tx_ones  <= 3'd0;\n            tx_eop   <= TX_DATA;\n            ln_held", "            tx_eop   <= TX_DATA;\n            ln_held", "NOT A BREAK: the count of 1 bits sent is not cleared by reset or ON = 0; the start writes it before it is read"),
+ "n02_bits_reset":          ("usb_line", "            rx_shift  <= 7'd0;\n", "", "NOT A BREAK: the bits of a byte not yet complete are not cleared by reset or ON = 0; a byte reads only bits taken in its packet"),
+ "n03_byte_reset":          ("usb_line", "            ln_byte   <= 8'd0;\n", "", "NOT A BREAK: BYTE is not cleared by reset or ON = 0; the section gives it no value while WAITS is 0"),
+ "n04_hold_reset":          ("usb_line", "            tx_hold  <= 8'd0;\n", "", "NOT A BREAK: HOLD is not cleared by reset or ON = 0; the section gives it no value while HELD is 0"),
+ "n05_sent_byte_reset":     ("usb_line", "            tx_shift <= 8'd0;\n            tx_left  <= 4'd0;\n", "", "NOT A BREAK: the byte being sent and its count are not cleared by reset or ON = 0; the start writes both"),
+ "n06_levels_reset":        ("usb_line", "            dp_out   <= 1'b0;\n            dm_out   <= 1'b0;\n        end else begin", "        end else begin", "NOT A BREAK: the two levels are not cleared by reset or ON = 0; they reach the pads only while the unit sends, and the start writes them"),
+ "n07_tail_reset":          ("usb_line", "            tx_eop   <= TX_DATA;\n            ln_held  <= 1'b0;", "            ln_held  <= 1'b0;", "NOT A BREAK: the place in the end of a packet is not cleared by reset or ON = 0; the start writes it"),
+}

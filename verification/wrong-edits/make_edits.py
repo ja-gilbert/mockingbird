@@ -5,8 +5,8 @@ Written by Claude (docs/ai-use.md). The edits are made by fixed rules, not
 picked by hand, so that nobody chooses which faults the tests are asked to
 catch. Three sets:
 
-  1. One token changed at a time, at every place in the four files of src/
-     where the rule fits (ids E, P, H, F and four digits, 2,545 edits):
+  1. One token changed at a time, at every place in the five files of src/
+     where the rule fits (ids E, P, H, F, L and four digits, 4,028 edits):
        REL    == and !=, < and <=, > and >= swapped; a <= compare also made ==
        LOGIC  && and ||, & and | swapped
        ARITH  + and -, << and >> swapped
@@ -20,14 +20,14 @@ catch. Three sets:
        CONST  a sized constant: lowest bit and highest bit flipped, or plus and minus one
        INT    a plain number plus and minus one
   2. One operand of an && or || dropped, a forgotten guard (ids ET, PT, HT,
-     FT, 104 edits; op TERM).
+     FT, LT, 224 edits; op TERM).
   3. 75 edits aimed at one question each (ids X, op PIN or MEM): can the
      tests tell when one pin's output level, direction or input is dead, how
      many of CLKDIV's 16 bits do they need, and can they tell when one
      address bit of the program memories, one address bit of engine 0's
      fallback copy or one bit of the read-back word is dead?
 
-sram_bb.v gets no edits: it only declares the memory macro, and the tests
+sram_bb.v gets no edits: it only declares the memory macros, and the tests
 leave it out.
 
 An edit that gives the same file text as an earlier one is left out. Each
@@ -46,7 +46,7 @@ HERE = Path(__file__).resolve().parent
 SRC = HERE.parents[1] / "src"
 KEYS = ("id", "file", "line", "op", "desc", "start", "end", "old", "new", "line_old", "line_new")
 
-FILES = [("engine.v", "E"), ("project.v", "P"), ("host_port.v", "H"), ("fifo8.v", "F")]
+FILES = [("engine.v", "E"), ("project.v", "P"), ("host_port.v", "H"), ("fifo8.v", "F"), ("usb_line.v", "L")]
 
 TOK = re.compile(r"""
  (?P<ws>\s+)
@@ -76,7 +76,12 @@ SWAPS = {
                  ("mask1", "mask2"), ("mask2", "mask1"), ("mask2", "mask4"), ("mask4", "mask2"),
                  ("mask4", "mask8"), ("mask8", "mask4"), ("mask8", "mask16"), ("mask16", "mask8"),
                  ("JMP", "JMPF"), ("JMPF", "JMP"), ("pc_next", "pc"), ("last", "start_pc"), ("start_pc", "last"),
-                 ("target", "arg")],
+                 ("target", "arg"),
+                 # the line unit's instructions and CRCB (2027-01-01)
+                 ("ln_waits", "ln_ended"), ("ln_ended", "ln_waits"), ("ln_take", "ln_clear"), ("ln_clear", "ln_take"),
+                 ("ln_held", "ln_waits"), ("ln_send", "ln_take"), ("ln_byte", "tx_rdata"), ("RECV", "SEND"),
+                 ("SEND", "RECV"), ("CRCB", "RECV"), ("crcb_right", "out_right"), ("crcb_data", "crc_data"),
+                 ("crcb_idx", "crc_bit"), ("crc_bit", "crcb_idx"), ("crcb_more", "stall")],
     "project.v": [("in_s1", "in_s2"), ("in_s2", "in_s1"), ("ui_in", "uio_in"), ("uio_in", "ui_in"),
                   ("tx_empty", "rx_empty"), ("rx_empty", "tx_empty"), ("tx_full", "rx_full"),
                   ("rx_full", "tx_full"), ("tx_pop", "rx_push"), ("rx_push", "tx_pop"),
@@ -95,7 +100,11 @@ SWAPS = {
                   ("load", "peek"), ("peek", "load"), ("load", "sel"), ("sram_addr", "fetch_addr"),
                   ("peek_engine", "eidx"), ("eidx", "peek_engine"), ("peek_pending", "cmd_valid"),
                   ("sram_dout", "instr"), ("readback", "data"), ("fallback", "peek_pending"),
-                  ("program_last", "last"), ("last", "program_last")],
+                  ("program_last", "last"), ("last", "program_last"),
+                  # the line unit (2027-01-01)
+                  ("linediv", "linecfg"), ("linecfg", "linediv"), ("usb_dp", "usb_dm"), ("usb_dm", "usb_dp"),
+                  ("usb_sending", "ln_held"), ("ln_waits", "ln_ended"), ("ln_ended", "ln_waits"),
+                  ("ln_take", "ln_clear"), ("ln_clear", "ln_take"), ("ln_send", "ln_take"), ("ln_held", "ln_waits")],
     "host_port.v": [("rise", "fall"), ("fall", "rise"), ("sck", "sck_d"), ("sck_d", "sck"),
                     ("status", "rx_head"), ("rx_head", "status"), ("sh_in", "sh_out"), ("sh_out", "sh_in"),
                     ("mosi", "sck"), ("cs_n", "sck"), ("latch", "cmd_valid"), ("cmd_valid", "latch"),
@@ -104,6 +113,22 @@ SWAPS = {
     "fifo8.v": [("wp", "rp"), ("rp", "wp"), ("push", "pop"), ("pop", "push"), ("full", "empty"),
                 ("empty", "full"), ("flush", "push"), ("wdata", "rdata")]
     + [(f"m{i}", f"m{(i + 1) % 16}") for i in range(16)],
+    "usb_line.v": [("dp", "dm"), ("dm", "dp"), ("dp_out", "dm_out"), ("dm_out", "dp_out"), ("dp_prev", "dm_prev"),
+                   ("dm_prev", "dp_prev"), ("dp", "dp_prev"), ("dm", "dm_prev"), ("level", "level_prev"),
+                   ("level_prev", "level"), ("level", "seen"), ("seen", "level"), ("seen", "level_prev"),
+                   ("ln_waits", "ln_ended"), ("ln_ended", "ln_waits"), ("ln_take", "ln_clear"),
+                   ("ln_clear", "ln_take"), ("ln_send", "ln_take"), ("ln_held", "sending"), ("sending", "ln_held"),
+                   ("inc", "modulus"), ("modulus", "inc"), ("phase", "phase_base"), ("phase_base", "phase"),
+                   ("phase_base", "phase_sum"), ("phase_sum", "phase_base"), ("bit_end", "bit_mid"),
+                   ("bit_mid", "bit_end"), ("half_mod", "mid_limit"), ("mid_limit", "half_mod"),
+                   ("half_mod", "modulus"), ("tx_start", "bit_end"), ("fell", "bit_end"), ("rx_sample", "bit_mid"),
+                   ("rx_bit", "se0"), ("se0", "rx_bit"), ("rx_bit", "tx_bit"), ("tx_bit", "rx_bit"),
+                   ("rx_zeros", "rx_ones"), ("rx_ones", "rx_zeros"), ("rx_ones", "tx_ones"), ("tx_ones", "rx_ones"),
+                   ("rx_count", "rx_ones"), ("rx_count", "tx_left"), ("tx_left", "rx_count"),
+                   ("rx_shift", "tx_shift"), ("tx_shift", "rx_shift"), ("tx_hold", "tx_shift"),
+                   ("tx_shift", "tx_hold"), ("ln_wdata", "tx_hold"), ("ln_byte", "rx_shift"),
+                   ("TX_DATA", "TX_SE0_A"), ("TX_SE0_A", "TX_SE0_B"), ("TX_SE0_B", "TX_J"), ("TX_J", "TX_DATA"),
+                   ("TX_SE0_B", "TX_SE0_A"), ("j_dp", "j_dm"), ("j_dm", "j_dp"), ("low_speed", "on")],
 }
 
 

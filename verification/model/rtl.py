@@ -4,11 +4,12 @@ Yosys reads the Verilog, and for one clock edge writes each output and the
 next value of each register as a formula of the inputs and the registers (a
 BTOR2 file). load() turns that file into formulas of the solver z3.
 
-Five designs are made: the engine alone, the FIFO alone, the two memory
-macros alone, and the chip with its four engines, eight FIFOs and five macros
-taken out. In the last one an output of a FIFO, an engine or a macro is a
-free input, and each of their inputs is an output that prove.py can look at,
-such as "g[2].core.tick", "g[2].sram.A_ADDR" or "fmem.A_ADDR".
+Six designs are made: the engine alone, the FIFO alone, the line unit alone,
+the two memory macros alone, and the chip with its four engines, eight FIFOs,
+five macros and the line unit taken out. In the last one an output of a FIFO,
+an engine, a macro or the unit is a free input, and each of their inputs is an
+output that prove.py can look at, such as "g[2].core.tick", "g[2].sram.A_ADDR",
+"fmem.A_ADDR" or "line_unit.dp".
 
 A macro is IHP's own behavioural model, the files in test/sram_model,
 unchanged: the one of 256 words for a program memory, the one of 4096 words
@@ -54,11 +55,11 @@ opt_clean
 expose {name}
 write_btor -i {work}/{name}.info {work}/{name}.btor
 """
-CHIP = f"""read_verilog {{src}}/engine.v {{src}}/fifo8.v {{src}}/host_port.v {{src}}/sram_bb.v
+CHIP = f"""read_verilog {{src}}/engine.v {{src}}/fifo8.v {{src}}/host_port.v {{src}}/sram_bb.v {{src}}/usb_line.v
 read_verilog -mem2reg {{src}}/project.v
 hierarchy -check -top {TOP}
 proc
-setattr -mod -set keep_hierarchy 1 engine fifo8 {MACRO} {FRAME}
+setattr -mod -set keep_hierarchy 1 engine fifo8 usb_line {MACRO} {FRAME}
 flatten
 opt_clean
 expose -evert {TOP}
@@ -77,14 +78,15 @@ class Design:
 
 
 def build(src, work, frame=True):
-    """-> (engine, fifo8, chip, macro, frame macro). frame=False leaves the last one out (None): Yosys takes most
-    of a minute over its 4,096 words, and only the part `macro` of prove.py looks at it."""
+    """-> (engine, fifo8, chip, macro, frame macro, line unit). frame=False leaves the frame macro out (None): Yosys
+    takes most of a minute over its 4,096 words, and only the part `macro` of prove.py looks at it."""
     src, work = Path(src).resolve(), Path(work).resolve()
     designs = []
     macros = {"macro": dict(macro=MACRO, bits=8), "frame": dict(macro=FRAME, bits=12)}
     for name, how in macros.items():
         (work / f"{name}_pins.v").write_text(MACRO_PINS.format(name=name, **how))
-    for name, script in (("engine", MODULE), ("fifo8", MODULE), ("chip", CHIP), ("macro", MACRO_ALONE), ("frame", MACRO_ALONE)):
+    for name, script in (("engine", MODULE), ("fifo8", MODULE), ("chip", CHIP), ("macro", MACRO_ALONE), ("frame", MACRO_ALONE),
+                         ("usb_line", MODULE)):
         if name == "frame" and not frame:
             designs.append(None)
             continue

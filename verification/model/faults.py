@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Does prove.py notice a fault? Written by Claude (docs/ai-use.md).
 
-    python verification/model/faults.py --jobs 4           every fault, about two hours on four cores
-    python verification/model/faults.py --jobs 4 model     one of the lists: model, engine, project, fifo8
+    python verification/model/faults.py --jobs 4           every fault, about three hours on four cores
+    python verification/model/faults.py --jobs 4 model     one of the lists: model, engine, project, fifo8, usb_line
     python verification/model/faults.py m07 p05_link_into_full
 
 Each fault is one wrong edit to a copy of the model or of the RTL. The parts
 of prove.py that look at the edited code run on that copy, the short ones
 first, until one of them fails: then the proof as a whole fails
 too. A fault whose note says NOT A BREAK changes nothing that the claim is
-about, and has to pass; so does one under SAME_HERE. The RTL's faults are
-those of verification/formal/mutants_*.py and some more.
+about, and has to pass; so does one under SAME_HERE. One under STRICTER_HERE
+has such a note for the proofs of verification/formal and has to be noticed
+here. The RTL's faults are those of verification/formal/mutants_*.py and some
+more.
 """
 import argparse
 import importlib.util
@@ -27,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 
 # The model's faults, under the part of prove.py that looks at them: (file of mockingbird/, text, other text, what is
-# wrong). They are named m01, m02 and so on in this order.
+# wrong). They are named m01, m02 and so on in this order, and those of MODEL_USB below go on from there.
 MODEL = {
     "instructions": [
         ("model", "cond, target = arg >> 5, (self.pc & ~(isa.PAGE - 1)) | (arg & (isa.PAGE - 1))",
@@ -367,9 +369,255 @@ MODEL = {
         ("model", "self.memory = Memory(self.engines)", "self.memory = Memory(self.engines[:1])", "the frame memory knows engine 0 alone"),
     ],
 }
+# The line unit, RECV, SEND and CRCB (2027-01-01), in a list of their own after the others, so that the faults above
+# keep their names. Under `line` is Line.clock(), one fault for a sentence of docs/isa-v1.md, "Line unit".
+MODEL_USB = {
+    "line": [
+        # the bit clock
+        ("model", "fell = (self.dp_was and not dp) or (self.dn_was and not dn)", "fell = self.dp_was and not dp",
+         "D- falling does not set the bit clock"),
+        ("model", "fell = (self.dp_was and not dp) or (self.dn_was and not dn)", "fell = (not self.dp_was and dp) or (self.dn_was and not dn)",
+         "D+ rising sets the bit clock, D+ falling does not"),
+        ("model", "p0 = 0 if fell and not sending else self.phase", "p0 = 0 if fell else self.phase",
+         "a line that falls sets the bit clock while the unit sends"),
+        ("model", "level = self.level if dp and dn else dp ", "level = dp ", "the level follows D+ while both lines are high"),
+        ("model", "level = self.level if dp and dn else dp ", "level = self.level if dp or dn else dp ",
+         "the level stays while either line is high"),
+        ("model", "end = total >= mod ", "end = total > mod ", "a bit ends one step late when the sum meets MOD"),
+        ("model", "look = mod >> 1 <= p0 < (mod >> 1) + inc", "look = mod >> 1 <= p0 <= (mod >> 1) + inc",
+         "the middle of a bit is one step too long"),
+        ("model", "look = mod >> 1 <= p0 < (mod >> 1) + inc", "look = mod >> 1 <= self.phase < (mod >> 1) + inc",
+         "the look goes by the phase as it was before a line fell"),
+        ("model", "look = mod >> 1 <= p0 < (mod >> 1) + inc", "look = (mod + 1) >> 1 <= p0 < ((mod + 1) >> 1) + inc",
+         "half of MOD is rounded up"),
+        ("model", "self.phase = 0 if start else (total - mod) & M8 if end else total", "self.phase = (total - mod) & M8 if end else total",
+         "the start of a packet does not set the phase"),
+        ("model", "self.phase = 0 if start else (total - mod) & M8 if end else total", "self.phase = 0 if start or end else total",
+         "the end of a bit loses what the sum had above MOD"),
+        ("model", "self.phase = 0 if start else (total - mod) & M8 if end else total", "self.phase = 0 if start else (total - mod) & M8 if end else total & M8",
+         "NOT A BREAK: the sum below MOD has eight bits anyway"),
+        ("model", "self.dp_was, self.dn_was, self.level = dp, dn, level", "self.dp_was, self.dn_was, self.level = dp, dp, level",
+         "D- of the clock before is D+"),
+        # what the engine did
+        ("model", "        if take:\n            self.waits = False\n", "        if take:\n            pass\n", "a RECV leaves its byte waiting"),
+        ("model", "        if clear:\n            self.ended = False\n", "        if clear:\n            pass\n", "a RECV leaves ENDED set"),
+        ("model", "        if clear:\n            self.ended = False\n", "        if clear or take:\n            self.ended = False\n",
+         "a RECV that takes a byte clears ENDED"),
+        ("model", "self.hold, self.held = load, True", "self.hold, self.held = load, False", "a SEND does not set HELD"),
+        ("model", "self.hold, self.held = load, True", "self.hold, self.held = load >> 1, True", "HOLD takes the byte shifted"),
+        # the receiver
+        ("model", "        if sending or held:\n            self.packet, self.zeros = False, 0", "        if sending:\n            self.packet, self.zeros = False, 0",
+         "the receiver looks while a byte is held"),
+        ("model", "        if sending or held:\n            self.packet, self.zeros = False, 0", "        if held:\n            self.packet, self.zeros = False, 0",
+         "the receiver looks while the unit sends"),
+        ("model", "        if sending or held:\n            self.packet, self.zeros = False, 0", "        if sending or held:\n            self.packet = False",
+         "the zeros counted stay while the unit sends"),
+        ("model", "        if sending or held:\n            self.packet, self.zeros = False, 0", "        if sending or held:\n            self.zeros = 0",
+         "a packet that comes in goes on after the unit has sent"),
+        ("model", "bit = int(level == self.seen)", "bit = int(level != self.seen)", "a change of level is a 1"),
+        ("model", "se0 = not dp and not dn", "se0 = not dp", "D+ low alone counts as both lines low"),
+        ("model", "            self.seen = level\n", "            self.seen = dp\n", "the look remembers D+, not the level"),
+        ("model", "            self.seen = level\n", "", "the look does not remember the level"),
+        ("model", "                if se0:\n                    self.zeros = 0\n", "                if False:\n                    self.zeros = 0\n",
+         "both lines low count as a 0 or a 1 of SYNC"),
+        ("model", "self.zeros = min(self.zeros + 1, 3)", "self.zeros = (self.zeros + 1) & 3", "a fourth 0 bit starts the count of SYNC again"),
+        ("model", "if self.zeros == 3: ", "if self.zeros >= 2: ", "two 0 bits are enough for SYNC"),
+        ("model", "self.packet, self.ones, self.nbits = True, 1, 0", "self.packet, self.ones, self.nbits = True, 0, 0",
+         "the 1 that ends SYNC does not count as a 1"),
+        ("model", "self.packet, self.ones, self.nbits = True, 1, 0", "self.packet, self.ones = True, 1",
+         "a packet goes on with the bits counted in the one before"),
+        ("model", "                        ev.append(\"sync\")\n                    self.zeros = 0\n", "                        ev.append(\"sync\")\n",
+         "a 1 bit keeps the zeros counted"),
+        ("model", "            elif se0:\n                self.packet, self.ended = False, True", "            elif se0:\n                self.packet = False",
+         "both lines low end a packet without ENDED"),
+        ("model", "            elif se0:\n                self.packet, self.ended = False, True", "            elif se0:\n                self.ended = True",
+         "a packet goes on after both lines were low"),
+        ("model", "elif self.ones == 6:", "elif self.ones == 5:", "the bit after five 1s is dropped"),
+        ("model", "                self.ones = 0\n                ev.append(\"stuffed\")", "                ev.append(\"stuffed\")",
+         "the count of 1s stays at six after a stuffed bit"),
+        ("model", "if bit:                                 # a seventh 1", "if False:                               # a seventh 1",
+         "a seventh 1 does not end the packet"),
+        ("model", "                    self.packet, self.ended = False, True\n                    ev[-1] = \"error\"",
+         "                    self.packet = False\n                    ev[-1] = \"error\"", "a seventh 1 ends the packet without ENDED"),
+        ("model", "self.shift = (self.shift >> 1) | (bit << 7)", "self.shift = ((self.shift << 1) | bit) & M8", "a byte arrives with its last bit lowest"),
+        ("model", "self.ones = self.ones + 1 if bit else 0", "self.ones = self.ones + 1 if bit else self.ones", "a 0 bit does not clear the count of 1s"),
+        ("model", "self.nbits = (self.nbits + 1) & 7", "self.nbits = (self.nbits + 1) % 7", "a byte has seven bits"),
+        ("model", "                    self.byte, self.waits = self.shift, True", "                    if not self.waits:\n                        self.byte = self.shift\n                    self.waits = True",
+         "a byte that waits is not replaced by the next"),
+        ("model", "                    self.byte, self.waits = self.shift, True", "                    self.byte, self.waits = self.shift, not take",
+         "a byte that arrives at the edge of a RECV does not wait"),
+        # the sender
+        ("model", "j = (0, 1) if self.cfg & isa.LINE_LOW else (1, 0)", "j = (1, 0) if self.cfg & isa.LINE_LOW else (0, 1)",
+         "J is D- high at full speed and D+ high at low speed"),
+        ("model", "start = held and not sending", "start = held", "a held byte sets the phase while the unit sends"),
+        ("model", "self.state, (self.dp, self.dn) = self.FIRST, j", "self.state, (self.dp, self.dn) = self.FIRST, j[::-1]", "a packet starts from K"),
+        ("model", "self.out, self.left, self.sent_ones, self.held = self.hold, 8, 0, False", "self.out, self.left, self.sent_ones, self.held = self.hold, 8, 0, True",
+         "the start leaves HELD set"),
+        ("model", "self.out, self.left, self.sent_ones, self.held = self.hold, 8, 0, False", "self.out, self.left, self.sent_ones, self.held = self.hold, 7, 0, False",
+         "the first byte of a packet has seven bits"),
+        ("model", "self.out, self.left, self.sent_ones, self.held = self.hold, 8, 0, False", "self.out, self.left, self.held = self.hold, 8, False",
+         "a packet starts with the 1s counted in the one before"),
+        ("model", "        elif not end:\n            pass\n", "        elif False:\n            pass\n", "the sender moves at every clock"),
+        ("model", "if self.sent_ones == 6: ", "if self.sent_ones == 5: ", "a 0 is stuffed after five 1s"),
+        ("model", "                self.dp, self.dn, self.sent_ones = self.dp ^ 1, self.dn ^ 1, 0\n                ev.append(\"stuff\")",
+         "                self.sent_ones = 0\n                ev.append(\"stuff\")", "the stuffed bit goes out as a 1"),
+        ("model", "elif self.left == 0 and not held: ", "elif self.left == 0: ", "a held byte does not follow: the packet ends"),
+        ("model", "elif self.left == 0 and not held: ", "elif self.left == 0 and not held and not self.sent_ones: ",
+         "a packet does not end while 1s are counted"),
+        ("model", "self.state, self.dp, self.dn = self.SE0, 0, 0", "self.state, self.dp, self.dn = self.SE0, 0, 1", "the end of a packet has D- high"),
+        ("model", "self.out, self.left, self.held = self.hold, 8, False", "self.out, self.left, self.held = self.hold, 8, True",
+         "the byte that follows stays held"),
+        ("model", "self.out, self.left, self.held = self.hold, 8, False", "self.left, self.held = 8, False",
+         "the byte that follows is the rest of the one before"),
+        ("model", "bit, self.out, self.left = self.out & 1, self.out >> 1, self.left - 1", "bit, self.out, self.left = self.out >> 7, (self.out << 1) & M8, self.left - 1",
+         "a byte goes out highest bit first"),
+        ("model", "                if bit:\n                    self.sent_ones += 1\n", "                if not bit:\n                    self.sent_ones += 1\n",
+         "a 1 goes out as a change of level"),
+        ("model", "                    self.dp, self.dn, self.sent_ones = self.dp ^ 1, self.dn ^ 1, 0", "                    self.dp, self.dn = self.dp ^ 1, self.dn ^ 1",
+         "a 0 bit does not clear the sender's count of 1s"),
+        ("model", "                    self.dp, self.dn, self.sent_ones = self.dp ^ 1, self.dn ^ 1, 0", "                    self.dp, self.sent_ones = self.dp ^ 1, 0",
+         "a 0 bit changes D+ alone"),
+        ("model", "            self.state = self.SE0B\n", "            self.state, (self.dp, self.dn) = self.LAST, j\n", "both lines are low for one bit"),
+        ("model", "self.state, (self.dp, self.dn) = self.LAST, j", "self.state = self.LAST", "no J after the end of a packet"),
+        ("model", "self.state, (self.dp, self.dn) = self.LAST, j", "self.state, (self.dp, self.dn) = self.IDLE, j", "the pads go back without the bit of J"),
+        ("model", "            self.state = self.IDLE\n            ev.append(\"idle\")", "            self.state = self.FIRST\n            ev.append(\"idle\")",
+         "the unit keeps the pads after a packet"),
+        # ON = 0
+        ("model", "        if not self.cfg & isa.LINE_ON:\n", "        if not self.cfg & isa.LINE_ON and not self.sending():\n",
+         "ON = 0 waits for the end of a packet that is going out"),
+        ("model", "        if not self.cfg & isa.LINE_ON:\n", "        if not self.cfg & isa.LINE_LOW:\n", "LOW = 0 holds the unit in reset"),
+        ("model", "            self.reset()\n            self.events = (\"off\",) if lost else ()\n", "            self.waits = self.ended = self.packet = False\n            self.state = self.IDLE\n            self.events = (\"off\",) if lost else ()\n",
+         "ON = 0 keeps the phase and the counts"),
+        ("model", "self.phase = 0                  # the bit clock", "self.phase = 1                  # the bit clock", "ON = 0 leaves the phase at 1"),
+        ("model", "self.dp_was = self.dn_was = 0   # D+ and D- at the clock before", "self.dp_was = self.dn_was = 1   # D+ and D- at the clock before",
+         "ON = 0 leaves both lines as seen high"),
+        ("model", "self.hold, self.held = 0, False                         # what SEND writes", "self.hold, self.held = 0, self.cfg & isa.LINE_ON == 0                         # what SEND writes",
+         "ON = 0 leaves HELD set"),
+        ("isa", "LINE_DP, LINE_DN = 8, 9", "LINE_DP, LINE_DN = 9, 8", "D+ is pin 9 and D- pin 8"),
+        ("isa", "LINE_ON = 1 ", "LINE_ON = 2 ", "ON is bit 1 of LINECFG"),
+    ],
+    "instructions": [
+        ("model", "        if self.waits:\n            self._take = True\n            return self.byte\n", "        if self.waits and not self.ended:\n            self._take = True\n            return self.byte\n",
+         "RECV goes to its label while a byte still waits"),
+        ("model", "            self._take = True\n            return self.byte\n", "            return self.byte\n", "RECV does not take the byte it reads"),
+        ("model", "            self._clear = True\n            return True\n", "            return True\n", "RECV does not take the end it reads"),
+        ("model", "            self._take = True\n            return self.byte\n", "            self._take = self._clear = True\n            return self.byte\n",
+         "a RECV that takes a byte takes the end too"),
+        ("model", "        if self.held:\n            return False\n", "        if False:\n            return False\n", "SEND does not wait for the holding byte"),
+        ("model", "self._load = byte & M8", "self._load = byte & 0x7F", "SEND loses bit 7 of its byte"),
+        ("model", "got = self.line.recv() if self.line is not None else None", "got = self.line.recv() if self.line is not None else 0",
+         "RECV in an engine without a unit reads a byte 0"),
+        ("model", "            if got is None:                 # no byte waits and no packet has ended\n                return False\n",
+         "            if got is None:                 # no byte waits and no packet has ended\n                got = 0\n", "RECV does not stall: it reads 0"),
+        ("model", "            if got is True:                 # the packet has ended: to the label\n                nxt = arg\n",
+         "            if got is True:                 # the packet has ended: to the label\n                nxt = arg & 0x7F\n", "the label of RECV reaches only the lower 128 words"),
+        ("model", "            if got is True:                 # the packet has ended: to the label\n                nxt = arg\n",
+         "            if got is True:                 # the packet has ended: to the label\n                nxt = arg\n                self.isr = 0\n", "a RECV that goes to its label clears ISR"),
+        ("model", "            else:\n                self.isr = got\n", "            else:\n                self.osr = got\n", "RECV puts its byte in OSR"),
+        ("model", "            else:\n                self.isr = got\n", "            else:\n                self.isr = got\n                nxt = arg\n",
+         "a RECV that reads a byte goes to its label"),
+        ("model", "if self.line is not None and not self.line.send(self.osr):", "if self.line is not None and not self.line.send(self.isr):", "SEND sends ISR"),
+        ("model", "if self.line is not None and not self.line.send(self.osr):", "if self.line is None or not self.line.send(self.osr):",
+         "SEND stalls in an engine without a unit"),
+        ("model", "                return False                # the holding byte is still taken\n", "                return False                # the holding byte is still taken\n            self.osr = 0\n",
+         "SEND clears OSR"),
+        ("model", "byte, right = (self.isr, self.in_right) if arg & 1 else (self.osr, self.out_right)", "byte, right = (self.osr, self.out_right) if arg & 1 else (self.isr, self.in_right)",
+         "CRCB OSR takes in ISR and CRCB ISR takes in OSR"),
+        ("model", "byte, right = (self.isr, self.in_right) if arg & 1 else (self.osr, self.out_right)", "byte, right = (self.isr, self.out_right) if arg & 1 else (self.osr, self.out_right)",
+         "CRCB ISR goes in the order of OUT_RIGHT"),
+        ("model", "byte, right = (self.isr, self.in_right) if arg & 1 else (self.osr, self.out_right)", "byte, right = (self.isr, self.in_right) if arg & 2 else (self.osr, self.out_right)",
+         "CRCB takes its source from bit 1"),
+        ("model", "k = self.step if right else 7 - self.step ", "k = self.step ", "CRCB always starts with bit 0"),
+        ("model", "k = self.step if right else 7 - self.step ", "k = 7 - self.step if right else self.step ", "CRCB takes the bits in the other order"),
+        ("model", "            if self.step != 7:\n", "            if self.step != 6:\n", "CRCB takes in seven bits"),
+        ("model", "            if self.step != 7:\n", "            if False:\n", "CRCB takes in one bit"),
+        ("model", "                self.step += 1\n                return None\n", "                self.step += 1\n                return False\n",
+         "a CRCB with bits left stalls"),
+        ("model", "                self.step += 1\n                return None\n", "                self.step += 2\n                return None\n",
+         "CRCB takes in every second bit"),
+        ("model", "self.crc = isa.crc_step(self.crc, self.poly, (byte >> k) & 1)", "self.crc = isa.crc_step(self.crc, self.poly, (byte >> k) & 1) if k else self.crc",
+         "CRCB leaves out bit 0 of its byte"),
+        ("isa", "JMPF, RECV, SEND, CRCB = range(14)", "JMPF, SEND, RECV, CRCB = range(14)", "RECV and SEND change opcodes"),
+    ],
+    "ticks": [
+        ("model", "            self.stalled = False\n            return\n        self.stalled = not done", "            self.stalled = True\n            return\n        self.stalled = not done",
+         "a CRCB with bits left shows STALLED"),
+        ("model", "            self.stalled = False\n            return\n        self.stalled = not done", "            return\n        self.stalled = not done",
+         "a CRCB with bits left keeps STALLED of the instruction before"),
+        ("model", "            self.step = 0                 # whatever completed", "            pass                          # whatever completed",
+         "the bit number stays after an instruction completes"),
+        ("model", "        if done is None:                  # a CRCB that has bits left: no stall, and nothing else moves\n            self.stalled = False\n",
+         "        if done is None:                  # a CRCB that has bits left: no stall, and nothing else moves\n            self.stalled = False\n            self.delay = isa.delay_of(word)\n",
+         "a CRCB waits out its delay after every bit"),
+    ],
+    "clear": [
+        ("model", "        self.delay = 0\n        self.step = 0  ", "        self.delay = 0\n        self.step = getattr(self, 'step', 0)  ",
+         "CLR keeps the bit number of a CRCB under way"),
+    ],
+    "commands": [
+        ("model", "self.line.div = val & 0xFFFF", "self.line.div = val & 0xFF", "LINEDIV loses INC"),
+        ("model", "self.line.cfg = val & isa.LINE_BITS", "self.line.cfg = val & isa.LINE_ON", "LOW cannot be set"),
+        ("model", "self.line.cfg = val & isa.LINE_BITS", "self.line.cfg = val & 7", "LINECFG has a third bit"),
+        ("isa", "CFG2 = {\"POLYH\": 0, \"LINEDIV\": 1, \"LINECFG\": 2}", "CFG2 = {\"POLYH\": 0, \"LINEDIV\": 2, \"LINECFG\": 1}",
+         "LINEDIV and LINECFG change places"),
+        ("model", "self.line.div = val & 0xFFFF", "self.line.div = val & 0xFFFF\n            self.line.cfg = 0", "a LINEDIV write clears LINECFG"),
+        ("model", "        elif reg == isa.CFG2[\"LINECFG\"] and self.line is not None:\n", "        elif reg == isa.CFG2[\"LINECFG\"] and self.line is not None and not self.run:\n",
+         "LINECFG changes only while engine 0 is stopped"),
+        ("model", "self.line.cfg = val & isa.LINE_BITS", "self.line.cfg = val & isa.LINE_BITS\n            self.line.phase = 0",
+         "a LINECFG write sets the phase at its own edge"),
+    ],
+    "wiring": [
+        ("model", "            return self.oe_r | 1 << (isa.LINE_DP - 8) | 1 << (isa.LINE_DN - 8)", "            return self.oe_r | 1 << (isa.LINE_DP - 8)",
+         "the unit enables pad 8 alone while it sends"),
+        ("model", "                    | self.line.dp << isa.LINE_DP | self.line.dn << isa.LINE_DN)", "                    | self.line.dp << isa.LINE_DP | self.line.dp << isa.LINE_DN)",
+         "pad 9 shows the unit's D+"),
+        ("model", "            return (self.out_r & ~(1 << isa.LINE_DP | 1 << isa.LINE_DN)", "            return (self.out_r & ~(1 << isa.LINE_DP)",
+         "a 1 that an engine wrote to pin 9 shows while the unit sends"),
+        ("model", "        if self.line is not None and self.line.sending():\n            return self.oe_r |", "        if self.line is not None and self.line.held:\n            return self.oe_r |",
+         "the pads are the unit's while a byte is held"),
+    ],
+    "clock": [
+        ("model", "            self.line.clock(inp)        # after engine 0", "            self.line.clock(self.pins.s1)        # after engine 0",
+         "the unit reads the first synchronizer stage"),
+        ("model", "            self.memory.clock(plan)\n            self.line.clock(inp)        # after engine 0: its RECV and SEND saw the unit as it was\n",
+         "            self.memory.clock(plan)\n", "the unit does nothing in a clock"),
+        ("model", """            for e in self.engines:      # ascending order: higher engine wins a pin
+                e.clock(inp)
+            for src, dst in moves:
+                dst.tx.append(src.rx.popleft())
+            self.memory.clock(plan)
+            self.line.clock(inp)        # after engine 0: its RECV and SEND saw the unit as it was
+""", """            self.line.clock(inp)        # after engine 0: its RECV and SEND saw the unit as it was
+            for e in self.engines:      # ascending order: higher engine wins a pin
+                e.clock(inp)
+            for src, dst in moves:
+                dst.tx.append(src.rx.popleft())
+            self.memory.clock(plan)
+""", "the unit has its part of the clock before engine 0"),
+        ("model", "            self.trace.append((self.pins.out, self.pins.oe))", "            self.trace.append((self.pins.out_r, self.pins.oe))",
+         "the trace shows the engines' levels on pins 8 and 9 while the unit sends"),
+        ("model", "            self.line.clock(inp)        # after engine 0", "            self.line.clock(inp)\n            self.engines[0].stalled = self.engines[0].stalled and not self.line.waits        # after engine 0",
+         "a byte that waits clears STALLED of engine 0"),
+    ],
+    "reset": [
+        ("model", "self.div = 0                    # LINEDIV", "self.div = 0x0130               # LINEDIV", "LINEDIV is not 0 after reset"),
+        ("model", "self.cfg = 0                    # LINECFG", "self.cfg = 1                    # LINECFG", "ON is 1 after reset"),
+        ("model", "self.byte, self.waits, self.ended = 0, False, False     # what RECV reads", "self.byte, self.waits, self.ended = 0, False, True     # what RECV reads",
+         "ENDED is 1 after reset"),
+        ("model", "self.state, self.out, self.left, self.sent_ones = self.IDLE, 0, 0, 0", "self.state, self.out, self.left, self.sent_ones = self.LAST, 0, 0, 0",
+         "the unit has the pads after reset"),
+        ("model", "        self.delay = 0\n        self.step = 0  ", "        self.delay = 0\n        self.step = 1  ", "a CRCB after reset begins with its second bit"),
+    ],
+    "chips": [
+        ("model", "self.line = self.pins.line = self.engines[0].line = Line()", "self.line = self.pins.line = self.engines[-1].line = Line()",
+         "the last engine of a Chip has the unit"),
+        ("model", "self.line = self.pins.line = self.engines[0].line = Line()", "self.line = self.pins.line = Line()\n        for e in self.engines:\n            e.line = self.line",
+         "every engine of a Chip has the unit"),
+    ],
+}
 # The parts that look at each file of the RTL. host_port.v is not in the lists: the proof host.sby of verification/formal
 # and its own broken designs are for that file.
-RTL = {"engine": ("reset", "clear", "ticks", "instructions"), "fifo8": ("fifo",),
+RTL = {"engine": ("reset", "clear", "ticks", "instructions"), "fifo8": ("fifo",), "usb_line": ("reset", "always", "line"),
        "project": ("wiring", "reset", "always", "clear", "ticks", "status", "commands", "links", "clock", "frame", "apart")}
 # project.v's long parts, which take twenty minutes of one core between them. Each call of prove.py runs its parts in
 # prove.py's order, so a fault would wait for all of them; here they come after the parts of seconds, in calls of their
@@ -392,7 +640,7 @@ MORE = {
                           "LAST 0 means word 0, not word 63"),
         "p28_polyh_kept": ("project", "                            polyh[eidx]  <= 16'd0;\n", "", "a POLY write keeps POLYH"),
         "p29_polyh_low": ("project", ".poly({polyh[e], poly[e]})", ".poly({poly[e], polyh[e]})", "POLYH and POLY change places"),
-        "p30_cfg2_any_reg": ("project", "3'd6: if (reg_addr == 3'd0) //CFG2", "3'd6: if (reg_addr[1:0] == 2'd0) //CFG2",
+        "p30_cfg2_any_reg": ("project", "3'd6: if (reg_addr == 3'd0) begin // CFG2", "3'd6: if (reg_addr[1:0] == 2'd0) begin // CFG2",
                              "register 4 of the second bank writes POLYH too"),
         "p22_push_looks_at_reg": ("project", "cmd == 3'd3 && accept_push", "cmd == 3'd3 && reg_addr == 3'd0 && accept_push",
                                   "PUSH works only with 0 in the bits that name a config register"),
@@ -415,6 +663,16 @@ SAME_HERE = {
 }
 
 
+# And the other way round: faults that the proofs of verification/formal have to pass, because no pin can show them, and
+# that this proof notices, because it compares wire with wire and register with field.
+STRICTER_HERE = {
+    **{n: "the part `reset` and the job of `line` for ON = 0 want every register of the unit to be that of a new Line"
+       for n in ("n01_ones_sent_reset", "n02_bits_reset", "n03_byte_reset", "n04_hold_reset", "n05_sent_byte_reset",
+                 "n06_levels_reset")},
+}       # n07 passes here too: the sender's place in the end of a packet is no field of an idle Line (sender_state()).
+        # And z16: engines 1 to 3 have 0 at WAITS, so their take is 0 in this chip, and the unit's is engine 0's.
+
+
 def rtl_list(name):
     spec = importlib.util.spec_from_file_location(name, REPO / "verification" / "formal" / f"mutants_{name}.py")
     m = importlib.util.module_from_spec(spec)
@@ -424,10 +682,10 @@ def rtl_list(name):
 
 def lists():
     """{list: {name: (folder, file, text, other text, what is wrong, parts)}}"""
-    model = [(part, *m) for part, ms in MODEL.items() for m in ms]
+    model = [(part, *m) for some in (MODEL, MODEL_USB) for part, ms in some.items() for m in ms]
     out = {"model": {f"m{i:02d}": ("mockingbird", f"{f}.py", a, b, note, (part,))
                      for i, (part, f, a, b, note) in enumerate(model, 1)}}
-    for name, key in (("engine", "engine"), ("chip", "project"), ("fifo", "fifo8")):
+    for name, key in (("engine", "engine"), ("chip", "project"), ("fifo", "fifo8"), ("line", "usb_line")):
         out[key] = {k: ("src", f"{f}.v", a, b, note, RTL[f]) for k, (f, a, b, note) in rtl_list(name).items() if f in RTL}
     return out
 
@@ -446,7 +704,7 @@ def run(job):
         where = ["--src", str(copy)] if folder == "src" else ["--model", tmp]
         if "instructions" in parts:
             rounds = [(parts, ["--quick"]), (parts, [])]
-        elif "frame" in parts:          # project.v: the parts of seconds, then the long ones one call after the other
+        elif folder == "src" and "frame" in parts:      # project.v: the parts of seconds, then the long ones one call after the other
             rounds = [([x for x in parts if x not in LATER], [])] + [(list(some), []) for some in LATER_ORDER]
         else:
             rounds = [(parts, [])]
@@ -469,7 +727,7 @@ def run(job):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("names", nargs="*", help="faults or lists: model, engine, project, fifo8")
+    ap.add_argument("names", nargs="*", help="faults or lists: model, engine, project, fifo8, usb_line")
     ap.add_argument("--jobs", type=int, default=1)
     a = ap.parse_args()
     groups = lists()
@@ -481,7 +739,7 @@ def main():
     wrong, count = 0, 0
     with ThreadPool(a.jobs) as pool:
         for key, verdict, where, note, secs in pool.imap_unordered(run, [(n, every[n]) for n in names]):
-            harmless = note.startswith("NOT A") or note.endswith("NOT A REAL BREAK") or key in SAME_HERE
+            harmless = (note.startswith("NOT A") or note.endswith("NOT A REAL BREAK") or key in SAME_HERE) and key not in STRICTER_HERE
             ok = verdict == ("passes" if harmless else "noticed")
             wrong, count = wrong + (not ok), count + 1
             print(f"{'' if ok else 'WRONG '}{key:26s} {verdict:8s} {secs:4d} s  {where}  | {note}", flush=True)

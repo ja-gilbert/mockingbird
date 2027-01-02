@@ -35,12 +35,12 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO / "test"))
 import run_all                                                                          # noqa: E402  the list of suites
 
-SRC = ("project.v", "host_port.v", "fifo8.v", "engine.v", "sram_bb.v")     # the last declares the memory macro, for Yosys
-TOP = {"engine.v": "engine", "fifo8.v": "fifo8", "host_port.v": "host_port",
+SRC = ("project.v", "host_port.v", "fifo8.v", "engine.v", "usb_line.v", "sram_bb.v")   # the last declares the memory macros, for Yosys
+TOP = {"engine.v": "engine", "fifo8.v": "fifo8", "host_port.v": "host_port", "usb_line.v": "usb_line",
        "project.v": "tt_um_ja_gilbert_mockingbird"}
 EDITS = {e["id"]: e for e in json.loads((HERE / "edits.json").read_text())}
 EDITS["NONE"] = dict(id="NONE", file="project.v", line=0, op="NONE", desc="no edit", start=0, end=0, old="", new="")
-MACRO = "RM_IHPSG13_1P_256x16_c2_bm_bist"
+MACROS = "t:RM_IHPSG13_1P_256x16_c2_bm_bist t:RM_IHPSG13_1P_4096x16_c3_bm_bist"      # the program memories, the frame memory
 READ = "read_verilog -mem2reg"          # a register for each word of an array: see outside()
 FAIL = re.compile(r"\b(test\w*\.[\w./=\-]+) (failed|errored)\b")
 SUMMARY = re.compile(r"\*\* TESTS=(\d+) PASS=(\d+) FAIL=(\d+) SKIP=(\d+)")
@@ -67,6 +67,8 @@ def stages(edit):
     others = [first.pop()]
     if edit["file"] in UNIT:
         first.insert(0, (UNIT[edit["file"]], suites[UNIT[edit["file"]]].split()[1:], "unit", 900))
+    if edit["file"] == "usb_line.v":        # the line unit has no bench of its own: its chip tests first
+        first.insert(0, ("make", ["COCOTB_TEST_MODULES=test_usb_line_chip"], "rtl", 6000))
     others += [(n, c.split()[1:], "unit" if "UNIT=" in c else "rtl", int(300 * run_all.SLOW.get(n, 1.5))) for n, c in suites.items()
                if n.split()[0] in ("units", "long", "outside") and n not in (ABSENT, *UNIT.values())]
     return first, others
@@ -131,7 +133,7 @@ def outside(files):
     -nomem2reg, because `read_verilog` would drop the bits of some arrays by itself. At a fixed address, such as one
     in a loop, READ is right, so the proofs read the files that way."""
     script = (f"read_verilog -nomem2reg {' '.join(map(str, files))}; hierarchy -top {TOP['project.v']}; proc; flatten; "
-              f"expose -evert t:{MACRO}; memory_collect; select -assert-min 1 t:$mem_v2; "
+              f"expose -evert {MACROS}; memory_collect; select -assert-min 1 t:$mem_v2; "
               f"techmap -max_iter 1 -map {HERE / 'array_ends.v'} t:$mem_v2; select -assert-min 1 t:$assert; "
               "memory_map; delete t:$*dff*; opt_clean; sat -verify -prove-asserts -timeout 400")
     p = subprocess.run(["yosys", "-p", script], capture_output=True, text=True)
@@ -164,7 +166,7 @@ def prove_equal(edit, copy):
             # The two sides are matched by name, and a register in an array has more than one: jmppin[3] of the chip is
             # jmppin in engine 3. opt_clean -purge keeps one, that with the most attributes, so the chip's get three.
             top, limit = TOP["project.v"], 600
-            prep = f"setattr -set a 1 -set b 1 -set c 1 {top}/w:*; flatten; expose -evert t:{MACRO}; opt_clean -purge; "
+            prep = f"setattr -set a 1 -set b 1 -set c 1 {top}/w:*; flatten; expose -evert {MACROS}; opt_clean -purge; "
             gold, gate = [REPO / "src" / f for f in SRC], [copy / "src" / f for f in SRC]
         prep = f"hierarchy -top {top}; proc; {prep}check; expose -evert-dff -dff; "
         script = (f"{READ} {' '.join(map(str, gold))}; {prep} rename {top} gold; design -stash gold;\n"
