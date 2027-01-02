@@ -12,6 +12,11 @@ const MOVOP = {'': 0, '~': 1, '::': 2};
 const CRC_WHOLE = {ZEROS: 0x80, ONES: 0x81, SWAP: 0x82}, CRC_BIT = {OSR: 0, ISR: 1, PIN: 2, SHIFT: 3};
 const CFG_BITS = {CLKDIV: 16, CTRL: 3, START: 8, SHIFT: 2, JMPPIN: 4, PTR: 8, LINK: 3, POLY: 16, LAST: 8, POLYH: 16};
 const has = (table, key) => Object.hasOwn(table, key);
+// Python's \w and \s: letters and digits of every script, and white space without the byte order mark.
+const W = '[\\p{L}\\p{N}_]', S = '[\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+const ENDS = RegExp(`^${S}+|${S}+$`, 'gu'), SPACES = RegExp(`${S}+`, 'u');
+const LABEL = RegExp(`^(${W}+):${S}*(.*)$`, 'su'), INSTRUCTION = RegExp(`^(${W}+)${S}*(.*?)${S}*(?:\\[([^\\[\\]]*)\\])?$`, 'su');
+const strip = s => s.replace(ENDS, '');
 
 export class AsmError extends Error {}
 
@@ -19,14 +24,17 @@ const need = (ok, message) => { if (!ok) throw new AsmError(message); };
 // Python's repr() of a string, for the messages.
 const repr = s => {
   const quote = s.includes("'") && !s.includes('"') ? '"' : "'";
-  return quote + s.replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replaceAll(quote, '\\' + quote) + quote;
+  const hex = (c, digits) => c.codePointAt(0).toString(16).padStart(digits, '0');
+  return quote + s.replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replaceAll(quote, '\\' + quote)
+    .replace(/(?! )[\p{C}\p{Z}]/gu, c => c < '\u0100' ? `\\x${hex(c, 2)}` : c.length < 2 ? `\\u${hex(c, 4)}` : `\\U${hex(c, 8)}`) + quote;
 };
 const num = s => {
   need(/^([0-9]+|0[xX][0-9a-fA-F]+)$/.test(s),
     `bad number ${repr(s)}: a number is decimal digits, or 0x and hex digits`);
-  return Number(s);
+  const n = Number(s);
+  return Number.isSafeInteger(n) ? n : BigInt(s);           // only ever to be refused, with all its digits
 };
-const words = s => s.split(/\s+/).filter(Boolean);
+const words = s => s.split(SPACES).filter(Boolean);
 
 function pin(token, pins, allowDir = true) {
   const parts = words(token);
@@ -64,7 +72,7 @@ function encode(mnemonic, ops, address, labels, pins) {
         need(target < DEPTH, `target ${repr(name)} is not a word of the memory, 0..${DEPTH - 1}`);
         return op('JMPF', COND[cond] << 9 | target);
       }
-      need(Math.floor(target / 32) === address >> 5, `target ${repr(name)} is outside this 32-word page: JMPF reaches any word`);
+      need(target < DEPTH && target >> 5 === address >> 5, `target ${repr(name)} is outside this 32-word page: JMPF reaches any word`);
       return op('JMP', COND[cond] << 5 | target & 31);
     }
     case 'WAIT': {
@@ -127,7 +135,7 @@ function encode(mnemonic, ops, address, labels, pins) {
 // number of the source line, from 1. Throws AsmError, with .line where one
 // line is to blame.
 export function assemble(text) {
-  const pins = {}, cfg = {}, cfg2 = {}, labels = {}, items = [];
+  const pins = Object.create(null), labels = Object.create(null), cfg = {}, cfg2 = {}, items = [];
   let last = null;
   const at = (line, work) => {
     try { return work(); } catch (error) {
@@ -136,13 +144,13 @@ export function assemble(text) {
     }
   };
   text.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/).forEach((raw, k) => at(k + 1, () => {
-    let line = raw.split(';', 1)[0].trim();
+    let line = strip(raw.split(';', 1)[0]);
     if (!line) return;
-    const label = /^(\w+):\s*(.*)$/.exec(line);
+    const label = LABEL.exec(line);
     if (label) {
       need(!has(labels, label[1]), `duplicate label ${label[1]}`);
       labels[label[1]] = items.length;
-      line = label[2].trim();
+      line = strip(label[2]);
       if (!line) return;
     }
     if (line.startsWith('.')) {
@@ -163,12 +171,12 @@ export function assemble(text) {
       } else throw new AsmError(`bad directive ${repr(line)}`);
       return;
     }
-    const m = /^(\w+)\s*(.*?)\s*(?:\[([^\[\]]*)\])?$/.exec(line);
+    const m = INSTRUCTION.exec(line);
     need(m, `cannot parse ${repr(line)}`);
     need(!/[\[\]]/.test(m[2]), `brackets hold the delay, one number at the end of the line like [3], in ${repr(line)}`);
-    const delay = m[3] === undefined ? 0 : num(m[3].trim());
+    const delay = m[3] === undefined ? 0 : num(strip(m[3]));
     need(delay <= 15, `delay ${delay} is not in 0..15`);
-    items.push({line: k + 1, raw, mnemonic: m[1].toUpperCase(), ops: m[2] ? m[2].split(',').map(o => o.trim()) : [], delay});
+    items.push({line: k + 1, raw, mnemonic: m[1].toUpperCase(), ops: m[2] ? m[2].split(',').map(strip) : [], delay});
   }));
   need(items.length <= DEPTH, `program has ${items.length} words, memory holds ${DEPTH}`);
   need(items.length <= LAST_DEFAULT + 1 || last !== null,
@@ -182,7 +190,7 @@ export function assemble(text) {
     }
     const word = encode(item.mnemonic, item.ops, address, labels, pins);
     if (word >> 12 !== OP.JMPF) return word | item.delay << 8;
-    need(!item.raw.split(';', 1)[0].trimEnd().endsWith(']'), 'JMPF has no delay: its condition is where the delay is');
+    need(!strip(item.raw.split(';', 1)[0]).endsWith(']'), 'JMPF has no delay: its condition is where the delay is');
     return word;
   }));
   return {words: code, cfg, cfg2, pins, labels, lines: items.map(item => item.line)};

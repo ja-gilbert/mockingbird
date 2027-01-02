@@ -17,7 +17,9 @@ test('every program, and thousands of broken ones', () => {
     let got;
     try {
       const {words, cfg, cfg2, pins, labels} = assemble(text);
-      got = {words, cfg, cfg2, pins, labels};
+      // JSON has no whole numbers past 2^53, and the names stand in objects without a prototype
+      const plain = names => Object.fromEntries(Object.entries(names).map(([name, n]) => [name, Number(n)]));
+      got = {words, cfg, cfg2, pins: plain(pins), labels: plain(labels)};
     } catch (error) {
       if (!(error instanceof AsmError)) throw Object.assign(error, {message: `${error.message}\n${text}`});
       got = {error: error.message};

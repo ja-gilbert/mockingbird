@@ -20,7 +20,10 @@ PARTS = re.compile(r"\w+|[^\w\n]")
 SPARE = """JMP JMPF WAIT IN OUT PUSH PULL MOV SET SETP CRC NOP NOBLOCK LIMIT PIN DIR X Y ISR OSR NULL PC CRCL CRCH ZEROS ONES
 SWAP SHIFT X-- Y-- !X !Y X!=Y !PIN ~ :: , ; : [ ] [0] [15] [16] [ 7 ] [x] .pin .cfg .word .foo LAST START CLKDIV CTRL PTR
 LINK POLY POLYH JMPPIN nowhere loop: 0 1 2 7 8 9 15 16 31 32 63 64 127 128 255 256 300 65535 65536 4294967296 0x 0x1F 0XfF 0x10000
--1 1.5 1e3 x jmp Mov pin ' " \\ constructor __proto__ toString""".split() + [" ", "  ", "\t", "\r", "\n", "\f"]
+-1 1.5 1e3 x jmp Mov pin ' " \\ constructor __proto__ toString""".split() + [
+    " ", "  ", "\t", "\r", "\n", "\f", "\x1c", "\x1f", "\x7f", "\x85", "\xa0", "\u2003", "\u2028", "\ufeff", "\u200b", "é", "é:", "ß",
+    "ı", "²", "½", "٣", "名:", "😀", "__proto__:", ".pin __proto__ 3", "PIN __proto__", "constructor:", "9007199254740993",
+    "0x123456789ABCDEF01"]
 
 
 def edit(text, dice):
