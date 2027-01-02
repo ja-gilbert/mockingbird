@@ -1,0 +1,49 @@
+name: playground
+
+# The page with the chip in it: see playground/README.md. It builds the page,
+# holds its chip against src/ and keeps the page as an artifact of the run.
+on:
+  push:
+    paths:
+      - 'playground/**'
+      - 'src/**'
+      - 'info.yaml'
+      - 'programs/**'
+      - 'mockingbird/**'
+      - 'test/sram_model/**'
+      - '.github/workflows/playground.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  playground:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Install Verilator, Emscripten and Icarus
+        run: sudo apt-get update && sudo apt-get install -y verilator emscripten iverilog
+
+      - name: Build the page
+        run: |
+          cd playground
+          npm ci
+          python3 build.py
+
+      - name: Run the tests
+        run: cd playground && npm test
+
+      - name: Keep the page
+        uses: actions/upload-artifact@v7
+        with:
+          name: playground
+          path: playground/dist/index.html
