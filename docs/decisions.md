@@ -3970,6 +3970,39 @@
 - **Not proved.** That a real wire rises like the formula, and that the sensors
   we buy take the times of the study. Only the bench shows that.
 
+## 01-01-2027 (a playground in the browser)
+
+- **What it is.** One page in playground/ on which the chip runs: a plotter with
+  two knobs, sixteen lights and a keyboard, on four engines at the same time. A
+  visitor can drag a number in a program, type a program, and kill the memories.
+  Written by Claude, and nothing in src/ changes.
+- **The chip in it is src/, not the model.** Verilator and Emscripten compile
+  the files that info.yaml lists. The model in Python would have been less work,
+  but then the page would show a model. Programs and bytes go in through the SPI
+  pins, as on a board, and the gadgets see only pins and clock edges.
+- **Held against src/ in Icarus:** the 64 programs, random words and frames, and
+  engine 0 on its FALLBACK copy while the memories read noise. 2.8 million
+  clocks, and no output bit differs. This is a test and no proof.
+- **The assembler had to be written again in JavaScript.** It gives the same
+  words or the same message as mockingbird/asm.py on the 64 programs and on
+  20,000 texts made from them, of which about 17,000 are wrong in some way.
+- **The lights go first at the host port.** With three host jobs that took
+  turns, one frame each, ws2812.s ran dry: 2.56 us of low between two bytes,
+  where the data sheet allows 1. A frame takes 196 clocks and a byte of the
+  lights about 490, so three jobs are one too many. mockingbird/ws2812.py found
+  it; the page's own lights had read the colours all the same.
+- **What it says is tested,** the four dares too. One of them asks how far
+  CLKDIV of uart_tx.s can go down from 200 before the keyboard falls silent: 191
+  still plays every note, 190 none.
+- **Ready for what comes next.** On the branch with the frame memory and the USB
+  line unit the same page builds, and no output bit differs from that src/
+  either.
+- **The time is not real.** A browser runs the chip many times slower than 50
+  MHz. The page says how slow, and every signal has the chip's own time on it.
+- **Still open:** where the page goes. The Pages site of this repository belongs
+  to the viewer job of gds.yaml. Until that is decided the page is an artifact
+  of its job.
+
 ## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
 
 - **The RTL is in, and only src/engine.v changed** (7faeb4d, 12-30): 8 lines
