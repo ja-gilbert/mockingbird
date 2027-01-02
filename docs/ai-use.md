@@ -2353,10 +2353,17 @@ commands on purpose, one change at a time. That showed a fault: load waited for
 ever when a program gave bytes without end and took none. Claude repaired it.
 No command has run on a board yet.
 
+A second Claude session, which had not written them, reviewed the pull request
+once. It found no wrong byte on the wires and three other faults: a garbled
+reply of the board was reported as a clock line held low, load did not print
+all that a program gives, and the docs were wrong about what works on the board
+today. It also ran the skipped test of the LEDs with a memory of its own, and it
+passed. Claude repaired the three and added 12 tests.
+
 Claude drafted this part and the entry in docs/decisions.md.
 
-Totals: 60 new tests of the commands and 2 on the chip, of which one waits for
-the button. All 162 suites pass on the branch, with 4,112 tests, none failed.
+Totals: 72 new tests of the commands and 2 on the chip, of which one waits for
+the button. All 162 suites pass on the branch, with 4,124 tests, none failed.
 
 ## 12-31-2026
 

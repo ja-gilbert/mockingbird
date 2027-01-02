@@ -132,7 +132,11 @@ itself, and the button that kills it, are not in `fpga/` yet.
 ## Any program, two parts and four LEDs
 
 Three more commands, each with the same `--port NAME`. All four switches are
-down for them, except where the flash is meant.
+down for them, except where the flash is meant. They need the memory of
+`docs/arty-memory-brief.md`, which is not in `fpga/` yet: a build without it
+has no program memory. The bitstream of December 28 comes from the chip with
+64 words, and there only `load` works, with `mockingbird/load.py` copied into a
+checkout of 9d317f2.
 
     python -m mockingbird.load --port NAME programs/uart_tx.s
     python -m mockingbird.load --port NAME programs/spi_master.s --push "3 0x9F 0 0 0"
@@ -141,9 +145,10 @@ down for them, except where the flash is meant.
 engine 0 (`--engine N`) and starts it. `--push` takes numbers and `--text`
 letters. They go out in the order given, and the command ends; without them
 it asks for lines of text until an empty one. Whatever the program pushes for
-the host is printed in hex. It pops while it pushes, so a program that answers
-every byte does not stop at a full FIFO, and it gives up when the program
-takes no byte for 10 s. What the bytes mean stands in the program's header.
+the host is printed in hex, after the start, after each line and at the end.
+It pops while it pushes, so a program that answers every byte does not stop at
+a full FIFO, and it gives up when the program takes no byte for 10 s. What the
+bytes mean stands in the program's header.
 
     python -m mockingbird.parts --port NAME memory --text HELLO
     python -m mockingbird.parts --port NAME thermometer
@@ -163,8 +168,7 @@ starts engine 0 from its own copy. It loads nothing the second time. Take the
 wires off JA first: dead engines drive every pin at random. `blink` and
 `rescue` are its halves. With the jumper JP2 on the board, opening the port can
 reset the chip, and then `rescue` alone says so; `scene` keeps the port open.
-The button needs the memory of `docs/arty-memory-brief.md`, so on the board as
-it is now only `blink` works.
+The button is a part of the same memory.
 
 ## Not there yet
 

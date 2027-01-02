@@ -3996,11 +3996,16 @@
   talk to are Claude's, from the two data sheets.
 - **On the RTL,** with my wrapper and its bridge, the four LEDs blink. The
   second half is a test that is skipped until the board's memory has its button.
-- **Broken on purpose:** 56 wrong versions of the three commands, one change
-  each, and the tests notice 54. The other two do the same job: one sends its
+- **Broken on purpose:** 60 wrong versions of the three commands, one change
+  each, and the tests notice 58. The other two do the same job: one sends its
   bytes one at a time, one asks a busy memory again without a pause. The round
   showed that load waited for ever on a program that gives without end and takes
   nothing. It gives up now.
+- **The review** by a second session found three things, all repaired with
+  tests. The memory command took one garbled reply of the board for a clock line
+  that is held low. load printed nothing from a program that only gives until a
+  line was typed, and lost what it had when it gave up. And the docs said that
+  one of the commands works on the board as it is now. Only load does.
 - **Not proved.** No board, no part and no LED has run with these commands. The
   load command also ran on the model of the commit that made the bitstream of
   December 28 (9d317f2), with its 64 words.
