@@ -33,6 +33,10 @@ jobs:
       - name: Install Yosys
         run: sudo apt-get update && sudo apt-get install -y yosys
 
+      - name: Small chips for which the answer is known
+        timeout-minutes: 5
+        run: python3 verification/netlist/cases.py
+
       - name: Prove that the netlist equals the src/ it was made from
         timeout-minutes: 20
         env:

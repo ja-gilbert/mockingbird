@@ -3970,6 +3970,42 @@
 - **Not proved.** That a real wire rises like the formula, and that the sensors
   we buy take the times of the study. Only the bench shows that.
 
+## 01-02-2027 (the netlist proof reads a register in another code)
+
+- **The proof stopped on the layout of isa/usb at 4ced751** (run 53251769387):
+  "no register of src/ behaves like the flip-flop _30220_.Q". The netlist is
+  right. Yosys takes tx_eop in src/usb_line.v, two bits that count through the
+  end of a packet, for a state machine and keeps it in four flip-flops, one for
+  each state. It is the first register of the chip for which it does that. The
+  setting AREA 0 is not the cause: Yosys makes the same four without it.
+- **verification/netlist/prove.py now proves such a register.** It learns the
+  code of each state by following both sides from their reset. Each of the four
+  flip-flops then has a function of tx_eop as its partner, such as "tx_eop holds
+  2", and ABC proves for it what it proves for every other pair.
+- **A wrong code cannot pass,** because the code is only a guess that the solver
+  has to confirm. The proof failed for each of 22 wrong codes on the good
+  netlist, and for two netlists made from a line unit that skips a state at the
+  end of a packet.
+- **faults.py plants four more kinds of fault** when a netlist has such a
+  register: two states swapped, a gate that reads the wrong state, a state stuck
+  at 0 or 1, two states at once. All 84 faults in the netlist of this layout
+  were noticed, 16 of them of these kinds. It also proves the netlist as it is
+  first. Before, every fault in a netlist that cannot be proven would have
+  counted as noticed.
+- **Result.** GitHub's job proved run 53251769387 with the repaired program (run
+  53273071098): 2,631 flip-flops and 482 outputs are the same as in src/. The
+  layouts of 9e1dfc7, 4165e21 and 1711558 give the same result, line for line,
+  as before the change.
+- **One review,** by a Claude session that had not written it, found no wrong
+  netlist that passes and three kinds of right netlist that were refused, one of
+  which main proves. All three are repaired. cases.py has them as small chips,
+  with wrong versions, and the netlist job runs it first.
+- **What still stops it:** a state that src/ never enters, a new code with no
+  more bits than the old one, a flip-flop of the code that has lost its name, no
+  reset value. All of them end in "NOT proven", never in a pass.
+- **Nothing in src/ changed.** The chip that is submitted is a later layout, and
+  only its own proof counts for it.
+
 ## 12-31-2026 (WAIT with a limit: the RTL, its tests and its layout)
 
 - **The RTL is in, and only src/engine.v changed** (7faeb4d, 12-30): 8 lines

@@ -2339,6 +2339,29 @@ a board yet.
 Totals: 99 new model tests, 7 runs of them with late edges, and 5 chip tests.
 All 159 suites pass on the branch, with 4,051 tests, none failed.
 
+## 01-02-2027
+
+A repair of the proof that the netlist is src/ in gates. The proof, a tool that
+Claude wrote, failed on the first layout with the USB line unit. A Claude
+session that had made the same layout on a cloud machine found the cause in the
+log of the synthesis: a register of two bits had become four flip-flops. In a
+second cloud session Claude checked that, changed verification/netlist/prove.py
+so that it proves such a register, and gave verification/netlist/faults.py new
+kinds of fault and a list of wrong codes. I did not ask for this repair by name;
+my rules for the project leave the tools to Claude. Nothing in src/ changed.
+
+The netlist that Claude worked on is the one of that cloud machine, because the
+files of GitHub's run were out of its reach. GitHub then ran the proof on its
+own file.
+
+A third Claude session, which had not written any of this, reviewed the pull
+request once. It got no wrong netlist past the proof, and it found three kinds
+of right netlist that the changed proof refused. Claude checked each, repaired
+them, and wrote verification/netlist/cases.py with a small chip for each.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
 ## 12-31-2026
 
 The proofs for the WAIT with a limit, the change that the two parts after this

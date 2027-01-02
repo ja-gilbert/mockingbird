@@ -1,18 +1,26 @@
 #!/usr/bin/env python3
 """Does prove.py notice a fault in a netlist? Written by Claude (docs/ai-use.md).
 
-    python verification/netlist/faults.py --submission FOLDER            68 faults, about a minute each on one core
+    python verification/netlist/faults.py --submission FOLDER            four rounds of all kinds, half a minute each on one core
     python verification/netlist/faults.py --submission FOLDER --count 100 --seed 2 --jobs 4
 
 Each fault is one random edit to a copy of the netlist, of the kinds listed in
-KINDS and, if the chip has macros, in MACRO_KINDS, and the proof has to fail. If it passes, the edit changed nothing that
-the chip does, for example in a gate that is there twice, or the proof has a
-hole: look at the edit. src/ stays as it is.
+KINDS, in MACRO_KINDS if the chip has macros, and in RECODED_KINDS if the
+netlist keeps a register of src/ in another code. The proof has to fail. If it
+passes, the edit changed nothing that the chip does, for example in a gate that
+is there twice, or the proof has a hole: look at the edit. src/ stays as it is.
+
+Two things come first. The netlist as it is has to be proven, or a proof that
+fails would say nothing about a fault. And for a register in another code the
+proof is given wrong codes, each of which has to fail on the good netlist.
 """
 import argparse
+import copy
+import itertools
 import json
 import random
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -58,6 +66,7 @@ class Netlist:
         self.cells = [(m, m[2], dict(PIN.findall(m[4]))) for m in CELL.finditer(text)
                       if not re.match("fill|decap|antenna", m[2])]
         self.macros = [Macro(m, outputs) for m in MACRO.finditer(text)]
+        self.recoded = []       # for each register in another code: its flip-flops
         self.nets = [net for _, kind, pins in self.cells for p, net in pins.items() if p in OUT and not kind.startswith("tie")]
         self.nets += [net + " " if net.startswith("\\") else net for m in self.macros for p in m.outs for net in m.pins[p]]
         self.driver = {net.strip(): c for c in self.cells for p, net in c[2].items() if p in OUT}
@@ -209,16 +218,66 @@ def macro_clock(n, r):
     return [(m, m.connect(**{pin: [net]}))], f"{m.name}: clock pin {pin} on net {net}"
 
 
+def states(n, r, many):
+    """Some flip-flops of one register in another code."""
+    return r.sample(r.choice(n.recoded), many)
+
+
+def states_swapped(n, r):
+    """The chip goes to one state where src/ goes to the other, and back."""
+    (a, _, x), (b, _, y) = states(n, r, 2)
+    return [(a, connect(a, D=y["D"])), (b, connect(b, D=x["D"]))], f"{x['Q'].strip()} and {y['Q'].strip()}, two states of one register, swapped"
+
+
+def state_read_as_another(n, r):
+    """One gate takes one state for another."""
+    (_, _, x), (_, _, y) = states(n, r, 2)
+    cell, kind, pins = r.choice(n.reads[x["Q"]])
+    pin = next(p for p, net in sorted(pins.items()) if net == x["Q"] and p not in OUT)
+    return [(cell, connect(cell, **{pin: y["Q"]}))], f"{cell[3].strip()} ({kind}): reads state {y['Q'].strip()} for {x['Q'].strip()}"
+
+
+def state_stuck(n, r):
+    """The flip-flop of one state always takes the same value, or the gates behind it always read the same."""
+    (cell, _, pins), = states(n, r, 1)
+    level, (pin, tie) = r.choice((0, 1)), r.choice((("D", ""), ("Q", "\n  sg13cmos5l_{} planted_ (.{}({}));")))
+    if pin == "D":
+        return [(cell, connect(cell, D=f"1'b{level}"))], f"{pins['Q'].strip()}, a state, always takes {level}"
+    tie = tie.format(*(("tielo", "L_LO"), ("tiehi", "L_HI"))[level], pins["Q"])
+    return [(cell, connect(cell, Q="planted_net") + tie)], f"{pins['Q'].strip()}, a state, always reads {level}"
+
+
+def two_states_at_once(n, r):
+    """One state turns on the flip-flop of another too."""
+    (cell, _, x), (_, _, y) = states(n, r, 2)
+    new = f"\n  sg13cmos5l_or2_1 planted_ (.A({x['D']}), .B({y['D']}), .X(planted_net));"
+    return [(cell, connect(cell, D="planted_net") + new)], f"{x['Q'].strip()} is 1 in the state of {y['Q'].strip()} too"
+
+
+RECODED_KINDS = (states_swapped, state_read_as_another, state_stuck, two_states_at_once)
 MACRO_KINDS = (macro_input, macro_bits_swapped, macro_outputs_swapped, macro_clock)
 KINDS = (another_cell, another_net, another_cell, another_net, swapped_inputs, swapped_flip_flops, another_cell, another_net,
          another_clock, a_reset, a_floating_input, a_second_driver, a_missing_cell)
+
+
+def wrong_codes(found):
+    """Copies of what prove.recoded() and prove.follow() found, each with one mistake. -> [(codes, what)]"""
+    out = []
+    for c in found:
+        bad = [({a: c.code[b], b: c.code[a]}, f"the codes of {a} and {b} swapped") for a, b in itertools.combinations(sorted(c.code), 2)]
+        bad += [({s: code ^ 1 << i}, f"bit {i} of the code of {s} inverted") for s, code in sorted(c.code.items()) for i in range(len(c.flops))]
+        for change, what in bad:
+            wrong = copy.copy(c)
+            wrong.code = c.code | change
+            out.append(([wrong if x is c else x for x in found], f"{c.name}: {what}"))
+    return out
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--submission", type=Path, required=True, help="folder with the unpacked artifact tt_submission")
     ap.add_argument("--src", type=Path, default=prove.REPO / "src")
-    ap.add_argument("--count", type=int, default=68)
+    ap.add_argument("--count", type=int, help="how many faults (default: four rounds of all kinds)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=1)
     a = ap.parse_args()
@@ -227,29 +286,50 @@ def main():
     outputs = {pin for f in prove.black_boxes(a.src)[0]
                for pin in re.findall(r"\boutput\s+(?:wire\s+)?(?:\[[^\]]*\]\s*)?(\w+)", f.read_text())}
     n = Netlist(file.read_text(), outputs)
-    kinds = KINDS + (MACRO_KINDS if n.macros else ())
     with tempfile.TemporaryDirectory(prefix="netlist-faults-") as tmp, ThreadPoolExecutor(a.jobs) as pool:
         rtl = prove.rtl_graph(a.src, Path(tmp))
 
-        def run(k):
-            t, folder = time.time(), Path(tmp) / str(k)
+        def reason(name, text=None, codes=None):
+            """Why a netlist is not proven, or None. text: the netlist, if it is not the good one."""
+            folder = Path(tmp) / name
             folder.mkdir()
-            changes, what = kinds[k % len(kinds)](n, random.Random(f"{a.seed} {k}"))
-            (folder / "netlist.v").write_text(n.edit(changes))
             try:
-                prove.prove(rtl, prove.netlist_graph(folder / "netlist.v", pdk, folder, a.src), folder, say=lambda line: None)
-                said = None
-            except prove.NotProven as reason:
-                said = str(reason)
-            for f in folder.iterdir():
-                f.unlink()
-            return k, what, said, time.time() - t
-        noticed = 0
-        for k, what, said, secs in pool.map(run, range(a.count)):
-            noticed += said is not None
-            print(f"{k:3d} {'noticed' if said else 'PASSES '} {secs:4.0f} s  {what}  | {' '.join((said or '').split())[:110]}", flush=True)
-    print(f"{noticed} of {a.count} faults noticed")
-    return 0 if noticed == a.count else 1
+                if text:
+                    (folder / "netlist.v").write_text(text)
+                net = prove.netlist_graph(folder / "netlist.v", pdk, folder, a.src) if text else good
+                prove.prove(rtl, net, folder, say=lambda line: None, codes=codes)
+            except prove.NotProven as why:
+                return " ".join(str(why).split())
+            finally:
+                shutil.rmtree(folder)
+
+        good = prove.netlist_graph(file, pdk, Path(tmp), a.src)
+        if why := reason("good"):
+            sys.exit(f"the netlist as it is is NOT proven, so a fault in it cannot show anything. {why}")
+        print("the netlist as it is is proven", flush=True)
+        codes = prove.match(rtl, good)[0]
+        flops = {pins["Q"].strip().lstrip("\\"): (cell, kind, pins) for cell, kind, pins in n.cells if kind.startswith("dfrbpq")}
+        n.recoded = [[next(flops[x] for x in good.names[k] if x in flops) for k in c.flops] for c in codes]
+        kinds = KINDS + (MACRO_KINDS if n.macros else ()) + (RECODED_KINDS if n.recoded else ())
+
+        def fault(k):
+            t = time.time()
+            changes, what = kinds[k % len(kinds)](n, random.Random(f"{a.seed} {k}"))
+            return what, reason(f"fault{k}", text=n.edit(changes)), time.time() - t
+
+        def code(k):
+            t = time.time()
+            return wrong[k][1], reason(f"code{k}", codes=wrong[k][0]), time.time() - t
+        wrong, all_noticed = wrong_codes(codes), True
+        for name, job, count in (("wrong codes", code, len(wrong)), ("faults", fault, 4 * len(kinds) if a.count is None else a.count)):
+            noticed = 0
+            for k, (what, said, secs) in enumerate(pool.map(job, range(count))):
+                noticed += said is not None
+                print(f"{k:3d} {'noticed' if said else 'PASSES '} {secs:4.0f} s  {what}  | {(said or '')[:110]}", flush=True)
+            if count:
+                print(f"{noticed} of {count} {name} noticed", flush=True)
+            all_noticed &= noticed == count
+    return 0 if all_noticed else 1
 
 
 if __name__ == "__main__":
