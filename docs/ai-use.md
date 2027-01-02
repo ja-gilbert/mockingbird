@@ -2357,9 +2357,15 @@ traditional song, which Claude wrote down from memory. The fonts are Archivo and
 Martian Mono, both under the Open Font License. Verilator, Emscripten and
 esbuild build the page.
 
+Another Claude session, which had not written any of it, then checked the page
+against the two pages of the spec. It found eleven things. The page started
+engines on dead memory, stopped the clock while a WAIT with LIMIT still counted,
+drew some pins wrong, and its comparison with src/ missed five of twelve hidden
+faults. Claude repaired them all and added tests for them.
+
 Claude drafted this part and the entry in docs/decisions.md.
 
-Totals: 15 tests of the playground pass, three of them in Chrome. The other
+Totals: 19 tests of the playground pass, three of them in Chrome. The other
 suites pass as well: 3,616 Python, 111 unit, 168 chip and 118 long tests, and 38
 against outside models.
 

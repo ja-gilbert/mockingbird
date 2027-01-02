@@ -16,7 +16,7 @@ or zap the memory. Written by Claude; see docs/ai-use.md.
 | `web/chip.js` | a host for the chip: everything goes in through its SPI pins |
 | `web/asm.js` | `mockingbird/asm.py` in JavaScript |
 | `web/toys/` | the gadgets. They see pins and clock edges, nothing else |
-| `test/rtl.test.mjs` | the chip in the page against `src/` in Icarus, every output at every clock |
+| `test/rtl.test.mjs` | the chip in the page against `src/` in Icarus, every output at every clock. `SRC=folder` takes another `src/`, to see whether a fault in it is noticed |
 | `test/asm.test.mjs` | `web/asm.js` against `mockingbird/asm.py`, on 20,000 texts |
 | `test/bench.test.mjs` | what the page says, each dare too, and the gadgets against the decoders in `mockingbird/` |
 | `test/page.test.mjs` | the built page in Chrome, with mouse and keys |
