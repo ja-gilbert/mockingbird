@@ -159,6 +159,9 @@ voltage needs a level shifter.
 | RC-5 infrared receiver | RX | not checked: an infrared receiver module for 36 kHz, whose output is low during a burst; modules for 5 V want a divider or a level shifter | not checked | not checked |
 | USB Power Delivery packets, in part | TX and RX | not checked: a driver of 0 to 1.125 V with slow edges and a comparator between the pins and the CC line; TX on a bidirectional pad | not checked | not checked |
 | Qi power receiver's packets, in part | TX or RX | not checked: a switch that loads the receiver's coil, or an envelope detector at the transmitter's; TX on a bidirectional pad | not checked | not checked |
+| LM75, DS1307, TCA6408A, MLX90614, a monitor's EDID | as I2C | not checked: pull-ups on SDA and SCL; the DS1307 runs on 5 V and wants a level shifter if its pull-ups go to 5 V | not checked | not checked |
+| nRF24L01+ radio, ENC28J60 Ethernet controller | as SPI; the radio's CE from the host or a second engine | not checked | not checked | not checked |
+| EM4100 tag | as the Manchester transmitter | not checked: a switch that loads a coil | not checked | not checked |
 | HDMI CEC | CEC, a bidirectional pad | not checked: the bus's pull-up to 3.3 V, which a TV has; the pad only pulls low | not checked | not checked |
 | Centronics printer port | D0 to D7 on the eight bidirectional pads, STROBE, BUSY | not checked: a printer on 5 V wants a divider or a level shifter on BUSY | not checked | not checked |
 | SPI flash, AVR programming | as SPI; an AVR's RESET on CS | not checked: an AVR on 5 V wants level shifters | not checked | not checked |
