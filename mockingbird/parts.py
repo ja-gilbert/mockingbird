@@ -27,6 +27,7 @@ from .run import RunError
 START, STOP = 9, 0                  # its commands; 1 to 8 shift that many bits
 CONTROL = 0xA0                      # 1010, then A2 A1 A0 all at ground, then 0 for a write
 PAGE = 64                           # bytes that one write may have, from the start of a page
+SETTLED = 0.005                     # seconds in which the program plays all that its FIFO can hold, if SCL lets it
 WRITE_TRIES = 20                    # looks at a memory that is busy writing, 1 ms apart: the data sheet allows it 5 ms
 
 
@@ -86,7 +87,9 @@ def memory(host, data=b"Mockingbird", at=0):
         taken = _write(host, at, data)
         after = _read(host, at, len(data)) if taken else None
     except HostError:
-        if host.status(0) & isa.ST_STALLED:         # the board answers, and the program waits
+        host.link.wait(SETTLED)
+        # Stalled with commands left is the wait for SCL. At its PULL the program is stalled too, but has none left.
+        if host.status(0) & (isa.ST_STALLED | isa.ST_TX_EMPTY) == isa.ST_STALLED:
             return False, b"", ("SCL stays low, so the program waits for it. Is there a resistor from ja[1] to 3.3 V, "
                                 "and is the memory powered?")
         raise

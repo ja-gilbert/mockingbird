@@ -186,6 +186,26 @@ def test_a_board_that_stops_answering_is_not_taken_for_a_wire():
         parts.memory(host)
 
 
+@pytest.mark.parametrize("spoil", [lambda reply: b"\x00" + reply[1:], lambda reply: reply[:-1]], ids=["a wrong ID", "a byte short"])
+@pytest.mark.parametrize("after", [10, 13, 16, 19, 22])
+def test_one_reply_that_goes_wrong_is_not_taken_for_a_wire(spoil, after):
+    """The bus is right and the program waits for its next command, which makes the chip report STALLED as well."""
+    port = BridgePort()
+    OnTheBus(port, Eeprom(busy=MS // 10))
+    host, read, spoilt = on(port), port.read, []
+
+    def once(n):
+        reply = read(n)
+        if spoilt or len(port.written) < after:
+            return reply
+        spoilt.append(reply)
+        return spoil(reply)
+    port.read = once
+    with pytest.raises(HostError):
+        parts.memory(host, b"HELLO")
+    assert spoilt
+
+
 # ---- a DS18B20, from its data sheet
 
 ROM = ow.rom_code(0x28, 0x054A3F1B)
