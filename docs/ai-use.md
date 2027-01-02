@@ -2339,6 +2339,36 @@ a board yet.
 Totals: 99 new model tests, 7 runs of them with late edges, and 5 chip tests.
 All 159 suites pass on the branch, with 4,051 tests, none failed.
 
+Later the same day, three commands for the PC. Claude wrote mockingbird/load.py,
+which puts any program file on the board and sends it bytes, parts.py, which
+writes and reads a 24LC256 memory and reads a DS18B20 thermometer, and leds.py,
+which blinks four LEDs and brings engine 0 back from its own copy after the
+program memory has died. I asked for them because the video needs them. Claude
+also wrote their tests, a section in docs/host-driver.md, and two tests in
+test/test_arty_memory.py that run the LED command on the chip with my wrapper.
+It wrote the two parts in the tests from their data sheets.
+
+Claude changed no program, no RTL and nothing in fpga/. It broke the three
+commands on purpose, one change at a time. That showed a fault: load waited for
+ever when a program gave bytes without end and took none. Claude repaired it.
+No command has run on a board yet.
+
+A second Claude session, which had not written them, reviewed the pull request
+once. It found no wrong byte on the wires and three other faults: a garbled
+reply of the board was reported as a clock line held low, load did not print
+all that a program gives, and the docs were wrong about what works on the board
+today. It also ran the skipped test of the LEDs with a memory of its own, and it
+passed. Claude repaired the three and added 12 tests.
+
+Codex reviewed it as well and found one more: the new test on the chip would
+have passed with all four LEDs at the speed of the first. Claude showed that it
+did, and repaired the test.
+
+Claude drafted this part and the entry in docs/decisions.md.
+
+Totals: 72 new tests of the commands and 2 on the chip, of which one waits for
+the button. All 162 suites pass on the branch, with 4,124 tests, none failed.
+
 ## 12-31-2026
 
 The proofs for the WAIT with a limit, the change that the two parts after this
