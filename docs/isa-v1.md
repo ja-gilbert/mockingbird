@@ -907,7 +907,7 @@ knows no PID, no address and no CRC.
   turn, 80 or 100 ns where the standard asks 83.33 ns within 0.25 % and
   an edge within 3.5 ns. The unit is exact only where the clock is a
   whole multiple of the bit rate, or as with low speed at 50 MHz close
-  enough for the standard: its edges are at most 13.3 ns from their
+  enough for the standard: its edges are at most 13.4 ns from their
   places, and a low-speed device may be 95 ns off.
 
 ### Receiving
