@@ -2339,6 +2339,20 @@ a board yet.
 Totals: 99 new model tests, 7 runs of them with late edges, and 5 chip tests.
 All 159 suites pass on the branch, with 4,051 tests, none failed.
 
+## 01-02-2027
+
+Pages that were out of date. Claude had listed them, and I asked for the work to
+be done. In a cloud session Claude corrected docs/arty-brief.md,
+docs/host-driver.md, one sentence of docs/info.md, three places in
+docs/flexibility-probe.md, the comments at the top of programs/eth_tx.s and
+programs/eth_rx.s, and two READMEs in verification/. It read the logs and files
+of the hardening runs for each figure. That LVS reads the DEF and not the GDS
+was found by another Claude session the evening before; the sentences that were
+wrong were Claude's own. Nothing in src/ or fpga/ changed, and no test.
+
+Claude drafted this part and the entry in docs/decisions.md and opened the pull
+request.
+
 ## 12-31-2026
 
 The proofs for the WAIT with a limit, the change that the two parts after this
