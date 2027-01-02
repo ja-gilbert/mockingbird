@@ -275,44 +275,69 @@ class Recoded:
         return gates, outs, unused + 2 * len(gates)
 
 
-def recoded(rtl, net, rnd, width=4096):
-    """The registers of src/ of which the netlist has a bit that src/ does not have, each with the code of its reset
-    state: what the flip-flops hold after a clock with rst_n low, whatever all registers held before."""
+def recoded(rtl, net, rnd, lost, width=4096, rounds=64):
+    """The registers of src/ that the netlist keeps in another code. lost: the flip-flops for which pair() found no
+    register. At least one of them has the name of a bit that the register of src/ does not have. Each comes with the
+    code of its reset state: what the flip-flops hold after a clock with rst_n low, whatever all registers held before."""
     def vectors(names):
         found = {}          # {name of a vector: {number of a bit: number of its register}}
         for k, every in enumerate(names):
             for m in filter(None, (re.fullmatch(r"(.+)\[(\d+)\]", n) for n in every)):
                 found.setdefault(m[1], {})[int(m[2])] = k
         return found
-    ours, theirs, out = vectors(rtl.names), vectors(net.names), []
+    some, ones, out, taken = lambda: rnd.getrandbits(width), (1 << width) - 1, [], set()                 # noqa: E731
+    number, ours, theirs = {n: r for r, names in enumerate(rtl.names) for n in names}, vectors(rtl.names), vectors(net.names)
+    nameless = {k for k, names in enumerate(net.names) if number.keys().isdisjoint(names)}
+    vector = []
     for name in sorted(ours.keys() & theirs.keys()):
-        if theirs[name].keys() <= ours[name].keys():
-            continue
-        c, ones = Recoded(name, *([k for _, k in sorted(v[name].items())] for v in (ours, theirs)), {}), (1 << width) - 1
+        bits = [r for _, r in sorted(ours[name].items())]
+        # not a flip-flop that has the name of another register too: that one only drives a wire with this name
+        flops = {bit: k for bit, k in sorted(theirs[name].items()) if all(number.get(n, bits[0]) in bits for n in net.names[k])}
+        new = {k for bit, k in flops.items() if bit not in ours[name] and k in lost}
+        # synthesis leaves a register alone that has one bit or is the pins of the chip
+        if new and len(bits) > 1 and not any(n.startswith(f"{name}[") for n in rtl.outs):
+            vector.append((-len(new), sum(len(rtl.names[r]) for r in bits), name, bits, flops, new))
+    # A flip-flop can also drive a bit of a wire that has registers as other bits. The register is the vector with the most
+    # flip-flops that are new, and then the one with the fewest other names
+    for *_, name, bits, flops, new in sorted(vector):
+        if new - taken:
+            out.append(Recoded(name, bits, [k for k in flops.values() if k not in taken], {}))
+            taken |= set(out[-1].flops)
+    out.sort(key=lambda c: c.name)
+
+    # Copies of these flip-flops belong to the code too. To find them, all start as equal. Those that hold the same
+    # before a clock and not after it part, until nothing parts any more
+    kind = dict.fromkeys([k for c in out for k in c.flops] + sorted(nameless), 0)
+    logic = net.behind(*(net.next[k] for k in kind))
+    for _ in range(rounds if out else 0):
+        held = {i: some() for i in set(kind.values())}
+        get = net.run({lit: some() for lit in [*net.ins.values(), *net.regs]} | {net.regs[k]: held[i] for k, i in kind.items()}, logic)
+        numbers = {}
+        kind = {k: numbers.setdefault((i, get(net.next[k]) & ones), len(numbers)) for k, i in kind.items()}
+    for c in out:
+        c.flops += [k for k in sorted(nameless - taken) if kind[k] in {kind[f] for f in c.flops}]
         after = []
         for side, regs in ((rtl, c.bits), (net, c.flops)):
-            get = side.run({lit: 0 if n == "rst_n" else rnd.getrandbits(width) for lit, n in
-                            [(lit, n) for n, lit in side.ins.items()] + [(lit, "") for lit in side.undefined + side.regs]})
+            get = side.run({lit: some() for lit in side.undefined + side.regs} | {lit: 0 if n == "rst_n" else some() for n, lit in side.ins.items()})
             after.append([get(side.next[k]) & ones for k in regs])
         if any(x not in (0, ones) for x in after[0] + after[1]):
-            raise NotProven(f"{name} is in another code in the netlist, and has no reset value there or in src/")
+            raise NotProven(f"{c.name} is in another code in the netlist, and has no reset value there or in src/")
         c.learn(*after, ones)
-        out.append(c)
     return out
 
 
 def contents(rtl, net, rnd, codes, pairs, width):
-    """Random inputs and registers, many runs side by side, the same on both sides. A register in another code is in one
-    of the states whose code is known. A flip-flop whose register is not known holds 0. -> the values for Graph.run() of
+    """Random inputs and registers, many runs side by side, the same on both sides. A register in another code is in each
+    run in any one of the states whose code is known. A flip-flop whose register is not known holds 0. -> the values for Graph.run() of
     src/ and of the netlist, [what each register of src/ holds]"""
-    some, ones, named = lambda: rnd.getrandbits(width), (1 << width) - 1, set(pairs)    # noqa: E731
+    some, named = lambda: rnd.getrandbits(width), set(pairs)                            # noqa: E731
     ins, held = {n: some() for n in rtl.ins}, [some() if r in named else 0 for r in range(len(rtl.regs))]
     undefined, coded = {x: some() for x in rtl.undefined}, {}
     for c in codes:
-        s = rnd.choice(sorted(c.code))
+        states = rnd.choices(sorted(c.code), k=width)
         for i, r in enumerate(c.bits):
-            held[r] = ones * (s >> i & 1)
-        coded |= {net.regs[k]: ones * (c.code[s] >> i & 1) for i, k in enumerate(c.flops)}
+            held[r] = int("".join(str(s >> i & 1) for s in states), 2)
+        coded |= {net.regs[k]: int("".join(str(c.code[s] >> i & 1) for s in states), 2) for i, k in enumerate(c.flops)}
     return ({lit: ins[n] for n, lit in rtl.ins.items()} | undefined | dict(zip(rtl.regs, held)),
             {lit: ins[n] for n, lit in net.ins.items()} | {lit: 0 if r is None else held[r] for lit, r in zip(net.regs, pairs)} | coded,
             held)
@@ -368,11 +393,13 @@ def pair(rtl, net, rnd, codes, width=4096, rounds=64):
     that synthesis made, or the flip-flop of a register whose name the netlist does not keep: its register is the one
     that behaves the same on random contents. Many registers only hold their value in most clocks and so look alike,
     which is why this goes on with new contents until one register is left. All of this is a guess that the proof
-    has to confirm. -> [register, or None for a flip-flop of another code], [the flip-flops without a name]"""
+    has to confirm. -> [register, or None for a flip-flop of another code], [the flip-flops without a name],
+    [those among them that behave like no register, which have None too]"""
     number, coded = {n: k for k, names in enumerate(rtl.names) for n in names}, {k for c in codes for k in c.flops}
     pairs = [None if k in coded else next((number[n] for n in names if n in number), None) for k, names in enumerate(net.names)]
     copies = [k for k, r in enumerate(pairs) if r is None and k not in coded]
-    named, alike = set(pairs), {k: list(range(len(rtl.regs))) for k in copies}
+    others = sorted(set(range(len(rtl.regs))) - {r for c in codes for r in c.bits})
+    named, alike = set(pairs), {k: others for k in copies}
     gates = {k: net.behind(net.next[k]) for k in copies}
     ones = (1 << width) - 1
     for _ in range(rounds if copies else 0):
@@ -387,20 +414,23 @@ def pair(rtl, net, rnd, codes, width=4096, rounds=64):
         if all(len(a) < 2 for a in alike.values()):
             break
     for k in copies:
-        if not alike[k]:
-            raise NotProven(f"no register of src/ behaves like the flip-flop {' '.join(net.names[k])}")
         # still more than one: rather a register that has no flip-flop yet
-        pairs[k] = next((r for r in alike[k] if r not in named), alike[k][0])
-    return pairs, copies
+        pairs[k] = next((r for r in alike[k] if r not in named), alike[k][0] if alike[k] else None)
+    return pairs, copies, [k for k in copies if pairs[k] is None]
 
 
 def match(rtl, net, codes=None):
     """What is the same on the two sides. codes: in place of those that are found. -> codes, pairs, copies"""
-    if codes is None:
-        codes = recoded(rtl, net, random.Random(4))
-        if codes:           # with the reset states alone most flip-flops find their register, and with these come the other states
-            follow(rtl, net, random.Random(5), codes, pair(rtl, net, random.Random(1), codes)[0])
-    return codes, *pair(rtl, net, random.Random(1), codes)
+    found = codes or []
+    pairs, copies, lost = pair(rtl, net, random.Random(1), found)
+    if lost and codes is None:              # only now: where every flip-flop has a register there is no other code
+        found = recoded(rtl, net, random.Random(4), lost)
+        if found:           # with the reset states alone most flip-flops find their register, and with these come the other states
+            follow(rtl, net, random.Random(5), found, pair(rtl, net, random.Random(1), found)[0])
+            pairs, copies, lost = pair(rtl, net, random.Random(1), found)
+    if lost:
+        raise NotProven(f"no register of src/ behaves like the flip-flop {' '.join(net.names[lost[0]])}")
+    return found, pairs, copies
 
 
 def compare(what, a, b, inputs, names, folder):
