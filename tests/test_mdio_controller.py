@@ -153,6 +153,14 @@ def test_starts_from_any_pin_state():
     assert Bench([mdio.read_frame(4, 6)], phy, dirty=True).words() == [0x0F0F]
 
 
+def test_mdc_is_low_between_frames():
+    """After a write as after a read: MDC stays low until the next frame."""
+    for frame in (mdio.write_frame(3, 1, 0xA5C3), mdio.read_frame(3, 1)):
+        b = Bench([frame], mdio.Phy(3))
+        last = max(t for t, mdc in enumerate(b.bus.mdc) if mdc)
+        assert len(edges(b.bus.mdc[:last + 1])) % 2 and b.clocks - last > 2 * model.Host.FRAME
+
+
 def test_waits_while_the_rx_fifo_is_full():
     """Ten reads, twenty bytes, while the host pops nothing until well after
     the RX FIFO is full. The program waits with MDC still, a clause 22 PHY does

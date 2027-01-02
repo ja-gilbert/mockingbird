@@ -318,6 +318,18 @@ def test_start_in_the_middle_of_a_frame():
     assert b.decoded()[1] == (SENT, BACK)
 
 
+def test_takes_no_byte_before_cs_falls():
+    """The first byte is taken when CS falls and not at the start, so one that
+    the host pushes in between still goes out first."""
+    b = Bench(FLOOR)
+    assert b.e.push(BACK[0])
+    b.play()
+    assert list(b.e.tx) == BACK[:1]
+    b.ctl.idle(200)
+    b.frame(SENT[:2]).rest()
+    assert b.read()[0] == [BACK[0], FILL]
+
+
 def test_clr_after_a_frame_cut_off_mid_byte():
     """A frame ends three bits into its second byte. The first byte is received.
     The program is now out of step, which the brief allows, and the way out is
