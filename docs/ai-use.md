@@ -2339,6 +2339,29 @@ a board yet.
 Totals: 99 new model tests, 7 runs of them with late edges, and 5 chip tests.
 All 159 suites pass on the branch, with 4,051 tests, none failed.
 
+Also on 01-01: tests for the holes that the wrong versions of the programs had
+shown. I said yes to starting it when Claude listed what was ready. In the night
+to 12-28 one session of Claude had made every one-fault version of the 59
+programs of that day, run them and named 29 holes, each with a run that shows it
+going wrong. Another wrote tests for 28 of them the same night and kept them
+back until their turn.
+
+On 01-01 a third session brought them to the repository as it is now. It ran
+each of the 28 versions against the tests on main and against the new ones. On
+main three were caught already, so it left out the two tests that were for
+those. It wrote the check of the last word again for programs of more than 64
+words, and had it look at where the jumps go too. It added the five programs
+that are new since then, and moved one test into the file of its program. With
+the new tests all 28 versions are caught. It then tried every version in the 20
+lists of the repository against the new tests, and took out the two that are
+caught now.
+
+Claude wrote all of the tests and changed none that was there. It drafted this
+part and the entry in docs/decisions.md.
+
+Totals: 147 new model tests. All 161 suites pass on the branch, with 4,198
+tests, none failed.
+
 ## 12-31-2026
 
 The proofs for the WAIT with a limit, the change that the two parts after this
